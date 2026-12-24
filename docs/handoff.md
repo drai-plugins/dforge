@@ -1,0 +1,97 @@
+# Handoffs
+
+A long build runs as a chain of fresh sessions instead of one that fills its context. Each session
+ends with a note, `handoff.md` in the plan's folder, and the next one goes on from it.
+
+- [When a session hands off](#when-a-session-hands-off)
+- [Go on from a note](#go-on-from-a-note)
+- [`Resume`](#resume)
+- [`Hand off`](#hand-off)
+- [When a press does nothing](#when-a-press-does-nothing)
+
+## When a session hands off
+
+- at a break that the plan's Sessions line names;
+- at the end of a phase, once the context is past the
+  [handoff budget](settings.md#the-handoff-budget), half of the window by default;
+- inside a phase only when the context is far past the budget;
+- when you stop, or the work waits for something outside the session;
+- when a question to you stays open for 50 minutes, see
+  [Long waits](cockpit.md#long-waits).
+
+It commits what is done first. A plan has at most one note, and none once its report is written. Git
+never sees a note, so it lies on this disk alone.
+
+While a question to you is open there is no line to go on with: a session asks or hands off, never
+both.
+
+## Go on from a note
+
+A session that hands off ends its message with a line for the next one:
+
+```text
+Continue from D:/work/shop/docs/dforge/work/2026-05-02-0930-export/handoff.md: phase 3, write the CSV writer's test.
+```
+
+Open a new session in the same folder, or clear this one, and paste it. The next session checks the
+note against the repository, tells you of commits or changes that the note does not know, asks you
+what the note has as open questions, and goes on. A note that belongs to another folder or branch is
+not built from here: the session says where the work is.
+
+After a crash there may be no note. `Continue <the plan's path>` takes up what the last session left.
+
+With the cockpit you need no pasting.
+
+## Resume
+
+*Claude Code's terminal.* One press clears the conversation and sends the note's line. `/resume`
+brings the old conversation back, and the note stays on disk.
+
+- **`Resume`** beside a note in Plans or on the card, or `e`.
+- **The list.** A new conversation with several notes and no run shows them all, the newest first,
+  each with its own `Resume`. `l` opens and closes the list.
+- **After a finish** there is no note. When the last answer's first next step is one that dforge can
+  start, such as `Plan … with dforge:planning.`, Plans shows it as `next step` with a `Resume` of its
+  own. A line such as `git …` is shown only to copy.
+- **`/dforge:cockpit resume`** does the same with the cockpit closed. When there are several notes it
+  opens the list.
+
+In the desktop app a plugin cannot clear a conversation. There a note has
+[`Copy prompt` and `Put in input`](cockpit.md#in-the-desktop-app).
+
+**When another session has the same work.** A press on a note that another session went on from is told
+who took it. Pressing again takes it all the same. A `Continue …` that you type goes in whatever else
+is on. When an auto run of that plan is on elsewhere, or another session is at work on it in this
+checkout, a `dforge:` line says so, and the session asks you before it changes a file.
+
+## Hand off
+
+*Claude Code's terminal, while no auto run is on.* Past the handoff budget Context and the card have a
+`Hand off` button. `h` and `/dforge:cockpit handoff` do the same, the command at any size of the
+context. One press:
+
+1. The session writes its note. It commits what stands on its own when it builds a plan, stops what it
+   left running or names it, and puts an open question into the note.
+2. The cockpit checks the note: that it fits this folder, branch and commit, names every uncommitted
+   file and the work it belongs to, and has a next step.
+3. The conversation is cleared and goes on from the note, as `Resume` does.
+
+Nothing is cleared when the note lacks something, when the session asks you something, when its turn
+fails, or when you press Escape or type a prompt meanwhile. What the note lacks stays in Context, and
+the next press tells the session.
+
+An [auto run](auto-run.md) hands off by itself, and its notes are checked the same way.
+
+## When a press does nothing
+
+A line `dforge: not resumed:` or `dforge: not handed off:` says why. A press waits for you
+
+- while this session works, a dialog is open, or an agent or a command of its own still runs;
+- while the input holds text you have not sent;
+- while an auto run is on in this checkout;
+- when the note has changed since it was drawn;
+- when its plan is closed or has a report;
+- when the note belongs to another folder or branch. For a folder the line to paste there comes with
+  it.
+
+A prompt that does not go in after the clearing is put in your input.

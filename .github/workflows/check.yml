@@ -1,0 +1,120 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request ends its older run. A run of main is never ended: it may release.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # The oldest one that dforge runs on, as `engines` in its manifest names it: scripts/check.mjs holds the two together.
+  CLAUDE_VERSION: 2.1.345
+
+jobs:
+  # Manifests, versions, pages and links; the form of the commit messages, and no AI attribution in one.
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: "22" }
+      - uses: ./.github/actions/claude-code
+        with: { version: "${{ env.CLAUDE_VERSION }}" }
+      # A pull request's commits, or those of a push; every one where GitHub names none before them.
+      - run: timeout 100s node scripts/check.mjs manifests pages messages validate --since "$SINCE"
+        env:
+          SINCE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+  tests:
+    name: tests (${{ matrix.on }})
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "22" }
+      - run: node scripts/check.mjs tests
+
+  # The cockpit's own tests, which Claude Code's kit runs, in three parts of about the same length.
+  cockpit:
+    name: cockpit (${{ matrix.part }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "22" }
+      - uses: ./.github/actions/claude-code
+        with: { version: "${{ env.CLAUDE_VERSION }}" }
+      - run: timeout --kill-after=10s 370s node scripts/test-mod.mjs --shard ${{ matrix.part }}/3
+
+  # The release does not wait for it: GitHub runs short of Macs. When it fails, the commit turns red all the same.
+  mac:
+    name: tests (Mac)
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "22" }
+      - run: node scripts/check.mjs tests
+
+  release:
+    needs: [plugin, tests, cockpit]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    outputs:
+      made: ${{ steps.release.outputs.made }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main, fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: "22" }
+      - id: release
+        run: |
+          git config user.name 'Darkraise'
+          git config user.email 'quangtc94@gmail.com'
+          timeout 300s node scripts/release.mjs dforge --checked "$GITHUB_SHA" --branch stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # What people get, once there is something new: both apps, the newest Claude Code, the plugin from the marketplace.
+  installed:
+    needs: release
+    if: needs.release.outputs.made != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "22" }
+      - uses: ./.github/actions/claude-code
+        with: { version: latest }
+      - run: timeout 200s npm install --global @openai/codex@0.179.0
+      - run: timeout 260s node scripts/check.mjs --installed --version "$MADE"
+        env:
+          MADE: ${{ needs.release.outputs.made }}

@@ -1,0 +1,182 @@
+# Worktrees
+
+A Git worktree is a second working folder of the same repository, on a branch of its own. Build a
+plan in one and your checkout stays yours, or build several plans side by side.
+
+- [Build a plan in a worktree](#build-a-plan-in-a-worktree)
+- [Ignored files: `.worktreeinclude`](#ignored-files-worktreeinclude)
+- [In the background](#in-the-background)
+- [Landing a branch](#landing-a-branch)
+- [Removing a worktree](#removing-a-worktree)
+- [When something goes wrong](#when-something-goes-wrong)
+
+## Build a plan in a worktree
+
+Once a plan is approved the session asks where to build it. It recommends `New worktree` when you
+have uncommitted changes, and offers only a worktree or `Not now` when another plan is being built
+here. On `New worktree` the session
+
+1. makes `.claude/worktrees/<the folder's name>` on the branch `dforge/<the folder's name>`;
+2. copies the plan there. That copy is the live one from then on, and the one in your main checkout
+   only says where it is;
+3. installs the project, copies the [ignored files it needs](#ignored-files-worktreeinclude), and
+   gives it ports and a database of its own where the project has them.
+
+Your uncommitted changes stay behind.
+
+**With the cockpit** this session then moves into the worktree and asks there how to build the plan.
+You open nothing. **Without it** you get the line to start there:
+
+```text
+cd '<the worktree>'; claude 'Ask how <the plan> is built (dforge:planning §5).'
+```
+
+It works in PowerShell and in bash. A session under a profile of its own (`CLAUDE_CONFIG_DIR`) sets
+that in the line, because a plain `claude` opens your default profile, with another account.
+
+A plan belongs to one place. A copy of it in another checkout is not taken for a second build: a
+session there builds nothing and says which branch and folder the plan belongs to.
+
+## Ignored files: `.worktreeinclude`
+
+A new worktree has only what Git tracks. Files that Git ignores, such as `.env`, are missing, and a
+build may fail without them. dforge copies
+
+- the ignored files that the plan names, and
+- those that a file `.worktreeinclude` at the root of the repository lists.
+
+`.worktreeinclude` has the form of a `.gitignore`, one pattern a line. Only files that match and that
+Git ignores are copied:
+
+```text
+.env
+.env.local
+config/local.json
+```
+
+Claude Code uses the same file for the worktrees it makes itself. The copies are made once: a change
+in your checkout's `.env` does not reach the worktree.
+
+## In the background
+
+*Claude Code with the cockpit.* In your main checkout the question where to build also offers
+`Background`. The session makes the worktree, and when its turn ends the cockpit starts a Claude Code
+background session there. That session builds the plan as an [auto run](auto-run.md) up to its report,
+and then its branch [lands as the plan says](auto-run.md#after-the-report). It goes on when you close
+the terminal.
+
+- **Several at once.** Each plan has its own worktree and its own run. They share the usage limits of
+  one account.
+- **Watch them** in Plans in the main checkout, or with `claude agents`.
+- **Look in, or answer** with `claude attach <id>`. There `a` goes on after a stop.
+- **Permissions.** The run works in the permission mode of the session that planned it, or in
+  `manual` where that one cannot build (`default`, `plan`, `dontAsk`). In `manual` it waits at each
+  prompt until you answer in `claude attach`.
+- **When its session is gone,** Plans says `▲ no session builds it  [ Run in background ]`. The
+  button starts it again, and so does `/dforge:cockpit run <plan>` typed in the main checkout. A plan
+  that has its report gets no session: it waits [to land](#landing-a-branch).
+- **Where the cockpit cannot start one** (no terminal, a background session itself, a session already
+  there, a list of sessions that cannot be read), you get the line to run yourself.
+- **When a start gives no answer in 30 seconds** and no session is found there, nobody knows whether
+  it started. You get no line then, because a second session could come of it.
+- **With a profile of its own** (`CLAUDE_CONFIG_DIR`) the session starts under that profile, and
+  `claude agents`, `claude attach` and `claude stop` need it too.
+
+`claude rm` is yours to use, and so is `claude stop`, but for a background session in a worktree that
+you [remove](#removing-a-worktree).
+
+## Landing a branch
+
+After a report you choose a merge, a pull request, or leaving the branch as it is. An auto run lands
+it by the answer you gave with the plan, see [After the report](auto-run.md#after-the-report).
+
+**With the cockpit** Plans shows `Land it  [ Merge ]  [ Pull request ]`, in the worktree and in the
+main checkout. A press is your word on the report as it stands.
+
+- `Merge` merges the branch into the default branch on this machine. Nothing is pushed.
+- `Pull request` pushes the branch and opens the request with `gh`. Its text also says what the plan
+  leaves open. Where `gh` cannot, you get the link that the push printed. Commits of your default
+  branch that the remote lacks are pushed along with it: Plans names them first.
+- `It is merged` stands beside either. Press it after you merged the request on the remote: the
+  session pulls and closes the plan. When you closed the request without a merge, take the plan's
+  `**Pull request:**` line out, and in a worktree give the plan's copy its `**Worktree:**` line back:
+  then `Merge` and `Pull request` are there again. So they are when a landing broke off half way, with the
+  reason beside them.
+
+Before it lands anything the session looks at the branch, and asks you about what Plans has not told you,
+such as code committed after the report.
+
+A press is refused, with the reason under the buttons,
+
+- while this session works, holds text you have not sent, or runs an auto run;
+- while the main checkout is not on its default branch, has a build in hand, or has uncommitted
+  changes in tracked files, but for the lines that dforge itself wrote into a plan;
+- while another session lands a plan into the same main checkout. Press again to land all the same.
+  A session that has not been heard of for ten minutes is taken for gone, and the next one is told to
+  look first for a landing half done;
+- once, when you wrote into the main checkout's copy of the plan while the worktree built it. The
+  landing takes that copy away, so Plans names your words first.
+
+The conversation is cleared first only when its context is over 75% of the
+[handoff budget](settings.md#the-handoff-budget).
+
+**Without the cockpit** the report ends with a line to paste, `cd '<the main checkout>'; claude
+'Close …'`. A session in a worktree never merges from there.
+
+`Leave`, in the cockpit's Repo section, takes this session from a worktree back to the main checkout.
+
+## Removing a worktree
+
+Remove a worktree through dforge. `git worktree remove` by hand takes files that Git ignores with it,
+your handoff note among them, and says nothing.
+
+In the main checkout the cockpit's Repo section lists each landed worktree with `[ Remove ]`. The
+**first press removes nothing.** It shows what would go:
+
+- untracked files with their sizes, and changed files;
+- dforge's own files there that the main checkout lacks or has in an older form;
+- each other Git repository and each other worktree inside it;
+- ignored files with their size, and apart from them what a build makes again, such as
+  `node_modules` and `dist`;
+- its background sessions, and its branch.
+
+Of each sort twenty are named at most. A repository inside a folder that Git ignores is **not**
+looked for.
+
+The **second press**, `Remove`, or `Force remove` when untracked or changed files, a repository or
+another worktree would go, reads it all again and removes nothing if anything has changed. Then the
+cockpit stops the background sessions there and removes the folder. `Keep it` and Escape take the
+first press back.
+
+- **The branch goes too** when Git says that your default branch, here or on the remote as last
+  fetched, has its commits. Else it stays, also after a squash merge, and you get the command to
+  delete it.
+- **When a session or a program still stands in the folder,** Repo says so and removes nothing. On
+  Linux and macOS a terminal standing in it is not seen. There nothing is removed when the sessions
+  cannot be listed.
+- **On Windows** Git leaves junctions, such as those that `pnpm` makes, with the folders around them.
+  The cockpit takes these away, and nothing that a link leads to.
+- **When a file stays,** because a program still uses it, Repo names the folder for you to delete.
+- **When it was cut off,** as by a closed terminal, it is offered again a minute or two later. So is a
+  landed worktree whose folder you deleted by hand: `Remove` then has Git forget it.
+
+## When something goes wrong
+
+### `Filename too long`
+
+On Windows, `.claude/worktrees/<date-time-name>/` adds some 45 characters to every path. In a
+repository with long paths Git may stop with `Filename too long`. The branch it made is still there,
+so the same command fails again. In your main checkout:
+
+```text
+git branch -d dforge/<the folder's name>
+git config core.longpaths true
+```
+
+Then ask for the worktree again. The setting holds for this repository and all its worktrees. Some
+programs on Windows still fail on such paths, whatever Git does.
+
+### The worktree or its branch is gone
+
+Plans says `its worktree is gone`. Type `Continue <the plan's path>` in the main checkout: the
+session looks at what is left and asks you before it changes anything.

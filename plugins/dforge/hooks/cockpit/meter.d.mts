@@ -1,0 +1,19 @@
+// Types for meter.mjs.
+
+export type Run = { text: string; color?: string; bold?: boolean; dim?: boolean }
+export type TrackMark = { at: number; glyph: string; name: string }
+export type TrackPart = { text: string; kind: 'fill' | 'empty' | 'mark'; mark?: string }
+
+export function kTokens(n: number): string
+export function bar(share: number, width: number): string
+export function duration(ms: number): string
+export function ageOf(ms: number): string | null
+export function agoText(ms: number): string
+export function limitLabel(kind: string): string
+export function track(share: number, width: number, marks: TrackMark[]): TrackPart[]
+export function stackedRuns(values: number[], width: number): number[]
+export function limitForecast(kind: string, percent: number, resetsAt: number | null, now: number): number | 'pace' | null
+export function cellWidth(text: string): number
+export function runsWidth(runs: readonly { text: string }[]): number
+export function runsCut<R extends Run>(runs: readonly R[], width: number): (R | Run)[]
+export function withoutControls<T>(value: T): T

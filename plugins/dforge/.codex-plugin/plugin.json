@@ -1,0 +1,22 @@
+{
+  "name": "dforge",
+  "version": "1.0.0",
+  "description": "Plans work with you, has the plan reviewed, builds it in short sessions and reports each thing you asked for as done, not verified or missing.",
+  "author": {
+    "name": "Darkraise"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "dforge",
+    "shortDescription": "Plan, build and verify with a report",
+    "longDescription": "Use dforge to turn a request into a short reviewed plan, build it phase by phase, and get a report with one row for each thing you asked for: done and checked, not verified, or a gap.",
+    "developerName": "Darkraise",
+    "category": "Development",
+    "websiteURL": "https://github.com/drai-plugins/dforge",
+    "defaultPrompt": [
+      "Plan this with dforge:planning: ",
+      "Talk an idea through with dforge:brainstorming."
+    ]
+  },
+  "hooks": "./hooks/codex/hooks.json"
+}
