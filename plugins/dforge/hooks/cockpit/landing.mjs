@@ -496,6 +496,7 @@ export const NO_REMOTE = 'there is no remote to push its branch to';
 
 /** Why a plan's branch does not land by itself for what it was made from, or will be; null for nothing. */
 export function baseWhy(plan, copy, on) {
+  if (plan.from === null && isPlans(plan.branch)) return 'its plan has no "From" line';
   const wanted = defaultOf(plan, copy, on);
   if (copy !== null && !wanted && isPlans(plan.from?.branch)) return `its branch was made from ${withoutControls(plan.from.branch)}, the branch of another plan`;
   if (!wanted) return 'the default branch is not known here';

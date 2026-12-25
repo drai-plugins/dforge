@@ -90,17 +90,17 @@ these options, each with the whole text below as description:
 
 - `Auto run`: fresh sessions one after another to the verification report,
   with no more questions; then the branch lands as the plan says. Its sessions
-  never push or merge, take the recommended option on a choice that is the
+  never push or merge, take the recommended option on a choice of the
   owner's and report it, and defer what only the owner can settle. It waits at
   each prompt the permission mode raises, and under `bypassPermissions` only its
-  rules stop a deletion. This conversation is cleared first. Leave this
+  rules stop a deletion. This conversation is cleared. Leave this
   checkout alone until it ends.
 - `This session`: build here, with the owner.
-- `New session`: build with the owner in a clean conversation.
+- `New session`: with the owner, in a clean conversation.
 
-Offer `Auto run` with a phase half built too.
+With a phase half built offer `Auto run` only if its run stopped.
 
-Recommended first: `Auto run` for a plan of more than one session,
+Recommended first: `Auto run` for a plan of several sessions,
 else `This session`.
 
 The cockpit carries out `Auto run` and `New session`, as its line here says. Without

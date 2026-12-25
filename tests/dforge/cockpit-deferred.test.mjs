@@ -1237,6 +1237,7 @@ test('what a branch was made from, or will be, lets it land or not: only one fro
     ["built on the owner's branch", why('**Branch:** feat/x\n', { on: 'feat/x' }), 'it is built on feat/x, a branch of yours'],
     ['built on the default branch itself', why('**Branch:** main\n'), null],
     ["a branch of dforge's that names no base", why('**Branch:** dforge/csv\n', { on: 'dforge/csv' }), 'its plan has no "From" line'],
+    ['the same with no remote, where the branch that is out is its own', why('**Branch:** dforge/csv\n', { copy: NONE, on: 'dforge/csv' }), 'its plan has no "From" line'],
     ['a default branch that is not known', why(MINE, { copy: copy({ defaultBranch: null }) }), 'the default branch is not known here'],
     ['no Git to ask', why(MINE, { copy: null }), 'the default branch is not known here'],
     ['with no remote the branch it was made from is the default one', why(MINE.replace('main at', 'trunk at'), { copy: NONE }), null],
