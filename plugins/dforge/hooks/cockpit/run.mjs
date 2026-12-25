@@ -535,6 +535,9 @@ function rulesFrom(skills, defers) {
   return skills === null ? rules : `${rules} The skills' files are in \`${skills}\`: read no other version's.`;
 }
 
+// Which of them a fresh session needs at its start: told only where they are, sessions of a real run read all of handoff/ and more, 23 to 55 KB of them.
+const READ_FIRST = ' Read there at the start `using-dforge/SKILL.md`, `handoff/SKILL.md` and `handoff/auto-run.md`, and any other only once one of these or the plan sends you to it for the step in hand.';
+
 /** What a run's session hears once the owner has turned deferring off or on since its prompt. */
 export const deferWords = defers => `dforge: ${defers ? `the owner turned deferring on again. ${DEFERS}` : STOPS_THERE}`;
 /** What goes behind a refusal that speaks of deferring, while that is off. */
@@ -606,7 +609,7 @@ export function rulesAgain(run, { approvals = null, skills = null, isAlone = tru
  */
 export function freshPrompt(run, note, isClean = false, approvals = null, branch = null, built = null, skills = null, defers = true) {
   const rows = [
-    `${note === null ? `Build ${run.plan} as an auto run (dforge:using-dforge; dforge:handoff, "In an auto run").` : `Continue from ${note} as an auto run (dforge:handoff, "Resume" and "In an auto run").`} ${rulesFrom(skills, defers)}`,
+    `${note === null ? `Build ${run.plan} as an auto run (dforge:using-dforge; dforge:handoff, "In an auto run").` : `Continue from ${note} as an auto run (dforge:handoff, "Resume" and "In an auto run").`} ${rulesFrom(skills, defers)}${skills === null ? '' : READ_FIRST}`,
   ];
   if (branch !== null) rows.push(withoutControls(built === null ? makeBranch(branch) : takeAlong(branch, built)));
   if (run.state === 'stopped' && run.why === 'away') rows.push(lookFirst(run.stray));
@@ -848,7 +851,7 @@ export function standsWords({ stands, worktree, branch = null, path }) {
 }
 
 // What a second start in a checkout is refused with: `blocker` is the title of the plan being built in it.
-const BLOCKED = ' is being built in this checkout. Build this one in a worktree, or finish or close that one first.';
+const BLOCKED = ' is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.';
 const blockedWords = blocker => (blocker === null ? null : `"${withoutControls(blocker)}"${BLOCKED}`);
 
 /** That the plan is on in Codex, by its Run line. */

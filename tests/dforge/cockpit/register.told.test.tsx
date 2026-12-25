@@ -12,7 +12,7 @@ test("prompts: each session of a run is told where the skills of this version ar
   const w = await started($, on)
   await turn($, w, READY, 'answer', () => builds(w))
   expect(w.prompts.length).toBe(2)
-  for (const { text } of w.prompts) expect(text.split('\n')[0]).toMatch(/ The skills' files are in `(?:[A-Za-z]:)?\/(?:[^\\`]*\/)?skills`: read no other version's\.$/)
+  for (const { text } of w.prompts) expect(text.split('\n')[0]).toMatch(/ The skills' files are in `(?:[A-Za-z]:)?\/(?:[^\\`]*\/)?skills`: read no other version's\. Read there at the start `using-dforge\/SKILL\.md`, `handoff\/SKILL\.md` and `handoff\/auto-run\.md`, and any other only once [^\n]*\.$/)
 })
 
 /** What went in beside a prompt of the owner's, for the model alone. */
@@ -26,7 +26,7 @@ test("compaction: a run's session hears again its rules, the approvals left, who
   const [read, first, approved, owners, ends] = w.said().at(-1)!.split('\n')
   expect(read).toBe(`dforge: this conversation was compacted. Before you go on, read again what it was on: the plan ${D1}.`)
   const rows = w.prompts[0]!.text.split('\n')
-  expect(first).toBe(rows[0]!.replace(/^.*?"In an auto run"\)\./, `This is an auto run of ${D1}, and nobody is at the prompt: ask nothing.`))
+  expect(first).toBe(rows[0]!.replace(/^.*?"In an auto run"\)\./, `This is an auto run of ${D1}, and nobody is at the prompt: ask nothing.`).replace(/ Read there at the start .*? for the step in hand\.$/, ''))
   expect([rows.includes(approved!), rows.includes(owners!)]).toEqual([true, true])
   expect([approved, owners, ends].map(row => row!.slice(0, 36))).toEqual(["Approved in the plan's Approvals and", 'These files have uncommitted changes', "Your last message ends with the note"])
   // A run that you stopped is none any more, and its session hears what every other does.

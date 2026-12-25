@@ -579,7 +579,7 @@ test('an answer that starts the plan elsewhere is no second start here', async (
   assert.deepEqual(startPick(input, answered('New worktree')), { pick: 'auto', plan: 'docs/dforge/work/2026-05-02-0930-export/plan.md', isWorktree: true });
   assert.equal(startPick(input, answered('Not now')), null);
   assert.equal(missedPick(input, answered('Not now')), null);
-  assert.match(cannotBuild({ isClosed: false, stands: 'here', worktree: null, path: 'x', blocker: 'Export' }), /in a worktree, or finish or close that one first/);
+  assert.match(cannotBuild({ isClosed: false, stands: 'here', worktree: null, path: 'x', blocker: 'Export' }), /Switch to a branch for this one, build it in a worktree, or finish or close that one first/);
 });
 
 test('the design file, and its statuses where both skills read them', () => {

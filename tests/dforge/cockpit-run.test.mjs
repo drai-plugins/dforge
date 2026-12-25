@@ -370,7 +370,7 @@ test('freshPrompt: its first row says where the files that it names are, of this
   const at = 'C:/Users/dev/.claude/plugins/cache/drai-plugins/dforge/1.0.0/skills';
   for (const note of [null, NOTE]) {
     const [first, ...rest] = freshPrompt(run({ ownerFiles: ['src/a.ts'] }), note, false, null, null, null, at).split('\n');
-    assert.ok(first.endsWith(` ${RUN_RULES} The skills' files are in \`${at}\`: read no other version's.`), first);
+    assert.ok(first.endsWith(` ${RUN_RULES} The skills' files are in \`${at}\`: read no other version's. Read there at the start \`using-dforge/SKILL.md\`, \`handoff/SKILL.md\` and \`handoff/auto-run.md\`, and any other only once one of these or the plan sends you to it for the step in hand.`), first);
     assert.deepEqual(rest, freshPrompt(run({ ownerFiles: ['src/a.ts'] }), note).split('\n').slice(1));
   }
 });
@@ -614,7 +614,7 @@ test('a plan of another branch starts nowhere here, nor does a second one in a c
   for (const worktree of [null, '.claude/worktrees/x']) for (const of of [standsWords, cannotBuild, cannotRun]) assert.equal(of({ ...at, worktree }), 'Built on feat/order-search: start it there.');
   assert.equal(cannotRun({ ...at, worktree: '.claude/worktrees/x', stands: 'gone' }), 'Its worktree is gone: say Continue 2026-12-17-1905-search-roadmap.');
   const second = { ...at, stands: 'here', branch: null, blocker: 'Export\u001b[2J CSV' };
-  const words = '"Export CSV" is being built in this checkout. Build this one in a worktree, or finish or close that one first.';
+  const words = '"Export CSV" is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.';
   assert.deepEqual([cannotRun(second), cannotBuild(second)], [words, words]);
   // The pane and the command say what did not happen; the other refusals stand as they are.
   assert.equal(refusalWords(words), `Auto run not started: ${words}`);

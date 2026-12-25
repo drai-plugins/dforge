@@ -1712,7 +1712,7 @@ export const LABELS = ['Auto run', 'This session', 'New session']
 export const QUESTION = `How should ${D1} be built?`
 export const record = (w: World): any => recordAt(w, '/repo')
 // The rules of a landing and the skills' files stand under the plugin's own root, wherever that is here.
-export const prompts = (w: World) => w.prompts.map(one => one.text.replace(/`[^`\n]*\/skills\/verifying\/landing\.md`/g, '`…/landing.md`').replace(/ The skills' files are in `[^`\n]*\/skills`: read no other version's\./, ''))
+export const prompts = (w: World) => w.prompts.map(one => one.text.replace(/`[^`\n]*\/skills\/verifying\/landing\.md`/g, '`…/landing.md`').replace(/ The skills' files are in `[^`\n]*\/skills`: read no other version's\.(?: Read there at the start [^\n]*? for the step in hand\.)?/, ''))
 // What the mod does follows the end of a turn by a moment, so the session can settle.
 export const SETTLE = 1000
 
@@ -1989,7 +1989,7 @@ export const PIECE_REPORT = `${WORK}/${PIECE}/verify.md`
 export const STUDIO = (text: string): string => text.replace('# Export orders to CSV', '# Search roadmap').replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-17')
 export const ON = (branch: string, text: string): string => text.replace(/(\*\*Approved:\*\* \S+)/, `$1\n**Branch:** ${branch}`)
 export const HERE = 'feat/export-csv'
-export const IN_THE_WAY = (title: string) => `"${title}" is being built in this checkout. Build this one in a worktree, or finish or close that one first.`
+export const IN_THE_WAY = (title: string) => `"${title}" is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.`
 
 /** Writes a file of the repository, its folders with it. */
 export function put(w: World, path: string, text: string, mtimeMs = w.clock.now()) {
