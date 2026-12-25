@@ -25,5 +25,7 @@ diff are reviewed there all the same:
    you refute.
 
 Say who reviewed. The plan's `**Panel:**` line, or the report's Review part, names
-each seat that read, or the model in its place. In the second case it says
-`self-reviewed`: the owner then knows that no second reader has seen it.
+each seat that read, or the model in its place. In the second case the Panel line
+says `self-reviewed`, and the report keeps its line too:
+`**Reviewed:** nobody, self-reviewed: no agent could run`. The owner then knows that
+no second reader has seen it.

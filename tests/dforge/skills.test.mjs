@@ -22,6 +22,13 @@ const SKILLS = ['using-dforge', 'brainstorming', 'planning', 'ui', 'verifying', 
 const AGENTS = ['judge-opus', 'judge-fable', 'judge-sonnet-high'];
 const LIMIT = 6000;
 // The reference files are short as well, in bytes: the two that hold the rules of the folder, the branch and the worktree get more.
+test('where no agent can run, the report has its Reviewed line all the same, in one form that lands nothing by itself (E3.11)', () => {
+  const read = name => fs.readFileSync(new URL(`../../plugins/dforge/skills/${name}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const line = '`**Reviewed:** nobody, self-reviewed: no agent could run`';
+  assert.ok(read('planning/no-agents.md').includes(line));
+  assert.ok(read('verifying/report-template.md').includes('`**Reviewed:** nobody, <why>`'));
+});
+
 const REFERENCE_LIMITS = { 'handoff/away.md': 3000, 'handoff/auto-run.md': LIMIT, 'handoff/codex-run.md': 3500, 'handoff/deferred.md': LIMIT, 'handoff/note.md': 4000, 'handoff/reconcile.md': 3000, 'planning/background.md': 3000, 'planning/no-agents.md': 3000, 'planning/panel.md': 4000, 'planning/parts.md': 4000, 'planning/plan-template.md': LIMIT, 'planning/worktree.md': LIMIT, 'using-dforge/commands.md': 3000, 'using-dforge/contract.md': 3000, 'using-dforge/parallel.md': 3000, 'using-dforge/try-it.md': 3000, 'using-dforge/work-folder.md': LIMIT, 'verifying/landing.md': LIMIT, 'verifying/reviewer.md': 4000 };
 
 const read = (rel) => fs.readFileSync(path.join(PLUGIN, rel), 'utf8');
