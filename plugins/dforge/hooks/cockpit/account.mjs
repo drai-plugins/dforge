@@ -47,6 +47,9 @@ export function effortValue(value) {
 /** An effort in words, a level's name ("high effort") or a number ("effort 42"). */
 export const effortText = effort => (typeof effort === 'number' || /^\d+$/.test(effort) ? `effort ${effort}` : `${effort} effort`);
 
+/** The effort that the start screen names beside the model ("Opus 5.6 with medium effort"); null where it names none. */
+export const saidEffort = text => effortValue(/ with (\S+) effort$/.exec(typeof text === 'string' ? text : '')?.[1]);
+
 /**
  * The effort a session starts with, from what `$.settings.read()` returns: the
  * one `modelSettings` keeps for the session's model (its id without `[1m]`),

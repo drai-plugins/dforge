@@ -1890,11 +1890,13 @@ test("what no test kit raises, read in the mod: a letter with Ctrl or Alt stays 
 
 test('the mod draws its pane, its card and its row in the transcript, and no other place where a fact would stand twice (G3.82)', () => {
   const hooks = mod.split("on('ui.render', ").slice(1);
-  assert.deepEqual(hooks.map(one => /component: '(\w+)'/.exec(one.split('\n')[0])?.[1]).sort(), ['AbovePrompt', 'Pane', 'UserMessage', 'next']);
-  // The host's row of an ended task is only heard: the host draws it.
-  const heard = hooks.find(one => one.includes("component: 'UserMessage'")).split('\n  })')[0];
-  assert.match(heard, /return next\(e\)$/);
-  assert.doesNotMatch(heard, /ui\.resolve|return </);
+  assert.deepEqual(hooks.map(one => /component: '(\w+)'/.exec(one.split('\n')[0])?.[1]).sort(), ['AbovePrompt', 'Pane', 'UserMessage', 'Welcome', 'next']);
+  // The host's row of an ended task and its start screen are only heard: the host draws them.
+  for (const name of ['UserMessage', 'Welcome']) {
+    const heard = hooks.find(one => one.includes(`component: '${name}'`)).split('\n  })')[0];
+    assert.match(heard, /return next\(e\)$/, name);
+    assert.doesNotMatch(heard, /ui\.resolve|return </, name);
+  }
 });
 
 // ---- What the desktop app is offered ----

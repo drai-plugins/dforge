@@ -270,6 +270,37 @@ test('Account: effort at the start, from modelSettings with no top-level effortL
   expect((await rowText(pane, 'account'))[0]).toBe('Opus 5.5   ⚡ medium   📡 remote on') // then the request's
 })
 
+test('Account: a session started at another effort than the settings keep shows its own before the first request', async ($, on) => {
+  const w = world(on, { settings: KEPT_EFFORT() })
+  const pane = await opened($)
+  const welcome = (model: string, isLive = true) => $.ui.render({ surface: 'terminal', component: 'Welcome', props: { version: '2.1.358', model, plan: 'Claude Max', cwd: '/repo', agent: null, isLive } } as any)
+  const welcomed = async (...given: Parameters<typeof welcome>) => {
+    await welcome(...given)
+    await w.clock.advance(1)
+  }
+  const effort = async () => /⚡ (\w+)/.exec((await rowText(pane, 'account'))[0]!)?.[1]
+  await welcomed('Opus 5.5 with low effort', false) // a copy of the header: another session's
+  expect(await effort()).toBe('high')
+  await welcomed('Opus 5.5 with medium effort')
+  expect(await effort()).toBe('medium')
+  await pane.press({ key: 'pane-refresh' })
+  expect(await effort()).toBe('medium') // read anew, the settings do not put theirs back
+  await stepTurn($, { ...STEP, model: 'claude-opus-5-5', effort: 'max' })
+  await welcomed('Opus 5.5 with medium effort')
+  expect(await effort()).toBe('max') // the request's holds
+  w.model = 'claude-haiku-5-5'
+  await pane.press({ key: 'pane-refresh' })
+  expect(await effort()).toBe(undefined) // nothing was heard of this model, and the settings keep nothing for it
+  w.model = 'claude-opus-5-5'
+  await pane.press({ key: 'pane-refresh' })
+  expect(await effort()).toBe('max') // it is kept outside the state that a /clear empties
+})
+
+test('Account: with no start screen the effort is what CLAUDE_CODE_EFFORT_LEVEL names', async ($, on) => {
+  world(on, { settings: KEPT_EFFORT(), env: { HOME, CLAUDE_CODE_EFFORT_LEVEL: 'medium' } })
+  expect((await rowText(await opened($), 'account'))[0]).toBe('Opus 5.5   ⚡ medium   📡 remote on')
+})
+
 for (const surface of SURFACES) {
   test(`P1 on ${surface}: finished phases dim, two marked building, the closed plans not counted`, async ($, on) => {
     world(on, { files: { [`${FOLDER}/2026-12-14-export-formats.md`]: PARALLEL, [SECOND]: { text: OTHER('Other plan'), mtimeMs: NOW - 90_000 }, ...closedPlans('2026-12-01', '2026-12-02', '2026-12-03') } })

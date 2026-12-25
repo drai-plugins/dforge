@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { accountFrom, accountKey, effortValue, startEffort } from '../../plugins/dforge/hooks/cockpit/account.mjs';
+import { accountFrom, accountKey, effortValue, saidEffort, startEffort } from '../../plugins/dforge/hooks/cockpit/account.mjs';
 import { checkWords, kindOf, problemsOf } from '../../plugins/dforge/hooks/cockpit/check.mjs';
 import {
   asksWithoutRow,
@@ -681,6 +681,12 @@ test("startEffort: the effort the settings keep for the session's model, then th
   assert.equal(startEffort({ modelSettings: { 'claude-opus-5-5': { effortLevel: '' } }, effortLevel: 'max' }, 'claude-opus-5-5'), 'max');
   for (const settings of [null, undefined, 'x', [], { modelSettings: null }, { modelSettings: { 'claude-opus-5-5': 'high' } }]) assert.equal(startEffort(settings, 'claude-opus-5-5'), null);
   assert.equal(startEffort({ effortLevel: 'high' }, null), 'high', 'no model known: the top-level one');
+});
+
+test("saidEffort: the effort the start screen names beside the model", () => {
+  assert.equal(saidEffort('Opus 5.6 with medium effort'), 'medium');
+  assert.equal(saidEffort('Opus 5.6 (1M context) with xhigh effort'), 'xhigh');
+  for (const text of ['Opus 5.6', 'Haiku 5.5 with', '', undefined, null, 5]) assert.equal(saidEffort(text), null, String(text));
 });
 
 test('effortValue: a level or a finite number, else null', () => {

@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register, TurnUsage } from 'claude-code'
 
 import type { CockpitAgents, CockpitAsk, CockpitAway, CockpitCarried, CockpitContext, CockpitDeferred, CockpitDesign, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHandoff, CockpitInner, CockpitKnown, CockpitNext, CockpitNote, CockpitOptions, CockpitOwnLanding, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitSeen, CockpitSeenEntry, CockpitShells, CockpitShown, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree, OpenAtStart, CockpitHanded } from '../../types'
-import { accountFrom, effortValue, modelName, startEffort } from './account.mjs'
+import { accountFrom, effortValue, modelName, saidEffort, startEffort } from './account.mjs'
 import type { Account } from './account.mjs'
 import { NO_AGENTS, addAgent, addUse, agentName, agentTotals, agentsFrom, asksAbove, asksOwner, awayText, endAgent, idleStep, sessionsIn, isHeldFile, isJudge, isWatch, keepRunning, leftoverRows, leftoverText, nameOf, plainPath, readingJudge, readingWords, settleLeftover, shellName, shellsOf, waitAge, waitingOf, wakeText, watchText, workWords } from './agents.mjs'
 import type { Settled, Task, Work } from './agents.mjs'
@@ -1001,8 +1001,19 @@ async function readAccount($: any): Promise<void> {
   if (!same(await read($, accountAtom), value)) await update($, accountAtom, () => value)
 }
 
+/** The effort last heard, and of which model: from the start screen, which knows of `--effort` as no setting does, then from each request. It outlives a /clear, which empties the mod's state. */
+let heardEffort: { model: string; effort: string | number | null } | null = null
+let hasStepped = false
+
+/** The effort that CLAUDE_CODE_EFFORT_LEVEL holds the session to: `auto` and `unset` name none. */
+const envEffort = async ($: any) => {
+  const level = effortValue(await $.env.get('CLAUDE_CODE_EFFORT_LEVEL').catch(() => null))
+  return level === 'auto' || level === 'unset' ? null : level
+}
+
 // The session's model, and the effort the last step sent while that model
-// holds, else the one the settings keep for the model, else the top-level one.
+// holds; else the one last heard of it, the environment's or the one the
+// settings keep, for the model or for all.
 async function readEngine($: any): Promise<void> {
   let model: string | null = null
   let effort: string | number | null = null
@@ -1012,7 +1023,7 @@ async function readEngine($: any): Promise<void> {
     // The first request names it.
   }
   try {
-    effort = startEffort(await $.settings.read(), model)
+    effort = heardEffort !== null && model !== null && heardEffort.model === modelName(model) ? heardEffort.effort : ((await envEffort($)) ?? startEffort(await $.settings.read(), model))
   } catch {
     // The first request names it.
   }
@@ -2430,6 +2441,8 @@ async function holdShell($: any, e: ShellCall, next: (e: any) => Promise<any>): 
 /** A main-loop step: the model and effort its request goes out with, then the budget. */
 async function stepped($: any, e: { model: string; effort?: unknown }, isTurnsFirst: boolean): Promise<void> {
   const value = { model: e.model, effort: effortValue(e.effort) }
+  hasStepped = true
+  heardEffort = { model: modelName(e.model), effort: value.effort }
   if (!same(await read($, engineAtom), value)) await update($, engineAtom, () => value)
   await decideAtStep($, isTurnsFirst)
 }
@@ -9537,6 +9550,20 @@ export const register: Register = on => {
       </Box>
     )
   })
+
+  // The start screen names the effort the session was started at, before any request does.
+  on('ui.render', { component: 'Welcome' }, async ($, e, next) => {
+    const effort = e.props.isLive && !hasStepped ? saidEffort(e.props.model) : null
+    if (effort !== null && effort !== heardEffort?.effort) {
+      later($, async () => {
+        const model = await $.session.model()
+        if (!model || hasStepped) return
+        heardEffort = { model: modelName(model), effort }
+        if ((await read($, engineAtom)) !== null) await update($, engineAtom, now => (now === null || hasStepped ? now : { ...now, effort }))
+      })
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
 
   // The card above the input: the band is also what says how the terminal stands.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
