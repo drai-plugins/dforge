@@ -594,4 +594,17 @@ test('line: what waits here is told once the seat is decided and closed, never b
   await eachSecond(w, 10_000)
   expect(w.logs).toEqual(['1 handoff waits here · /dforge:cockpit resume'])
 })
+
+test("line: what waits here is told again after the owner's /clear, which no start follows, and after no other end", async ($, on) => {
+  const w = await sits($, on, { columns: 160, open: 'never' })
+  await eachSecond(w, 10_000)
+  const line = '1 handoff waits here · /dforge:cockpit resume'
+  expect([await seatOf(w), w.logs]).toEqual(['closed', [line]])
+  await $.session.end({ reason: 'clear', sessionId: w.sessionId, resume: { id: w.sessionId } } as any)
+  await eachSecond(w, 10_000)
+  expect(w.logs).toEqual([line, line])
+  await $.session.end({ reason: 'other', sessionId: w.sessionId, resume: { id: w.sessionId } } as any)
+  await eachSecond(w, 10_000)
+  expect(w.logs).toEqual([line, line])
+})
 const buttonsIn = async () => (await cardOf()).flat().flatMap((one: any) => (Array.isArray(one) ? [] : [one.button]))

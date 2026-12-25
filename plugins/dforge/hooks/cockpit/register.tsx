@@ -9417,6 +9417,8 @@ export const register: Register = on => {
     forgetWork()
     forgetWritten()
     if (!isOwnClear) await leaveRun($, e.reason === 'clear' || e.reason === 'resume' ? 'cleared' : 'closed').catch(() => undefined)
+    // No start follows a clear, and it takes along what the start said.
+    if (e.reason === 'clear' && !isOwnClear && isInteractive) $.clock.after(SETTLE_MS, () => void sayWaiting($, false).catch(() => undefined))
     return next(e)
   }).catch(($, e, next) => next(e))
 
