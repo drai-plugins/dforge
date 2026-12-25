@@ -24,18 +24,18 @@ planned or `done but for` an ask, each plan there with no `verify.md`, and each
 A small, obvious change (no open decision, no risk) needs no plan: build it under
 the rules, run the project's tests, say the command and its result with the word
 done, and set its design's status if it has one ([contract.md](contract.md)). One that
-turns out bigger stops and gets a plan.
+turns out bigger gets a plan.
 
 ## Rules for the build
 
 - **Build a plan where it lives.** Its `**Branch:**` line says where. When it
   names this branch, build. Else, before the first change, take
   [work-folder.md](work-folder.md), "Before you build" and "Start a build".
-- **Read a big file in the parts you need**, and not again what is already in the
-  conversation.
+- **Read a big file in the parts you need**, and not again what the
+  conversation has.
 - **Mark the phase you start**, before you read for it: end its heading with
   `(building from <sha7>)`, the commit its work starts from. The mark is not
-  committed by itself. Uncommitted changes at that moment are the owner's: log them
+  committed by itself. Uncommitted changes then are the owner's: log them
   as `Owner's files: <paths>`, ask before a phase changes one, and never stash, reset
   or clean them away.
 - **Phases in parallel** are built in order on Claude Code, and the plan's Log says
@@ -73,10 +73,11 @@ turns out bigger stops and gets a plan.
   words. A change to an asked item, an acceptance line or a design decision is
   theirs: stop and ask (in an auto run, as dforge:handoff's auto-run.md says).
 - **`Try it` phases** stop as [try-it.md](try-it.md) says.
-- **Commit each phase**, and in the same commit put `(done)` in place of the
+- **Commit each phase**, and in it put `(done)` in place of the
   mark on the phase's heading, or `(deferred <n>)` when a step is left to an item.
   Its own files alone, by name: `git add -- <files> && git commit -- <files>`. At most
-  72 characters of subject, and 3 such lines of why.
+  72 characters of subject, 3 such lines of why, and no line that names an AI or
+  links a session.
 - **Hand off instead of filling the context.** At the end of a phase, when the
   plan's sessions break there or the context is past the handoff budget: half
   the window unless the cockpit's note names another, run dforge:handoff and

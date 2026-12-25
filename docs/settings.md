@@ -54,6 +54,7 @@ This is what happens when you turn one off:
 | Defer what only you can do | An auto run stops at the first step that only you can settle, and names it. |
 | Land as agreed in the plan | The branch is kept after a run. `Merge` and `Pull request` work as ever. |
 | Hold a command to 2 minutes | A command of the main agent runs in the foreground as long as it asks to. A reviewer's is held all the same. |
+| Keep AI lines out of commits | A commit or a pull request may name an AI or link a session. On, dforge asks Claude for no such line, and a command that would write one is sent back, an agent's too. |
 | Fetch from the remote | Off by default. Turned on it runs `git fetch --quiet` at once, and then whenever the last fetch is 15 minutes old, while Repo is shown and unfolded and no turn and no auto run is on. It never asks for a password. A failure shows in Repo with Git's own words. |
 
 The page names the first two by their size in tokens, such as `Hand off at 500k`. The rows under

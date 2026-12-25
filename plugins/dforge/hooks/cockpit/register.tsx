@@ -29,6 +29,7 @@ import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, commit
 import type { Fetch, FileStat, Track } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
+import { creditIn, creditWords, messageOf } from './attribution.mjs'
 import { EARLIER, NUDGE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, backgroundWords, cannotBuild, cannotRun, checkQuestion, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
 import type { QuestionFacts, Stop } from './run.mjs'
 import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, differWords, effectiveBudget, escapeStep, givenOptions, handoffLines, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
@@ -118,7 +119,7 @@ const coveredAtom = atom({ plugin: 'dforge', key: 'covered' } as const, null as 
 const planAtom = atom({ plugin: 'dforge', key: 'plan' } as const, null as string | null)
 // Bump a tag when its value's fields change: a reload keeps the old value.
 const snapshotAtom = atom({ plugin: 'dforge', key: 'snapshot' } as const, null as CockpitSnapshot | null, { shape: 'snapshot-10' })
-const optionsAtom = atom({ plugin: 'dforge', key: 'options' } as const, { ...DEFAULT_OPTIONS } as CockpitOptions, { shape: 'options-3' })
+const optionsAtom = atom({ plugin: 'dforge', key: 'options' } as const, { ...DEFAULT_OPTIONS } as CockpitOptions, { shape: 'options-4' })
 const contextAtom = atom({ plugin: 'dforge', key: 'context' } as const, null as CockpitContext | null)
 const usageAtom = atom({ plugin: 'dforge', key: 'usage' } as const, { limits: [], hasReply: false } as CockpitUsage)
 // What the session's requests took in and put out, kept with the transcript as the handoff state is.
@@ -6060,9 +6061,33 @@ async function counted($: any, e: any, next: (e: any) => Promise<any>): Promise<
   const isStopped = isTurnLive && isLandingStep(e.command) && (isHalted || (own !== null && (await stoppedThere($, own).catch(() => false))))
   // Its turn heard of the other landing with its second request, and the first may have gone further already.
   const why = isStopped ? HALTED : own?.isBeaten && isLandingStep(e.command) ? BEATEN : await countUse($, e).catch(() => null)
+  const credit = why === null ? await creditOf($, e).catch(() => null) : null
+  if (credit !== null) {
+    acted($, 'noAttribution')
+    return { deny: creditWords(credit) }
+  }
   if (why === null) return next(e)
   acted($, 'noPush')
   return refusedInRun($, why)
+}
+
+/** The line of a commit or a pull request that this call would write and that names an AI or links a session; null for none, and with that switch off. */
+async function creditOf($: any, e: any): Promise<string | null> {
+  const message = messageOf(e)
+  if (message === null || !(await isSwitchOn($, 'noAttribution'))) return null
+  const said = creditIn(message.text)
+  if (said !== null || message.files.length === 0) return said
+  // Git Bash names a drive /d/.
+  const plain = (path: string) => slash(path).replace(/^\/([a-zA-Z])\//, '$1:/')
+  const isWhole = (path: string) => /^(?:[a-zA-Z]:)?\//.test(path)
+  const cwd = slash(await $.session.cwd())
+  const folder = message.at === null ? cwd : isWhole(plain(message.at)) ? plain(message.at) : `${cwd}/${plain(message.at)}`
+  for (const file of message.files) {
+    const read = await $.fs.read(isWhole(plain(file)) ? plain(file) : `${folder}/${plain(file)}`).catch(() => '')
+    const found = creditIn(read)
+    if (found !== null) return found
+  }
+  return null
 }
 
 /** The refusal of a call in a run: where it says to defer and the owner turned that off, what the session does in its place. */
@@ -9318,6 +9343,8 @@ export const register: Register = on => {
   // Any other call that a line of the Approvals may name, a paid tool of an MCP server before all.
   on('tool.call', ($, e, next) => (COUNTED_ABOVE.includes(e.tool) ? next(e) : counted($, e, next))).catch(($, e, next) => next(e))
 
+  // What the host asks to be written under each commit and pull request.
+  on('attribution.text', async ($, e, next) => ((await isSwitchOn($, 'noAttribution')) ? { text: '' } : next(e))).catch(($, e, next) => next(e))
   on('tool.call', { tool: 'Write' }, ($, e, next) => changeFile($, e.file_path, e, () => heardWork($, e, e.file_path, () => checkWritten($, e, next))))
   on('tool.call', { tool: 'Edit' }, ($, e, next) => changeFile($, e.file_path, e, () => heardWork($, e, e.file_path, () => checkWritten($, e, next))))
   on('tool.call', { tool: 'NotebookEdit' }, ($, e, next) => changeFile($, e.notebook_path, e, () => next(e)))

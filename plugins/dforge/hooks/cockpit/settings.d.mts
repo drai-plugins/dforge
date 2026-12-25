@@ -3,7 +3,7 @@ import type { IconSet } from './icons.mjs'
 
 export type CardKey = 'account' | 'context' | 'shells' | 'agents' | 'plans' | 'repo'
 /** What dforge does by itself and can be turned off. */
-export type Switch = 'handOff' | 'handOffInside' | 'offerHandoff' | 'keepWarm' | 'away' | 'carryOn' | 'defer' | 'land' | 'holdShell' | 'fetch'
+export type Switch = 'handOff' | 'handOffInside' | 'offerHandoff' | 'keepWarm' | 'away' | 'carryOn' | 'defer' | 'land' | 'holdShell' | 'noAttribution' | 'fetch'
 /** What it does by itself at all times. */
 export type Safety = 'checkPlan' | 'judgeReads' | 'noPush' | 'leftovers' | 'noQuestions' | 'strays' | 'secondBuild' | 'removeEnds' | 'informs' | 'waits'
 export type OlderOptions = { hidden: CardKey[]; limits: boolean; openAtStart: OpenAtStart; collapsed: CardKey[]; budget: number; fetch: boolean }

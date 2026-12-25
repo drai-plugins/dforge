@@ -166,6 +166,7 @@ export type CockpitOptions = {
   land: boolean
   /** Whether a command of the main agent is held to two minutes in the foreground. */
   holdShell: boolean
+  noAttribution: boolean
   /** Whether the cockpit fetches the branch's remote by itself, every 15 minutes. */
   fetch: boolean
 }

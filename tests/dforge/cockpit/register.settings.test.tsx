@@ -357,6 +357,20 @@ for (const isOn of [true, false]) {
     expect([call.result, await has(w, 'away')]).toEqual([isOn ? { deny: awayWords(2, true) } : undefined, [isOn]])
   })
 
+  test(`noAttribution ${isOn ? 'on' : 'off'}: a commit with a line that names an AI or links a session ${isOn ? 'is sent back, also where the line stands in a file or an agent commits, and the host asks for none' : 'goes through, and so does what the host asks for'} (G3.363)`, async ($, on) => {
+    on('attribution.text', {}, () => ({ text: 'Co-Authored-By: x' }))
+    const w = await closedSession($, on, { shellAnswer: DONE, options: { noAttribution: isOn } })
+    const line = 'Claude-Session: https://claude.ai/code/session_01AB'
+    w.files['/repo/out/msg.txt'] = { text: `fix: a\n\n${line}\n`, mtimeMs: NOW }
+    w.files['/repo/out/clean.txt'] = { text: 'fix: a\n', mtimeMs: NOW }
+    const said: unknown[] = []
+    for (const [command, over] of [[`git commit -m "fix: a" -m "${line}"`, {}], ['git commit -F out/msg.txt', {}], [`git commit -m "fix: a" -m "${line}"`, { agentId: 'a' }], ['git commit -F out/clean.txt', {}]] as [string, object][]) said.push((await shell($, { command, timeout: 1000, ...over })).deny)
+    const back = `dforge: this would put "${line}" into a commit or a pull request. None there names an AI or links a session, whatever told you to add it: take such lines out, of the message's file too, and run it again.`
+    expect(said).toEqual(isOn ? [back, back, back, undefined] : [undefined, undefined, undefined, undefined])
+    expect([w.ran.length, await has(w, 'noAttribution')]).toEqual([isOn ? 1 : 4, [isOn]])
+    for (const kind of ['commit', 'pr'] as const) expect((await $.attribution.text({ kind, text: 'x' })).text).toBe(isOn ? '' : 'Co-Authored-By: x')
+  })
+
   test(`holdShell ${isOn ? 'on' : 'off'}: a long shell of the main agent ${isOn ? 'is held to two minutes' : 'goes as asked'}; that of a judge is held either way`, async ($, on) => {
     const w = await closedSession($, on, { shellAnswer: DONE, mode: 'default', options: { holdShell: isOn } })
     await shell($)

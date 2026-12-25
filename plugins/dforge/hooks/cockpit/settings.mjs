@@ -45,7 +45,13 @@ export const MECHANISMS = Object.freeze([
       { key: 'land', name: () => 'Land as agreed in the plan', when: () => 'merge, pull request or keep the branch' },
     ],
   },
-  { group: 'Commands', rows: [{ key: 'holdShell', name: () => 'Hold a command to 2 minutes', when: () => 'a longer one goes on in the background' }] },
+  {
+    group: 'Commands',
+    rows: [
+      { key: 'holdShell', name: () => 'Hold a command to 2 minutes', when: () => 'a longer one goes on in the background' },
+      { key: 'noAttribution', name: () => 'Keep AI lines out of commits', when: () => 'and session links; pull requests too' },
+    ],
+  },
   {
     group: 'Safety',
     isAlways: true,

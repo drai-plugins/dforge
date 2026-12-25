@@ -573,7 +573,7 @@ test('options: the cards in their fixed order, the defaults, and every old key i
   assert.deepEqual(CARDS, ['account', 'context', 'shells', 'agents', 'plans', 'repo']);
   assert.deepEqual(DEFAULT_OPTIONS, {
     hidden: [], limits: true, openAtStart: 'always', collapsed: [], budget: 50, icons: 'picture', fetch: false,
-    handOff: true, handOffInside: true, offerHandoff: true, keepWarm: true, away: true, carryOn: true, defer: true, land: true, holdShell: true,
+    handOff: true, handOffInside: true, offerHandoff: true, keepWarm: true, away: true, carryOn: true, defer: true, land: true, holdShell: true, noAttribution: true,
   });
   assert.deepEqual(optionsFrom({}), DEFAULT_OPTIONS);
   const old = { cards: ['plan', 'context'], folders: ['elsewhere'], plans: 'x.md', limits: false, openAtStart: 'never', collapsed: ['log', 'context', 'phases'] };
