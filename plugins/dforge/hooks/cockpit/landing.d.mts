@@ -48,6 +48,7 @@ export type CloseLooks = { branch?: string | null; into?: string | null; doubts?
 export function closeLookWords(given: CloseLooks & { landing: 'merge' | 'pr' | 'pr-merged'; skills: string }): string
 export function isLandingStep(line: unknown): boolean
 export function addsPlaceOnly(diff: string | null | undefined): boolean
+export function plansPartOnly(diff: string | null | undefined): boolean
 export function isEvidence(report: string, path: string): boolean
 export function coversTip(head: string | null, tip: string | null, files: readonly string[] | null, folder: string): boolean
 export function isOpened(line: string | null): boolean

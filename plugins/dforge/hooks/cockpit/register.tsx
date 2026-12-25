@@ -14,7 +14,7 @@ import { CLAIMS_FOLDER, claimFrom, claimName, claimText, claimWords, isMergeStal
 import type { Claim } from './claims.mjs'
 import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
 import type { NoteGap, PlanSizes } from './handoff.mjs'
-import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseWhy, closeLookWords, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
+import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseWhy, closeLookWords, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse, plansPartOnly } from './landing.mjs'
 import type { CloseLooks, Landing } from './landing.mjs'
 import { actedFrom, checkoutName, cockpitFile, cockpitFrom, cockpitUnreadWords, copyFile, goneWords, isInUse, isOnlyStamped, joinRuns, lostWords, olderCockpit, olderUnreadWords, runsFile, runsUnreadWords, splitRuns, standIn, staysThere, withOlderCockpit } from './kept.mjs'
 import type { Joined, Origin } from './kept.mjs'
@@ -6451,11 +6451,20 @@ function offDefault(copy: any, plan: Plan | null): string | null {
   return isOnDefault(copy) ? null : 'main or master'
 }
 
-/** Whether all that is uncommitted in the plan at `path` is where dforge itself wrote that it is built: one that was committed gets these lines as its worktree is made, and that of its pull request as it is opened, and nobody commits them there. */
-async function saysPlaceOnly($: any, mainRoot: string, path: string): Promise<boolean> {
-  if (!PLAN_PATH.test(path)) return false
+const DESIGN_PATH = /^docs\/dforge\/work\/[\w.-]+\/design\.md$/
+
+/**
+ * Whether all that is uncommitted in the plan or the design at `path` is what
+ * dforge itself wrote there, for nobody commits it on the owner's branch: where
+ * the plan is built, lines that a committed one gets as its worktree is made,
+ * and that of its pull request as it is opened; or a part that was planned, in
+ * the design's roadmap.
+ */
+async function isOwnChange($: any, mainRoot: string, path: string): Promise<boolean> {
+  const isDesign = DESIGN_PATH.test(path)
+  if (!isDesign && !PLAN_PATH.test(path)) return false
   const ran = await gitAt($, mainRoot, ['--no-optional-locks', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', 'HEAD', '--', path])
-  return ran.exitCode === 0 && addsPlaceOnly(ran.stdout)
+  return ran.exitCode === 0 && (isDesign ? plansPartOnly : addsPlaceOnly)(ran.stdout)
 }
 
 /** Close's step 2 for `plan`, read in the main checkout: off its default branch, a build in hand there, tracked files changed; null when none. */
@@ -6468,7 +6477,7 @@ async function closeRefusal($: any, mainRoot: string, plan: Plan | null): Promis
   if (building !== null) return `the main checkout has a build in hand: "${building}".`
   const status = await $.vcs.status({ path: mainRoot }).catch(() => null)
   const changed: string[] = Array.isArray(status?.changes) ? status.changes.filter((one: any) => one.state !== 'untracked').map((one: any) => String(one.path)) : []
-  const isOwn = await Promise.all(changed.map(path => saysPlaceOnly($, mainRoot, path)))
+  const isOwn = await Promise.all(changed.map(path => isOwnChange($, mainRoot, path)))
   const tracked = changed.filter((_, at) => !isOwn[at])
   if (tracked.length === 0) return null
   return `the main checkout has ${tracked.length} uncommitted change${tracked.length === 1 ? '' : 's'}: ${firstOf(tracked)}.`
