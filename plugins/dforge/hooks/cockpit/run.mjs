@@ -803,6 +803,10 @@ export const landingPrompt = (planPath, landing, { rules = null, isAfterRun = fa
 export const landingAsk = (planPath, rules) =>
   `The landing of ${planPath} ended without one of the four last lines of §4 of \`${rules}\` (dforge:verifying's landing.md), or without the line that goes with it in the plan. Look at what was done and finish what is half done, as that file says; nobody is at the prompt. Then end with that line alone.`;
 
+/** What the session of a landing is asked, once, when the plan says that it landed and Git says that it did not. */
+export const landingFalse = (planPath, against, rules) =>
+  `Nothing has landed yet: ${against}, though the Landed line of ${planPath} says so. Take that line out, put back the plan's Branch and Worktree lines if they went with it, then finish the landing or end it, as \`${rules}\` (dforge:verifying's landing.md) says; nobody is at the prompt. End with one of the four last lines of its §4 alone.`;
+
 /**
  * The plan and landing of a Close prompt that merges into the main checkout,
  * by its first line; null for any other text, and for `leave the branch`.

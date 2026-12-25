@@ -1395,6 +1395,30 @@ test("landing by itself: its prompt has the whole path of the rules, for a sessi
   expect(w.prompts.at(-1)!.text).toContain(`the four last lines of §4 of \`${rules}\``)
 })
 
+/** A landing whose merge did not go, and whose plan got its line on its own branch: what its session hears. */
+async function falselyLands($: any, on: any) {
+  const w = await endsRun($, on)
+  w.branch.lacks = ['aaa1111']
+  await lands($, w, 'Landed: def5678', () => putLanded(w))
+  expect(w.prompts.at(-1)!.text).toMatch(/^Nothing has landed yet: main does not have commit aaa1111, though the Landed line of \/repo\/\S+ says so\./)
+  expect(told(w)).toEqual({ state: 'asked', by: 'merge', into: 'main' })
+  return w
+}
+
+test('landing by itself: a Landed line that Git speaks against is no landing: its session hears it once, and the branch is kept', async ($, on) => {
+  const w = await falselyLands($, on)
+  const sent = w.prompts.length
+  await lands($, w, 'Landed: def5678')
+  expect([w.prompts.length, told(w), claimOf(w)]).toEqual([sent, { ...TO_MEND('main does not have commit aaa1111, though its plan says that it has landed'), falseLine: '2026-12-22 def5678, from aaa1111' }, null])
+})
+
+test('landing by itself: once that session has merged, the plan has landed', async ($, on) => {
+  const w = await falselyLands($, on)
+  w.branch.lacks = []
+  await lands($, w, 'Landed: def5678')
+  expect([told(w), claimOf(w)]).toEqual([{ state: 'landed', by: 'merge', into: 'main' }, null])
+})
+
 test("landing by itself: a worktree whose folder went with the landing is landed all the same, by the main checkout's copy", async ($, on) => {
   const w = await reportsThere($, on)
   await lands($, w, 'Merged, and the worktree is gone.', () => {

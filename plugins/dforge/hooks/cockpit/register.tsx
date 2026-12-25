@@ -29,7 +29,7 @@ import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, commit
 import type { Fetch, FileStat, Track } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
-import { EARLIER, NUDGE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, backgroundWords, cannotBuild, cannotRun, checkQuestion, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
+import { EARLIER, NUDGE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, backgroundWords, cannotBuild, cannotRun, checkQuestion, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
 import type { QuestionFacts, Stop } from './run.mjs'
 import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, differWords, effectiveBudget, escapeStep, givenOptions, handoffLines, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
 import type { CardKey, Safety, Switch } from './settings.mjs'
@@ -6657,7 +6657,7 @@ const LAND_AGAIN = 2
 const reasonOf = (words: string): string => words.trim().replace(/\.$/, '')
 const notLanded = (why: string): LandingView => ({ state: 'not landed', why: reasonOf(why) })
 /** The same for what a session can mend, and the owner's press alone does not. */
-const toMend = (why: string): LandingView => ({ state: 'not landed', why: reasonOf(why), isMendable: true })
+const toMend = (why: string): Extract<LandingView, { state: 'not landed' }> => ({ state: 'not landed', why: reasonOf(why), isMendable: true })
 
 const isInMain = (own: Pick<OwnLanding, 'at' | 'mainRoot'>): boolean => folderKey(own.at) === folderKey(own.mainRoot)
 /** A plan as a prompt in the main checkout names it: one that a worktree built by its whole path. */
@@ -7107,6 +7107,14 @@ async function heardLanding($: any, own: OwnLanding, reason: string, answer: str
   wakeLanding($, wait)
 }
 
+/** What speaks against the plan's Landed line of a merge: the default branch here lacks the commit that it names as the branch's last. Null where it has it, for a pull request, and where Git does not say. */
+async function falseLanded($: any, own: OwnLanding, plan: Plan): Promise<string | null> {
+  const last = plan.pullRequest === null ? /\bfrom ([0-9a-f]{7,40})\b/.exec(plan.landed ?? '')?.[1] : undefined
+  if (own.by !== 'merge' || last === undefined) return null
+  const ran = await gitAt($, own.mainRoot, ['merge-base', '--is-ancestor', last, `refs/heads/${own.into}`])
+  return ran.exitCode === 1 ? `${withoutControls(own.into)} does not have commit ${last}` : null
+}
+
 /** What came of the landing's turn: the plan's own lines count first, then what the session says. */
 async function judgeLanding($: any, own: OwnLanding): Promise<void> {
   const { ended } = own
@@ -7114,7 +7122,17 @@ async function judgeLanding($: any, own: OwnLanding): Promise<void> {
   const live = await landingPlan($, own)
   if (isTurnLive || ownLanding !== own) return
   own.ended = null
-  if (live !== null && (live.plan.landed !== null || live.plan.pullRequest !== null)) return endLanding($, own, null)
+  if (live !== null && (live.plan.landed !== null || live.plan.pullRequest !== null)) {
+    const against = await falseLanded($, own, live.plan)
+    if (ownLanding !== own) return
+    if (against === null) return endLanding($, own, null)
+    const view = { ...toMend(`${against}, though its plan says that it has landed`), falseLine: live.plan.landed! }
+    if (own.isAsked || own.isTaken || !own.hasPrompt) return endLanding($, own, view)
+    own.isAsked = true
+    await showLanding($, own, { state: 'asked', by: own.by, into: own.into })
+    if (ownLanding === own && !(await submit($, landingFalse(`${own.at}/${own.path}`, against, rulesOf($)), own))) await endLanding($, own, view)
+    return
+  }
   if (own.isBeaten && own.hasPrompt) {
     own.isSent = false
     return sendLanding($, own)

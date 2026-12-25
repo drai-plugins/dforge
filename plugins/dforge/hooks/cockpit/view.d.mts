@@ -98,7 +98,7 @@ export type LandView = { kind: 'land' | 'pull request'; isUnopened?: boolean; re
 export type LandingView =
   | { state: 'landing' | 'asked' | 'moved' | 'landed'; by: LandsBy; into: string }
   | { state: 'waiting' | 'kept' | 'open'; why: string }
-  | { state: 'not landed'; why: string; isMendable?: true }
+  | { state: 'not landed'; why: string; isMendable?: true; falseLine?: string }
   /** `isUnopened`: the branch is pushed, and no request is open yet. */
   | { state: 'pull request'; isUnopened?: true }
   | { state: 'left' }

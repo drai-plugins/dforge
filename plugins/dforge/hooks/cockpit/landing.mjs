@@ -608,9 +608,11 @@ export const isOpened = line => isText(line) && /https?:\/\/\S/i.test(line) && !
  * lie on the disk; null for nothing. `before` is what was told last: it stands
  * for a copy without a report that can be read, which may be an older one, and
  * what a landing left stands while the branch may land. `answered`: how it lands
- * by its owner's word, where that is kept.
+ * by its owner's word, where that is kept. A Landed line that Git spoke against,
+ * `falseLine`, stands for no landing until another one is written.
  */
 export function landingNow(plan, report, items, before = null, answered = plan.landsBy) {
+  if (plan.landed !== null && before?.falseLine === plan.landed) return before;
   if (plan.landed !== null) return { state: 'landed', by: plan.pullRequest === null ? 'merge' : 'pull request', into: plan.from?.branch ?? 'the default branch' };
   if (plan.closed !== null) return null;
   if (plan.pullRequest !== null) return { state: 'pull request', ...(isOpened(plan.pullRequest) ? {} : { isUnopened: true }) };

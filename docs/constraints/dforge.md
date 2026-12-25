@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 575 numbers, and whoever adds or
+  test means the line here. This list holds 576 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -277,6 +277,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **D3.73** [middle] A worktree is removed only when the whole path that Git lists is the one dforge would have made; a last part of the path that fits is not enough. — test `toRemove: landed worktrees of dforge, no other`
 - **D3.77, E3.160** [high] A merge that does not go is taken back, with the files that were moved aside for it, and the owner reads what stood in its way. — test `landing by itself: why it did not land is the row's, and the plan has its buttons again` and words in `plugins/dforge/skills/planning/worktree.md`: "`git merge --abort` if one is in progress, put the copies back"
 - **D3.78, E3.180** [high] A landing counts only once it has happened: after a failed push the plan is still to land, and a session that says "Landed" is believed only when the plan has the line for it. — test `worktrees: a pull request opened and pushed shows It is merged; a failed push, and a merge Close stopped after step 1, show Merge again` and `landing by itself: a turn that says Landed without the plan's line is asked once how it ended, then counts as not landed`
+- **D3.347** [high] After a merge the plan's Landed line is held against Git: where the default branch lacks the commit that it names, nothing has landed, and the branch is kept. — test `landing by itself: a Landed line that Git speaks against is no landing: its session hears it once, and the branch is kept`
 - **D3.86** [middle] A build session reads a big file in the parts it needs, and not again what is already in the conversation. — words in `plugins/dforge/skills/using-dforge/SKILL.md`: "**Read a big file in the parts you need**"
 - **D3.87** [middle] Whoever writes code follows the project's own rules: its `CLAUDE.md`, its `AGENTS.md` and what the plan names. — words in `plugins/dforge/skills/using-dforge/SKILL.md`: "**The project's rules:** its `CLAUDE.md`, `AGENTS.md` and what the plan names."
 - **D3.89** [high] No bug is fixed before its cause is found and shown. — words in `plugins/dforge/skills/debugging/SKILL.md`: "Find the cause before you change anything. A fix without a cause is a guess"

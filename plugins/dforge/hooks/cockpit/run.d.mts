@@ -161,4 +161,5 @@ export function backgroundArgv(seen: { piece: string; mode: string | null | unde
 export type Landing = 'merge' | 'pr' | 'pr-merged'
 export function landingPrompt(planPath: string, landing: Landing, more?: { rules?: string | null; isAfterRun?: boolean; moved?: string | null; branch?: string | null }): string
 export function landingAsk(planPath: string, rules: string): string
+export function landingFalse(planPath: string, against: string, rules: string): string
 export function closeOf(text: string | null | undefined): { plan: string; landing: Landing } | null
