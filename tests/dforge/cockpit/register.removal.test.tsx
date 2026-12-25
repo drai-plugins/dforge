@@ -194,6 +194,19 @@ test('worktrees: a repository deeper in an untracked folder has a row as well, f
   expect(w.procs.find(one => one.argv.includes('ls-files'))?.argv.slice(-2)).toEqual(['--', ':(glob)**/'])
 })
 
+test('worktrees: a repository deeper in an ignored folder has a row too, and nothing that an install lays or that stands in it (F3.350)', async ($, on) => {
+  const { w, pane } = await removable($, on)
+  put(w, `${RM_FOLDER}/artifacts/framework/lib/.git/HEAD`, 'ref: refs/heads/main')
+  put(w, `${RM_FOLDER}/artifacts/framework/lib/vendor/sub/.git`, 'gitdir: ../../.git/modules/sub')
+  put(w, `${RM_FOLDER}/artifacts/framework/worktree/.git`, 'gitdir: /elsewhere')
+  put(w, `${RM_FOLDER}/node_modules/pkg/.git/HEAD`, 'x')
+  gitSays(w, { 'status ': { exitCode: 0, stdout: '!! artifacts/\0!! node_modules/\0' } })
+  await pressKey(pane, w, LOOK)
+  const text = await cardText(pane, 'repo')
+  expect(['lib/', 'worktree/', 'lib/vendor/sub/'].map(name => text.includes(`▲ artifacts/framework/${name} is a Git repository of its own`))).toEqual([true, true, false])
+  expect([text.includes('pkg'), await buttonsOf(pane, 'repo-row-')]).toEqual([false, ['Copy', 'Force remove', 'Keep it']])
+})
+
 test('worktrees: a list of such repositories that the host cut short lets nothing go (F3.349)', async ($, on) => {
   const { w, pane } = await removable($, on)
   put(w, `${RM_FOLDER}/vendor/read.txt`, 'x')

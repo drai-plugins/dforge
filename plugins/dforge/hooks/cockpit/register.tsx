@@ -7739,12 +7739,18 @@ async function recordsIn($: any, at: string, base: string): Promise<Map<string, 
 
 const isWindows = async ($: any): Promise<boolean> => String((await $.env.get('OS').catch(() => '')) || '') === 'Windows_NT'
 
-/** The bytes under an ignored entry, its files counted up to IGNORED_FILES; null for one that cannot be read. A link goes by itself, never what it leads to. */
-async function sizeOf($: any, path: string, isFolder: boolean): Promise<{ bytes: number | null; isOver: boolean }> {
+/**
+ * The bytes under an ignored entry, its files counted up to IGNORED_FILES; null
+ * for one that cannot be read. A link goes by itself, never what it leads to.
+ * `checkouts`: the folders deeper in it, as far as those files go, that have a
+ * `.git` of their own, and none of what stands in one of them.
+ */
+async function sizeOf($: any, path: string, isFolder: boolean): Promise<{ bytes: number | null; isOver: boolean; checkouts: string[] }> {
+  const checkouts: string[] = []
   const own = await $.fs.stat(path).catch(() => null)
-  if (own === null || own.isLink || !isFolder) return { bytes: own === null ? null : own.isLink ? 0 : own.size, isOver: false }
+  if (own === null || own.isLink || !isFolder) return { bytes: own === null ? null : own.isLink ? 0 : own.size, isOver: false, checkouts }
   const top = await $.fs.list(path).catch(() => null)
-  if (top === null) return { bytes: null, isOver: false }
+  if (top === null) return { bytes: null, isOver: false, checkouts }
   let bytes = 0
   let files = 0
   const folders = [path]
@@ -7752,17 +7758,19 @@ async function sizeOf($: any, path: string, isFolder: boolean): Promise<{ bytes:
     const some = folders.splice(0, LISTS_AT_ONCE)
     const lists = await Promise.all(some.map(dir => (dir === path ? top : $.fs.list(dir).catch(() => []))))
     for (const [at, list] of lists.entries()) {
+      const dir = some[at]!
+      if (dir !== path && list.some((one: { name: string }) => one.name === '.git') && !checkouts.some(other => dir.startsWith(other))) checkouts.push(`${dir}/`)
       for (const one of list) {
-        if (one.kind === 'dir') folders.push(`${some[at]}/${one.name}`)
+        if (one.kind === 'dir') folders.push(`${dir}/${one.name}`)
         else {
           files += 1
           bytes += one.size ?? 0
-          if (files > IGNORED_FILES) return { bytes, isOver: true }
+          if (files > IGNORED_FILES) return { bytes, isOver: true, checkouts }
         }
       }
     }
   }
-  return { bytes, isOver: false }
+  return { bytes, isOver: false, checkouts }
 }
 
 /** What git said of a call that failed, in its own words. */
@@ -7833,7 +7841,7 @@ async function deeperIn($: any, folder: string, loose: readonly string[]): Promi
 /**
  * The checkouts inside a worktree: every other worktree of the repository that
  * stands in it, and of `names`, the entries that the list gives, each folder
- * with a `.git` of its own. Nothing is searched any deeper, a link is not
+ * with a `.git` of its own. Nothing is searched any deeper here, a link is not
  * followed, and what an install lays is not looked at. Rejects when git does not say.
  */
 async function innerOf($: any, folder: string, names: readonly string[]): Promise<CockpitInner[]> {
@@ -7897,15 +7905,24 @@ async function seeIn($: any, one: CockpitRemoval): Promise<{ kind: 'held'; sessi
   const { status: found, ignored: names } = statusFrom(ran.stdout)
   const { made, named, more } = ignoredIn(names)
   const weigh = (name: string) => sizeOf($, `${folder}/${name.replace(/\/$/, '')}`, name.endsWith('/'))
-  const sized = (list: readonly string[]): Promise<CockpitSeenEntry[]> => Promise.all(list.map(async name => ({ name, ...(await weigh(name)) })))
+  const sizeIn = async (name: string) => {
+    const { bytes, isOver } = await weigh(name)
+    return { bytes, isOver }
+  }
+  const sized = (list: readonly string[]): Promise<CockpitSeenEntry[]> => Promise.all(list.map(async name => ({ name, ...(await sizeIn(name)) })))
   const shown = new Set(found.filter(one => one.state === 'untracked').slice(0, NAMED).map(one => one.path))
-  const status = await Promise.all(found.map(async one => (shown.has(one.path) ? { ...one, ...(await weigh(one.path)) } : one)))
+  const status = await Promise.all(found.map(async one => (shown.has(one.path) ? { ...one, ...(await sizeIn(one.path)) } : one)))
   const missing = await notBrought($, folder, piece, [...found.map(({ path }) => path), ...names]).catch((error: unknown) => {
     throw unread(String((error as Error)?.message ?? error))
   })
   const deeper = await deeperIn($, folder, found.map(one => one.path))
-  const inner = await innerOf($, folder, [...new Set([...named, ...made, ...shown, ...deeper])])
-  const seen: CockpitSeen = { status, ignored: await sized(named), made: await sized(made), more, missing, inner, sessions: who === null ? null : who.background, branch, stays: await branchStays($, one), ...((await isWindows($)) ? {} : { isUnseen: true }) }
+  // Git lists none that stands deeper in what it ignores: the reading of the sizes comes by it.
+  const looked = names.filter(name => named.includes(name) || (name.endsWith('/') && !made.includes(name)))
+  const weighed = new Map(await Promise.all(looked.map(async name => [name, await weigh(name)] as const)))
+  const laid = [...weighed.values()].flatMap(one => one.checkouts.map(path => path.slice(folder.length + 1)))
+  const inner = await innerOf($, folder, [...new Set([...named, ...made, ...shown, ...deeper, ...laid])])
+  const ignored = named.map(name => ({ name, bytes: weighed.get(name)!.bytes, isOver: weighed.get(name)!.isOver }))
+  const seen: CockpitSeen = { status, ignored, made: await sized(made), more, missing, inner, sessions: who === null ? null : who.background, branch, stays: await branchStays($, one), ...((await isWindows($)) ? {} : { isUnseen: true }) }
   return { kind: 'seen', seen, changed: null }
 }
 const seeFailed = (error: unknown): { kind: 'failed'; words: string } => ({ kind: 'failed', words: firstLine((error as Error)?.message ?? error) || 'it stopped.' })
