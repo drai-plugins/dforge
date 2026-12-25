@@ -8,7 +8,7 @@ import type { Given, Branch, File, Surface, World } from './register.fixture'
 import {
   NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, FINISHED_REPORT, FAILED_GATE, BUILT, CLOSED, HALF_BUILT, ON_CI, PARALLEL, UNMARKED, OTHER, OLDER,
   REWORK, THIRTY, D1, NOTE, REPORT, SECOND, HOME, ACCOUNT_FILE, SESSION_REPO, detect, status, CLEAN, world, START, TURN, STEP, stepTurn, clock,
-  sessionStart, turnEnd, run, PANE, SURFACES, WIDTHS, real, runsIn, words, childrenOf, CARD_KEYS, rowsOf, itemRowsOf, rowText, headline, label, headerText, place, opened,
+  cardText, sessionStart, turnEnd, run, PANE, SURFACES, WIDTHS, real, runsIn, words, childrenOf, CARD_KEYS, rowsOf, itemRowsOf, rowText, headline, label, headerText, place, opened,
   expectState, start, onPlan, HOUR, limitsOf, KEPT_EFFORT, closedPlans, spawns, uses, ends, background, leaves, taskEnds, expectSettings, moved, shownTitle,
   past, CSV, mainStep, MINUTE, opens, DONE, shellWrites, ownerTypes, NEXT_PROMPT, READY, QUESTION, record, prompts, SETTLE, runSession, says,
   turn, builds, picks, isSentBack, started, answered, asked, AWAY_LINE, CI, changed, askText, named, REASON, withChoices, MIDWAY, RUN, paneOf,
@@ -201,6 +201,14 @@ for (const surface of SURFACES) {
     world(on, { files: { [D1]: THIRTY } })
     await start($, surface)
     await expectState($, surface, 'C10b', cards => cards.filter(card => card.title === 'Plans'))
+  })
+
+  test(`Plans on ${surface}: plans in docs/dforge/plans in a form that is not read are counted (B3.364)`, async ($, on) => {
+    world(on, { files: { 'docs/dforge/plans/2026-09-07-a.md': '# A plan\n\n**Goal:** x\n', 'docs/dforge/plans/2026-09-08-b.md': '# B plan\n', 'docs/dforge/plans/completed.md': '# Done\n' } })
+    await start($, surface)
+    const pane = await $.ui.mount({ ...PANE(80), surface })
+    expect(await cardText(pane, 'plans')).toContain('2 plans in docs/dforge/plans are not read')
+    await pane.unmount()
   })
 
   test(`C11 on ${surface}: plans left in docs/plans are named`, async ($, on) => {

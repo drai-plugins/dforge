@@ -110,6 +110,7 @@ export function pieceName(path: string): string
 export type Listed = { folder: string; files: readonly { name: string; mtimeMs: number }[]; heads?: Record<string, string> }
 type At = { path: string; mtimeMs: number }
 export type Piece = { name: string; plan: At | null; note: At | null; report: At | null; isOld: boolean }
+export function unreadIn(listing: { files: readonly { name: string }[]; heads?: Record<string, string> }): number
 export function piecesIn(listings: readonly Listed[]): Piece[]
 export function sessionOf(sessions: Session[], current: Current): (Session & { of: number }) | null
 export function parseHandoff(text: string): Handoff | null

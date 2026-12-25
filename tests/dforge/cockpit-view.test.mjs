@@ -12,7 +12,7 @@ import { cellWidth, withoutControls } from '../../plugins/dforge/hooks/cockpit/m
 import { pickKey } from '../../plugins/dforge/hooks/cockpit/deferred.mjs';
 import { ICONS, SETS, iconsOf, setOn } from '../../plugins/dforge/hooks/cockpit/icons.mjs';
 import LAYOUT, { mockOf } from './cockpit/mockups.fixture.mjs';
-import { parsePlan, parseReport, placeOf, stuckOf, stuckWords, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
+import { parsePlan, parseReport, placeOf, stuckOf, stuckWords, unreadIn, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { PALETTES, paint, paletteFor } from '../../plugins/dforge/hooks/cockpit/palette.mjs';
 import { repoFrom, trackFrom } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { statusText } from '../../plugins/dforge/hooks/cockpit/run.mjs';
@@ -374,6 +374,15 @@ test('the worst case: a long title, 11 phases, a long branch', () => {
     header: header(1, 3, width),
     cards: [planOf('C10', width, { others: 1 }), repo(width, LONG_BRANCH)],
   }));
+});
+
+test('Plans with no open plan says how many plans in docs/dforge/plans are in a form that is not read, and names a run whose plan file is gone, with its button (B3.364, F3.365)', () => {
+  const said = over => rowTexts(noPlansCard({ oldPlans: 0, ...over }, 60)).join(' ').replace(/ +/g, ' ');
+  assert.match(said({ unread: 12 }), /▲ 12 plans in docs\/dforge\/plans are not read: no \*\*Asked:\*\* line near the top\./);
+  assert.match(said({ unread: 1 }), /1 plan in docs\/dforge\/plans is not read/);
+  assert.match(said({ lostRun: { name: 'export-csv', isOn: true } }), /▲ The auto run of "export-csv" goes on, and its plan file is gone\. .*\[ Stop \]/);
+  assert.match(said({ lostRun: { name: 'export-csv', isOn: false } }), /has stopped, and its plan file is gone\. .*\[ Dismiss \]/);
+  assert.deepEqual(unreadIn({ files: ['2026-09-07-a.md', '2026-09-07-b.md', '2026-09-07-b.handoff.md', '2026-09-07-c.md', '2026-09-07-d.md', 'completed.md'].map(name => ({ name })), heads: { '2026-09-07-b.md': '# B\n\n**Asked:** 1. x\n', '2026-09-07-c.md': '# Verification: B\n' } }), 2);
 });
 
 test('plans left in docs/plans are named', () => {

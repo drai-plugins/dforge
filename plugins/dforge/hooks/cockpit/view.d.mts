@@ -72,12 +72,14 @@ export function contextCard(input: { context: ContextReading | null; effective: 
 export function shellsCard(input: CockpitShells & { kept: number; now: number; isCollapsed: boolean }, width: number, ic?: IconsOfSet): Card | null
 export function agentsCard(input: { totals: AgentTotals; now: number; kept?: number; isAlone?: boolean; isCollapsed?: boolean }, width: number, ic?: IconsOfSet): Card
 /** What stands in Plans beside the plan's own facts (status.d.mts). */
-export type PlansFacts = StatusFacts & { isNoteStale?: boolean; reportPath?: string | null; isCollapsed?: boolean; isWhole?: boolean; noteEnd?: NoteEnd; others?: number; next?: NextStep | null; landings?: readonly OtherLanding[]; designs?: readonly CockpitDesign[] }
+export type PlansFacts = StatusFacts & { isNoteStale?: boolean; reportPath?: string | null; isCollapsed?: boolean; isWhole?: boolean; noteEnd?: NoteEnd; others?: number; next?: NextStep | null; landings?: readonly OtherLanding[]; designs?: readonly CockpitDesign[]; lostRun?: LostRun | null }
+/** A run whose plan file is gone: its plan's name, and whether it goes on. */
+export type LostRun = { name: string; isOn: boolean }
 export function plansCard(input: PlansFacts, width: number, ic?: IconsOfSet): Card
 export function leftWords(plan: Plan): string
 export function askFocus(ask: CockpitAsk): string
 export function askRows(ask: CockpitAsk, width: number, ic?: IconsOfSet): Run[][]
-export function noPlansCard(input: { oldPlans: number; others?: number; next?: NextStep | null; landings?: readonly OtherLanding[]; deferred?: DeferredCount | null; designs?: readonly CockpitDesign[]; notPlanned?: string | null }, width: number, ic?: IconsOfSet): Card
+export function noPlansCard(input: { oldPlans: number; unread?: number; lostRun?: LostRun | null; others?: number; next?: NextStep | null; landings?: readonly OtherLanding[]; deferred?: DeferredCount | null; designs?: readonly CockpitDesign[]; notPlanned?: string | null }, width: number, ic?: IconsOfSet): Card
 export function handoffPages(n: number): number
 export function handoffsCard(input: { notes: readonly Pick<CockpitNote, 'path' | 'name' | 'step' | 'plan' | 'mtimeMs' | 'isQuestions'>[]; page: number; usedPlan: string | null; canResume: boolean; now: number }, width: number, ic?: IconsOfSet): Card
 export const HANDOFFS_LIST: string

@@ -202,6 +202,8 @@ export type CockpitSnapshot = {
   designs: CockpitDesign[]
   /** The dforge plans left in docs/plans, counted when those two hold none. */
   oldPlans: number
+  /** Those in docs/dforge/plans in a form that is not read, counted when no plan is. */
+  unread: number
   /** The shown plan or its folder could not be read: the reading is the last one. */
   isStale: boolean
 }

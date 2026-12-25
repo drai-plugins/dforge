@@ -23,7 +23,7 @@ import type { IconSet } from './icons.mjs'
 import { kTokens, withoutControls } from './meter.mjs'
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows, titleRow } from './pages.mjs'
 import { APP, paint, paletteFor } from './palette.mjs'
-import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver } from './model.mjs'
+import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
 import type { GoodReport, Plan, Report, Stands } from './model.mjs'
 import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, committedArgs, committedFrom, fetchFrom, fetchHeadPaths, fetchWords, gitDirOf, ignoredIn, recordedFolder, repoFrom, statusFrom, trackFrom, unlandedFrom, unreadArgs } from './repo.mjs'
 import type { Fetch, FileStat, Track } from './repo.mjs'
@@ -118,7 +118,7 @@ const seatAtom = atom({ plugin: 'dforge', key: 'seat' } as const, 0)
 const coveredAtom = atom({ plugin: 'dforge', key: 'covered' } as const, null as string | null)
 const planAtom = atom({ plugin: 'dforge', key: 'plan' } as const, null as string | null)
 // Bump a tag when its value's fields change: a reload keeps the old value.
-const snapshotAtom = atom({ plugin: 'dforge', key: 'snapshot' } as const, null as CockpitSnapshot | null, { shape: 'snapshot-10' })
+const snapshotAtom = atom({ plugin: 'dforge', key: 'snapshot' } as const, null as CockpitSnapshot | null, { shape: 'snapshot-11' })
 const optionsAtom = atom({ plugin: 'dforge', key: 'options' } as const, { ...DEFAULT_OPTIONS } as CockpitOptions, { shape: 'options-4' })
 const contextAtom = atom({ plugin: 'dforge', key: 'context' } as const, null as CockpitContext | null)
 const usageAtom = atom({ plugin: 'dforge', key: 'usage' } as const, { limits: [], hasReply: false } as CockpitUsage)
@@ -750,6 +750,17 @@ async function countOldPlans($: any, at: string): Promise<number> {
   }
 }
 
+/** The plans in docs/dforge/plans that an earlier dforge, or another program, wrote in a form that is not read. */
+const countUnread = async ($: any, at: string): Promise<number> => {
+  const files = (await $.fs.list(`${at}/${PLANS_FOLDER}`).catch(() => [])).filter((one: any) => one.kind === 'file')
+  const heads = Object.fromEntries(await Promise.all(files.filter((one: any) => one.name.endsWith('.md')).map(async (one: any) => [one.name, await textOf($, `${at}/${PLANS_FOLDER}/${one.name}`, one.mtimeMs).catch(() => '')])))
+  return unreadIn({ files, heads })
+}
+
+/** The run of this checkout whose plan file is gone: nothing else in Plans says that it is on, and ends it. */
+const lostRunOf = (shownRun: CockpitShownRun | null, snapshot: CockpitSnapshot | null): { name: string; isOn: boolean } | null =>
+  shownRun === null || snapshot === null || snapshot.isStale || shownRun.run.state === 'finished' || snapshot.plans.includes(shownRun.run.plan) ? null : { name: pieceName(shownRun.run.plan), isOn: isUnderWay(shownRun.run) }
+
 /**
  * The designs in these folders that no plan takes up yet, the newest first.
  * None in a linked worktree: one plan is built there, and a part is planned
@@ -776,7 +787,7 @@ async function readDesigns($: any, at: string, listings: Listing[], failed: Set<
   return found.flat().sort((a, b) => b.mtimeMs - a.mtimeMs)
 }
 
-const EMPTY = (oldPlans: number, notes: CockpitNote[] = [], designs: CockpitDesign[] = []): CockpitSnapshot => ({ plans: [], shown: null, notes, designs, oldPlans, isStale: false })
+const EMPTY = (oldPlans: number, unread: number, notes: CockpitNote[] = [], designs: CockpitDesign[] = []): CockpitSnapshot => ({ plans: [], shown: null, notes, designs, oldPlans, unread, isStale: false })
 
 /**
  * Reads the pieces of work, docs/dforge/work and docs/dforge/plans under the
@@ -815,7 +826,7 @@ async function readFolders($: any, no: number, isForced: boolean, known: Cockpit
   }
   const own = await writtenAs($, `${at}/${ROOT_NOTE}`)
   if (lost.has(WORK_FOLDER) && lost.has(PLANS_FOLDER)) {
-    await keep(EMPTY(await countOldPlans($, at), await readNotes($, at, [], [], own, new Set())))
+    await keep(EMPTY(await countOldPlans($, at), 0, await readNotes($, at, [], [], own, new Set())))
     return
   }
   // The listing is compared before any text is looked at: most ticks end here.
@@ -863,12 +874,12 @@ async function readFolders($: any, no: number, isForced: boolean, known: Cockpit
   const started = await cockpitAt($, at).then(({ plan }) => plan, () => before?.shown?.path)
   const path = [chosen, started].find(one => one && plans.includes(one)) ?? plans[0]
   if (path === undefined) {
-    await keep(EMPTY(found.length > 0 ? 0 : await countOldPlans($, at), notes, designs), readAs)
+    await keep(EMPTY(found.length > 0 ? 0 : await countOldPlans($, at), found.length > 0 ? 0 : await countUnread($, at), notes, designs), readAs)
     return
   }
   const one = open.find(plan => plan.path === path)
   if (one === undefined) {
-    await keep({ plans, shown: { ...unread!, error: 'unreadable' }, notes, designs, oldPlans: 0, isStale: true }, readAs)
+    await keep({ plans, shown: { ...unread!, error: 'unreadable' }, notes, designs, oldPlans: 0, unread: 0, isStale: true }, readAs)
     return
   }
   const { mtimeMs, plan, text, note: noteFile, report, reportPath } = one
@@ -877,7 +888,7 @@ async function readFolders($: any, no: number, isForced: boolean, known: Cockpit
   const lastNote = before?.shown?.path === path ? before.shown.note : null
   const note = noteText === null ? lastNote : parseHandoff(noteText)
   const shown: CockpitShown = { path, mtimeMs, plan, choices: choicesOf(text), error: null, note, ...(noteText === null ? { isNoteStale: true } : {}), report, reportPath, stands: await standsAt($, at, plan, branch) }
-  await keep({ plans, shown, notes, designs, oldPlans: 0, isStale: noteText === null }, readAs)
+  await keep({ plans, shown, notes, designs, oldPlans: 0, unread: 0, isStale: noteText === null }, readAs)
 }
 
 /** A plan that is over for the run it had: why, and whether it is closed, by its line or a clean report. */
@@ -2824,6 +2835,7 @@ async function glanceNow($: any): Promise<{ facts: GlanceFacts; shelf: Shelf }> 
   const facts: GlanceFacts = {
     shown: shown === null || shelf.isList ? null : { ...shown, deferred: deferredCount(groups, piece), noteEnd: shelf.noteEnd },
     fails: snapshot === null ? 'reading' : null,
+    lostRun: lostRunOf(shownRun, snapshot),
     hand: hand.words === null && !hand.isWriting && hand.lacks === null ? null : { ...hand, hasButton: hasHandButton(hand, shownRun) },
     waiting,
     next: shelf.next,
@@ -8891,7 +8903,8 @@ function shelfOf({ snapshot, shownRun, step, list, isNew, canResume, took, worke
   // A run goes its own way from the step its last session ended with.
   const due = usedPlan === null ? step : null
   const resumes = new Map<string, Resumed>()
-  const isDue = shown === null ? due === null : isNew && run === null && due === null && notes.length > 1
+  // A run whose plan file is gone has its row, and the button that ends it, before any note.
+  const isDue = shown === null ? due === null && lostRunOf(shownRun, snapshot) === null : isNew && run === null && due === null && notes.length > 1
   if (notes.length > 0 && (list ?? isDue)) {
     for (const note of notes) if (canResume && (note.plan === null || note.plan !== usedPlan)) resumes.set(notes.length === 1 ? '' : note.path, resumedNote(root, note))
     return { isList: true, usedPlan, noteEnd: null, others: 0, next: null, resumes }
@@ -9920,7 +9933,7 @@ export const register: Register = on => {
           : shelf.isList
             ? handoffsCard({ notes: snapshot.notes, page, usedPlan: shelf.usedPlan, canResume: hasPrompt, now: minute }, width, ic)
             : shown === null
-              ? noPlansCard({ oldPlans: snapshot.oldPlans, others, next, landings: landed, deferred, designs, notPlanned: designing.said }, width, ic)
+              ? noPlansCard({ oldPlans: snapshot.oldPlans, unread: snapshot.unread, lostRun: lostRunOf(shownRun, snapshot), others, next, landings: landed, deferred, designs, notPlanned: designing.said }, width, ic)
               : plansCard(
                 {
                   ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, starts, worker }),
@@ -9928,6 +9941,7 @@ export const register: Register = on => {
                   reportPath: shown.reportPath,
                   isCollapsed: isFolded('plans'),
                   isWhole,
+                  lostRun: lostRunOf(shownRun, snapshot),
                   landings: landed,
                   deferred,
                   designs,

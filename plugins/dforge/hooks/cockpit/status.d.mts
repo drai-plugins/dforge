@@ -77,6 +77,8 @@ export function deferredWords(count: DeferredCount): string
 export type GlanceFacts = {
   shown?: (StatusFacts & { noteEnd?: NoteEnd }) | null
   fails?: 'reading' | 'broken' | null
+  /** A run whose plan file is gone (view.d.mts). */
+  lostRun?: { name: string; isOn: boolean } | null
   hand?: Hand | null
   waiting?: CockpitWaiting | null
   next?: NextStep | null

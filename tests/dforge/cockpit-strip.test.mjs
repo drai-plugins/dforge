@@ -356,3 +356,9 @@ test('nothing reaches the card with its control characters (G3.89)', () => {
     { shown: null, ...PAST, hand: { ...HAND, lacks: bad('asks') } },
   ]) assert.doesNotMatch(stripRows(glanceOf({ ...facts, ...over }), { columns: 200, maxRows: 4 }).map(textOf).join(''), /[\u0000-\u001f‮]|\[31m/, JSON.stringify(over).slice(0, 80));
 });
+
+test('the card above the input names a run whose plan file is gone, with Stop while it goes on (F3.365)', () => {
+  const said = isOn => glanceOf({ ...PAUSED, shown: null, lostRun: { name: 'export-csv', isOn } });
+  assert.deepEqual([said(true).says.words, said(true).press], ['The auto run of "export-csv" goes on, and its plan file is gone.', 'Stop']);
+  assert.deepEqual([said(false).says.words, said(false).press], ['The auto run of "export-csv" has stopped, and its plan file is gone.', 'Open']);
+});

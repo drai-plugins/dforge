@@ -596,6 +596,10 @@ export function piecesIn(listings) {
   });
 }
 
+/** How many plans lie in plans/ in a form that is not read: Markdown with a date before its name that is no plan of dforge, no note, no mockup and no report. */
+export const unreadIn = ({ files, heads = {} }) =>
+  files.filter(({ name }) => /^\d{4}-\d{2}-\d{2}-.+\.md$/.test(name) && !/\.(?:handoff|verify|mockups)\.md$/.test(name) && !isPlan(name, heads[name] ?? '') && !/^\uFEFF?# Verification:/.test(heads[name] ?? '')).length;
+
 // A piece's folder begins with its date, and mostly its time: no part of its name to a reader.
 const withoutDate = name => name.replace(/^\d{4}-\d{2}-\d{2}-(?:\d{4}-)?(?=.)/, '');
 

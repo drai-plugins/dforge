@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 591 numbers, and whoever adds or
+  test means the line here. This list holds 593 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -170,6 +170,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **B3.340** [high] A plan that is built in a worktree is shown and refused as built there also in a checkout whose copy of it, committed earlier, does not say so. — test `worktrees: a plan committed before its worktree was made stands in another one without a word of where: it is shown as built there, and no run of it starts (B3.340)`
 - **B3.341** [middle] No background session starts for a plan that has its report, for its run would start nothing and the session would stand there with no work. — test `worktrees: no background session starts for a plan that has its report, as one landed by half: the words say so; one whose report is cut off gets its session (B3.341)`
 - **B3.358** [middle] A note beside a design is offered no more once a part of that design was planned after it, even where nobody deleted it: its next step is done, and Resume would do it again. One written since, and open questions, stay. — test `notes: a design that went on into plans after the note leaves it behind; a note written since, and questions, stay (B3.358)` and `notes: one beside a design is offered no more once a part of that design is planned; written anew, it is (B3.358)`
+- **B3.364** [middle] Plans that lie in `docs/dforge/plans/` in a form that is not read are counted where no plan is open: nobody takes a project with work in it for an empty one. — test `Plans with no open plan says how many plans in docs/dforge/plans are in a form that is not read, and names a run whose plan file is gone, with its button (B3.364, F3.365)`
 
 ## Planning
 
@@ -440,6 +441,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **F3.350** [high] A repository that stands deeper in a folder that Git ignores has its row too, as far as the first 20,000 files of that folder go; one in what an install or a build lays has none. — test `worktrees: a repository deeper in an ignored folder has a row too, and nothing that an install lays or that stands in it (F3.350)`
 - **F3.351** [middle] A sound or a picture goes into a game without a package, for the program packs a GLB alone; its source and licence are noted beside it. — words in `plugins/dforge/skills/game-asset-vendoring/SKILL.md`: "A package holds one GLB and nothing else"
 - **F3.352** [middle] A command that fills the machine or measures time waits its turn also where no plan marks it. — words in `plugins/dforge/skills/using-dforge/SKILL.md`: "waits its turn among all sessions"
+- **F3.365** [middle] A run whose plan file was deleted or renamed stays in sight, with the button that ends it, for a run that nobody sees cannot be stopped by a press. — test `Plans: a run that goes on and whose plan file was deleted is named, with the button that ends it (F3.365)`
 
 ## The cockpit
 

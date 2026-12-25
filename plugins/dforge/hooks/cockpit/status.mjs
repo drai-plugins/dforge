@@ -339,8 +339,9 @@ function dutySays({ isWriting, lacks, past }) {
 }
 
 /** No plan on show: what the first line says in its place, and the button for it. */
-function ofNone({ fails, duty, step, notes, landings, deferred, designs }) {
+function ofNone({ fails, lostRun, duty, step, notes, landings, deferred, designs }) {
   if (fails !== null) return { says: FAILS[fails], press: null };
+  if (lostRun !== null) return { says: says(`The auto run of "${lostRun.name}" ${lostRun.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, 'A run without its plan file.', tone('yellow')), press: lostRun.isOn ? 'Stop' : 'Open' };
   if (duty !== null) return { says: dutySays(duty), press: duty.press };
   if (step !== null) return { says: NO_PLAN, press: 'Resume', near: step };
   if (notes.length > 1) return { says: says(`${notes.length} handoffs to choose from`, `${notes.length} handoffs`, { bold: true }), press: 'Handoffs', near: [...new Set(notes.map(one => one.name))].join(' · ') };
@@ -421,7 +422,7 @@ function branchOf({ branch = null, revision = null, track = null }) {
   return { name: branch ?? `@${revision.slice(0, 7)}`, track: isTracked ? { ahead: track.ahead, behind: track.behind } : null };
 }
 
-const NO_GLANCE = { shown: null, fails: null, hand: null, waiting: null, next: null, notes: [], items: [], left: [], landings: [], deferred: null, designs: 0, account: null, engine: null, limits: [], hasReply: false, showLimits: true, context: null, effective: 0, repo: null, hidden: [], now: 0 };
+const NO_GLANCE = { shown: null, fails: null, lostRun: null, hand: null, waiting: null, next: null, notes: [], items: [], left: [], landings: [], deferred: null, designs: 0, account: null, engine: null, limits: [], hasReply: false, showLimits: true, context: null, effective: 0, repo: null, hidden: [], now: 0 };
 
 /**
  * What the card above the input says, for stripRows to lay out: the plan on

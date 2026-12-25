@@ -870,15 +870,20 @@ export function plansCard(input, width, ic = iconsOf()) {
   if (next !== null) rows.push(...nextRows(next, width, ic));
   rows.push(...reportedRows(countsOf(facts, shown), width, ic));
   // The status's own button opens the list already: a card has one for it.
-  const beside = [...otherLandingRows(landings, width, ic, shown?.title), ...(status.buttons.includes('Deferred') ? [] : deferredRows(deferred, width, ic)), ...designRows({ designs, isBeside: true }, width, ic)];
+  const beside = [...lostRunRows(facts.lostRun ?? null, width), ...otherLandingRows(landings, width, ic, shown?.title), ...(status.buttons.includes('Deferred') ? [] : deferredRows(deferred, width, ic)), ...designRows({ designs, isBeside: true }, width, ic)];
   if (beside.length > 0) rows.push(rule('magenta', width), ...beside);
   return card('plans', plansHead(status, facts, width, ic), rows, width, COLORS.plans, ic('plans'));
 }
 
-/** The Plans card with no open plan, naming plans left in docs/plans; `notPlanned`: why a design's Plan sent nothing; the rest as plansCard's. */
-export function noPlansCard({ oldPlans, others = 0, next = null, landings = [], deferred = null, designs = [], notPlanned = null }, width, ic = iconsOf()) {
-  const rows = [[dim('Say what you want to build.')]];
+/** The run of a plan whose file is gone, which no row of a plan stands for: its name, and the button that ends it. */
+const lostRunRows = (lost, width) =>
+  lost === null ? [] : [...saidRows('▲ ', loud('yellow'), `The auto run of "${lost.name}" ${lost.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, width), ...keyRows([button(lost.isOn ? 'Stop' : 'Dismiss')], width)];
+
+/** The Plans card with no open plan, naming plans left in docs/plans, and those of another form in docs/dforge/plans; `lostRun`: a run whose plan file is gone; `notPlanned`: why a design's Plan sent nothing; the rest as plansCard's. */
+export function noPlansCard({ oldPlans, unread = 0, lostRun = null, others = 0, next = null, landings = [], deferred = null, designs = [], notPlanned = null }, width, ic = iconsOf()) {
+  const rows = lostRun === null ? [[dim('Say what you want to build.')]] : lostRunRows(lostRun, width);
   if (oldPlans > 0) rows.push(...saidRows('▲ ', loud('yellow'), `${counted(oldPlans, 'plan')} in docs/plans ${oldPlans === 1 ? 'is' : 'are'} not read: dforge reads docs/dforge only.`, width));
+  if (unread > 0) rows.push(...saidRows('▲ ', loud('yellow'), `${counted(unread, 'plan')} in docs/dforge/plans ${unread === 1 ? 'is' : 'are'} not read: no **Asked:** line near the top.`, width));
   const beside = [...designRows({ designs, said: notPlanned }, width, ic), ...otherLandingRows(landings, width, ic), ...(others > 0 ? othersRows(others, width, ic) : []), ...deferredRows(deferred, width, ic)];
   if (beside.length > 0) rows.push(rule('magenta', width), ...beside);
   if (next !== null) rows.push(...nextRows(next, width, ic));

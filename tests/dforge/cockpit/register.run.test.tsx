@@ -18,7 +18,7 @@ import {
   OLD_SAID, oldAsked, OLD_OPTIONS, ASIDE, oldRunSession, settles, WAY, EARLIER, UNHEARD, SESSION_DONE, GO_ON, bare, closedSession, stopRowsOf, HEX, WHERE_NOTE, next,
   OTHER_REPORT, CLOSED_OTHER, OVER, OVERS, changes, CI_WATCH, starts, reports, edits, DONE_TOO, PIECE_TEXT, sizesOf, onPiece, buildsPhase, tooBig,
   uncommitted, writesWhole, MEND, NAMES_FILE, cutTurn, cutRun, STARTS_INSIDE, NOT_KNOWN, commits, attended, notes, without, asks, closes, told, UNPLACED,
-  set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, runsOf, setPicked, setSizes, KEEPS_FETCH, DAY, eachSecond, optionsSet, NO_STEP, NEXT_START, cardText,
+  set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, runsOf, setPicked, setSizes, KEEPS_FETCH, DAY, eachSecond, optionsSet, NO_STEP, NEXT_START, cardText, pressKey,
 } from './register.fixture'
 
 
@@ -3003,5 +3003,24 @@ for (const [name, plan, given, isTold] of [
   test(`the auto run: a plan ${name}`, async ($, on) => {
     const w = await started($, on, { files: { [D1]: plan }, ...given })
     expect([w.prompts.length, prompts(w)[0]!.startsWith(START_PROMPT), prompts(w)[0]!.includes(MAKE_BRANCH())]).toEqual([1, true, isTold])
+  })
+}
+
+for (const [what, over, says, key] of [
+  ['goes on', {}, 'goes on, and its plan file is gone', 'run-stop'],
+  ['has stopped', { state: 'stopped', kind: 'owner' }, 'has stopped, and its plan file is gone', 'run-dismiss'],
+] as [string, Record<string, unknown>, string, string][]) {
+  test(`Plans: a run that ${what} and whose plan file was deleted is named, with the button that ends it (F3.365)`, async ($, on) => {
+    // Its note stands on: the list of handoffs takes no place of that row.
+    const w = await runSession($, on, {})
+    put(w, NOTE, '# Export orders to CSV handoff 1 — 2026-12-14\n\n**Resume:** x\n\n## Next\n\n1. Phase 3.\n', NOW)
+    setRuns(w, { '/repo': { ...RUN, ...over, stampedAt: w.clock.now() } })
+    delete w.files[`/repo/${D1}`]
+    await answered($, '')
+    const pane = await paneOf($)
+    await w.clock.advance(6000)
+    expect(await cardText(pane, 'plans')).toContain(says)
+    await pressKey(pane, w, key)
+    expect(record(w)?.state ?? null).toBe(key === 'run-stop' ? 'stopped' : null)
   })
 }
