@@ -607,6 +607,20 @@ test("approvals: in the owner's own session a use is counted, and nothing is ref
   expect([usesOf(w), w.ran.length]).toEqual([[1, 0, 0], 3])
 })
 
+test('approvals: a step that runs in the session that planned, before any build, is counted, so that the run after it is not offered it again', async ($, on) => {
+  const w = await runSession($, on, { shellAnswer: DONE, files: {} })
+  await writesPlan($, w, TO_BUILD.replace('approved', 'rejected'))
+  await edits($, w, D1, TO_BUILD, { tool: 'Bash', command: `sed -i s/rejected/approved/ ${D1}` })
+  expect((await rm($)).deny).toBe(undefined)
+  expect(usesOf(w)).toEqual([1, 0, 0])
+  await picks($, w, 'Auto run')
+  await turn($, w, 'The cockpit starts it.')
+  await says($, w, 'busy')
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]!.text).not.toContain('rm -rf data/exports/2024')
+  expect(w.prompts[0]!.text).toContain('mcp__pay__charge')
+})
+
 const NOT_SENT = 'dforge: no session of a run pushes, merges, releases or publishes'
 const denied = async ($: any, command: string, over: Record<string, unknown> = {}) => (await shell($, { command, timeout: undefined, ...over })).deny
 test('approvals: a run pushes, merges, releases and publishes nothing by habit, by whichever shell or agent, and with no count to be read; a trial goes (F3.01)', async ($, on) => {

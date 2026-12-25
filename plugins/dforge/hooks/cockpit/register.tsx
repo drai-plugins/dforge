@@ -6074,7 +6074,9 @@ async function countUse($: any, e: { tool: string; [field: string]: unknown }): 
   // The landing after a run goes by that run's answers.
   const lands = landingTurn()
   const own = isInRun ? (lands === null ? held : { root: lands.at, plan: lands.path }) : null
-  const path = own?.plan ?? (await handoffNow($)).plan
+  const { plan, piece } = await handoffNow($)
+  // A session that planned and builds nothing yet has its plan by the work folder alone.
+  const path = own?.plan ?? plan ?? (isInRun || piece === undefined ? undefined : planIn(piece))
   if (path === undefined) return null
   const at = own?.root ?? (await currentRoot($))
   const text = await $.fs.read(`${at}/${path}`).catch(() => '')
