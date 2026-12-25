@@ -58,33 +58,34 @@ landed on the owner's word`, `left …` where the branch stays.
    <worktree>`.
 2. It lands in the default branch in the main checkout, a stacked part's
    too. When that checkout is not on the default branch, has a build in
-   hand, or has uncommitted changes in the way, stop and tell the owner which:
+   hand or uncommitted changes in the way, stop and tell the owner which:
    never switch it, and never merge into another branch. A stacked part lands
    after its parent: stop while the parent has no `**Landed:**` line, else drop
    the parent's commits first (parts.md).
 3. In order:
    - `git diff --no-index --name-status` the plan's folder here with the worktree's:
      what changed here beside the plan stays, as `<name>.main.md`. Name it.
-   - Move the plan's files here to `<folder>.aside`, those alone that the branch brings
+   - Move the plan's files here to `<folder>.aside`, those the branch brings
      (`git diff --name-only HEAD...dforge/<piece>`), then `git merge dforge/<piece>`.
-     On success delete them. Else `git merge --abort` if one is
-     in progress, put the copies back, name what stood in its way and stop.
+     On success delete them, the path written out: `rm -r` on a variable asks.
+     Else `git merge --abort` if one is in progress, put the copies back, name
+     what stood in its way and stop.
    - Copy over the plan's files that the branch did not bring: all when Git ignores
-     them. If it came from yet another checkout, its copy there too. Copy each
+     them. From yet another checkout: its copy there. Copy each
      `docs/dforge/work/*/design.md` of the worktree whose `**Follows:**` names this
      plan too, with its folder.
-   - Write `**Landed:** <date> <the commit on the default branch>, from <the branch's
-     last commit>` under `**Approved:**` in the plan here, committed where Git tracks
+   - Write `**Landed:** <date> <commit on the default branch>, from <the branch's
+     last>` under `**Approved:**` in the plan here, committed if Git tracks
      it. Another plan with a report that names this branch gets it too.
    - A plan with a `**Design:**` line: now do parts.md's "The last part to land".
 4. Name the other files only the worktree holds, each: `git
    ls-files --others -- ':!<folder>'`, run there, with a `:!` for each folder the
    install made. On their word, with the cockpit its Remove press, `git worktree
    remove <folder>` and `git branch -d dforge/<piece>`.
-   Never force a removal unless they know what it takes.
+   Never force one unless they know what it takes.
 
-After a squash `-d` refuses and Remove keeps it: `git branch -D` then, once the
-merged pull request's last commit is the branch's.
+After a squash `-d` refuses and Remove keeps it: `git branch -D`, once the merged
+pull request's last commit is the branch's.
 
 A plan built on `dforge/<piece>` without a worktree closes the same way in its
 checkout on its branch, its files committed, its lines kept till landed, a
