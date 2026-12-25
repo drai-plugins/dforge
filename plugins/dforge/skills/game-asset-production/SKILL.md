@@ -56,7 +56,7 @@ description: Use when a game needs an asset made, checked or prepared - a 3D mod
 
 ## Workflow
 
-1. Run `doctor`. Look in the catalog and at the files first: it may exist.
+1. Run `doctor`. Look in the catalog and files first: it may exist.
 2. Settle the asset: use in the engine, size, triangle and texture budgets,
    licence, a stable name. Without a known licence build the package with none.
 3. A paid job: write the request file first, keep the exact prompt and negative
@@ -67,8 +67,9 @@ description: Use when a game needs an asset made, checked or prepared - a 3D mod
    of the file.
 6. Normalize only for a fault or an export need that the inspection found.
    Never change the source in place. Inspect and validate the output again.
-7. What is used again or goes into a game becomes a package with its provenance,
-   verified before you call it ready; dforge:game-asset-vendoring puts it there.
+7. A model used again or going into a game becomes a package with its provenance,
+   verified first; dforge:game-asset-vendoring puts it there, and a sound or picture,
+   which has none.
 
 A picture from the host's image tool can be a concept or a texture, when the task
 asks; keep its prompt and provenance. One the owner asks to see stands in the
@@ -83,7 +84,7 @@ switch to another provider unasked.
 
 ## What is proved
 
-These are separate claims, each with a receipt or a check of your own: accepted by
+Separate claims, each with a receipt or your own check: accepted by
 the provider, downloaded, inspected, normalized, validated, packaged, imported by
 the engine, looked at by a person. A model is not ready for the game until the
 policy passes.

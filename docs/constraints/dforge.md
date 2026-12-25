@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 578 numbers, and whoever adds or
+  test means the line here. This list holds 579 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -430,6 +430,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **F3.348** [middle] A change that the session makes stands in Repo within five seconds, also when the full reading at the start or at Refresh took long. — test `a full read of the repository, as at Refresh, that takes long keeps none of the next ones waiting: a change of the session is there within 5 seconds (F3.348)`
 - **F3.349** [high] A repository that stands deeper in an untracked folder of the worktree that goes has its row too, however many files lie beside it: its commits are nowhere else. — test `worktrees: a list of such repositories that the host cut short lets nothing go (F3.349)` and `worktrees: a repository deeper in an untracked folder has a row as well, for its commits are nowhere else (F3.349)`
 - **F3.350** [high] A repository that stands deeper in a folder that Git ignores has its row too, as far as the first 20,000 files of that folder go; one in what an install or a build lays has none. — test `worktrees: a repository deeper in an ignored folder has a row too, and nothing that an install lays or that stands in it (F3.350)`
+- **F3.351** [middle] A sound or a picture goes into a game without a package, for the program packs a GLB alone; its source and licence are noted beside it. — words in `plugins/dforge/skills/game-asset-vendoring/SKILL.md`: "A package holds one GLB and nothing else"
 
 ## The cockpit
 
