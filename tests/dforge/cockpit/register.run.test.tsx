@@ -1280,6 +1280,23 @@ for (const [what, error, agentId] of [
   })
 }
 
+const TOO_LONG = '400 {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 1000321 tokens > 1000000 maximum"}}'
+for (const [what, tokens, agentId] of [
+  ['a step whose results jumped past the window', 700_000, undefined],
+  ['a compaction that failed, of which the host tells as of an agent', 985_000, 'a1'],
+] as const) {
+  test(`context: once, by the host's own words: ${what}`, async ($, on) => {
+    const w = await started($, on)
+    w.tokens = tokens
+    await failsWith($, w, 'invalid_request', agentId, TOO_LONG)
+    await w.clock.advance(5000)
+    expect([record(w).state, record(w).retries ?? 0, record(w).renewed, w.clears]).toEqual(['running', 0, true, 2])
+    await failsWith($, w, 'invalid_request', agentId, TOO_LONG)
+    await w.clock.advance(5000)
+    expect([record(w).state, record(w).kind, record(w).auto, w.clears]).toEqual(['stopped', 'context', undefined, 2])
+  })
+}
+
 test('context: once, held while the composer has words', async ($, on) => {
   const w = await started($, on)
   w.draft = 'wait'

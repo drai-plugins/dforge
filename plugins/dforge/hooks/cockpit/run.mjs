@@ -221,6 +221,20 @@ const IDLE_CUTS = 2;
 /** The plan's own usage windows: a run waits for their reset by itself, once. A spend limit is never waited out. */
 const WAITED = ['five_hour', 'seven_day'];
 const CONTEXT_EXCEEDED = 'model_context_window_exceeded';
+const TOO_LONG = 'prompt_too_long';
+
+/**
+ * How the host names a failed request (a StopFailure), but for one refused
+ * because the conversation is too long: to the host that is any invalid
+ * request, and only its words tell. One of an agent's counts for that alone,
+ * since the host's own compaction runs as one; when it fails so, the main
+ * loop's turn ends with an error and no failure of its own. Null for any other
+ * of an agent's.
+ */
+export function failureIn({ error, agent_id, error_details, last_assistant_message }) {
+  if (error === 'invalid_request' && /\bprompt is too long\b/i.test(`${error_details ?? ''}\n${last_assistant_message ?? ''}`)) return TOO_LONG;
+  return agent_id === undefined ? error : null;
+}
 
 // What no waiting mends, as the host names a failure (ModelApiError): the first one stops the run, with its cause.
 const HOPELESS = {
@@ -323,8 +337,8 @@ export function decide(run, seen) {
   if (seen.isClosed) return { act: 'over' };
   if (seen.reason === 'aborted') return { act: 'stop', kind: 'interrupted' };
   if (seen.reason === 'refusal') return { act: 'stop', kind: 'refused' };
-  // A step stopped by a full window, or a request refused at 95 % of it.
-  const isFull = seen.stopReason === CONTEXT_EXCEEDED || (seen.reason !== 'answer' && seen.failure === 'invalid_request' && seen.isContextFull);
+  // A step stopped by a full window, or a request refused as too long, or refused at 95 % of it.
+  const isFull = seen.stopReason === CONTEXT_EXCEEDED || (seen.reason !== 'answer' && (seen.failure === TOO_LONG || (seen.failure === 'invalid_request' && seen.isContextFull)));
   if (seen.reason !== 'answer') {
     if (seen.limit !== null) return limitStop(run, seen.limit, carriesOn);
     if (seen.isMoved) return MOVED;

@@ -1833,10 +1833,10 @@ export const WAITS = [1, 5, 15, 30]
 export const fullAt = (w: World, kind: string, left: number) => (w.limits = [{ kind, percentUsed: 100, resetsAt: new Date(w.clock.now() + left).toISOString() }])
 
 /** A main turn that fails, the main loop's StopFailure heard before its end, as Phase 1 saw; `agent_id` for a sub-agent's. */
-export async function failsWith($: any, w: World, error: string | null, agentId?: string) {
+export async function failsWith($: any, w: World, error: string | null, agentId?: string, details?: string) {
   await says($, w, 'busy')
   await mainStep($)
-  if (error !== null) await $.classic.StopFailure({ error, ...(agentId === undefined ? {} : { agent_id: agentId }) } as any)
+  if (error !== null) await $.classic.StopFailure({ error, ...(agentId === undefined ? {} : { agent_id: agentId }), ...(details === undefined ? {} : { error_details: details }) } as any)
   await turnEnd($, { ...TURN, answer: '', reason: 'error', isAborted: false })
   await says($, w, 'idle')
   await w.clock.advance(SETTLE)

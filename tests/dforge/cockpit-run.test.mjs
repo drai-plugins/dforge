@@ -1197,6 +1197,7 @@ test('context: once: a step stopped by a full window goes on in a fresh session,
   assert.deepEqual(error({ failure: 'invalid_request' }), { act: 'stop', kind: 'context', auto: true });
   assert.deepEqual(error({ failure: 'invalid_request', isContextFull: false }), { act: 'retry', wait: 60_000 });
   for (const failure of ['overloaded', 'rate_limit', 'server_error', 'unknown', undefined]) assert.deepEqual(error({ failure }), { act: 'retry', wait: 60_000 }, String(failure));
+  assert.deepEqual(error({ failure: 'prompt_too_long', isContextFull: false }), { act: 'stop', kind: 'context', auto: true }, 'by the words of the host, whatever was measured before');
   const renewed = advance(run(), full({}), NOW);
   assert.deepEqual([renewed.state, renewed.kind, renewed.auto, renewed.renewed, renewed.stoppedAt], ['stopped', 'context', true, true, NOW]);
   const again = advance(renewed, { act: 'fresh', isAuto: true }, NOW + 1, { session: 's2' });
