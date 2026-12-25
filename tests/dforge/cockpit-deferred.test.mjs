@@ -18,7 +18,6 @@ import {
   goOnPrompt,
   isEvidence,
   addsPlaceOnly,
-  plansPartOnly,
   isLandingStep,
   isOnOwners,
   isSpent,
@@ -1335,16 +1334,6 @@ test('a diff that only says where a plan is built is told from any other (E3.346
   assert.equal(addsPlaceOnly(diff(...where)), true);
   for (const rows of [[...where, '+7. Leave out the test orders.'], [...where, '-- Out of scope: other formats'], [...where, '+'], ['-**Branch:** dforge/y', '+**Branch:** dforge/x'], []]) assert.equal(addsPlaceOnly(diff(...rows)), false, rows.at(-1));
   for (const none of ['', null, undefined, 'Binary files a/x and b/x differ']) assert.equal(addsPlaceOnly(none), false);
-});
-
-test('a diff that only plans a part in the roadmap of a design is told from any other (E3.357)', () => {
-  const diff = (...rows) => ['--- a/x/design.md', '+++ b/x/design.md', '@@ -4 +4 @@ # Release', ...rows, ''].join('\r\n');
-  const status = ['-**Status:** partly planned — 3 of 20 parts', '+**Status:** partly planned — 4 of 20 parts'];
-  const row = ['-| 4. Compact cells (R9) | 3 | engine, surface | 2 | |', '+| 4. Compact cells (R9) | 3 | engine | 2 | docs/dforge/work/2026-12-25-1318-compact-cells |'];
-  for (const rows of [status, row, [...status, ...row], ['+**Panel:** risk; judge opus']]) assert.equal(plansPartOnly(diff(...rows)), true, rows.join());
-  const words = [['+7. Leave out the test orders.'], ['+'], [row[1]], [row[0]], [row[0], row[1].replace('| 3 |', '| 3, 4 |')], [row[0], row[1].replace('Compact', 'Small')]];
-  for (const rows of [[], ...words.map(one => [...status, ...one])]) assert.equal(plansPartOnly(diff(...rows)), false, rows.join());
-  for (const none of ['', null, undefined, 'Binary files a/x and b/x differ']) assert.equal(plansPartOnly(none), false);
 });
 
 test("a landing's end is the last line of its message, one of four, and nothing else counts", () => {

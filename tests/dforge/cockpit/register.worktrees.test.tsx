@@ -1234,16 +1234,15 @@ test("worktrees: a committed plan that says, uncommitted, only where it is built
   expect(prompts(w)).toEqual([LAND('merge')])
 })
 
-test("worktrees: a design whose roadmap got a part planned, uncommitted, keeps no other part from landing; a word of the owner's in it does (E3.357)", async ($, on) => {
+test('worktrees: an uncommitted design keeps no plan from landing, whatever planning a part wrote there; one that the branch changes too does (E3.357)', async ($, on) => {
   const { w, pane } = await landing($, on, WORKTREE, { tokens: 400_000 })
   const design = 'docs/dforge/work/2026-12-09-app/design.md'
-  const row = '-| 4. Compact cells | 3 | engine | 2 | |\n+| 4. Compact cells | 3 | engine | 2 | docs/dforge/work/2026-12-11-0900-cells |\n'
-  let more = '+7. Leave out the test orders.\n'
+  let onBranch = `${design}\n`
   w.status = uncommitted(design)
-  w.onProc = argv => (argv.includes('diff') ? { exitCode: 0, stdout: `diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -4 +4 @@\n${row}${more}`, stderr: '' } : undefined)
+  w.onProc = argv => (argv.includes('--name-only') ? { exitCode: 0, stdout: argv.at(-1) === design ? onBranch : '', stderr: '' } : undefined)
   await pressKey(pane, w, 'land-merge')
   expect([await cardText(pane, 'plans'), prompts(w)]).toEqual([expect.stringContaining(`× Not landed: the main checkout has 1 uncommitted change: ${design}.`), []])
-  more = '-**Status:** partly planned — 3 of 20 parts\n+**Status:** partly planned — 4 of 20 parts\n'
+  onBranch = ''
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w)).toEqual([LAND('merge')])
 })

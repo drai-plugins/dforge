@@ -539,30 +539,10 @@ export const isLandingStep = line => isText(line) && STEP.test(line);
 const PLACE = /^\*\*(?:Branch|From|Worktree|Landing|Pull request):\*\*/;
 /** Whether a diff without context adds lines that say where a plan is built, or where its pull request is, and does nothing else. */
 export function addsPlaceOnly(diff) {
-  const changes = changesOf(diff);
-  return changes.length > 0 && changes.every(row => row[0] === '+' && PLACE.test(row.slice(1)));
-}
-
-/** The added and removed lines of one file's diff without context. */
-function changesOf(diff) {
   const rows = String(diff ?? '').split(/\r?\n/);
   const from = rows.findIndex(row => row.startsWith('@@'));
-  return from === -1 ? [] : rows.slice(from).filter(row => /^[+-]/.test(row));
-}
-
-const HEAD = /^\*\*(?:Status|Panel):\*\*/;
-/** The part and the asks of a roadmap's row, by which it stays the same one. */
-const partOf = row => row.slice(1).replaceAll('\\|', '').split('|').slice(1, 3).map(cell => cell.trim()).join('|');
-/**
- * Whether a diff without context of a design changes only what planning a part
- * writes there (dforge:planning's parts.md): its status, its panel, and cells
- * of rows of the roadmap that keep their part and its asks.
- */
-export function plansPartOnly(diff) {
-  const changes = changesOf(diff).filter(row => !HEAD.test(row.slice(1)));
-  const isRow = row => /^\|.*\|\s*$/.test(row.slice(1));
-  const parts = sign => changes.filter(row => row[0] === sign).map(partOf).sort().join('\n');
-  return changesOf(diff).length > 0 && changes.every(isRow) && parts('+') === parts('-');
+  const changes = from === -1 ? [] : rows.slice(from).filter(row => /^[+-]/.test(row));
+  return changes.length > 0 && changes.every(row => row[0] === '+' && PLACE.test(row.slice(1)));
 }
 
 // The four last lines of a landing's message (dforge:verifying's landing.md §4).
