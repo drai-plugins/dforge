@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 583 numbers, and whoever adds or
+  test means the line here. This list holds 584 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -289,6 +289,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **D3.342** [middle] The Log stays short enough for every later session to read whole: it takes decisions that bind somebody later, and what was tried or measured stands in `evidence/`. — words in `plugins/dforge/skills/planning/plan-template.md`: "one sentence per decision that binds somebody later"
 - **D3.343** [middle] A new worktree gets the ignored files that the project lists for that in `.worktreeinclude`, not only those that a plan thought of. — words in `plugins/dforge/skills/planning/worktree.md`: "the ignored files that the plan names or `.worktreeinclude` matches"
 - **D3.344** [high] The worktrees of phases built at once lie under the main checkout, never inside the worktree that the session stands in: removing that one would take their unsaved work along. — words in `plugins/dforge/skills/using-dforge/parallel.md`: "`<main>` is the main checkout, the first line of `git worktree list`"
+- **D3.356** [middle] An owner who types that a plan is to be built in the background gets there too: the session asks `Where`, the one answer that starts such a run. — words in `plugins/dforge/skills/planning/background.md`: "an owner who typed "in the background" is asked it too"
 - **D3.345** [middle] What a phase leaves without a use goes in the same phase; what was unused before stays. — words in `plugins/dforge/skills/using-dforge/SKILL.md`: "**Only what the phase needs**, and what it leaves unused goes too."
 
 ## Gates and landing
