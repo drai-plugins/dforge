@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 580 numbers, and whoever adds or
+  test means the line here. This list holds 581 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -255,6 +255,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **D3.40** [middle] A session in a worktree writes nothing into the main checkout, and the paths in its copy of the plan are those of the worktree. — words in `plugins/dforge/skills/planning/parts.md`: "No session in a worktree writes to the main checkout" and words in `plugins/dforge/skills/planning/worktree.md`: "Rewrite every absolute path into the plan's folder in that copy"
 - **D3.41, E3.111, H3.50** [high] A new test counts only once somebody has seen it fail for the reason it is there for, before the code that makes it pass. — words in `plugins/dforge/skills/using-dforge/SKILL.md`: "See it fail for the reason you expect, then make it pass."
 - **D3.42** [high] The reviewer looks for old tests that a change loosens, skips, deletes or gives a longer limit: a gate that passes does not show it. — words in `plugins/dforge/skills/verifying/reviewer.md`: "an old test that the diff loosens, skips, deletes or gives a longer limit"
+- **D3.354** [middle] A test that a later commit of the branch loosened is found, though the branch's diff shows it as a new one. — words in `plugins/dforge/skills/verifying/reviewer.md`: "One that asks less is a finding."
 - **D3.43** [middle] The code solves the case for every input: no value and no branch of it exists only to make a test pass. — words in `plugins/dforge/skills/using-dforge/SKILL.md`: "**The simplest code that passes, for every input.** No speculative abstraction, no value or branch made for a test."
 - **D3.44** [middle] A test is written for each way the work can break, and first an old one is looked for that can be extended. — words in `plugins/dforge/skills/using-dforge/SKILL.md`: "One for each way the work can break: look first for one to extend."
 - **D3.45, E3.102** [high] A check has passed only by the exit code of its own command: a pipe behind it can hide a failure, and one that was cut off has not passed. — words in `plugins/dforge/skills/using-dforge/SKILL.md`: "pass by their own exit code" and words in `plugins/dforge/skills/verifying/report-template.md`: "never by a pipe's"
