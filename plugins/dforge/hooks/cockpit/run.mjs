@@ -141,11 +141,13 @@ const slashed = path => String(path).replace(/\\/g, '/').replace(/\/+$/, '');
  */
 export function claudeLines(folder, args, profile) {
   const isSame = bashQuoted(folder) === psQuoted(folder) && args(bashQuoted) === args(psQuoted);
-  if (!profile && isSame) return [`cd '${folder}'; claude ${args(bashQuoted)}`];
+  // In PowerShell the brackets of a folder's name are a pattern to `cd`: it finds none, and claude would start where the shell stood.
+  const isPattern = /[[\]]/.test(folder);
+  if (!profile && isSame && !isPattern) return [`cd '${folder}'; claude ${args(bashQuoted)}`];
   const dir = profile ? slashed(profile) : null;
   return [
     `cd ${bashQuoted(folder)} && ${dir === null ? '' : `CLAUDE_CONFIG_DIR=${bashQuoted(dir)} command `}claude ${args(bashQuoted)}`,
-    `cd ${psQuoted(folder)}; ${dir === null ? 'claude' : `$env:CLAUDE_CONFIG_DIR=${psQuoted(dir)}; claude.exe`} ${args(psQuoted)}`,
+    `${isPattern ? 'Set-Location -LiteralPath' : 'cd'} ${psQuoted(folder)}; ${dir === null ? 'claude' : `$env:CLAUDE_CONFIG_DIR=${psQuoted(dir)}; claude.exe`} ${args(psQuoted)}`,
   ];
 }
 

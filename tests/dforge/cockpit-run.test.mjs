@@ -1320,6 +1320,8 @@ test('a line to paste starts the session\'s own profile, once for each shell', (
   const shown = [bash.replace(`writer'"'"'s`, 'writer\u02bcs'), ps.replace("writer''s", 'writer\u02bcs')];
   assert.equal(standsRefusal({ kind: 'folder', folder: "/srv/it's" }, "/srv/it's/handoff.md", step, profile), `it belongs to another folder. Paste this in bash: ${shown[0]} · in PowerShell: ${shown[1]}`, 'one row: the transcript draws no line break');
   assert.deepEqual(claudeLines('/srv/app', quote => quote('Ask how it is built.'), null), ["cd '/srv/app'; claude 'Ask how it is built.'"], 'the same in both shells where nothing needs a quote of its own');
+  // PowerShell's cd reads brackets as a pattern, finds no such folder, and claude would start where the shell stood.
+  assert.deepEqual(claudeLines('D:/[work]/app', quote => quote('Ask.'), null), ["cd 'D:/[work]/app' && claude 'Ask.'", "Set-Location -LiteralPath 'D:/[work]/app'; claude 'Ask.'"]);
   assert.equal(
     profileWords(profile),
     "This session has a profile of its own. A line to paste that starts `claude` names it, or another account and another cockpit answer there. Give it twice, each alone in backticks, for bash and for PowerShell, with no quote mark of any kind inside the prompt:\ncd '<folder>' && CLAUDE_CONFIG_DIR='C:/Users/me/.claude-work' command claude '<prompt>'\ncd '<folder>'; $env:CLAUDE_CONFIG_DIR='C:/Users/me/.claude-work'; claude.exe '<prompt>'",

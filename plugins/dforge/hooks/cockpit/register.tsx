@@ -5782,7 +5782,9 @@ async function shellHome($: any, worktree: string): Promise<void> {
   for (const tool of ['Bash', 'PowerShell']) {
     const at = `${folderKey(slash(await $.session.cwd().catch(() => '')))}/`
     if (!at.startsWith(`${folderKey(worktree)}/`)) return
-    await $.tool.call({ tool, command: `cd '${(await currentRoot($)).replaceAll("'", tool === 'Bash' ? "'\\''" : "''")}'`, description: 'Go back to the main checkout' }).catch(() => undefined)
+    const home = await currentRoot($)
+    const command = tool === 'Bash' ? `cd '${home.replaceAll("'", "'\\''")}'` : `Set-Location -LiteralPath '${home.replaceAll("'", "''")}'`
+    await $.tool.call({ tool, command, description: 'Go back to the main checkout' }).catch(() => undefined)
   }
 }
 
