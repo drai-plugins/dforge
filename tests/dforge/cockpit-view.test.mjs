@@ -145,10 +145,10 @@ test('the header is one row at every width from 36 to 100, with two plans, with 
   assert.deepEqual([56, 36].map(nameless), [` dforge   ◂ 1 of 2 ▸${' '.repeat(19)}Settings  Refresh`, ' dforge  ◂ 1/2 ▸   Settings  Refresh'], 'before the version is known');
 });
 
-test('the keys of the dock: s and r on the cards, [ and ] where the arrows stand, b on a page', () => {
+test('the keys of the dock: s and r on the cards, [ and ] where the arrows stand, b on a page and in a list', () => {
   const pressed = (view, count, isList = false) => ['s', 'r', '[', ']', 'b'].map(key => headKey({ key, view, count, isList }));
-  for (const [count, isList] of [[2, false], [1, true]]) assert.deepEqual(pressed('cards', count, isList), ['Settings', 'Refresh', '◂', '▸', null]);
-  for (const [count, isList] of [[1, false], [0, false], [0, true]]) assert.deepEqual(pressed('cards', count, isList), ['Settings', 'Refresh', null, null, null]);
+  for (const [count, isList] of [[2, false], [1, true]]) assert.deepEqual(pressed('cards', count, isList), ['Settings', 'Refresh', '◂', '▸', isList ? 'Close list' : null]);
+  for (const [count, isList] of [[1, false], [0, false], [0, true]]) assert.deepEqual(pressed('cards', count, isList), ['Settings', 'Refresh', null, null, isList ? 'Close list' : null]);
   for (const view of ['settings', 'reset', 'icons', 'automatic', 'run']) assert.deepEqual(pressed(view, 2), [null, null, null, null, 'Back'], view);
 });
 

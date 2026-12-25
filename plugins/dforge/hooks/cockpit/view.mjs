@@ -121,9 +121,9 @@ function headerParts({ version, index, count, isList }) {
   return { forms, right };
 }
 
-/** The button that `key` presses in the dock, where none of the host's has it: one of the header over the cards, Back on a page; null for none. */
+/** The button that `key` presses in the dock, where none of the host's has it: one of the header over the cards, Back on a page, the way out of a list in the plan's place; null for none. */
 export function headKey({ key, view, count, isList }) {
-  if (key === 'b') return view === 'cards' ? null : 'Back';
+  if (key === 'b') return view !== 'cards' ? 'Back' : isList ? 'Close list' : null;
   if (view !== 'cards') return null;
   const label = { s: 'Settings', r: 'Refresh', '[': '◂', ']': '▸' }[key];
   return ['◂', '▸'].includes(label) && !hasArrows({ count, isList }) ? null : label;

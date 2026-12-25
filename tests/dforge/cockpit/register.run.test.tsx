@@ -15,7 +15,7 @@ import {
   started, answered, asked, SHELL, turnWith, WATCH, CI, clockOf, WAITS, fullAt, failsWith, WAIT_LINE, changed, owners, DEAD, askText, named, doneIn,
   COULD_NOT, BUSY, always, writing, TRIES, diskIsBack, STOPPED_AT_CAP, owesStop, withChoices, MIDWAY, RUN, paneOf, withRun, stands, WORK, PIECE,
   PIECE_PLAN, PIECE_NOTE, STUDIO, ON, HERE, put, buttonsOf, PIECE_ROW, OTHER_PIECE, buildAsked, PICKED_AUTO, MISSED_SAID, sends, OLD_REASON, OLD_RUN,
-  OLD_SAID, oldAsked, OLD_OPTIONS, ASIDE, oldRunSession, settles, WAY, EARLIER, UNHEARD, SESSION_DONE, GO_ON, bare, stopRowsOf, HEX, WHERE_NOTE, next,
+  OLD_SAID, oldAsked, OLD_OPTIONS, ASIDE, oldRunSession, settles, WAY, EARLIER, UNHEARD, SESSION_DONE, GO_ON, bare, closedSession, stopRowsOf, HEX, WHERE_NOTE, next,
   OTHER_REPORT, CLOSED_OTHER, OVER, OVERS, changes, CI_WATCH, starts, reports, edits, DONE_TOO, PIECE_TEXT, sizesOf, onPiece, buildsPhase, tooBig,
   uncommitted, writesWhole, MEND, NAMES_FILE, cutTurn, cutRun, STARTS_INSIDE, NOT_KNOWN, commits, attended, notes, without, asks, closes, told, UNPLACED,
   set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, runsOf, setPicked, setSizes, KEEPS_FETCH, DAY, eachSecond, optionsSet, NO_STEP, NEXT_START, cardText,
@@ -169,6 +169,24 @@ for (const order of ['the older one ends last', 'the older one ends first'] as c
     expect((await rowText(pane, 'plans'))[0]).toBe('Newer title')
   })
 }
+
+const OWN_BRANCH = 'dforge/2026-12-10-export-csv'
+test("start: a plan begun on its own branch, whose copy here was committed before that, is refused with the branch's name", async ($, on) => {
+  const w = await closedSession($, on, { files: { [D1]: UNMARKED } })
+  // A packed branch has no file of its own.
+  put(w, '/repo/.git/packed-refs', `# pack-refs\nabc refs/heads/${OWN_BRANCH}\nabd refs/heads/main\n`)
+  const refused = `Auto run not started: Built on ${OWN_BRANCH}: start it there.`
+  expect(await answered($, `run ${D1}`)).toBe(refused)
+  put(w, '/repo/.git/packed-refs', '# pack-refs\n', w.clock.now() + 1)
+  put(w, `/repo/.git/refs/heads/${OWN_BRANCH}`, 'x\n')
+  expect(await answered($, `run ${D1}`)).toBe(refused)
+  expect(w.clears).toBe(0)
+})
+test("start: a branch whose name only begins like the plan's is none of its own", async ($, on) => {
+  const w = await closedSession($, on, { files: { [D1]: UNMARKED } })
+  put(w, '/repo/.git/packed-refs', `# pack-refs\nabc refs/heads/${OWN_BRANCH}-2\n`)
+  expect(await answered($, `run ${D1}`)).toBe(`Auto run starting: ${D1}.`)
+})
 
 test('a repository read that never answers does not hold the Plans card', async ($, on) => {
   const w = world(on, { status: CLEAN })
@@ -602,6 +620,13 @@ test('start question: uncommitted changes that cannot be read start no run, and 
   await picks($, w, 'Auto run')
   await turn($, w, 'The cockpit starts it.')
   expect([w.logs, w.clears, record(w)]).toEqual([[why, why], 0, null])
+})
+
+test('start question: a merge with conflicts still open starts no run, and clears nothing: no session could switch or commit', async ($, on) => {
+  const w = await runSession($, on, { status: { changes: [{ path: 'src/a.ts', state: 'conflict' }, { path: 'src/b.ts', state: 'modified' }], unpublished: 0 } })
+  await picks($, w, 'Auto run')
+  await turn($, w, 'The cockpit starts it.')
+  expect([w.logs, w.clears, record(w)]).toEqual([['Auto run not started: src/a.ts has conflicts of a merge that is not finished. Finish it or abort it first.'], 0, null])
 })
 
 test("run: an untracked folder that holds the plan is named by what else is in it", async ($, on) => {

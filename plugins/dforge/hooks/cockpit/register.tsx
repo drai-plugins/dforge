@@ -681,7 +681,9 @@ async function plansIn($: any, at: string, listings: Listing[]): Promise<{ found
  * A plan that was committed before its worktree was made stands in every
  * checkout made from there on with no word of where it is built: one approved
  * and not begun gets these lines from the worktree of its name, where there is
- * one. It is shown and refused as built there, and no second build of it starts.
+ * one, else its Branch line from the branch of its name, where another one is
+ * out here. It is shown and refused as built there, and no second build of it
+ * starts.
  */
 async function withPlaces($: any, at: string, found: Found[]): Promise<Found[]> {
   const isBare = ({ plan, isClosed }: Found) => plan.approved !== null && plan.branch === null && plan.worktree === null && plan.landed === null && !plan.marked && !isClosed
@@ -692,10 +694,20 @@ async function withPlaces($: any, at: string, found: Found[]): Promise<Found[]> 
     found.map(async one => {
       const worktree = `.claude/worktrees/${pieceName(one.path)}`
       const folder = `${dirOf(common)}/${worktree}`
-      if (!isBare(one) || folderKey(folder) === folderKey(at) || !(await $.fs.exists(`${folder}/.git`).catch(() => false))) return one
-      return { ...one, plan: { ...one.plan, worktree, branch: `dforge/${pieceName(one.path)}` } }
+      if (!isBare(one) || folderKey(folder) === folderKey(at)) return one
+      const branch = `dforge/${pieceName(one.path)}`
+      if (await $.fs.exists(`${folder}/.git`).catch(() => false)) return { ...one, plan: { ...one.plan, worktree, branch } }
+      if (!(await hasBranch($, common, branch)) || (await branchAt($, at)) === branch) return one
+      return { ...one, plan: { ...one.plan, branch } }
     }),
   )
+}
+
+/** Whether Git has this branch, told with no process: by its own file, or its line among the packed ones. */
+async function hasBranch($: any, common: string, branch: string): Promise<boolean> {
+  if (await $.fs.exists(`${common}/refs/heads/${branch}`).catch(() => false)) return true
+  const [packedAt = null] = await timesOf($, common, ['packed-refs'])
+  return packedAt !== null && (await textOf($, `${common}/packed-refs`, packedAt).catch(() => '')).split(/\r?\n/).some(line => line.endsWith(` refs/heads/${branch}`))
 }
 
 /** The plans in folders already read: `read`, the texts by their path, `failed` those that could not be. */
@@ -2998,6 +3010,11 @@ async function pressHead($: any, label: string): Promise<void> {
   if (label === 'Settings') return openSettings($)
   if (label === 'Refresh') return pressOnce('reread', async () => $.ui.toast(await refreshNow($)))
   if (label === 'Back') return stepBack($)
+  if (label === 'Close list') {
+    const ring = await leaveList($)
+    // One that stands there by itself is no step to take back: it is closed all the same.
+    return ring === null ? showList($, false) : focus($, ring)
+  }
   // From a list the arrows lead to the plans.
   if ((await headNow($)).isList) return showList($, false)
   return stepPlan($, label === '◂' ? -1 : 1)
@@ -3700,7 +3717,7 @@ async function entriesOf($: any, at: string, folder: string, isHolder: (path: st
 const FOLDER_LISTED = 200
 
 /** `folders`: how many files each folder in `files` holds that is too big to list. */
-type Uncommitted = { files: string[]; folders: Record<string, number> }
+type Uncommitted = { files: string[]; folders: Record<string, number>; conflicts: string[] }
 
 /** The untracked files in these folders as the engine lists them; null where it does not say. */
 async function untrackedIn($: any, at: string, folders: string[]): Promise<string[] | null> {
@@ -3755,7 +3772,7 @@ async function uncommittedAt($: any, at: string, plan: string, known: readonly s
       paths.flat().map(path => ({ path })),
       plan,
     )
-    return { files, folders }
+    return { files, folders, conflicts: changes.filter((one: { state?: string }) => one.state === 'conflict').map((one: { path: string }) => one.path) }
   } catch {
     return null
   }
@@ -5155,9 +5172,12 @@ async function startRun($: any, at: string, path: string, step: Step, old?: Old)
   const why = (await refusalOf($, at, path, plan, old !== undefined)) ?? modeRefusal(await permissionMode($))
   if (isOver()) return
   if (plan === null || why !== null) return void notStarted($, why ?? '')
-  const [head, ownerFiles, current] = await Promise.all([headAt($, at, null), ownerFilesAt($, at, path), $.session.id()])
+  const [head, changes, current] = await Promise.all([headAt($, at, null), uncommittedAt($, at, path), $.session.id()])
   if (isOver()) return
-  if (ownerFiles === null) return void notStarted($, NO_CHANGES)
+  if (changes === null) return void notStarted($, NO_CHANGES)
+  const { files: ownerFiles, conflicts } = changes
+  // Git lets nobody switch or commit files by name until then, and the merge is the owner's.
+  if (conflicts.length > 0) return void notStarted($, `${firstOf(conflicts)} ${conflicts.length === 1 ? 'has' : 'have'} conflicts of a merge that is not finished. Finish it or abort it first.`)
   const lost = await takeAnswers($, at, path, { isFirst: true }).catch(() => null)
   if (lost !== null) saidAfter.push(lost)
   const planned = plannedSessions(plan.plan)
