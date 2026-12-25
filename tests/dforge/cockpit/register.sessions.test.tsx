@@ -1670,6 +1670,22 @@ test("notes: a questions note has its own row beside the plan's; one in a folder
   expect((await listedHandoffs(pane)).length).toBe(2)
 })
 
+test('notes: one beside a design is offered no more once a part of that design is planned; written anew, it is (B3.358)', async ($, on) => {
+  const [SUB, status] = [`${WORK}/2026-12-10-0900-release`, (said: string) => `# Release\n**Status:** ${said}\n\n## Asked\n\n1. Export\n`]
+  const files = { [PIECE_PLAN]: STUDIO(PLAN_TEXT), [PIECE_NOTE]: NOTE_TEXT, [`${SUB}/design.md`]: status('not planned'), [`${SUB}/handoff.md`]: { text: NOTE_TEXT, mtimeMs: NOW - HOUR } }
+  const { w, pane } = await panedWith($, on, { files })
+  expect(await listedHandoffs(pane)).toEqual(['Search roadmap: 1m ago', 'release: no plan yet, 1h ago'])
+  put(w, `${SUB}/design.md`, status('partly planned — 1 of 2 parts'))
+  await w.clock.advance(1000)
+  const isOffered = async () => (await rowText(pane, 'plans')).some(row => row.includes('no plan yet') || row.includes('+1 other handoff'))
+  expect(await isOffered()).toBe(false)
+  await w.clock.advance(MINUTE)
+  put(w, `${SUB}/handoff.md`, NOTE_TEXT)
+  // A folder that is not on show is looked into every few seconds.
+  await w.clock.advance(5000)
+  expect(await isOffered()).toBe(true)
+})
+
 test("notes: in use by the run while that plan's run is on, waits or goes on by itself; its Resume again once it has stopped", async ($, on) => {
   const { w, pane } = await panedWith($, on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT, [PIECE_NOTE]: NOTE_TEXT } })
   const isUsed = async () => (await rowText(pane, 'plans')).some(row => row.includes('in use by the run'))

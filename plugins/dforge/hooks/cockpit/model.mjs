@@ -608,12 +608,17 @@ function noteFile(name, names, isFlat) {
   return { planFile: `${asked ?? stem}.md`, isQuestions: asked !== undefined };
 }
 
+/** Whether a design has gone on into plans, one part or all, is done or was dropped: what a note beside it led to is behind it. */
+export const isDesignOver = text => /^(?:(?:partly )?planned|done|dropped)\b/i.test(field(topOf(linesOf(text)), 'Status') ?? '');
+
 /**
  * The handoff notes in these folders, the newest first: of a plan, of a folder
  * with none, and the questions ones; in work/, in plans/ and in a folder of
  * plans/. `plans` says of each plan that could be read, by path, its title and
  * whether it is over, closed or with a report: the notes of one that is are left
- * out. `plan` is null where no plan's file stands.
+ * out. So is that of a design alone which `plans` says is over, for its parts are
+ * planned, when the design was written after it. `plan` is null where no plan's
+ * file stands.
  */
 export function notesIn(listings, plans) {
   const found = listings.flatMap(({ folder, files }) => {
@@ -625,6 +630,8 @@ export function notesIn(listings, plans) {
       const plan = names.has(note.planFile) ? `${folder}/${note.planFile}` : null;
       const known = plan !== null && Object.hasOwn(plans, plan) ? plans[plan] : null;
       if (known?.isOver) return [];
+      const design = plan === null && !note.isQuestions ? files.find(one => one.name === 'design.md') : undefined;
+      if (design !== undefined && design.mtimeMs > mtimeMs && Object.hasOwn(plans, `${folder}/design.md`) && plans[`${folder}/design.md`].isOver) return [];
       const piece = isFlat ? note.planFile.replace(/\.md$/, '') : folder.split('/').pop();
       return [{ path: `${folder}/${name}`, mtimeMs, name: known?.title || withoutDate(piece), plan, isQuestions: note.isQuestions }];
     });

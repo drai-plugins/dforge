@@ -23,7 +23,7 @@ import type { IconSet } from './icons.mjs'
 import { kTokens, withoutControls } from './meter.mjs'
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows, titleRow } from './pages.mjs'
 import { APP, paint, paletteFor } from './palette.mjs'
-import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder } from './model.mjs'
+import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver } from './model.mjs'
 import type { GoodReport, Plan, Report, Stands } from './model.mjs'
 import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, committedArgs, committedFrom, fetchFrom, fetchHeadPaths, fetchWords, gitDirOf, ignoredIn, recordedFolder, repoFrom, statusFrom, trackFrom, unlandedFrom, unreadArgs } from './repo.mjs'
 import type { Fetch, FileStat, Track } from './repo.mjs'
@@ -633,7 +633,8 @@ const isOwnFolder = (folder: string) => [WORK_FOLDER, PLANS_FOLDER].some(parent 
 
 /**
  * The handoff notes that stand here, the newest first, with what each says of
- * itself: those of a plan that is closed or has a report are left out. `own`:
+ * itself: those of a plan that is closed or has a report, and of a design that
+ * has gone on into plans since, are left out. `own`:
  * the root's HANDOFF.md, when this conversation wrote it. What cannot be read
  * joins `failed`.
  */
@@ -643,7 +644,13 @@ async function readNotes($: any, at: string, listings: Listing[], found: Found[]
       failed.add(path)
       return null
     })
-  const plans = Object.fromEntries(found.map(one => [one.path, { title: one.plan.title, isOver: one.isClosed || one.report !== null }]))
+  // A design written after the note beside it, and no plan there: only such a one is read.
+  const designs = listings.flatMap(({ folder, files }) => {
+    const [design, note, plan] = ['design.md', 'handoff.md', 'plan.md'].map(name => files.find(one => one.name === name))
+    return design !== undefined && note !== undefined && plan === undefined && design.mtimeMs > note.mtimeMs ? [{ path: `${folder}/design.md`, mtimeMs: design.mtimeMs }] : []
+  })
+  const over = await Promise.all(designs.map(async one => [one.path, { title: '', isOver: isDesignOver((await textAt(one.path, one.mtimeMs)) ?? '') }] as const))
+  const plans = Object.fromEntries([...over, ...found.map(one => [one.path, { title: one.plan.title, isOver: one.isClosed || one.report !== null }] as const)])
   const root = own === null ? [] : [{ path: ROOT_NOTE, mtimeMs: own.mtimeMs, name: ROOT_NOTE, plan: null, isQuestions: false }]
   const notes = [...root, ...notesIn(listings, plans)].sort((a, b) => b.mtimeMs - a.mtimeMs)
   return Promise.all(

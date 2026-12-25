@@ -149,6 +149,7 @@ export function namesNote(text: string, path: string): boolean
 export function namedNote<T extends { path: string; mtimeMs: number }>(fresh: readonly T[], names: readonly NoteName[]): T | null
 /** A handoff note as the folders show it: `name` its plan's title, else its piece's name. */
 export type NoteEntry = { path: string; mtimeMs: number; name: string; plan: string | null; isQuestions: boolean }
+export function isDesignOver(text: string): boolean
 export function notesIn(listings: readonly Listed[], plans: Readonly<Record<string, { title: string; isOver: boolean }>>): NoteEntry[]
 export function folderKey(path: string): string
 /** The path of `path` from the checkout at `root`; null outside it and in a worktree inside it. */

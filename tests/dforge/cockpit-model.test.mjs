@@ -22,6 +22,7 @@ import {
   nextPrompt,
   noteNames,
   noteStands,
+  isDesignOver,
   notesIn,
   parseHandoff,
   parsePlan,
@@ -936,6 +937,18 @@ test('notes: of plans, of a folder with none, the questions ones and those in a 
   ]);
   assert.equal(notes[0].path, 'docs/dforge/work/2026-12-20-0930-csv/questions.handoff.md');
   assert.equal(notes.at(-2).plan, 'docs/dforge/work/2026-12-20-1200-unread/plan.md', 'a plan that cannot be read is still its plan');
+});
+
+test('notes: a design that went on into plans after the note leaves it behind; a note written since, and questions, stay (B3.358)', () => {
+  const design = status => `# Release\n**Status:** ${status}\n\n## Asked\n\n1. Export\n`;
+  for (const status of ['partly planned — 3 of 20 parts', 'planned — plan.md', 'done — 2026-12-20', 'dropped — too dear']) assert.equal(isDesignOver(design(status)), true, status);
+  for (const text of [design('not planned'), design('not planned: done later'), design(''), '# Release\n', '']) assert.equal(isDesignOver(text), false, text);
+  const folder = 'docs/dforge/work/2026-12-20-1000-release';
+  const left = (files, isOver) => notesIn([{ folder, files: filesOf(files) }], { [`${folder}/design.md`]: { title: '', isOver } }).map(one => one.path.split('/').pop());
+  assert.deepEqual(left({ 'design.md': 50, 'handoff.md': 40 }, true), []);
+  assert.deepEqual(left({ 'design.md': 50, 'handoff.md': 40 }, false), ['handoff.md']);
+  assert.deepEqual(left({ 'design.md': 30, 'handoff.md': 40 }, true), ['handoff.md']);
+  assert.deepEqual(left({ 'design.md': 50, 'questions.handoff.md': 40 }, true), ['questions.handoff.md']);
 });
 
 test('whereOf: each part of the line by its kind, a missing one not guessed', () => {
