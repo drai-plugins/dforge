@@ -73,7 +73,7 @@ function answerOf(text) {
 }
 
 // One line: the command, or the tool with the words its input must hold; how often; the most it may cost or delete, all that is said of it when no `at most` stands there; the answer.
-function approvalFrom({ at, n, text: whole }) {
+export function approvalFrom({ at, n, text: whole }) {
   const { text, answer } = answerOf(whole);
   const spans = codeSpans(text);
   const none = { at, n, command: null, tool: null, words: [], times: 1, limit: oneLine(text), answer };

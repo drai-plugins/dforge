@@ -2,7 +2,7 @@
 // of deferred items that the cockpit does not read whole: each problem with
 // its line and the right form. Pure: the mod hands it the text.
 import { KINDS as ITEM_KINDS, isItemHead, readItems, takesOf } from './deferred.mjs';
-import { approvalLines, approvalsOf, cutTo, neverLands, ranElsewhere, stepKey } from './landing.mjs';
+import { approvalFrom, approvalLines, cutTo, neverLands, ranElsewhere, stepKey } from './landing.mjs';
 import { PLANS_FOLDER, REVIEW_LINES, WORK_FOLDER, asksWithoutPart, codeSpans, fieldAt, gatesUnreadIn, gatesWithoutRow, hasGates, headingAt, isReadByNobody, isSameCommit, isToLand, linesOf, needsIn, phaseWords, readPlan, readReport, reportProblems, section } from './model.mjs';
 
 const KINDS = { 'plan.md': 'plan', 'design.md': 'design', 'verify.md': 'verify', 'deferred.md': 'deferred' };
@@ -119,11 +119,10 @@ function isTwo({ text }) {
 }
 
 // What stands under the Approvals and gives no step to count or to refuse: a run would take a rejected command for one that no line names. `isOwnerHere`: a line that gives one step of two is written anew only while they can answer both.
-function approvalProblems(text, rows, plan, isOwnerHere) {
+function approvalProblems(numbered, steps, rows, plan, isOwnerHere) {
   if (plan.closed !== null || plan.landed !== null) return [];
   const start = headingAt(rows, 'Approvals') + 1;
   const lines = section(rows, 'Approvals') ?? [];
-  const steps = approvalsOf(text);
   // The template's hint begins with a `<`.
   const isSaid = line => line.trim() !== '' && line[0] !== '<';
   const first = lines.findIndex(isSaid);
@@ -140,7 +139,7 @@ function approvalProblems(text, rows, plan, isOwnerHere) {
   const firsts = new Map([...steps].reverse().map(one => [stepKey(one), one]));
   return [
     ...loose,
-    ...(isOwnerHere ? approvalLines(text).filter(isTwo) : []).map(({ at, n }) => ({ at, words: `line ${n} of the Approvals names more than one command, and a run is held to the first alone: give each a line of its own` })),
+    ...(isOwnerHere ? numbered.filter(isTwo) : []).map(({ at, n }) => ({ at, words: `line ${n} of the Approvals names more than one command, and a run is held to the first alone: give each a line of its own` })),
     ...steps.filter(one => !isNamed(one)).map(({ at, n }) => ({ at, words: `line ${n} of the Approvals names no command in backticks, and a run is not held to it: ${STEP}` })),
     ...steps.filter(one => isNamed(one) && firsts.get(stepKey(one)) !== one).map(one => ({ at: one.at, words: `line ${one.n} of the Approvals is line ${firsts.get(stepKey(one)).n} once more, and both count as one: write there how often it runs, "\`${cutTo(one.command ?? one.tool, SAID)}\`, twice:", and take this one out` })),
   ];
@@ -149,9 +148,9 @@ function approvalProblems(text, rows, plan, isOwnerHere) {
 const ASK = 'ask the owner, never fill it in';
 
 // What only the owner can answer of an approved plan: how its branch lands, unless it is built on a branch of theirs or outside Git, and each step of its Approvals; and, before it is built, that nobody has read it.
-function ownerProblems(text, plan, fields, isInGit) {
+function ownerProblems(approvals, plan, fields, isInGit) {
   if (plan.approved === null || plan.closed !== null || plan.landed !== null) return [];
-  const steps = approvalsOf(text).filter(one => one.answer === null).map(one => ({ at: one.at, isOwners: true, words: `line ${one.n} of the Approvals ends in neither "approved" nor "rejected": ${ASK}` }));
+  const steps = approvals.filter(one => one.answer === null).map(one => ({ at: one.at, isOwners: true, words: `line ${one.n} of the Approvals ends in neither "approved" nor "rejected": ${ASK}` }));
   const panel = plan.panel !== null || plan.marked ? [] : [{ at: (fields.get('Panel') ?? fields.get('Approved')).at, isOwners: true, words: 'no reviewer has read this plan: say so to the owner before it is built' }];
   const never = plan.landsBy === null ? null : neverLands(plan);
   if (never !== null) return [{ at: fields.get('Lands by').at, isOwners: true, words: `"**Lands by:** ${plan.landsBy}" lands nothing: ${never}. Ask the owner for a pull request or keep` }, ...steps, ...panel];
@@ -163,9 +162,12 @@ function ownerProblems(text, plan, fields, isInGit) {
 function planProblems(text, { known, isOwnerHere, isInGit }) {
   const { rows, top, fields, plan, problems } = readPlan(text);
   const labels = labelProblems(top, fields);
+  // Read once for both that ask: a plan can hold thousands of lines there.
+  const numbered = plan.closed !== null || plan.landed !== null ? [] : approvalLines(text);
+  const steps = numbered.map(approvalFrom);
   // Asks that go unread for their label are told once, by the label.
   const isLabelled = one => one.words.startsWith('No asks read') && labels.some(label => label.words.includes('**Asked:**'));
-  return [...labels, ...problems.filter(one => !isLabelled(one)).map(one => ({ ...one, words: withForm(one.words) })), ...phaseProblems(rows, plan.phases), ...markProblems(rows, plan.phases), ...needsProblems(rows, plan.phases), ...takesProblems(fields, known), ...fromProblems(fields, plan), ...gatesProblems(rows), ...approvalProblems(text, rows, plan, isOwnerHere), ...(isOwnerHere ? ownerProblems(text, plan, fields, isInGit) : [])];
+  return [...labels, ...problems.filter(one => !isLabelled(one)).map(one => ({ ...one, words: withForm(one.words) })), ...phaseProblems(rows, plan.phases), ...markProblems(rows, plan.phases), ...needsProblems(rows, plan.phases), ...takesProblems(fields, known), ...fromProblems(fields, plan), ...gatesProblems(rows), ...approvalProblems(numbered, steps, rows, plan, isOwnerHere), ...(isOwnerHere ? ownerProblems(steps, plan, fields, isInGit) : [])];
 }
 
 function designProblems(text) {
