@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 594 numbers, and whoever adds or
+  test means the line here. This list holds 595 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -443,6 +443,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **F3.351** [middle] A sound or a picture goes into a game without a package, for the program packs a GLB alone; its source and licence are noted beside it. — words in `plugins/dforge/skills/game-asset-vendoring/SKILL.md`: "A package holds one GLB and nothing else"
 - **F3.352** [middle] A command that fills the machine or measures time waits its turn also where no plan marks it. — words in `plugins/dforge/skills/using-dforge/SKILL.md`: "waits its turn among all sessions"
 - **F3.365** [middle] A run whose plan file was deleted or renamed stays in sight, with the button that ends it, for a run that nobody sees cannot be stopped by a press. — test `Plans: a run that goes on and whose plan file was deleted is named, with the button that ends it (F3.365)`
+- **F3.366** [middle] A session of a run clears no scratch folder by a wildcard or a variable: the host holds that for an answer nobody gives, two minutes each time. — words in `plugins/dforge/skills/handoff/auto-run.md`: "Remove no scratch files: write into a new folder"
 
 ## The cockpit
 
