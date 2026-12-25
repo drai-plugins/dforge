@@ -228,8 +228,9 @@ function parseWorktree(value) {
 }
 
 // The branch a plan is built on; null when its build has not started, outside Git, and in a plan of the older form.
+// Words may stand behind the name: "feat/x, cut from `main` at `1a2b3c4`".
 function parseBranch(value) {
-  const name = bare(value);
+  const name = /^(`?)([^\s`,;]+)\1(?=[,;]|\s+[(—–-])/.exec(value ?? '')?.[2] ?? bare(value);
   return isPlaceholder(name) ? null : name;
 }
 

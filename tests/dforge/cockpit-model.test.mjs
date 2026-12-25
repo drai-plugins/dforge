@@ -401,6 +401,8 @@ test("a plan's path gives its piece's name and where its own files are", () => {
 test('a Branch line says where a plan is built: here on that branch alone, whatever folder the copy lies in', () => {
   const branchOf = value => parsePlan(`# T\n\n**Asked:** 1. One\n**Branch:** ${value}\n`).branch;
   assert.deepEqual(['dforge/x', '`feat/y-1`', '-', '<filled when the build starts>', ''].map(branchOf), ['dforge/x', 'feat/y-1', null, null, null]);
+  const saysMore = ['feat/remote-ssh, cut from `feat/kernels` at `c433ccd56`', '`feat/remote-ssh`, cut from `feat/kernels` at `c433ccd56`', 'feat/remote-ssh (from main)', '`feat/remote-ssh` — from main'];
+  assert.deepEqual(saysMore.map(branchOf), Array(4).fill('feat/remote-ssh'), 'what stands behind the name is no part of it');
   assert.equal(parsePlan('# T\n\n**Asked:** 1. One\n\n## Design\n\n**Branch:** x\n').branch, null);
   const at = '/repo/.claude/worktrees/x';
   const stands = (plan, branch, { root = '/repo', isThere = true } = {}) => standsIn({ worktree: null, branch: null, ...plan }, root, '/repo', isThere, branch);
