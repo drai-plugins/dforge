@@ -65,8 +65,8 @@ turns out bigger stops and gets a plan.
   touch the files it reads. Never poll or sleep: the host wakes you when it ends.
   Where not, and in a subagent, which nothing wakes, run it in the foreground with a
   time limit. In every session one in the background has an end: what can hang carries
-  a limit itself, `timeout -k 10 45m gh run watch …` ([commands.md](commands.md):
-  PowerShell, macOS, what gets none, what waits its turn, what to do when it runs out).
+  a limit itself, `timeout -k 10 45m gh run watch …`. One that fills the machine or
+  measures time waits its turn among all sessions. How: [commands.md](commands.md).
 - **Decide what the plan left open**, and ask the owner only what is theirs, all at
   once, each with your recommendation first. A decision is a line of the plan's
   `## Log`, with its reason, and so is each rule the owner gives meanwhile, in their
