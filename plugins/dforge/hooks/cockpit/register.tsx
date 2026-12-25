@@ -77,6 +77,8 @@ const REPO_MS = 5000
 const IDLE_MS = 60_000
 const IDLE_FILES_MS = 5000
 const IDLE_REPO_MS = 30_000
+/** How often the folders of work with no plan are listed: another session writes one into a folder that was seen here before. */
+const PLANLESS_MS = 30_000
 const MINUTE_MS = 60_000
 // After a turn the session is given this long to settle before a run goes on.
 const SETTLE_MS = 1000
@@ -204,6 +206,7 @@ const listed = new Map<string, Listing>()
 let listedNames = ''
 let shownFolders = new Set<string>()
 let isWholeDue = true
+let lastPlanlessAt = 0
 // The readings of the folders by number: the last one begun, and the last one kept. One that ends after a later one was kept is dropped.
 let filesBegun = 0
 let filesKept = 0
@@ -594,7 +597,8 @@ const listFolder = async ($: any, at: string, folder: string): Promise<Listing> 
 /**
  * The folders that hold the pieces of work: plans/, and each one in work/ and
  * in plans/. Unless `isWhole`, those there that show no plan and hold no note
- * are as they were last listed. `lost`: the folders that could not be listed.
+ * are as they were last listed, one with no plan's file for half a minute.
+ * `lost`: the folders that could not be listed.
  */
 async function listPieces($: any, at: string, isWhole: boolean): Promise<{ listings: Listing[]; lost: Set<string> }> {
   const lost = new Set<string>()
@@ -608,15 +612,19 @@ async function listPieces($: any, at: string, isWhole: boolean): Promise<{ listi
   const folders = [...inside(WORK_FOLDER, work), ...inside(PLANS_FOLDER, plans)]
   const names = folders.join('\n')
   const isAll = isWhole || names !== listedNames
+  const now = await $.clock.now()
+  const isPlanlessDue = now - lastPlanlessAt >= PLANLESS_MS
+  if (isAll || isPlanlessDue) lastPlanlessAt = now
+  const isKept = (last: Listing) => !isPlanlessDue || last.files.some(one => one.name === 'plan.md')
   const pieces = await Promise.all(
     folders.map(async folder => {
       const last = listed.get(folder)
-      if (last !== undefined && !isAll && !shownFolders.has(folder)) return last
-      const now = await listFolder($, at, folder).catch(() => null)
-      if (now === null) lost.add(folder)
+      if (last !== undefined && !isAll && !shownFolders.has(folder) && isKept(last)) return last
+      const found = await listFolder($, at, folder).catch(() => null)
+      if (found === null) lost.add(folder)
       // Only what was listed here: an older look that ends later puts nothing back.
-      if (root === at) now === null ? listed.delete(folder) : listed.set(folder, now)
-      return now
+      if (root === at) found === null ? listed.delete(folder) : listed.set(folder, found)
+      return found
     }),
   )
   if (root === at) listedNames = names

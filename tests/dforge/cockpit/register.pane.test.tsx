@@ -1538,7 +1538,7 @@ test('a switch of branch shows within 5 seconds in an idle pane, and a plan with
   expect([await headline(pane, 'plans'), asked <= 1]).toEqual(['2 of 4', true])
 })
 
-test('an idle minute lists two folders and the open pieces alone; the rest after a turn, on Refresh and when a folder comes or goes', async ($, on) => {
+test('an idle minute lists two folders and the open pieces, those with no plan twice; the closed ones after a turn, on Refresh and when a folder comes or goes', async ($, on) => {
   const w = world(on, { files: manyPieces(), status: CLEAN })
   const pane = await opened($)
   expect(await place(pane)).toBe('1 of 3')
@@ -1546,7 +1546,8 @@ test('an idle minute lists two folders and the open pieces alone; the rest after
   let from = w.calls.length
   await eachSecond(w, MINUTE)
   const idle = listsOf(w, from)
-  expect([idle.length <= 60, idle.filter(one => /closed|idea/.test(one))]).toEqual([true, []])
+  const [closed, ideas] = [/closed/, /idea/].map(kind => idle.filter(one => kind.test(one)))
+  expect([idle.length - ideas!.length <= 60, closed, Math.max(...ideas!.map(one => ideas!.filter(other => other === one).length)) <= 2]).toEqual([true, [], true])
   expect(w.calls.slice(from).filter(call => call.startsWith('read '))).toEqual([])
 
   // Reopened by hand, a closed piece shows after the next turn.
@@ -1568,6 +1569,8 @@ test('an idle minute lists two folders and the open pieces alone; the rest after
   put(w, `${WORK}/2026-12-01-2011-idea/plan.md`, OTHER('From another idea'))
   await w.clock.advance(1000)
   expect(await place(pane)).toBe('1 of 5')
+  await w.clock.advance(30_000)
+  expect(await place(pane)).toBe('1 of 6')
   put(w, `${WORK}/2026-12-18-0900-new/plan.md`, OTHER('New'))
   await w.clock.advance(1000)
   expect(await place(pane)).toBe('1 of 7')

@@ -1670,6 +1670,18 @@ test("notes: a questions note has its own row beside the plan's; one in a folder
   expect((await listedHandoffs(pane)).length).toBe(2)
 })
 
+test('plans: one that another session writes into a folder seen here before is in the pane within half a minute, with no turn and no Refresh (G3.359)', async ($, on) => {
+  const other = `${WORK}/2026-12-20-1449-truthful-failures`
+  const { w, pane } = await panedWith($, on, { files: { [PIECE_PLAN]: STUDIO(PLAN_TEXT) } })
+  // The folder comes first, with nothing of a plan, and the plan minutes later.
+  put(w, `${other}/evidence.txt`, 'tried')
+  await w.clock.advance(3 * MINUTE)
+  expect(await hasKey(pane, 'plan-next')).toBe(false)
+  put(w, `${other}/plan.md`, PLAN_TEXT.replace(CSV, 'Truthful failures'))
+  await w.clock.advance(35_000)
+  expect(await hasKey(pane, 'plan-next')).toBe(true)
+})
+
 test('notes: one beside a design is offered no more once a part of that design is planned; written anew, it is (B3.358)', async ($, on) => {
   const [SUB, status] = [`${WORK}/2026-12-10-0900-release`, (said: string) => `# Release\n**Status:** ${said}\n\n## Asked\n\n1. Export\n`]
   const files = { [PIECE_PLAN]: STUDIO(PLAN_TEXT), [PIECE_NOTE]: NOTE_TEXT, [`${SUB}/design.md`]: status('not planned'), [`${SUB}/handoff.md`]: { text: NOTE_TEXT, mtimeMs: NOW - HOUR } }
