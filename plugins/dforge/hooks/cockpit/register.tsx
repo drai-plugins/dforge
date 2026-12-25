@@ -7737,7 +7737,7 @@ async function notBrought($: any, folder: string, piece: string, loose: readonly
  */
 async function deeperIn($: any, folder: string, loose: readonly string[]): Promise<string[]> {
   if (!loose.some(name => name.endsWith('/'))) return []
-  const ran = await gitAt($, folder, ['ls-files', '-z', '--others', '--exclude-standard', '--', ':(glob)**/'])
+  const ran = await gitAt($, folder, [...SEES_ALL, 'ls-files', '-z', '--others', '--exclude-standard', '--', ':(glob)**/'])
   if (ran.exitCode !== 0) throw unread(gitWords(ran))
   if (ran.isStdoutTruncated) throw unread('git lists more repositories in it than the cockpit reads')
   return String(ran.stdout).split('\0').filter(name => name.endsWith('/')).slice(0, NAMED)
@@ -7938,8 +7938,7 @@ async function removeNow($: any, one: CockpitRemoval, isForce: boolean): Promise
   }
   if ((await moves(aside, folder)).exitCode !== 0) return void (await step({ kind: 'failed', words: `the folder is now at ${aside}, and nothing else ran. It gets its name back by itself in a minute or two: Retry then.` }))
   // One whose folder is gone goes by name too, never by `git worktree prune`: that forgets every other one that is not there, as on a drive that is not plugged in.
-  // Windows' own limit of 260 characters is met first under a worktree's node_modules: git stops there with half of it gone.
-  const removed = await gitAt($, main, [...SEES_ALL, '-c', 'core.longpaths=true', 'worktree', 'remove', ...force, folder], REMOVE_MS)
+  const removed = await gitAt($, main, [...SEES_ALL, 'worktree', 'remove', ...force, folder], REMOVE_MS)
   const isBroken = removed.exitCode !== 0
   const isHalf = isBroken && (await isForgotten($, main, folder))
   if (!isHalf && (removed.exitCode === null || removed.exitCode === undefined)) return void (await step({ kind: 'failed', words: `it ran past ten minutes: ${folder} may be half removed.` }))
