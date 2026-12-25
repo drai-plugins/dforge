@@ -451,7 +451,7 @@ export function gateDoubt(plan, report, isLanding) {
  * says, `isOnCi` while a gate still runs there; 'closed' when it is clean and
  * nothing lands; 'kept' when an ask or a phase is not done, an item is open,
  * nobody else has read the change, a confirmed finding is left, or a gate has
- * no verdict or cannot be read; 'open' when a gate failed or is missing. `why`
+ * no verdict or cannot be read (`isDoubt` for these two); 'open' when a gate failed or is missing. `why`
  * says what kept it. Null for no report, or one that cannot be read: it ends
  * nothing.
  */
@@ -469,7 +469,7 @@ export function outcomeOf(plan, report, items) {
   const review = isLanding ? reviewWhy(report) : null;
   if (review !== null) return end('kept', review);
   const doubt = gateDoubt(plan, report, isLanding);
-  if (doubt !== null) return end('kept', doubt);
+  if (doubt !== null) return { ...end('kept', doubt), isDoubt: true };
   const onCi = report.gateRows.find(row => row.result === 'ci');
   if (onCi === undefined) return end(isLanding ? 'land' : 'closed');
   if (by === 'pull request') return end('land', null, true);

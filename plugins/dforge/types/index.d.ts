@@ -471,6 +471,8 @@ export type CockpitOwnLanding = {
   isBeaten: boolean
   /** The owner has gone on in its session since: the conversation is theirs. */
   isTaken: boolean
+  /** It waited at the last look for a command that its session named as staying, and that may bring what the report lacks. */
+  isMending: boolean
   /** How often the branch was brought up to date, since when it waits, and how many looks found the session idle with nothing to judge. */
   moves: number
   waitsSince: number | null

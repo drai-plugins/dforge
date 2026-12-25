@@ -17,6 +17,7 @@ import {
   HEADED, GREEN, BRING_UP, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, OLD_RUN, LANDING_VIEW, branchIs, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE,
   TO_MEND, KEPT_SAID, MERGED_SAID, PHONE, reportsThere, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS, IN_TREE, gitKeeps, KEPT_IMPORT, listRows,
   defers, pickItem, PLAN_THEM, STAND_IN, NOT_ALONE, IN_TREE_PROMPT, setOptions, setRuns, setPicked, DEAD, world, LANDINGS, LAND, BUILT_IN, NO_STEP, compacts, runsFileOf, SHELL,
+  GATE, taskEnds, wokenTurn,
 } from './register.fixture'
 
 
@@ -1747,6 +1748,53 @@ test('landing by itself: a command that Verify named as staying does not hold it
   await w.clock.advance(60_000)
   expect([closes(w), told(w), w.killed]).toEqual([[OWN_CLOSE()], LANDING_VIEW, []])
 })
+/** A run that reports while its gate, named as staying, runs on over code that the report does not cover yet. */
+async function reportsOverGate($: any, on: any, report = GREEN, refs: Partial<Branch> = LATER) {
+  const w = await started($, on, { files: { [D1]: LANDS('merge', UNMARKED) }, tokens: 100_000 })
+  const branch = branchIs(w, refs)
+  await says($, w, 'busy')
+  await mainStep($)
+  await starts($, w, GATE)
+  put(w, D1, LANDS('merge'), NOW + 1000)
+  put(w, REPORT, report, NOW + 1000)
+  await heldTurn($, w, [GATE], 'Verified.\n\nStays: b1 — I bring the report up to date from it', '')
+  await w.clock.advance(SETTLE)
+  return Object.assign(w, { branch })
+}
+const OVER_GATE = { state: 'waiting', why: `Run the gate still runs, and ${AFTER}` }
+test('landing by itself: a report that does not cover its branch waits for the command that its session named as staying (E3.353)', async ($, on) => {
+  const w = await reportsOverGate($, on)
+  await w.clock.advance(3 * 60_000)
+  expect([closes(w), told(w)]).toEqual([[], OVER_GATE])
+  await taskEnds($, 'b1')
+  await w.clock.advance(60_000)
+  await wokenTurn($, w, 'The gate passed; the report covers the merge.')
+  Object.assign(w.branch, { changed: [], unread: [] })
+  await w.clock.advance(60_000)
+  expect([closes(w), told(w)]).toEqual([[OWN_CLOSE()], LANDING_VIEW])
+})
+test('landing by itself: a report that still does not cover its branch once that command has ended keeps it (E3.353)', async ($, on) => {
+  const w = await reportsOverGate($, on)
+  await taskEnds($, 'b1')
+  await wokenTurn($, w, 'The gate passed.')
+  await w.clock.advance(3 * 60_000)
+  expect([closes(w), told(w)]).toEqual([[], TO_MEND(AFTER)])
+})
+for (const [name, second, sent, view] of [
+  ['passes', GREEN, [OWN_CLOSE()], LANDING_VIEW],
+  ['fails', HEADED(RED_REPORT), [], { state: 'open', why: 'the gate "Lint" failed' }],
+] as [string, string, string[], object][]) {
+  test(`landing by itself: a gate that is open in the report and stays running is waited for, and then ${name} (E3.353)`, async ($, on) => {
+    const running = GREEN.replace('| Lint | npm run lint | pass |', '| Lint | npm run lint | still running |')
+    const w = await reportsOverGate($, on, running, {})
+    expect([closes(w), told(w)?.state]).toEqual([[], 'waiting'])
+    await taskEnds($, 'b1')
+    put(w, REPORT, second, NOW + 2000)
+    await wokenTurn($, w, 'The gate has ended.')
+    await w.clock.advance(second === GREEN ? 60_000 : 3 * 60_000)
+    expect([closes(w), told(w)]).toEqual([sent, view])
+  })
+}
 for (const [name, reason, answer] of [
   ['says none of the four lines', 'answer', 'All done here.'],
   ["says Landed without the plan's line", 'answer', 'Landed: def5678'],

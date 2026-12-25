@@ -6756,7 +6756,9 @@ async function landAfter($: any, at: string, run: CockpitRun, end: typeof runEnd
     return { isOn: false, kept: plan.from === null ? `"${titleOf(plan.title)}" is not landed: ${why}.` : landingWords(plan.title, view, namedPath(place)) }
   }
   const outcome = outcomeOf(plan, report, items)
-  if (outcome?.kind === 'kept' || outcome?.kind === 'open') return { isOn: false, kept: landingWords(plan.title, { state: outcome.kind, why: outcome.why! }, namedPath(place)) }
+  // A gate that runs on may still pass: the landing waits for it.
+  const mayPass = (outcome?.kind === 'open' || outcome?.isDoubt === true) && stayingWork().length > 0
+  if ((outcome?.kind === 'kept' || outcome?.kind === 'open') && !mayPass) return { isOn: false, kept: landingWords(plan.title, { state: outcome.kind, why: outcome.why! }, namedPath(place)) }
   if (outcome === null) return NOTHING_AFTER
   const against = record === null ? answersChanged(null, live.text) : isTakenUp ? WENT_ON : (await isSwitchOn($, 'land')) ? null : LAND_OFF
   if (against !== null) {
@@ -6767,7 +6769,7 @@ async function landAfter($: any, at: string, run: CockpitRun, end: typeof runEnd
   const into = plan.from!.branch
   // What the set-up of its new worktree wrote is no owner's: one that a session changed since is looked for as any other of the work.
   const known = [...run.ownerFiles.filter(path => !isPathIn(path, run.setUp ?? [])), ...theirs.flatMap(one => one.files)]
-  const own: OwnLanding = { ...place, title: titleOf(plan.title), owner: run.owner, then: dueThen(run), theirs, known, loose: [], by, into, view: { state: 'landing', by, into }, isSent: false, hasPrompt: false, ended: null, isAsked: false, isBeaten: false, isTaken: false, prompted: null, moves: 0, waitsSince: null, quiet: 0, stepSince: null }
+  const own: OwnLanding = { ...place, title: titleOf(plan.title), owner: run.owner, then: dueThen(run), theirs, known, loose: [], by, into, view: { state: 'landing', by, into }, isSent: false, hasPrompt: false, ended: null, isAsked: false, isBeaten: false, isTaken: false, isMending: false, prompted: null, moves: 0, waitsSince: null, quiet: 0, stepSince: null }
   ownLanding = own
   await showLanding($, own, own.view, true)
   carryLanding($, own)
@@ -7098,7 +7100,7 @@ async function sendLanding($: any, own: OwnLanding): Promise<void> {
   const told = own.loose
   const refused = await landRefusal($, own, live)
   if (ownLanding !== own) return
-  if (refused !== null) return endLanding($, own, refused)
+  if (refused !== null) return waitsForMend($, own, refused)
   if (!isInMain(own) && folderKey(await currentRoot($)) !== folderKey(own.mainRoot)) {
     const left = await leaveWorktree($, own.mainRoot)
     if (left !== null) return endLanding($, own, notLanded(left))
@@ -7117,6 +7119,22 @@ async function sendLanding($: any, own: OwnLanding): Promise<void> {
   const unsent = await sendClose($, landingPrompt(`${own.at}/${own.path}`, own.by === 'merge' ? 'merge' : 'pr', { rules: rulesOf($), isAfterRun: true, moved: isBehind ? own.into : null }), own)
   if (unsent !== null) return endLanding($, own, notLanded(unsent))
   acted($, 'land')
+}
+
+/** The commands of this session that run on because it named them as staying. */
+const stayingWork = (): Running[] => [...atWork.values()].filter(one => one.isOwn && staying.has(one.id))
+
+/**
+ * What its session can mend is no last word while a command runs that this one
+ * named as staying: the gate whose result goes into the report. One look more
+ * follows it, for its end wakes the session a moment later.
+ */
+async function waitsForMend($: any, own: OwnLanding, refused: LandingView): Promise<void> {
+  const isMendable = refused.state === 'not landed' && refused.isMendable === true
+  const work = isMendable ? stayingWork() : []
+  if (work.length === 0 && !(isMendable && own.isMending)) return endLanding($, own, refused)
+  own.isMending = work.length > 0
+  if (work.length > 0) await waitToLand($, own, `${firstOf(work.map(one => one.name))} still ${work.length === 1 ? 'runs' : 'run'}, and ${(refused as { why: string }).why}`)
 }
 
 /** The landing waits, told once in the transcript, and gives up after its 45 minutes. */
