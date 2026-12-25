@@ -84,6 +84,8 @@ export type World = {
   /** When the session began. */
   startedAt: number
   sessionRoot: string
+  /** Where a `cd` left the shell; null: at the session's root. */
+  shellAt: string | null
   isPlaced: boolean
   /** Why a pane that is not placed waits. */
   waitsFor: string
@@ -476,6 +478,7 @@ export function world(on: any, given: Given = {}): World {
     sessionId: 's1',
     startedAt: NOW - 3_600_000,
     sessionRoot: '/repo',
+    shellAt: null,
     isPlaced: true,
     waitsFor: 'the terminal is too narrow',
     isPaneUp: false,
@@ -684,6 +687,7 @@ export function world(on: any, given: Given = {}): World {
   })
   on('session.surfaces', () => ({ value: [...new Set(['terminal', ...w.clients.map(one => one.surface)])] }))
   on('session.root', () => ({ value: w.sessionRoot }))
+  on('session.cwd', () => ({ value: w.shellAt ?? w.sessionRoot }))
   on('session.id', () => ({ value: w.sessionId }))
   on('session.model', () => {
     if (w.model === null) throw new Error('no model yet')

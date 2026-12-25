@@ -16,7 +16,7 @@ import {
   oldRunSession, settles, runsOf, SPELLED, LIVE_THERE, claims, next, changes, starts, stopsWith, uncommitted, commits, presses, notes, without, asks,
   WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, WT_COPY, placedAt, LAND, MERGE_CLAIM, THEIRS, cardText, claimOf, closes,
   landing, pressKey, BUILT_OTHER, CHILD, RM_PIECE, RM_FOLDER, RM_BRANCH, RM_ASIDE, gits, gitSays, looseIn, removable, REMOVED, LANDED, PORCELAIN, told, lands, set_builtNo,
-  setRuns, linked, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT,
+  setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT,
 } from './register.fixture'
 
 
@@ -809,6 +809,43 @@ test('worktrees: a New worktree pick in Where asked alone, as planning §5 asks 
   expect(undriven(await stopsWith($, [], 'Made.'))).toBe(`dforge: this session now stands in ${WORKTREE}: ask Build for ${WORKTREE}/${D1}, as dforge:planning §5 says.`)
   expect([w.enters, await stopsWith($, [], 'Asked.')]).toEqual([[WORKTREE], undefined])
   expect([w.bgCalls, w.clears]).toEqual([[], 0])
+})
+
+test('worktrees: one made on the owner\'s own words, with no pick, moves this session in at the Stop too, however its plan came to name it', async ($, on) => {
+  const w = await runSession($, on, { shellAnswer: DONE })
+  w.dirs.add('/repo/.claude/worktrees')
+  // The model's own words for the folder stand in a variable of its shell.
+  const makes = 'git worktree add .claude/worktrees/$P -b dforge/$P 88f3d19'
+  w.onRun = () => makesWorktree(w)
+  const made = await shell($, { timeout: 1000, command: makes })
+  expect(made.context.filter((line: string) => line.includes('a cd takes the shell there and not the session'))).toHaveLength(1)
+  expect((await shell($, { timeout: 1000, command: `cd ${WORKTREE} && npm ci` })).context ?? []).toEqual([])
+  expect(undriven(await stopsWith($, [], 'Made.'))).toBe(`dforge: this session now stands in ${WORKTREE}: ask Build for ${WORKTREE}/${D1}, as dforge:planning §5 says.`)
+  expect([w.enters, await stopsWith($, [], 'Asked.')]).toEqual([[WORKTREE], undefined])
+})
+
+test('worktrees: where the install left the shell in the new worktree, it goes back first: the host lets no session enter the folder its shell stands in', async ($, on) => {
+  const w = await runSession($, on, { shellAnswer: DONE })
+  await picks($, w, 'New worktree', {}, 'Where', WHERE, PLACES)
+  makesWorktree(w)
+  w.shellAt = `${WORKTREE}/web`
+  // The mod's own call is the next command that runs.
+  w.onRun = () => (w.shellAt = null)
+  expect(await stopsWith($, [], 'Made.')).toContain(`this session now stands in ${WORKTREE}`)
+  expect([w.enters, w.ran.map(one => one.tool), w.shellAt]).toEqual([[WORKTREE], ['Bash'], null])
+})
+
+test('worktrees: one whose plan names it only after a later call is heard of then; one that no plan names, as a phase built apart has, moves nobody', async ($, on) => {
+  const w = await runSession($, on, { shellAnswer: DONE })
+  w.dirs.add('/repo/.claude/worktrees')
+  w.onRun = () => linked(w, WORKTREE)
+  expect((await shell($, { timeout: 1000, command: 'git worktree add .claude/worktrees/export-csv' })).context ?? []).toEqual([])
+  w.onRun = () => makesWorktree(w)
+  expect((await shell($, { timeout: 1000, command: 'python lines.py' })).context).toHaveLength(1)
+  expect(await stopsWith($, [], 'Made.')).toContain('this session now stands in')
+  w.onRun = () => linked(w, '/repo/.claude/worktrees/export-csv-p2')
+  expect((await shell($, { timeout: 1000, command: 'git worktree add .claude/worktrees/export-csv-p2' })).context ?? []).toEqual([])
+  expect([await stopsWith($, [], 'Merged.'), w.enters]).toEqual([undefined, [WORKTREE]])
 })
 
 test('worktrees: the main checkout shows the run a background session builds, its session with no run, none, and its report', async ($, on) => {

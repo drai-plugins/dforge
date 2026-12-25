@@ -1532,8 +1532,9 @@ async function heardFiles($: any, now: Files, was: Files | null): Promise<string
  * whose phase it marked is its plan. At a phase's end the next one is weighed:
  * what is said of it goes with the call's own result, ahead of any other step.
  */
-async function heardWork($: any, e: { tool: string; agentId?: string }, named: string, write: () => Promise<any>): Promise<any> {
-  if (e.agentId !== undefined) return write()
+async function heardWork($: any, e: { tool: string; agentId?: string }, named: string, run: () => Promise<any>): Promise<any> {
+  if (e.agentId !== undefined) return run()
+  const write = () => heardWorktree($, e, named, run)
   const before = await (async () => {
     const pieces = workNamed(named, (await handoffNow($)).piece ?? null)
     if (pieces.length === 0) return []
@@ -4889,6 +4890,8 @@ const modeContext = (mode: string): string =>
 const OLD_CONTEXT = 'dforge: once your turn ends the cockpit settles with the owner the auto run that this checkout holds, then starts this one or says why not. End the turn now, in one line that says no more than that.'
 // A pick of New worktree starts nothing here: the session opened in the worktree asks Build.
 const ELSEWHERE_CONTEXT = "dforge: nothing starts in this session for a new worktree yet: make it as dforge:planning's worktree.md says, steps 1-4, then end the turn with one line that it is made. When the turn ends the cockpit moves this session into it and tells you what comes next; give no line to paste."
+// The same for a worktree that no pick asked for, once it is made.
+const MADE_CONTEXT = "dforge: the worktree is made, but this session does not stand in it: a cd takes the shell there and not the session, and the cockpit would not see what is built. Build nothing yet: finish dforge:planning's worktree.md, steps 3 and 4, then end the turn with one line that it is made. When the turn ends the cockpit moves this session into it and tells you what comes next; give no line to paste."
 const BACKGROUND_CONTEXT = "dforge: nothing starts in this session. Unless a part this plan's design says it Depends on has no report (dforge:planning's background.md), make the worktree as worktree.md says, steps 1-4, then end the turn with one line that it is made. When the turn ends the cockpit starts the plan's background session there and tells you what to say; give no line to paste."
 const OTHERS_CONTEXT = "dforge: that plan is another checkout's, so nothing starts here; the owner was told where it starts. Say so in one line and end the turn."
 const MISSED_CONTEXT = 'dforge: the cockpit could not read this pick, so nothing starts; the owner was told how to start it. Say so in one line and end the turn.'
@@ -5740,10 +5743,54 @@ async function isNewWorktree($: any, at: string, path: string, plan: Plan): Prom
   return (movedInto?.plan === path && folderKey(movedInto.worktree) === folderKey(at)) || (await isBackground($))
 }
 
+/** The folders of the worktrees that this turn's shell has made, whose plans do not name them yet. */
+let madeTrees: string[] = []
+const treesAt = async ($: any, at: string): Promise<string[]> => (await $.fs.list(`${at}/.claude/worktrees`).catch(() => [])).filter((one: any) => one.kind === 'dir').map((one: any) => one.name)
+/**
+ * Runs a call of the main agent in a main checkout that may make a worktree
+ * for a plan which the owner asked for in words of their own, with no pick in
+ * a dialog: once the plan names it, this session moves in when the turn ends,
+ * as after a pick, and the answer says so. The shell's own `cd` moves no
+ * session: the build went on where no cockpit saw it, and each one offered to
+ * start a second.
+ */
+async function heardWorktree($: any, e: { tool: string }, named: string, run: () => Promise<any>): Promise<any> {
+  const makes = (e.tool === 'Bash' || e.tool === 'PowerShell') && /\bworktree\s+add\b/.test(named)
+  if (pendingStart !== null || isRunOn || (!makes && madeTrees.length === 0)) return run()
+  const at = await currentRoot($)
+  const before = makes ? await treesAt($, at) : []
+  const called = await run()
+  if (called.deny !== undefined || pendingStart !== null) return called
+  if (makes) madeTrees.push(...(await treesAt($, at)).filter(name => !before.includes(name)))
+  if (madeTrees.length === 0) return called
+  // The folder has the plan's name, an older one's without its date: the plan's own line decides.
+  const older = (await $.fs.list(`${at}/${PLANS_FOLDER}`).catch(() => [])).filter((one: any) => /^[^.]+\.md$/.test(one.name)).map((one: any) => `${PLANS_FOLDER}/${one.name}`)
+  const plans = [...(await worksAt($, at)).map(name => `${WORK_FOLDER}/${name}/plan.md`), ...older]
+  for (const plan of plans) {
+    if (!madeTrees.some(tree => pieceName(plan).endsWith(tree))) continue
+    const place = await worktreeOf($, plan).catch(() => null)
+    if (place === null || folderKey(place.mainRoot) !== folderKey(at) || !madeTrees.includes(place.worktree.split('/').pop()!)) continue
+    madeTrees = []
+    pendingStart = { kind: 'move', plan }
+    return { ...called, context: [...(called.context ?? []), MADE_CONTEXT] }
+  }
+  return called
+}
+
+/** Takes the shell back to the session's root where a `cd`, for the install, left it in the worktree: the host lets no session enter the folder that its shell stands in, and runs no /cd before the turn is over. */
+async function shellHome($: any, worktree: string): Promise<void> {
+  for (const tool of ['Bash', 'PowerShell']) {
+    const at = `${folderKey(slash(await $.session.cwd().catch(() => '')))}/`
+    if (!at.startsWith(`${folderKey(worktree)}/`)) return
+    await $.tool.call({ tool, command: `cd '${(await currentRoot($)).replaceAll("'", tool === 'Bash' ? "'\\''" : "''")}'`, description: 'Go back to the main checkout' }).catch(() => undefined)
+  }
+}
+
 /** New worktree: this session moves into it and asks Build there; when the move fails, the line to open Claude there. */
 async function moveIn($: any, worktree: string, plan: string): Promise<string> {
+  await shellHome($, worktree)
   const called = await $.tool.call({ tool: 'EnterWorktree', path: worktree }).catch((error: unknown) => ({ isError: true, text: String((error as Error)?.message ?? error) }))
-  if (called !== null && called !== undefined && !called.isError && called.deny === undefined) {
+  if (hasMovedBy(called)) {
     movedInto = { worktree, plan }
     return `dforge: this session now stands in ${worktree}: ask Build for ${worktree}/${plan}, as dforge:planning §5 says.`
   }
@@ -9230,6 +9277,7 @@ export const register: Register = on => {
     // A Background or New worktree pick of this turn: once, whatever it says.
     const start = pendingStart
     pendingStart = null
+    madeTrees = []
     const said = start === null ? null : await startAtStop($, start).catch(() => null)
     return said === null ? stopped : { ...stopped, block: said }
   }).catch(($, e, next) => next(e))
