@@ -1159,6 +1159,9 @@ test('the question before a run says only what holds: of the landing, of changes
   assert.doesNotMatch(held, lands);
   assert.match(held, /None of them pushes or merges\.\n/);
   assert.match(held, /its branch will not land by itself/);
+  const later = said({ late: 'the main checkout is on fix/tax, not main' });
+  assert.match(later, lands);
+  assert.match(later, /▲ As things stand its landing waits: the main checkout is on fix\/tax, not main\./);
   for (const landsBy of ['keep', null]) assert.doesNotMatch(said({ landsBy }), lands);
   for (const landsBy of ['merge', 'pull request']) assert.match(said({ landsBy }), lands);
   for (const changes of [0, null]) assert.doesNotMatch(said({ changes }), leaves);

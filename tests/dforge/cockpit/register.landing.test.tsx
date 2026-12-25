@@ -14,7 +14,7 @@ import {
   DEV, starts, stopsWith, heldTurn, reports, edits, uncommitted, commits, without, WT_MAIN, MAIN_COPY, placedAt, MERGE_CLAIM, THEIRS, cardText, claimOf,
   landing, pressKey, BUILT_OTHER, LANDS, HAS_LANDED, PR_OPEN, GAP_REPORT, RED_REPORT, CSV_PIECE, landingAt, landingRecord, putLanding, CLOSE_HERE,
   GO_THERE, READ_AGAIN, landsHere, hasKeptRow, APPROVALS, ASKED_FOR, TO_BUILD, writesPlan, rm, charge, usesOf, NOT_AGAIN, ITEMS, ITEM_FILE, LEFT_OUT,
-  HEADED, GREEN, BRING_UP, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, OLD_RUN, LANDING_VIEW, branchIs, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE,
+  HEADED, GREEN, BRING_UP, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, OLD_RUN, LANDING_VIEW, branchIs, clock, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE,
   TO_MEND, KEPT_SAID, MERGED_SAID, PHONE, reportsThere, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS, IN_TREE, gitKeeps, KEPT_IMPORT, listRows,
   defers, pickItem, PLAN_THEM, STAND_IN, NOT_ALONE, IN_TREE_PROMPT, setOptions, setRuns, setPicked, DEAD, world, LANDINGS, LAND, BUILT_IN, NO_STEP, compacts, runsFileOf, SHELL,
   GATE, taskEnds, wokenTurn,
@@ -996,17 +996,18 @@ for (const [name, main, changes, why] of [
   test(`start: in a worktree whose main checkout ${name}: ${why === null ? 'nothing is said' : 'the question says so, and the transcript as the run starts'} (A3.210)`, async ($, on) => {
     const w = await standsThere($, on, main, changes)
     const rows = (await askText(await asked($, w))).join(' ')
-    expect([rows.includes('[Start]'), rows.includes(why === null ? 'will not land by itself' : WONT(why))]).toEqual([true, why !== null])
+    expect([rows.includes('[Start]'), rows.includes('will not land by itself'), rows.includes(why === null ? 'its landing waits' : `▲ As things stand its landing waits: ${why}.`)]).toEqual([true, false, why !== null])
     expect(await answered($, `run ${WORKTREE}/${D1}`)).toContain('Auto run starting')
     await w.clock.advance(2 * SETTLE)
-    expect([record(w)?.state ?? recordAt(w, WORKTREE)?.state, WONT_START(w)]).toEqual(['running', [why]])
+    const line = why === null ? 'this run lands by a merge and may take ' : `this run lands by a merge, and waits with that as long as ${why}. It may take `
+    expect([record(w)?.state ?? recordAt(w, WORKTREE)?.state, w.terms.filter(one => one.startsWith('this run ')).map(one => one.startsWith(line))]).toEqual(['running', [true]])
   })
   test(`start: a background session for a plan whose main checkout ${name}: ${why === null ? 'nothing more is said' : 'the words of its start say it'} (A3.210)`, async ($, on) => {
     const w = await standsThere($, on, main, changes)
     placedAt(w, '/repo', detect({ mainRoot: '/repo', branch: 'main', ...main }))
     const said = await answered($, `run ${D1}`)
     expect([w.bgCalls.length, said.includes('Background session 5f3a9c1e started')]).toEqual([1, true])
-    expect(said.split('stops it.')[1]).toBe(why === null ? '' : ` ${WONT_LOG(why)}`)
+    expect(said.split('stops it.')[1]).toBe(why === null ? '' : ` "${CSV}" will wait with its landing after its report, as things stand: ${why}.`)
   })
 }
 
@@ -1453,9 +1454,6 @@ test("landing by itself: a worktree whose folder is gone before anything landed 
 })
 
 for (const [name, act, why] of [
-  ['the main checkout stands on another branch', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax' })), 'the main checkout is on fix/tax, not main'],
-  ['the main checkout stands on another branch and no remote names the default one', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax', remote: null, defaultBranch: null })), 'the main checkout is on fix/tax, not main'],
-  ['the main checkout has uncommitted changes', (w: World) => (w.status = status({ modified: 1 }, 0)), 'the main checkout has 1 uncommitted change: modified-0'],
   ['the session cannot leave', (w: World) => (w.cdRefusal = 'the folder is not trusted'), '/cd was refused: the folder is not trusted'],
   ["the owner wrote into the main checkout's copy meanwhile", (w: World) => put(w, D1, w.files[`/repo/${D1}`]!.text.replace('## Phases', '7. Leave out the test orders.\n\n## Phases'), NOW + 600_000), 'your copy of the plan in the main checkout says more: "7. Leave out the test orders."'],
 ] as [string, (w: World) => void, string][]) {
@@ -1464,6 +1462,58 @@ for (const [name, act, why] of [
     expect([closes(w), told(w), w.sessionRoot]).toEqual([[], NOT_LANDED(why), WORKTREE])
   })
 }
+
+const WAITS_FOR_MAIN = (why: string) => `"${CSV}" waits to land: ${why}. It lands by itself once that is over, within a day.`
+for (const [name, act, why] of [
+  ['stands on another branch', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax' })), 'the main checkout is on fix/tax, not main'],
+  ['stands on another branch and no remote names the default one', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax', remote: null, defaultBranch: null })), 'the main checkout is on fix/tax, not main'],
+  ['has uncommitted changes', (w: World) => (w.status = status({ modified: 1 }, 0)), 'the main checkout has 1 uncommitted change: modified-0'],
+] as [string, (w: World) => void, string][]) {
+  test(`landing by itself: from a worktree whose main checkout ${name}: it waits, its owner is told once, and it lands when that is over (E3.362)`, async ($, on) => {
+    let clean = null as unknown
+    const w = await reportsThere($, on, one => {
+      clean = one.status
+      act(one)
+    })
+    expect([closes(w), told(w), w.sessionRoot]).toEqual([[], { state: 'waiting', why }, WORKTREE])
+    // Longer than it waits for what passes by itself.
+    await passes(w, 60 * 60_000)
+    expect([closes(w), told(w), w.notices.filter(one => one === WAITS_FOR_MAIN(why)).length]).toEqual([[], { state: 'waiting', why }, 1])
+    w.status = clean as any
+    placedAt(w, WORKTREE)
+    await w.clock.advance(60_000)
+    expect([closes(w).length, w.sessionRoot]).toEqual([1, '/repo'])
+  })
+}
+
+test('landing by itself: one that waits for the main checkout gives up after a day (E3.362)', async ($, on) => {
+  const why = 'the main checkout has 1 uncommitted change: modified-0'
+  // The day goes by at once: stepping through each of its seconds takes longer than a test has.
+  let later = 0
+  on('clock.now', {}, (() => ({ value: clock.now() + later })) as any)
+  const w = await reportsThere($, on, one => void (one.status = status({ modified: 1 }, 0)))
+  expect(told(w)).toEqual({ state: 'waiting', why })
+  later = DAY
+  await w.clock.advance(60_000)
+  expect([closes(w), told(w)]).toEqual([[], NOT_LANDED(`${why}, still after a day`)])
+})
+
+test('landing by itself: a main checkout that is busy holds up no plan that follows the run: the landing ends there, and that one starts (E3.362)', async ($, on) => {
+  const w = await reportsThere($, on, one => {
+    one.status = status({ modified: 1 }, 0)
+    setRuns(one, { [WORKTREE]: { ...recordAt(one, WORKTREE), then: SECOND } })
+  })
+  expect(told(w)).toEqual(NOT_LANDED('the main checkout has 1 uncommitted change: modified-0'))
+  expect(w.logs).toContain(`the landing has ended; the auto run of ${SECOND}, kept to follow it, starts.`)
+})
+
+test('landing by itself: a stop of the owner ends one that waits for the main checkout (E3.362)', async ($, on) => {
+  const w = await reportsThere($, on, one => void (one.status = status({ modified: 1 }, 0)))
+  await answered($, 'stop')
+  w.status = CLEAN
+  await w.clock.advance(5 * 60_000)
+  expect([closes(w), told(w).state]).toEqual([[], 'not landed'])
+})
 
 test("landing by itself: words of the owner's in the main checkout's copy keep each run's landing from beginning, for nobody has pressed again over them; their press then lands", async ($, on) => {
   const more = 'your copy of the plan in the main checkout says more: "7. Leave out the test orders."'

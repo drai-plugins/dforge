@@ -5262,10 +5262,10 @@ async function sayStart($: any, at: string, path: string, plan: Plan): Promise<v
   if (held?.root !== at || held.plan !== path) return
   // The first prompt of a session: no request of its own has named the model yet.
   await readEngine($).catch(() => undefined)
-  const [approvals, against, engine, figures] = await Promise.all([approvedAt($, at, path).catch(() => null), landsNot($, at, path, plan), read($, engineAtom), $.session.usage().catch(() => null)])
+  const [approvals, { not: against, late }, engine, figures] = await Promise.all([approvedAt($, at, path).catch(() => null), landsSoFar($, at, path, plan), read($, engineAtom), $.session.usage().catch(() => null)])
   const week = limitsFrom(figures).find(one => one.kind === 'seven_day')?.percent ?? null
   acted($, 'waits')
-  say($, startWords({ approvals, landsBy: plan.landsBy, against, model: engine?.model ?? null, effort: engine?.effort ?? null, week }))
+  say($, startWords({ approvals, landsBy: plan.landsBy, against, late, model: engine?.model ?? null, effort: engine?.effort ?? null, week }))
 }
 
 const ON_ELSEWHERE = 'A run is on in another session.'
@@ -5552,6 +5552,7 @@ const CLOSED = 'Cockpit closed.'
 /** The question about a plan: a first start, or how the stopped `run` goes on; `open`: the uncommitted files that its session gave no list of. */
 async function askAbout($: any, at: string, path: string, plan: PlanAt | null, run: CockpitRun | null, ways: CockpitAsk['ways'], open: Uncommitted | null = null): Promise<CockpitAsk> {
   const [copy, status, mode] = await Promise.all([$.vcs.detect({ path: at }).catch(() => null), $.vcs.status({ path: at }).catch(() => null), permissionMode($)])
+  const soFar = run === null && plan !== null ? await landsSoFar($, at, path, plan.plan) : NOTHING_AGAINST
   return {
     plan: path,
     root: at,
@@ -5570,7 +5571,8 @@ async function askAbout($: any, at: string, path: string, plan: PlanAt | null, r
     choices: run === null || plan === null ? [] : choicesOf(plan.text),
     unlisted: run === null || open === null ? null : unknownFiles(run, open.files),
     folders: open?.folders ?? {},
-    lands: run === null && plan !== null ? await landsNot($, at, path, plan.plan) : null,
+    lands: soFar.not,
+    late: soFar.late,
     landsBy: plan?.plan.landsBy ?? null,
   }
 }
@@ -5701,8 +5703,8 @@ async function startBackground($: any, plan: string, worktree: string): Promise<
     // The list has it from now on, until it is asked for anew.
     if (told !== null) agentsSeen = { at: await $.clock.now(), list: Promise.resolve([...list, { id, sessionId: id, kind: 'background', cwd: worktree }]) }
     const live = await planText($, `${worktree}/${plan}`)
-    const against = live === null ? null : await landsNot($, worktree, plan, live)
-    return { isStarted: true, id, why: null, mode, worktree, lands: against === null ? '' : ` ${landsNotWords(live!.title, against)}` }
+    const { not, late } = live === null ? NOTHING_AGAINST : await landsSoFar($, worktree, plan, live)
+    return { isStarted: true, id, why: null, mode, worktree, lands: not !== null ? ` ${landsNotWords(live!.title, not)}` : late !== null ? ` ${landsLateWords(live!.title, late)}` : '' }
   }
   if (ran === null && !isCut) return refused('claude could not start')
   const said = firstLine(ran?.stderr) || firstLine(ran?.stdout)
@@ -6735,6 +6737,8 @@ let landBeat: { cancel: () => void } | null = null
 /** How long a landing waits for another one, or for text not sent yet; how often the prompt goes again after the default branch was merged in. */
 const LAND_WAIT_MS = 45 * MINUTE_MS
 const LAND_AGAIN = 2
+/** How long it waits for a main checkout that is busy. */
+const MAIN_WAIT_MS = 24 * 60 * MINUTE_MS
 const reasonOf = (words: string): string => words.trim().replace(/\.$/, '')
 const notLanded = (why: string): LandingView => ({ state: 'not landed', why: reasonOf(why) })
 /** The same for what a session can mend, and the owner's press alone does not. */
@@ -6780,7 +6784,7 @@ async function landAfter($: any, at: string, run: CockpitRun, end: typeof runEnd
   const isOpen = plan.landed === null && plan.closed === null && plan.pullRequest === null
   if (end.isTheirs || !isOpen) return NOTHING_AFTER
   if (!isToLand(plan)) {
-    const why = await landsNot($, at, run.plan, plan)
+    const why = (await landsSoFar($, at, run.plan, plan)).not
     // One that its line keeps lands nothing, and what keeps it is told where the run has changed that line.
     const view = why === null ? landingNow(plan, report, items, null, record?.landsBy) : toMend(why)
     if (view === null || (view.state !== 'not landed' && (record === null || record.landsBy === plan.landsBy))) return NOTHING_AFTER
@@ -7033,16 +7037,20 @@ async function landWait($: any, mainRoot: string): Promise<string | null> {
   return claim === null ? null : landingHereWords(claim)
 }
 
-/** What stands in the way of a plan's landing whatever its report says: what its branch was made from, or will be, what a push would take along, the main checkout of a worktree's, and another plan that is still to be built on that branch; null for nothing. The landing goes by it, and what is announced before a run. `on`: the branch out at `at`, for a plan with none yet. */
+/** What stands in the way of a plan's landing whatever its report says: what its branch was made from, or will be, what a push would take along, and another plan that is still to be built on that branch; null for nothing. The landing goes by it, and what is announced before a run. `on`: the branch out at `at`, for a plan with none yet. */
 async function inItsWay($: any, { at, path, mainRoot }: Pick<OwnLanding, 'at' | 'path' | 'mainRoot'>, plan: Plan, copy: any, on: string | null = null): Promise<string | null> {
   const base = baseWhy(plan, copy, on)
   if (base !== null) return base
   const along = plan.landsBy === 'pull request' ? await alongWhy($, mainRoot, plan, copy) : null
   if (along !== null) return along
-  const main = isInMain({ at, mainRoot }) ? null : await closeRefusal($, mainRoot, plan)
-  if (main !== null) return reasonOf(main)
   const waits = plan.branch === null ? null : await builtNext($, at, path, plan.branch)
   return waits === null ? null : waitsWords(waits)
+}
+
+/** What keeps the main checkout from taking in what a worktree built, for now: another branch out there, a build, uncommitted changes. The landing waits for it. Null for nothing. */
+async function mainBusy($: any, { at, mainRoot }: Pick<OwnLanding, 'at' | 'mainRoot'>, plan: Plan): Promise<string | null> {
+  const why = isInMain({ at, mainRoot }) ? null : await closeRefusal($, mainRoot, plan)
+  return why === null ? null : reasonOf(why)
 }
 
 /** What a push of the plan's branch would take out beside it (F3.302): the commits of the default branch that the remote lacks, up to the one the branch was made from, or will be. Null for none. */
@@ -7061,14 +7069,20 @@ async function builtNext($: any, at: string, path: string, branch: string): Prom
 
 const LAND_OFF = 'landing is turned off in Settings'
 
-/** Why a plan's branch will not land by itself after its run, as things stand before it; null for nothing known, and where its owner was promised nothing: outside Git, kept by its line, or with none on a branch of theirs, where nobody asks. */
-async function landsNot($: any, at: string, path: string, plan: Plan): Promise<string | null> {
+/** `not`: why a plan's branch will not land by itself after its run; `late`: what its landing would wait for in the main checkout. */
+type SoFar = { not: string | null; late: string | null }
+const NOTHING_AGAINST: SoFar = { not: null, late: null }
+
+/** What speaks against a plan's landing after its run, as things stand before it; nothing known, too, where its owner was promised nothing: outside Git, kept by its line, or with none on a branch of theirs, where nobody asks. */
+async function landsSoFar($: any, at: string, path: string, plan: Plan): Promise<SoFar> {
   const mainRoot = await mainAt($, at)
   const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
   const on = (await readBranch($, at)) ?? null
-  if (copy === null || plan.landsBy === 'keep' || (plan.landsBy === null && isOnOwners(plan, copy, on))) return null
-  return neverLands(plan) ?? ((await isSwitchOn($, 'land')) ? inItsWay($, { at, path, mainRoot }, plan, copy, on).catch(() => null) : LAND_OFF)
+  if (copy === null || plan.landsBy === 'keep' || (plan.landsBy === null && isOnOwners(plan, copy, on))) return NOTHING_AGAINST
+  const not = neverLands(plan) ?? ((await isSwitchOn($, 'land')) ? await inItsWay($, { at, path, mainRoot }, plan, copy, on).catch(() => null) : LAND_OFF)
+  return { not, late: not === null ? await mainBusy($, { at, mainRoot }, plan).catch(() => null) : null }
 }
+const landsLateWords = (title: string, why: string): string => `"${titleOf(title)}" will wait with its landing after its report, as things stand: ${why}.`
 const landsNotWords = (title: string, why: string): string => `"${titleOf(title)}" will not land by itself after its report, as things stand: ${why}.`
 
 /** Why the branch does not land now, each condition read anew; null when all of them hold. */
@@ -7130,9 +7144,17 @@ async function sendLanding($: any, own: OwnLanding): Promise<void> {
   // Another session, or the owner, landed or closed it meanwhile.
   if (live !== null && (live.plan.landed !== null || live.plan.pullRequest !== null || live.plan.closed !== null)) return endLanding($, own, null)
   const told = own.loose
-  const refused = await landRefusal($, own, live)
+  // Behind a main checkout that was busy at the last look nothing else is asked, each minute, until it is free.
+  let busy = own.busySince === undefined || live === null ? null : await mainBusy($, own, live.plan)
+  if (busy === null) {
+    const refused = await landRefusal($, own, live)
+    if (ownLanding !== own) return
+    if (refused !== null) return waitsForMend($, own, refused)
+    busy = await mainBusy($, own, live!.plan)
+  }
   if (ownLanding !== own) return
-  if (refused !== null) return waitsForMend($, own, refused)
+  if (busy !== null) return waitForMain($, own, busy)
+  delete own.busySince
   if (!isInMain(own) && folderKey(await currentRoot($)) !== folderKey(own.mainRoot)) {
     const left = await leaveWorktree($, own.mainRoot)
     if (left !== null) return endLanding($, own, notLanded(left))
@@ -7180,6 +7202,22 @@ async function waitToLand($: any, own: OwnLanding, words: string): Promise<void>
   await giveMerge($).catch(() => undefined)
   if (now - own.waitsSince! >= LAND_WAIT_MS) return endLanding($, own, notLanded(`${why}, still after 45 minutes`))
   await showLanding($, own, { state: 'waiting', why })
+}
+
+/** The landing waits for the main checkout, where only its owner can make room: they are told once, and it gives up after a day, or at once where another plan is to follow. */
+async function waitForMain($: any, own: OwnLanding, why: string): Promise<void> {
+  if (own.then !== null) return endLanding($, own, notLanded(why))
+  const now = await $.clock.now()
+  const since = own.busySince ?? now
+  const isFirst = own.busySince === undefined
+  own.busySince = since
+  // What passes by itself has its own 45 minutes again.
+  own.waitsSince = null
+  closing = null
+  await giveMerge($).catch(() => undefined)
+  if (now - since >= MAIN_WAIT_MS) return endLanding($, own, notLanded(`${why}, still after a day`))
+  await showLanding($, own, { state: 'waiting', why })
+  if (isFirst && ownLanding === own) await tellOwner($, `"${own.title}" waits to land: ${why}. It lands by itself once that is over, within a day.`, own.at, own.path)
 }
 
 /** In how long the end of a landing's turn is judged: in a moment, or, where it left work that will wake it, once that takes too long. A turn that failed is given a minute. */

@@ -102,7 +102,7 @@ export function herePrompt(run: Run, edits?: readonly string[]): string
 export function withOwnerEdits(run: Run, now: readonly string[], head?: string | null): Run
 export function theirFiles(run: Run): { since: string | null; files: string[] }[]
 export function unknownFiles(run: Run, now: readonly string[]): string[]
-export function startWords(input: { approvals: readonly { command: string | null; tool: string | null; left: number | null }[] | null; landsBy: LandsBy | null; against?: string | null; model: string | null; effort: Effort | null; week: number | null }): string
+export function startWords(input: { approvals: readonly { command: string | null; tool: string | null; left: number | null }[] | null; landsBy: LandsBy | null; against?: string | null; late?: string | null; model: string | null; effort: Effort | null; week: number | null }): string
 export function newSessionPrompt(plan: string): string
 export function startPick(input: unknown, result: unknown): { pick: 'auto' | 'new'; plan: string; isWorktree: boolean } | null
 export function missedPick(input: unknown, result: unknown): 'auto' | 'new' | null

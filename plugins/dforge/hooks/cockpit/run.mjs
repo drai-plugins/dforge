@@ -655,16 +655,18 @@ const [STEPS_SAID, STEP_SAID] = [3, 80];
  * What the owner reads once as a run starts: what it takes for their word, on
  * what it builds, how much of the week's limit is used, and that the checkout is
  * the run's meanwhile. What could not be read is left out. `against`: what keeps
- * its branch from landing by itself as things stand, null for nothing known.
+ * its branch from landing by itself as things stand, `late` what its landing
+ * would wait for; null for nothing known.
  */
-export function startWords({ approvals, landsBy, against = null, model, effort, week }) {
+export function startWords({ approvals, landsBy, against = null, late = null, model, effort, week }) {
   const steps = (approvals ?? []).map(({ command, tool, left }) => `"${cutText(withoutControls(command ?? tool), STEP_SAID)}"${left === null ? ', as often as needed' : left === 1 ? '' : `, ${left} times`}`);
   const named = [...steps.slice(0, STEPS_SAID), ...(steps.length > STEPS_SAID ? [`and ${steps.length - STEPS_SAID} more`] : [])].join('; ');
   const takes = approvals === null ? null : steps.length === 0 ? 'may take no destructive or paid step' : `may take ${steps.length} approved step${steps.length === 1 ? '' : 's'}: ${named}`;
-  const lands = against === null ? LANDS_BY[landsBy] ?? 'lands nothing by itself' : `lands nothing by itself as things stand: ${against}`;
+  const waits = late === null || against !== null || LANDS_BY[landsBy] === undefined ? '' : `, and waits with that as long as ${late}`;
+  const lands = against === null ? `${LANDS_BY[landsBy] ?? 'lands nothing by itself'}${waits}` : `lands nothing by itself as things stand: ${against}`;
   const builds = model === null ? [] : [`It builds on ${modelName(model)}${effort === null ? '' : ` at ${effortText(effort)}`}`];
   const goes = [...builds, ...(week === null ? [] : [`${Math.round(week)}% of the 7-day limit is used`])].join('; ');
-  return `this run ${lands}${takes === null ? '' : against === null ? ` and ${takes}` : `. It ${takes}`}.${goes === '' ? '' : ` ${goes}.`} Leave this checkout alone while it builds.`;
+  return `this run ${lands}${takes === null ? '' : against === null && waits === '' ? ` and ${takes}` : `. It ${takes}`}.${goes === '' ? '' : ` ${goes}.`} Leave this checkout alone while it builds.`;
 }
 
 /** The first prompt of the attended build the start question's New session starts. */

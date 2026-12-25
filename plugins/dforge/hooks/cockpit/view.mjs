@@ -1300,6 +1300,7 @@ export function askRows(ask, width, ic = iconsOf()) {
   }
   const warnings = [
     ...(ask.lands ? [`As things stand its branch will not land by itself: ${withoutControls(ask.lands)}.`] : []),
+    ...(ask.late ? [`As things stand its landing waits: ${withoutControls(ask.late)}.`] : []),
     ...(ask.mode === 'bypassPermissions' ? ['In this mode no prompt stops a deletion, only a deny rule of your settings does.'] : WAITING_MODES.includes(ask.mode) ? ['In this mode it waits for you at each permission prompt.'] : []),
   ];
   if (warnings.length > 0) rows.push([]);

@@ -127,6 +127,8 @@ export type CockpitAsk = {
   folders: Record<string, number>
   /** Why the plan's branch would not land by itself after the report of a first run, as things stand; null for nothing known. */
   lands?: string | null
+  /** What its landing would wait for in the main checkout, as things stand. */
+  late?: string | null
   /** How the plan's line says its branch lands, null for no such line. */
   landsBy?: 'merge' | 'pull request' | 'keep' | null
   /** Why the last press in it started nothing, shown as its last row until the next press; absent when none. */
@@ -476,6 +478,8 @@ export type CockpitOwnLanding = {
   /** How often the branch was brought up to date, since when it waits, and how many looks found the session idle with nothing to judge. */
   moves: number
   waitsSince: number | null
+  /** Since when it waits for a main checkout that is busy; absent while it does not. */
+  busySince?: number
   quiet: number
 }
 
