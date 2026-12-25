@@ -60,7 +60,7 @@ const AT_35 = { budget: 35 }
 
 for (const surface of SURFACES) {
   test(`T5 on ${surface}: the budget held under compaction, with no home folder`, async ($, on) => {
-    world(on, { env: {}, compactAt: 800_000 })
+    world(on, { env: {}, compactAt: 900_000 })
     await start($, surface)
     for (const columns of WIDTHS) {
       const pane = await $.ui.mount({ ...PANE(columns), surface })
@@ -101,17 +101,17 @@ for (const surface of SURFACES) {
     for (const columns of WIDTHS) {
       const pane = await $.ui.mount({ ...PANE(columns), surface })
       await pane.press({ key: 'pane-settings' })
-      // What the host says of the window is not this session's yet: 970k of 1M here, and a compaction at 40% of it after the reply.
+      // What the host says of the window is not this session's yet: 970k of 1M here, and a compaction at 28% of it after the reply.
       if (columns === WIDTHS[0]) expect(await budgetRows(pane)).toEqual(['35%', ''])
       await inAutomatic(pane, () => expectSettings(pane, surface, 'S1c', columns))
       await pane.press({ key: 'settings-back' })
       await pane.unmount()
     }
-    Object.assign(w, { tokens: 200_000, compactAt: 400_000 })
+    Object.assign(w, { tokens: 200_000, compactAt: 280_000 })
     await turnEnd($, TURN)
     const pane = await $.ui.mount({ ...PANE(), surface })
     await pane.press({ key: 'pane-settings' })
-    expect(await budgetRows(pane)).toEqual(['35%', '350k of 1M, compaction at 40%'])
+    expect(await budgetRows(pane)).toEqual(['35%', '200k of 1M, held under compaction at 28%'])
     await inAutomatic(pane, () => expectSettings(pane, surface, 'S1d', WIDTHS[0]!))
   })
 
@@ -236,11 +236,11 @@ test('budget presses that overlap each count', async ($, on) => {
   expect(optionsSet(w).budget).toBe(35)
 })
 
-test('a budget at or past compaction is held one step under it, and the settings say so', async ($, on) => {
+test('a budget too near to compaction is held under it, and the settings say so', async ($, on) => {
   const w = world(on, { tokens: 120_000, window: 200_000, compactAt: 160_000 })
   setOptions(w, { budget: 90 })
   const pane = await inSettings($)
-  expect(await budgetRows(pane)).toEqual(['90%', '150k of 200k, held under compaction at 80%'])
+  expect(await budgetRows(pane)).toEqual(['90%', '130k of 200k, held under compaction at 80%'])
 })
 
 test('Reset options asks first; Keep them changes nothing, Reset restores every option and drops the old keys', async ($, on) => {

@@ -2744,17 +2744,17 @@ test('lines: past the second one a build is told to stop inside its phase, once,
 })
 
 test('lines: no second one where auto-compaction comes first, with the pane closed too, none at 95% or over, and none on an unknown size', async ($, on) => {
-  const w = await onPiece($, on, { compactAt: 88_000, tokens: undefined })
+  const w = await onPiece($, on, { compactAt: 58_000, tokens: undefined })
   setOptions(w, { budget: 35 })
   await ownerTypes($, `Build ${PIECE_PLAN} (dforge:using-dforge).`)
   await mainStep($)
   const [note] = w.said()
   expect(w.said()).toEqual([note!])
-  w.tokens = 71_000
+  w.tokens = 41_000
   await mainStep($)
   w.tokens = 95_000
   await mainStep($)
-  expect(w.said().slice(1)).toEqual([remindOwn('71k', '70k')])
+  expect(w.said().slice(1)).toEqual([remindOwn('41k', '40k')])
   // Turned off between two turns: the next turn's first request hears of it.
   await turnEnd($, TURN)
   w.compactAt = undefined
@@ -2772,18 +2772,18 @@ test("lines: a slow reading at a turn's end does not take the next turn's compac
   await edits($, w, PIECE_PLAN, BUILDING(3))
   let release = () => undefined as void
   w.holdUsage = new Promise<void>(done => (release = done))
-  w.tokens = 45_000
+  w.tokens = 35_000
   await turnEnd($, TURN)
   await w.clock.advance(1000)
   w.holdUsage = null
-  w.compactAt = 88_000
+  w.compactAt = 58_000
   await mainStep($)
   release()
   await w.clock.advance(1000)
   w.tokens = 95_000
   await mainStep($)
   // Past the second line too, but auto-compaction comes before that.
-  expect(w.said().at(-1)).toBe(remindOwn('95k', '70k'))
+  expect(w.said().at(-1)).toBe(remindOwn('95k', '40k'))
 })
 
 test('lines: Verify is told its own words', async ($, on) => {

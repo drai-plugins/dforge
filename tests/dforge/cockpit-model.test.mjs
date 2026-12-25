@@ -606,15 +606,16 @@ test('stepBudget: 5% steps from 20 to 90, refused at either end', () => {
   assert.deepEqual(stepBudget(90, 5), { refused: '90% is the most' });
 });
 
-test('effectiveBudget: the setting, held one step under compaction, never under 20%', () => {
+test('effectiveBudget: the setting, held so far under compaction that both lines come before it, never under 20%', () => {
   assert.equal(effectiveBudget(50, null), 50);
   assert.equal(effectiveBudget(90, undefined), 90);
   assert.equal(effectiveBudget(50, 65), 50);
-  assert.equal(effectiveBudget(70, 65), 60);
-  assert.equal(effectiveBudget(90, 80), 75);
-  assert.equal(effectiveBudget(80, 80), 75, 'a budget at compaction is held under it');
-  assert.equal(effectiveBudget(75, 80), 75);
-  assert.equal(effectiveBudget(90, 83.4), 80);
+  assert.equal(effectiveBudget(70, 65), 50);
+  assert.equal(effectiveBudget(90, 80), 65);
+  assert.equal(effectiveBudget(80, 80), 65, 'a budget at compaction is held under it');
+  assert.equal(effectiveBudget(65, 80), 65);
+  assert.equal(effectiveBudget(90, 83.4), 70);
+  assert.equal(effectiveBudget(50, 37), 25, 'a session of 1M that is compacted at 367k');
   assert.equal(effectiveBudget(50, 25), 20, 'compaction at 25% holds it at the least');
   assert.equal(effectiveBudget(50, 10), 20);
   assert.equal(effectiveBudget(20, 100), 20);

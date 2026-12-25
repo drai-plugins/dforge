@@ -308,10 +308,10 @@ test('Hand off stands once: at the end of its row, under 48 columns at the end o
 });
 
 test('a 200k window, the budget set above compaction is held under it', () => {
-  const effective = effectiveBudget(90, 80);
+  const effective = effectiveBudget(90, 90);
   assert.equal(effective, 75);
   assertState('C3w', width => ({
-    cards: [contextCard({ context: { tokens: 120_000, window: 200_000, compactAt: 160_000 }, effective, ...hit(92) }, width)],
+    cards: [contextCard({ context: { tokens: 120_000, window: 200_000, compactAt: 180_000 }, effective, ...hit(92) }, width)],
   }));
 });
 
@@ -1020,11 +1020,11 @@ const PAGES = {
   T1: settingsAt({}),
   T3: settingsAt({ budget: 20, hidden: ['repo'] }, { figures: { window: WINDOW, compact: null } }),
   T4: resetRows,
-  T5: settingsAt({ budget: 90 }, { figures: { window: WINDOW, compact: 80 }, hasHome: false }),
+  T5: settingsAt({ budget: 90 }, { figures: { window: WINDOW, compact: 90 }, hasHome: false }),
   S1: automaticAt(optionsFrom(AT_35), { acted }),
   S1b: automaticAt({ ...ALL, ...AT_35, keepWarm: false, defer: false, land: false }, { paused: 'folded' }),
   S1c: automaticAt(optionsFrom(AT_35), { figures: null }),
-  S1d: automaticAt(optionsFrom(AT_35), { figures: { window: WINDOW, compact: 40 } }),
+  S1d: automaticAt(optionsFrom(AT_35), { figures: { window: WINDOW, compact: 28 } }),
   D1F: automaticAt({ ...ALL, ...AT_35 }),
   D1F2: automaticAt({ ...ALL, ...AT_35 }, { paused: 'hidden' }),
   S2: room => iconsRows({ picked: 'picture' }, room),

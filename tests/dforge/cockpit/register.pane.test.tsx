@@ -66,7 +66,7 @@ for (const surface of SURFACES) {
   })
 
   test(`C3w on ${surface}: a 200k window, the budget set above compaction is held under it`, async ($, on) => {
-    const w = world(on, { tokens: 120_000, window: 200_000, compactAt: 160_000 })
+    const w = world(on, { tokens: 120_000, window: 200_000, compactAt: 180_000 })
     setOptions(w, { budget: 90 })
     await start($, surface)
     w.usage = cachedBy(92)

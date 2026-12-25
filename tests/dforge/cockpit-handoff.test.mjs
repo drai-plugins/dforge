@@ -24,11 +24,12 @@ test('lines: they follow the setting and the window, and the second one gives wa
   assert.deepEqual(tokens(35, 1_000_000), [350_000, 450_000]);
   assert.deepEqual(tokens(35, 200_000), [70_000, 90_000]);
   assert.deepEqual(handoffLines(50, null), { first: 50, second: 60 });
-  // Compaction before the second line, or at it: there is none.
-  assert.deepEqual(handoffLines(35, 45), { first: 35, second: null });
+  // Compaction at the second line, or before it: both move down.
   assert.deepEqual(handoffLines(35, 46), { first: 35, second: 45 });
-  // The budget held under the compaction point leaves no room for a second line.
-  assert.deepEqual(handoffLines(90, 80), { first: 75, second: null });
+  assert.deepEqual(handoffLines(35, 45), { first: 30, second: 40 });
+  assert.deepEqual(handoffLines(90, 80), { first: 65, second: 75 });
+  // At the least budget there may be no room for the second line.
+  assert.deepEqual(handoffLines(50, 28), { first: 20, second: null });
   // 95% and over is the full context's own rule.
   assert.deepEqual(handoffLines(80, null), { first: 80, second: 90 });
   assert.deepEqual(handoffLines(85, null), { first: 85, second: null });

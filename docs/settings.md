@@ -27,8 +27,8 @@ two cockpits get in each other's way. Your settings come over by themselves at t
 ## The handoff budget
 
 The budget is the share of the context window past which a session hands its work to a fresh one, at
-the end of its phase: half by default, 20% to 90% in steps of 5%. It stays one step under the point
-where Claude Code compacts the conversation.
+the end of its phase: half by default, 20% to 90% in steps of 5%. Where Claude Code would compact the
+conversation before the second line below, the budget moves down, to 20% at the least.
 
 - **At the budget** a session that builds or verifies a plan is told to finish what is in hand, commit
   and [hand off](handoff.md). One on no plan is told to say that a handoff is due.

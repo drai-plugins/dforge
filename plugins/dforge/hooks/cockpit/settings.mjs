@@ -147,18 +147,21 @@ export function stepBudget(budget, by) {
   return { budget: next };
 }
 
+/** How far past the budget a build stops inside its phase, in percent of the window. */
+const SECOND = 10;
+
 /**
- * The budget in force: the setting, held one step under the compaction point
- * (percent of the window) when that is known, and never under 20%.
+ * The budget in force: the setting, held so far under the compaction point
+ * (percent of the window), when that is known, that the second line comes
+ * before it too; never under 20%. One big answer of a tool or a reviewer jumps
+ * a smaller gap, and the word to hand off then comes with the compaction.
  */
 export function effectiveBudget(budget, compactPct) {
   if (typeof compactPct !== 'number' || !Number.isFinite(compactPct)) return budget;
-  const under = Math.ceil(compactPct / BUDGET.step) * BUDGET.step - BUDGET.step;
+  const under = Math.ceil(compactPct / BUDGET.step) * BUDGET.step - BUDGET.step - SECOND;
   return Math.max(BUDGET.least, Math.min(budget, under));
 }
 
-/** How far past the budget a build stops inside its phase, in percent of the window. */
-const SECOND = 10;
 /** From here on a full context has its own rule. */
 const NEARLY_FULL = 95;
 
