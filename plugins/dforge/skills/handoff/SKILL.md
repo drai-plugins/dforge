@@ -73,19 +73,19 @@ ends with the prompt.
 2. Read the note, then the plan; read only the files the next phase touches, and
    only search a transcript the note names. When the plan's `**Branch:**` line names
    this branch, leave work-folder.md unread. Else take its "Before you build", and
-   "Start a build" when no phase is begun: either way the plan has its `**Branch:**`
-   line then.
-3. Check the note against the repository: `git status`, and `git log` from the
-   note's head. A commit the note does not know of, or uncommitted work (the note
-   itself aside), is told to the owner before you build on it: take it up as
-   [reconcile.md](reconcile.md) says. Then run the note's quickest check.
+   "Start a build" when no phase is begun: it writes that line.
+3. Check the note against the repository: `git status`, not `--short`, which hides
+   an open merge, and `git log` from the note's head. A commit the note does not know
+   of, or uncommitted work (the note itself aside), is told to the owner before you
+   build on it: take it up as [reconcile.md](reconcile.md) says. Then run the note's
+   quickest check.
 4. When the note has `## Open questions`, ask the owner all of them at once, before
    you change anything: up to four, of two to four options and nothing to read first,
    in the host's question dialog, the recommended first; else, as for an
    approval or a landing, in one message with their options. A phase marked
    `(building from …)` first gets steps 1 and 2 of reconcile.md, which only read; ask
-   what they raise in the same round.
-5. Build from the note's `## Next` under the rules in dforge:using-dforge, and
+   what they raise too.
+5. Build from the note's `## Next` by the rules of dforge:using-dforge, and
    hand off at the next break.
 
 A session that started from a `questions.handoff.md` also takes [away.md](away.md),

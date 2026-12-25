@@ -11,10 +11,10 @@ plan and its Log went with the folder: the copy here is from before the build.
 Ask how to go on.
 
 1. **Git.** Here and in each worktree of the plan's phases, look for a merge,
-   rebase or cherry-pick in progress (`git status`) and for a lock (the file
+   rebase or cherry-pick in progress (`git status`, not `--short`) and for a lock (the file
    `git rev-parse --git-path index.lock` names). A lock goes only when no git
    process runs. `git merge --abort` for a `dforge-phase/…` branch alone. Any
-   other operation in progress is the owner's to settle: say what it is and ask;
+   other operation is the owner's to settle: say what it is and ask;
    an auto run stops for it.
 2. **Work.** The phase's own work is the commits since the commit its
    `(building from …)` mark names, and the uncommitted files less those on the
