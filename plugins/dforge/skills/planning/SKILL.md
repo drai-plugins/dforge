@@ -19,8 +19,8 @@ design with a `## Roadmap` goes through the panel once, by itself, and then is p
 one part at a time, as [parts.md](parts.md) says. Deferred items take
 [deferred.md](../handoff/deferred.md), "Planning the items".
 
-Read the code and docs the work touches. On a game, read dforge:game-development-studio
-before the acceptance lines.
+Read the code and docs the work touches; for a game, first
+dforge:game-development-studio.
 
 ## 2. Write the plan
 
@@ -30,14 +30,14 @@ before the acceptance lines.
   recommendation.
 - **Phases.** In build order. Each names the phases it needs, its closing check, of a
   minute at most, and the text it has to read: over 15% of the window (75 KB on 1M,
-  15 KB on 200k) split it. A phase for the owner to try the product takes
+  15 KB on 200k) split it. Code that exists (a draft, port) comes in whole, by a
+  patch: its phases are what tests and review find. One the owner tries takes
   [try-it.md](../using-dforge/try-it.md).
-- **Sessions.** Each ends with a handoff note. On Claude Code phases are built in
-  order: propose no `in parallel` group; elsewhere `phases 2-4 in parallel` only where
+- **Sessions.** On Claude Code phases are built in order: propose no
+  `in parallel` group; elsewhere `phases 2-4 in parallel` only where
   dforge:using-dforge's parallel.md, "When", allows it.
-- **Gates.** The long checks Verify runs once, each with a time budget: those
-  the files the work changes and the project's rules call for. One CI runs on
-  the push is `on CI`.
+- **Gates.** The long checks Verify runs once, each with a time budget: what the
+  changed files and the project's rules call for. One CI runs is `on CI`.
 
 Then set its design's `**Status:**`, `planned — plan.md`, and write what only waits,
 here or in the design (once, with its first part), into a `deferred.md` beside the

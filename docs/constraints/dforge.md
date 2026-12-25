@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 593 numbers, and whoever adds or
+  test means the line here. This list holds 594 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -194,6 +194,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **C3.31** [middle] The files, functions, tools and accounts a plan names are looked up before its approval: they exist and do what the plan assumes. — words in `plugins/dforge/skills/planning/panel.md`: "Do the files, functions, APIs, tools and accounts the plan names exist and do what it assumes?"
 - **C3.33** [middle] The interfaces that phases share stand once in the plan, before the phases, in their exact form. — words in `plugins/dforge/skills/planning/plan-template.md`: "- Interfaces: <the signatures, data shapes or file formats other parts depend on>"
 - **C3.35, D3.29** [middle] A phase is sized before the build by the text it has to read, and one over 15% of the window is split; the planner hears what earlier phases really took. — test `size: the planner is told the middle and the largest` and words in `plugins/dforge/skills/planning/SKILL.md`: "over 15% of the window"
+- **C3.341** [middle] Code that is there already, a draft or a port, comes in whole: its phases are what tests and review find in it, not its pieces, and its size counts for no phase. — words in `plugins/dforge/skills/planning/SKILL.md`: "comes in whole, by a patch" and words in `plugins/dforge/skills/planning/panel.md`: "not what a patch brings in"
 - **C3.36** [middle] Work gets a second plan only when a part lands and is useful alone or teaches what later parts need, never for its size. — words in `plugins/dforge/skills/using-dforge/contract.md`: "size alone is no reason"
 - **C3.39** [middle] A plan names the project's rule files that its build follows, so that a session that builds one phase knows them. — words in `plugins/dforge/skills/planning/plan-template.md`: "- Rules: <the project's rule files the build follows>"
 - **C3.40** [high] A plan can be built by a session that saw nothing of the talk: each decision stands in it with its reason and the way not taken. — words in `plugins/dforge/skills/planning/plan-template.md`: "- D1: <decision> — <why; the alternative and why not>"
