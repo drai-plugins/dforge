@@ -5732,6 +5732,7 @@ async function askAbout($: any, at: string, path: string, plan: PlanAt | null, r
     choices: run === null || plan === null ? [] : choicesOf(plan.text),
     unlisted: run === null || open === null ? null : unknownFiles(run, open.files),
     folders: open?.folders ?? {},
+    steps: plan === null ? 0 : approvalsOf(plan.text).filter(one => one.answer === 'approved' && (one.command !== null || one.tool !== null)).length,
     lands: soFar.not,
     late: soFar.late,
     landsBy: plan?.plan.landsBy ?? null,

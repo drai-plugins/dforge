@@ -1165,6 +1165,14 @@ test('run: a part of a design is not started before those it depends on have the
   expect([w.logs, record(w)?.plan]).toEqual([[], PIECE_PLAN])
 })
 
+test("run: the question counts the steps that the plan's Approvals allow, and no line without the owner's word", async ($, on) => {
+  const text = UNMARKED.replace('## Phases', '## Approvals\n\n1. `git push -u origin feat/export-csv`, 5 times: publishes the branch — approved\n2. `gh release create v2`: publishes it — rejected\n3. `gh workflow run ci.yml`: one run — approved\n4. `npm publish`: publishes it\n\n## Phases')
+  const w = await runSession($, on, { files: { [D1]: text } })
+  const pane = await asked($, w)
+  const said = (await itemRowsOf(pane, 'run-row-')).map(row => row.map(one => (Array.isArray(one) ? one[0] : '')).join('')).join(' ')
+  expect(said).toContain('but for the 2 steps approved in the plan')
+})
+
 test('run: parts built one after another in one worktree find the reports beside them, though the main checkout knows none of their plans (C3.78)', async ($, on) => {
   const LIST = `${WORK}/2026-12-01-0900-remote/design.md`
   const [FIRST, SECOND_PART] = [`${WORK}/2026-12-01-0901-kernels`, `${WORK}/2026-12-01-0902-ssh`]

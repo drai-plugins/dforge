@@ -132,6 +132,8 @@ export type CockpitAsk = {
   folders: Record<string, number>
   /** Why the plan's branch would not land by itself after the report of a first run, as things stand; null for nothing known. */
   lands?: string | null
+  /** How many steps the plan's Approvals allow a run; absent or 0 for none. */
+  steps?: number
   /** What its landing would wait for in the main checkout, as things stand. */
   late?: string | null
   /** How the plan's line says its branch lands, null for no such line. */

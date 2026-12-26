@@ -1172,6 +1172,9 @@ test('the question before a run says only what holds: of the landing, of changes
   assert.doesNotMatch(held, lands);
   assert.match(held, /None of them pushes or merges\.\n/);
   assert.match(held, /its branch will not land by itself/);
+  // A plan may allow a push: then it is not said that there is none.
+  assert.match(said({ steps: 9, landsBy: 'keep' }), /None of them pushes or merges, but for the 9 steps approved in the plan\.\n/);
+  assert.match(said({ steps: 1 }), /merges, but for the 1 step approved in the plan: after the report the branch is merged into main on this machine\./);
   const later = said({ late: 'the main checkout is on fix/tax, not main' });
   assert.match(later, lands);
   assert.match(later, /▲ As things stand its landing waits: the main checkout is on fix\/tax, not main\./);
