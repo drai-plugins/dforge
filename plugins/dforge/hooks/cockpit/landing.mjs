@@ -411,6 +411,8 @@ function askWhy(plan, report, items, isLanding) {
 
 // What the build itself says against a clean report: a phase that nobody built, or left out for no item that is on the list; an open item that an ask or a phase waits for, or that does not say.
 function buildWhy(plan, items) {
+  const [unread] = plan.phasesUnread ?? [];
+  if (unread !== undefined) return `a phase of the plan is not read: "${cutTo(unread, SAID)}"`;
   const isLeftOut = phase => phase.deferred !== undefined && phase.deferred.length > 0 && phase.deferred.every(n => items.some(one => one.n === n));
   const left = (plan.phases ?? []).filter(phase => !phase.done && !isLeftOut(phase)).map(phase => phase.n);
   if (left.length > 0) return `${phaseWords(left)} ${left.length === 1 ? 'is' : 'are'} not built`;

@@ -42,6 +42,8 @@ export type Plan = {
   gates: Gate[]
   /** The lines of its Gates that name none; left out when there is none. */
   gatesUnread?: string[]
+  /** The headings of its Phases that name one in a form nobody reads; left out when there is none. */
+  phasesUnread?: string[]
   /** The lines of its Acceptance marked UI, with the asks each answers; left out when there is none. */
   uiLines?: { name: string; asks: number[] }[]
   phases: Phase[] | null
@@ -90,7 +92,10 @@ export type Stuck = { phases: number[]; items: number[] }
 export function stuckOf(phases: Phase[] | null): Stuck | null
 export function stuckWords(stuck: Stuck): string
 export function withItems(plan: Plan, items: readonly Item[] | null): Plan
-export function needsIn(line: string): { said: string; phases: number[] | null } | null
+export function needsIn(line: string): { said: string; phases: number[] | null; others: string[] } | null
+export function isPlaceholder(value: string): boolean
+/** `at` is counted from 0. */
+export function phasesUnreadIn(rows: string[]): { at: number; line: string; isInPlan: boolean; words: string }[]
 export function numbersOf(text: string): number[]
 export function linesOf(text: string): string[]
 export function codeSpans(row: string): { from: number; to: number }[]

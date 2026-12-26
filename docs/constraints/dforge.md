@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 603 numbers, and whoever adds or
+  test means the line here. This list holds 604 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -237,6 +237,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **C3.89** [middle] A plan holds nothing that no asked item asks for: its reviewer looks for that. — words in `plugins/dforge/skills/planning/panel.md`: "Is anything planned that no item asks for?"
 - **C3.90** [middle] A plan that removes or replaces something lists each thing it did that somebody relied on, with where that lives on, or that it is dropped. — words in `plugins/dforge/skills/planning/plan-template.md`: "- Taken out or replaced:"
 - **C3.93** [middle] That a plan was landed, accepted or given up is read from the plan and its report alone, not from its branch or a local record. — test `a plan in the main checkout stays open until it lands, when a From line and a landing line say so; any other closes as before`
+- **C3.380** [high] A phase whose heading the cockpit cannot read is no built one: Plans names it, and while it stands there the branch does not land, however clean the report. — test `a phase heading or a mark that is not read stands among the problems that Plans draws` and `a phase that nobody built, or left out for an item on the list, keeps the branch, whatever the report says (C3.80)`
 - **C3.340** [middle] Questions go into the host's dialog only in a round that has nothing to read first: a dialog takes the place of the message before it, so findings, and any round that does not fit one, stand in text and end the turn. — words in `plugins/dforge/skills/brainstorming/SKILL.md`: "Any other round" and words in `plugins/dforge/skills/brainstorming/SKILL.md`: "stands in the message's text and ends the turn, for a dialog takes the message's place"
 
 ## Building

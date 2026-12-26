@@ -76,7 +76,7 @@ export function readItems(text) {
     const field = fieldsIn(rows.slice(at + 1, ends[k] ?? rows.length));
     const state = /^dropped\b[\s—–:-]*([^]*)$/i.exec(field('state') ?? '');
     const dropped = state !== null ? state[1] || 'no reason given' : line.includes('~~') ? 'struck out' : null;
-    return { at, item: { n, what: what.replaceAll('~~', '').trim(), kind: kindOf(field('kind')), why: field('why'), affects: affectsOf(field('affects')), closing: field('closing'), judged: judgedBy(field('judged')), dropped } };
+    return { at, item: { n, what: what.replaceAll('~~', '').trim(), kind: kindOf(field('kind')), why: field('why'), affects: affectsOf(field('affects')), closing: field('closing'), judged: judgedBy(field('judged')), dropped, ...(dropped === null && field('state') !== null ? { state: field('state') } : {}) } };
   });
 }
 

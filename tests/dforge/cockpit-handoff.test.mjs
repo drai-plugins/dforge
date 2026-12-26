@@ -435,6 +435,7 @@ test('work: the pieces a call names, whole, in any spelling, and one named alone
   assert.deepEqual(workNamed(`sed -i s/a/b/ ${PLAN} && git add -A`), [FOLDER]);
   assert.deepEqual(workNamed(JSON.stringify(`D:\\\\work\\\\shop\\\\${FOLDER.replaceAll('/', '\\\\')}\\\\design.md`)), [FOLDER]);
   assert.deepEqual(workNamed('cat docs/dforge/plans/2026-05-01-a.md docs/dforge/plans/2026-05-01-b.handoff.md docs/dforge/plans/2026-05-01-c.verify.md'), ['a', 'b', 'c'].map(one => `docs/dforge/plans/2026-05-01-${one}.md`));
+  assert.deepEqual(workNamed('Continue from docs/dforge/plans/2026-05-02-export-questions.handoff.md'), ['docs/dforge/plans/2026-05-02-export.md'], 'a note of open questions, as away.md names it');
   assert.deepEqual(workNamed('ls docs/dforge/work/* docs/dforge/work/../x $D/plan.md'), []);
   assert.deepEqual(workNamed('cd x; sed -i s/a/b/ plan.md', FOLDER), [FOLDER]);
   for (const file of ['design.md', 'handoff.md', 'verify.md', 'deferred.md']) assert.deepEqual(workNamed(`cat > ${file}`, FOLDER), [FOLDER], file);

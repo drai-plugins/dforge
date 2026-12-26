@@ -104,8 +104,9 @@ headline is `none`, and under it stands what you can go on with.
 
 **Files it cannot read.** When a session writes a `plan.md`, a `design.md`, a `verify.md` or a
 `deferred.md`, it is told once which lines the cockpit does not read, each with its right form, and
-what in the file would keep the branch from landing. Nothing is refused. Plans shows such lines of a
-plan with `×`. Plans that stand in `docs/plans` are counted, not shown: `git mv` them to
+what in the file would keep the branch from landing. Nothing is refused. Plans shows with `×` what it
+does not read of a plan's asks, dates, phases and sessions, and while a phase stands there the branch
+does not land. Plans that stand in `docs/plans` are counted, not shown: `git mv` them to
 `docs/dforge/plans`.
 
 ## In the desktop app

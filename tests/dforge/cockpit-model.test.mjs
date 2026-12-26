@@ -944,7 +944,7 @@ test('notes: of plans, of a folder with none, the questions ones and those in a 
 
 test('notes: a design that went on into plans after the note leaves it behind; a note written since, and questions, stay (B3.358)', () => {
   const design = status => `# Release\n**Status:** ${status}\n\n## Asked\n\n1. Export\n`;
-  for (const status of ['partly planned — 3 of 20 parts', 'planned — plan.md', 'done — 2026-12-20', 'dropped — too dear']) assert.equal(isDesignOver(design(status)), true, status);
+  for (const status of ['partly planned — 3 of 20 parts', 'planned — plan.md', 'done — 2026-12-20', 'dropped — too dear', 'built without a plan — abc1234']) assert.equal(isDesignOver(design(status)), true, status);
   for (const text of [design('not planned'), design('not planned: done later'), design(''), '# Release\n', '']) assert.equal(isDesignOver(text), false, text);
   const folder = 'docs/dforge/work/2026-12-20-1000-release';
   const left = (files, isOver) => notesIn([{ folder, files: filesOf(files) }], { [`${folder}/design.md`]: { title: '', isOver } }).map(one => one.path.split('/').pop());
@@ -1038,6 +1038,8 @@ test('promptForm: only the two forms, whole and under this checkout; the others 
   assert.deepEqual(form(`Plan ${design} with dforge:planning.`, false), { kind: 'plan', path: design });
   assert.deepEqual(form(`Plan d:\\Work\\shop\\${design.replace(/\//g, '\\')} with dforge:planning.`.replace('\\design.md', '/design.md')), { kind: 'plan', path: design });
   for (const text of [`Build ${plan}`, `Build ${plan} (dforge:using-dforge).`, `Continue ${plan}.`, `Continue D:/work/shop/${plan}`, `Continue /d/work/shop/${plan}`]) assert.deepEqual(form(text), { kind: 'build', path: plan }, text);
+  const old = 'docs/dforge/plans/2026-05-02-export.md';
+  for (const text of [`Build ${old} (dforge:using-dforge).`, `Continue ${old}`, `Continue D:/work/shop/${old}`]) assert.deepEqual(form(text), { kind: 'build', path: old }, 'a plan of the old layout');
   for (const text of [
     `Plan F2 and F3 of ${plan.replace('plan.md', 'verify.md')} with dforge:planning.`,
     `Plan ${design} part A1 with dforge:planning. Then push it.`,
@@ -1047,6 +1049,10 @@ test('promptForm: only the two forms, whole and under this checkout; the others 
     `Build D:/work/other/${plan}`,
     `Build /c/work/shop/${plan}`,
     'Build docs/dforge/work/../../../x/plan.md',
+    'Build docs/dforge/work/x.md',
+    'Build docs/dforge/plans/../x.md',
+    'Continue docs/dforge/plans/2026-05-02-export.handoff.md',
+    'Continue docs/dforge/plans/2026-05-02-export.verify.md',
     'Build docs/dforge/work/../plan.md',
     'Build docs/plans/x/plan.md',
     `Build ../shop/${plan}`,
@@ -1255,7 +1261,31 @@ test('check: what the reader leaves out of a plan, by line', () => {
   assert.deepEqual(told('plan', '# T\n\n**Asked:** 1. a\n\n## Phases\n\n### Phase 1: a\n\n```\n### Phase 2 - x\n**Asked** y\n```\n'), [], 'a fenced example');
 });
 
+// Plans said "built, not verified yet" of a plan with a phase that nobody had built (C3.380).
+test('a phase heading or a mark that is not read stands among the problems that Plans draws', () => {
+  const plan = phases => parsePlan(`# T\n\n**Asked:** 1. a\n\n## Phases\n\n### Phase 1: One (done)\n\n${phases}\n\n## Log\n\n### Phase 2 went well\n`);
+  for (const heading of ['### Phase 2 — Two', '### Phase 2b: Two', '## Phase 2: Two', '#### Phase 2: Two']) {
+    const { problems, phasesUnread } = plan(heading);
+    assert.deepEqual([problems.length, phasesUnread], [1, [heading]], heading);
+    assert.match(problems[0], /^A phase that is not read: write "### Phase 2: <name>"/, heading);
+  }
+  assert.match(plan('### Phase 2: Two (Done)').problems[0], /^A mark that is not read, so phase 2 counts as not begun/);
+  assert.deepEqual([plan('### Phase 2: Two').problems, plan('### Phase 2: Two').phasesUnread], [[], undefined], 'a heading of another section is none');
+  assert.match(parsePlan('# T\n\n**Asked:** 1. a\n\n## Phases\n\nOne.\n').problems[0], /^No phase read/);
+});
+
+test('check: a phase that no session of the plan has is told', () => {
+  const plan = sessions => `# T\n\n**Asked:** 1. a\n\n## Phases\n\n### Phase 1: a\n\n### Phase 2: b\n\n### Phase 3: c\n\n## Sessions\n\n${sessions}\n`;
+  assert.deepEqual(told('plan', plan('Session 1: phases 1-2 · Session 2: phase 3 · Session 3: Verify')), []);
+  assert.deepEqual(told('plan', plan('One phase a session · Session 4: Verify')), []);
+  const [one, ...others] = told('plan', plan('Session 1: phase 1 · then a session of its own for phase 2 · Session 2: phase 3 · Session 3: Verify'));
+  assert.match(one, /^13: no session that is read has phase 2: write "Session 1: phases 1-2 · Session 2: Verify", each session by its number/);
+  assert.deepEqual(others, []);
+});
+
 test('check: a design needs its status and its asks', () => {
+  for (const status of ['not planned', 'planned — plan.md', 'partly planned — 1 of 3 parts', 'done — 2026-12-20', 'done but for asks 5, 8', 'built without a plan — abc1234', 'dropped — too dear']) assert.deepEqual(told('design', `# T\n**Status:** ${status}\n\n## Asked\n\n1. a\n`), [], status);
+  for (const status of ['in progress', 'running since May']) assert.match(told('design', `# T\n**Status:** ${status}\n\n## Asked\n\n1. a\n`)[0], /^2: "\*\*Status:\*\* .+" is none of the forms, and the design is offered to nobody: write not planned, planned — plan\.md, partly planned — <n> of <m> parts, done — <date>, built without a plan — <commit> or dropped — <why>/, status);
   assert.deepEqual(told('design', '# T\n**Status:** not planned\n\n## Asked\n\n1. a\n'), []);
   assert.deepEqual(told('design', '# T\n**Status** planned\n\n## Asked\n\n- a\n').map(one => one.slice(0, 2)), ['2:', '4:']);
   assert.match(told('design', '# T\n\n## Asked\n\n1. a\n')[0], /No "\*\*Status:\*\*" line/);

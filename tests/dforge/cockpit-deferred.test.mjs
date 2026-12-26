@@ -773,6 +773,8 @@ test('a phase that nobody built, or left out for an item on the list, keeps the 
   // An item that nobody can read is on no list: once the branch has landed nothing would name the phase.
   for (const items of ['', item(2), item(1).replace('## 1.', '### 1.')]) assert.deepEqual(builtSo(LEFT, items), ['kept', 'phase 2 is not built'], items);
   assert.deepEqual(builtSo(`${ONE}### Phase 2: b (deferred)\n`), ['kept', 'phase 2 is not built'], 'left out, and for no item');
+  // Plans counts it as built: nothing else would name it (C3.380).
+  for (const heading of ['### Phase 2 — b', '### Phase 2b: more', '## Phase 2: b']) assert.deepEqual(builtSo(`${ONE}${heading}\n`), ['kept', `a phase of the plan is not read: "${heading}"`], heading);
   assert.equal(builtSo('Nothing is read here.\n'), 'land', 'a plan whose phases nobody can read is told of already');
 });
 
@@ -972,6 +974,8 @@ test('check: a Needs that names no phase, a Takes that names no item, a report w
   assert.match(needs('Needs: phase 7 · Changes: x')[0], /names no phase.*"Needs: phases 1, 3" or "Needs: none"/);
   assert.match(needs('Delivers: asked 1 · Needs: the parser')[0], /names no phase/);
   assert.deepEqual(needs('Needs: none'), []);
+  // The number of a decision is no phase.
+  assert.match(needs('Needs: phase 1, D3')[0], /"Needs: phase 1, D3" names "D3", which is no phase/);
   const known = new Map([['export', [1, 2]]]);
   const takes = (line, given = { known }) => said('plan', planOf({ top: `**Takes:** ${line}\n` }), given);
   assert.deepEqual(takes('export 1, 2'), []);
@@ -1119,6 +1123,7 @@ test('check: deferred.md: a heading that is no item, a number given twice, a kin
   for (const kind of ['owner check', 'your check (on a phone)', 'approval needed', '']) assert.match(told(item(4, { kind, judged: null }))[0], /^1: item 4 has no kind that is read: write "- Kind: ", then one of your check, approval, only yours, push or release, your file, not done, later, alone/, kind);
   for (const affects of ['the export of big files', '']) assert.match(told(item(1, { affects }))[0], /^1: item 1 does not say what waits for it: write "- Affects: phases 5, 6; asked 2", "- Affects: asked 2, no later phase" or "- Affects: nothing"/, affects);
   assert.deepEqual(told(item(1, { kind: 'whatever', affects: '', state: 'State: dropped — no' })), [], 'one that is over');
+  assert.match(told(item(1, { state: '- State: done — pushed 2026-05-01' }))[0], /^1: item 1 has a State that ends nothing, "done — pushed 2026-05-01": write "- State: dropped — settled: <what was said or done>" once it is/);
   assert.deepEqual(told(item(1, { kind: 'later', affects: '' })), [], 'nothing waits for what was put off');
   // The kind is the run's own word until a judge has confirmed it (E3.48).
   const [unjudged, ...rest] = told(item(1, { kind: 'your check', affects: 'asked 2', judged: null }));

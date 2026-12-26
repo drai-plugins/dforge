@@ -685,7 +685,7 @@ test('runs to the end: an item has the form the cockpit reads, with one of its k
   assert.equal(itemsPath('docs/dforge/plans/x.md'), 'docs/dforge/plans/x.deferred.md');
   assert.ok(text.includes('`<plan>.deferred.md`'));
   const struck = parseItems('## 1. a\n\n- Kind: approval\n- State: dropped — settled: the owner said yes\n');
-  assert.match(text, /`- State: dropped — settled: <what they said>`/);
+  assert.match(text, /`- State: dropped — settled: <what was said or done>`/);
   assert.equal(struck[0].dropped, 'settled: the owner said yes');
 });
 
