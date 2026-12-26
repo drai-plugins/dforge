@@ -962,8 +962,8 @@ function tablesIn(rows) {
 }
 
 const RESULTS = ['done and checked', 'not verified', 'gap'];
-// A cell's words, out of the bold or code they may be in.
-const plain = cell => (cell ?? '').replace(/[`*_]/g, '').trim();
+// A cell's words, out of the bold or code they may be in; an underscore inside a name, as in ssh_config, is the name's.
+const plain = cell => (cell ?? '').replace(/[`*]|(?<!\w)_+|_+(?!\w)/g, '').trim();
 
 // One row of the asked items: which ask it answers, and its result. One that is not exactly one of the three
 // words counts as not verified, but for a gap that says more; `unread` then says what is wrong with it.

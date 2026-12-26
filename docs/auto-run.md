@@ -54,7 +54,8 @@ is used.
   cancels it.
 - **You can type in a run's session.** That never stops it. It answers you and waits, until you type
   `go on` or press `Go on`.
-- **A part of a design** gets no first run before every part it depends on has its report.
+- **A part of a design** gets no first run before every part it depends on has its report: in this
+  checkout, in the main one, or in the worktree that the part's plan names.
 - **A plan with a phase left half built** gets no first run. `Continue <plan>` takes that phase up first.
 - **A plan with a phase heading that cannot be read** gets none either: the refusal shows the heading and the
   form to write.

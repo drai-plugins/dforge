@@ -21,7 +21,7 @@ import {
   buildsPhase, tooBig, compacts, clearedTo, uncommitted, NAMES_FILE, commits, HAND_SAID, TALK, TALK_NOTE, PRESS, attended, handRow, handButtons, presses,
   notes, noteTurn, LACKS, WHERE_LINE, without, asks, told, lands, set_stepNo, setOptions, optionsSet, setRuns, pickedOf, setSizes, cachedBy, buttonsOf, NO_STEP,
   listedHandoffs, pressKey, pickItem, MAIN_COPY, ROADMAP,
-  HALF_BUILT, ON_CI, PIECE_ROW, buildAsked, runsBy,
+  HALF_BUILT, ON_CI, PIECE_ROW, buildAsked, runsBy, norm,
 } from './register.fixture'
 
 
@@ -1160,6 +1160,19 @@ test('run: a part of a design is not started before those it depends on have the
   await turn($, w, 'Asked again.')
   // Its report lies in the worktree that the main checkout's copy names.
   put(w, `${TREE}/${FIRST}/verify.md`, REPORT_TEXT)
+  await runsBy($, w, PIECE_PLAN)
+  await w.clock.advance(SETTLE)
+  expect([w.logs, record(w)?.plan]).toEqual([[], PIECE_PLAN])
+})
+
+test('run: parts built one after another in one worktree find the reports beside them, though the main checkout knows none of their plans (C3.78)', async ($, on) => {
+  const LIST = `${WORK}/2026-12-01-0900-remote/design.md`
+  const [FIRST, SECOND_PART] = [`${WORK}/2026-12-01-0901-kernels`, `${WORK}/2026-12-01-0902-ssh`]
+  const PARTS = `# Remote\n\n**Status:** planned\n\n## Asked\n\n1. a\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n| 1 Kernels | 1 | a | - | \`${FIRST}\` |\n| 2 jump hosts and ssh_config | 1 | b | 1 | \`${SECOND_PART}\` |\n| 3 Terminal | 1 | c | 1, 2 | \`${WORK}/${PIECE}\` |\n`
+  const part = STUDIO(UNMARKED).replace('**Approved:**', `**Design:** ${LIST} · part 3 of 3\n**Approved:**`)
+  const w = await runSession($, on, { detect: (path: string) => detect(norm(path).startsWith('/main') ? { root: '/main', mainRoot: '/main', branch: 'main' } : { mainRoot: '/main' }), files: { [PIECE_PLAN]: part, [LIST]: PARTS, [`${FIRST}/plan.md`]: OTHER('Kernels'), [`${FIRST}/verify.md`]: REPORT_TEXT, [`${SECOND_PART}/plan.md`]: OTHER('Hosts') } })
+  expect(await answered($, `run ${PIECE_PLAN}`)).toContain('Part "2 jump hosts and ssh_config" has no report yet, and this one depends on it.')
+  put(w, `${SECOND_PART}/verify.md`, REPORT_TEXT)
   await runsBy($, w, PIECE_PLAN)
   await w.clock.advance(SETTLE)
   expect([w.logs, record(w)?.plan]).toEqual([[], PIECE_PLAN])

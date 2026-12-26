@@ -5242,9 +5242,10 @@ async function codexAt($: any, at: string, path: string, isResume = false): Prom
 /**
  * The parts of its design that a plan nobody has begun depends on and that have
  * no report yet, by their names: a part builds on what those left. A report lies
- * beside the main checkout's copy of the plan or in the worktree which that
- * names. One whose owner closed it, or that landed, is waited for no more, and a
- * design that cannot be read holds nothing up.
+ * here, where parts were built one after another in one checkout, beside the
+ * main checkout's copy of the plan, or in the worktree which a copy names. One
+ * whose owner closed it, or that landed, is waited for no more, and a design
+ * that cannot be read holds nothing up.
  */
 async function partsAwaited($: any, at: string, { plan, text }: PlanAt): Promise<string[]> {
   const own = plan.isPart && settledPhases(plan.phases).length === 0 ? partOf(text) : null
@@ -5255,9 +5256,10 @@ async function partsAwaited($: any, at: string, { plan, text }: PlanAt): Promise
     partsBefore(design, own.ids).map(async ({ label, folder }) => {
       if (folder === null) return [label]
       const path = `${folder}/plan.md`
-      const before = await $.fs.read(`${main}/${path}`).then(parsePlan, () => null)
-      if (before !== null && (before.closed !== null || before.landed !== null)) return []
-      const places = [main, ...(before === null || before.worktree === null ? [] : [worktreeFolder({ worktree: before.worktree }, main)])]
+      const roots = [...new Set([main, at])]
+      const copies = (await Promise.all(roots.map(root => $.fs.read(`${root}/${path}`).then(parsePlan, () => null)))).filter(copy => copy !== null)
+      if (copies.some(copy => copy.closed !== null || copy.landed !== null)) return []
+      const places = [...new Set([...roots, ...copies.flatMap(({ worktree }) => (worktree === null ? [] : [worktreeFolder({ worktree }, main)]))])]
       const has = await Promise.all(places.map(place => $.fs.exists(`${place}/${placeOf(path).report}`).catch(() => true)))
       return has.includes(true) ? [] : [label]
     }),
