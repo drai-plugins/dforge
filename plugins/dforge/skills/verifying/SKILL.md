@@ -6,7 +6,7 @@ description: Use when every phase of a plan is built, before calling the work do
 # Verifying
 
 Start the long gates first, in the background; the review and the UI go on beside
-them. With a report there already: [after-report.md](after-report.md).
+them. With a report already: [after-report.md](after-report.md).
 
 ## 1. Review
 
@@ -98,6 +98,6 @@ nothing: the cockpit lands the branch after the report, by that line. On their
 answer, read dforge:planning's worktree.md and take the steps of "Close it" yourself:
 a bare `git merge` and `git worktree remove` lose the plan's ignored files. In a
 worktree never move or merge: with the cockpit have the owner press Merge or Pull
-request; else, and always to leave the branch, end with `cd '<the main checkout>'; claude 'Close <the plan's
+request; else, and to leave the branch, end with `cd '<the main checkout>'; claude 'Close <the plan's
 absolute path in the worktree>: <landing>.'`, on another host the folder and the
 `Close …` prompt.
