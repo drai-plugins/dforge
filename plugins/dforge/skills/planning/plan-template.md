@@ -46,7 +46,7 @@
 
 ## Phases
 
-<the build ends a phase's heading with `(building from …)`, the head commit, when its work starts, and with `(done)` instead in the commit that finishes it. The KB are what the phase reads and writes, not what a patch brings in whole: 1 KB costs a session about 2k tokens. What a phase needs is `Needs: phases 1, 3` or `Needs: none`: when a run leaves a step out, only the phases that need it wait; one that says nothing needs all before it. The next phase reads and mends a push's CI run: only Verify waits for one>
+<the build ends a phase's heading with `(building from …)`, the head commit, when its work starts, and with `(done)` instead in the commit that finishes it. The KB are what the phase reads and writes, not what a patch brings in whole: 1 KB costs a session about 2k tokens. What a phase needs is `Needs: phases 1, 3` or `Needs: none`: when a run leaves a step out, only the phases that need it wait; one that says nothing needs all before it. A push's CI run is read by the first phase that finds it ended: only Verify waits>
 
 ### Phase 1: <name>
 Delivers: asked <n>, … · Needs: <phases, or none> · Changes: <files or areas> · about <n> KB to read
