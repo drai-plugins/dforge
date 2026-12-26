@@ -29,13 +29,13 @@
 ## Decisions for the owner
 
 1. How does the branch land after the report? — recommended: <answer>, because <reason>.
-   - `merge`: merged into the default branch on this machine, then deleted with `git branch -d`, which refuses when anything is unmerged; nothing is pushed. Not offered when a gate runs on CI
-   - `pull request`: pushed, and a pull request opened (without `gh` you get its link) that you merge; recommended when a gate runs on CI. Not offered without a remote
+   - `merge`: merged into the default branch on this machine, then deleted with `git branch -d`, which refuses what is unmerged; nothing is pushed. Not offered when a gate runs on CI
+   - `pull request`: pushed, with a pull request (without `gh` its link) that you merge; recommended when a gate runs on CI. Not offered without a remote
    - `keep`: nothing is merged or pushed
 2. <question, also one on a public name or a stored format: once out, nobody takes it back> — recommended: <answer>, because <reason>.
 3. Needed from you before the build, if anything is: <a key, a login, a device, an install>, for phase <n>; tried with `<a command that only reads>`
 
-<the first is asked of every plan in Git. After an auto run the cockpit lands the branch by it, with no further word, once every ask is done and every gate passed. The answer stands on `**Lands by:**` as that word alone, and `**Approved:**` begins with the date: `2026-05-02, as recommended`>
+<the first is asked of every plan in Git. After an auto run the cockpit lands the branch by it, unasked, once every ask is done and every gate passed. The answer stands on `**Lands by:**` as that word alone, and `**Approved:**` begins with the date: `2026-05-02, as recommended`>
 
 ## Approvals
 
@@ -46,7 +46,7 @@
 
 ## Phases
 
-<the build ends a phase's heading with `(building from …)`, the head commit, when its work starts, and with `(done)` instead in the commit that finishes it. The KB are what the phase reads and writes, not what a patch brings in whole: 1 KB costs a session about 2k tokens. What a phase needs is `Needs: phases 1, 3` or `Needs: none`: when a run leaves a step out, only the phases that need it wait; one that says nothing needs all before it>
+<the build ends a phase's heading with `(building from …)`, the head commit, when its work starts, and with `(done)` instead in the commit that finishes it. The KB are what the phase reads and writes, not what a patch brings in whole: 1 KB costs a session about 2k tokens. What a phase needs is `Needs: phases 1, 3` or `Needs: none`: when a run leaves a step out, only the phases that need it wait; one that says nothing needs all before it. The next phase reads and mends a push's CI run: only Verify waits for one>
 
 ### Phase 1: <name>
 Delivers: asked <n>, … · Needs: <phases, or none> · Changes: <files or areas> · about <n> KB to read

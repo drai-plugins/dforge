@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 595 numbers, and whoever adds or
+  test means the line here. This list holds 596 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -187,6 +187,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **C3.20** [middle] In a session that uses nothing of dforge an unanswered question brings no handoff, and in Codex no hook sends its turns on as if it were a run. — test `away, chat: none after an answer that asks nothing, an interrupted turn, or a conversation with no dforge skill` and `a session with no file is never sent on and never told it is a run`
 - **C3.24, E3.30** [high] Every plan, however small, is read before its approval by a reviewer who did not write it, on hosts without dforge's reviewers too; where no agent can run, the plan says that it was self-reviewed. — words in `plugins/dforge/skills/planning/SKILL.md`: "Dispatch one reviewer (`dforge:judge-fable`)" and words in `plugins/dforge/skills/planning/no-agents.md`: "`self-reviewed`"
 - **C3.342** [middle] A plan that touches security, data, money or a migration is read before its approval by two reviewers of different models, neither of whom knows of the other. — words in `plugins/dforge/skills/planning/SKILL.md`: "`dforge:judge-opus-xhigh` reads too, on the same prompt, neither told of the other"
+- **C3.367** [middle] No phase of a plan waits for the CI run of its push: the phase after it reads the run and mends what it shows, and Verify alone waits. — words in `plugins/dforge/skills/planning/plan-template.md`: "The next phase reads and mends a push's CI run: only Verify waits for one"
 - **C3.25** [middle] A Panel line that says that nobody has read the plan does not count as a panel, and the session is told to say so to the owner before the plan is built. — test `a Panel line that says that nobody has read the plan is no panel, and the owner is told before it is built`
 - **C3.27** [middle] A plan is one short text, by a template that has its decisions, interfaces and checks. — words in `plugins/dforge/skills/planning/SKILL.md`: "Write one short plan with [plan-template.md](plan-template.md)"
 - **C3.28** [high] Each ask of a design ends in a phase, or is put off with its reason. — words in `plugins/dforge/skills/using-dforge/contract.md`: "Each ask of the design ends in a phase"
