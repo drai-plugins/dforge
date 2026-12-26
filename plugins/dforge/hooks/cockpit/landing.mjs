@@ -222,8 +222,12 @@ export function approvalsLeft(record, text) {
 const SHELL = String.raw`(?<![\w.])(?:(?:ba|z)?sh|pwsh|powershell|cmd)(?:\.exe)?["']?(?: +(?:-[\w-]*|/{1,2}[\w:]+)(?: +\w+)?)+ +`;
 // An environment variable's value: what stands in quotes or in `$(…)`, with brackets in it two deep, holds its blanks, and nothing in it can be read in two ways, which would freeze on a long one.
 const VALUE = String.raw`(?:"(?:[^"\\]|\\[^])*"|'[^']*'|\\[^]|\$\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|(?!\$\()[^\s"'\\])*`;
+// A shell of Windows takes the text it is to run with no quotes too.
+const UNQUOTED = String.raw`(?<![\w.])(?:cmd(?:\.exe)?(?: +/{1,2}\w+)* +/{1,2}[ckCK]|(?:pwsh|powershell)(?:\.exe)?(?: +-\w+(?: +\w+)?)* +-[Cc](?:ommand)?) `;
+// The options of a word that starts another command: `-u bob` and `-n 5` with their own word, any other alone.
+const OPTIONS = String.raw`(?:\s+(?:-[un]\s+\w+|-[\w-]+))*`;
 // What may stand before a command that begins there: the text's start, a separator or a shell's own word, then words that only start another.
-const BEGINS = new RegExp(String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\s|${SHELL}["'])\s*(?:(?:timeout(?:\s+[-\d]\S*){1,4}|nohup|env|sudo|time|exec|command|if|elif|while|until|!|[A-Za-z_]\w*=${VALUE})\s+)*$`);
+const BEGINS = new RegExp(String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\s|${SHELL}["']|${UNQUOTED}|\beval\s+["']?)\s*(?:(?:timeout(?:\s+[-\d]\S*){1,4}|(?:env|sudo|time|nice|xargs)${OPTIONS}|nohup|exec|command|if|elif|while|until|!|[A-Za-z_]\w*=${VALUE})\s+)*$`);
 // How far back that is looked for. Where it is not found near by, a value as long as a picture's prompt may stand there: so many commands of a line are looked at again, further back.
 const NEAR = 200;
 const FAR = 2000;
@@ -272,11 +276,24 @@ const textsIn = value => (typeof value === 'object' && value !== null ? Object.v
 const fieldsIn = (value, name) => (typeof value === 'object' && value !== null ? Object.entries(value).flatMap(([key, one]) => [...(key === name ? [String(one)] : []), ...fieldsIn(one, name)]) : []);
 
 const FIELD = /^"?([\w.-]+)"?:\s*(.*)$/;
+// Whether a text has the words by themselves: `5 USD` stands neither in `125 USD` nor in `1.5 USD`, and `invoice 7` not in `invoice 71`.
+function hasWords(text, words) {
+  const isLetter = one => /[\p{L}\p{N}]/u.test(one ?? '');
+  const isDigit = one => /\d/.test(one ?? '');
+  // The next sign out from an end of the words goes on with them, or a digit behind the mark between two parts of a number does.
+  const goesOn = (end, next, beyond) => isLetter(end) && (isLetter(next) || (isDigit(end) && /[.,_]/.test(next ?? '') && isDigit(beyond)));
+  for (let at = text.indexOf(words); at >= 0; at = text.indexOf(words, at + 1)) {
+    const end = at + words.length;
+    if (!goesOn(words[0], text[at - 1], text[at - 2]) && !goesOn(words.at(-1), text[end], text[end + 1])) return true;
+  }
+  return false;
+}
+
 // Whether a tool's input holds a word of its line. One that names a field, `count: 1`, is an amount, and each field of that name has to hold it: 10 is another, and a text that says it is none.
 function isHeld(input, word) {
   const [, name, value] = FIELD.exec(word) ?? [];
   const fields = name === undefined ? [] : fieldsIn(input, name);
-  return fields.length > 0 ? fields.every(one => one === value) : textsIn(input).some(one => one.includes(word));
+  return fields.length > 0 ? fields.every(one => one === value) : textsIn(input).some(one => hasWords(one, word));
 }
 
 // Whether a call's tool is the one a line names: by its whole name, or by the short one that a server's tool ends in.

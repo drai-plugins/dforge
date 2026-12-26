@@ -943,7 +943,7 @@ const ON_CI = /^[`*_]*on CI\b/i;
 // The same behind the gate's command, with nothing said of it but what a mark of punctuation begins: `on CI too` runs here as well.
 const THEN_ON_CI = /\s[—–-]+\s+[`*_]*on CI[`*_]*(?:\s+only)?\s*(?:$|[,.;:(])/i;
 
-const NO_GATE = /^[`*_]*(?:known|none|n\/a)\b/i;
+const NO_GATE = /^[`*_]*(?:known|none|n\/a)\b(?!-\w)/i;
 const NONE_ON_CI = /^[`*_]*on CI\b[\s:*,—–-]*(?:none|nothing|n\/a)\b[`*_]*\s*(?:$|[,.;:(—–-])/i;
 
 /**

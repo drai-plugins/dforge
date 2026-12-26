@@ -214,11 +214,12 @@ test("an approved command is counted and refused past its count, whichever shell
   for (const command of ['cd x && bash drive.sh', 'bash drive.sh --all', 'timeout 45m bash drive.sh', 'A=1 bash drive.sh', 'ls; bash drive.sh; ls', '(bash drive.sh)', 'ls\nbash drive.sh > out.txt']) {
     assert.match(ask(shell(command)).refuse, /line 5 .*alone, exactly/, command);
   }
-  // A value with a blank in it, in quotes or put in by the shell, ends where the shell ends it.
+  // Words that start another command, with options of their own, and a shell or `eval` given its text with no quotes.
+  for (const before of ['sudo -E ', 'sudo -n -u bob ', 'env -i A=1 ', 'time -p ', 'nice -n 5 ', 'eval ', 'eval "', 'echo x | xargs ', 'ls | xargs -r -n 1 ', 'cmd /c ', 'cmd.exe //c ', 'powershell -Command ', 'pwsh -NoProfile -c ']) assert.match(ask(shell(`${before}bash drive.sh${before.endsWith('"') ? '"' : ''}`))?.refuse ?? 'starts', /line 5 .*alone, exactly/, before);
   for (const value of ['"hello world"', "'hello world'", 'a"b c"d', '"say \\"hi you\\" twice"', '"it\\"s mine"', '\\"a', '"$(cat a.txt)"', '$(date +%s)', '"" B=\'c d\'', '$((1+2))', '--max-old-space-size=$((4*1024))', '$(f$(g))', '${B:-$((1+1))}', `"${'a harbour at dawn '.repeat(100)}"`]) {
     for (const before of ['A=', 'ls; A=', 'env A=', 'timeout 5 env A=']) assert.match(ask(shell(`${before}${value} bash drive.sh`))?.refuse ?? 'starts', /line 5 .*alone, exactly/, `${before}${value}`.slice(0, 80));
   }
-  for (const command of ['ls', 'bash drive.shx', 'grep "bash drive.sh" plan.md', 'git commit -m "after rm -rf build/old"', 'npm test', 'A="run bash drive.sh once" node x.mjs', "A='bash drive.sh' ls", 'A="$B" echo bash drive.sh']) assert.equal(ask(shell(command)), null, command);
+  for (const command of ['ls', 'bash drive.shx', 'grep "bash drive.sh" plan.md', 'git commit -m "after rm -rf build/old"', 'npm test', 'A="run bash drive.sh once" node x.mjs', "A='bash drive.sh' ls", 'A="$B" echo bash drive.sh', 'echo eval; echo bash drive.sh', 'sudo -E echo bash drive.sh', 'xargs echo bash drive.sh', 'cmd /c echo bash drive.sh']) assert.equal(ask(shell(command)), null, command);
   assert.equal(verdictOf(null, planOf(), shell('ls')), null);
   assert.match(verdictOf(null, planText(), shell('rm -rf build/old')).refuse, /not approved/, 'with no file of answers nothing is');
 });
@@ -308,6 +309,9 @@ test('an approved tool is counted by the words its input holds', () => {
   assert.deepEqual(charge({ note: 'invoice 7, 5 USD' }), { use: 3 });
   assert.deepEqual(charge({ to: ['invoice 7'], sum: { text: '5 USD' } }), { use: 3 });
   assert.match(charge({ note: 'invoice 8, 5 USD' }).refuse, /line 4 .*differs/);
+  // A longer number or word that has it inside is another one.
+  for (const note of ['invoice 70, 5 USD', 'invoice 7, 125 USD', 'invoice 7, 1.5 USD', 'invoice 7, 1,005 USD', 'invoice 7.2, 5 USD', 'preinvoice 7, 5 USD']) assert.match(charge({ note })?.refuse ?? 'starts', /line 4 .*differs/, note);
+  for (const note of ['5 USD for invoice 7.', 'invoice 70 is paid; now invoice 7, 5 USD', '(invoice 7) 5 USD!']) assert.deepEqual(charge({ note }), { use: 3 }, note);
   assert.match(verdictOf(withUse(kept, 3), planText(), { tool: 'mcp__pay__charge', note: 'invoice 7, 5 USD' }).refuse, /used/);
   assert.equal(verdictOf(kept, planText(), { tool: 'mcp__pay__list' }), null);
   const bare = '1. the tool `mcp__pay__charge`: charges the card; at most 5 USD — approved';
@@ -553,6 +557,7 @@ test('the gates a plan names are held against the rows of its report, by name', 
   assert.deepEqual(missing('- On CI, after a push on your word: the Linux suites\n', ['| CI | x | on CI | |']), []);
   assert.deepEqual(missing('- On CI: the Linux suites\n', ['| The Linux suites | x | on CI | |']), []);
   assert.deepEqual(missing('- none\n', ['| None | | | |']), []);
+  assert.deepEqual(parsePlan(planOf({ gates: '- Known-answer tests: `x`\n- None-default build: `y`\n- Known: two\n- Known failures: none\n- none\n' })).gates.map(gate => gate.name), ['Known-answer tests', 'None-default build']);
   assert.deepEqual(parsePlan(D_NO_GATES).gates, []);
   // A name in bold with its colon, a dash before "on CI", and a project without CI.
   const read = gates => parsePlan(planOf({ gates })).gates;
@@ -794,6 +799,7 @@ test('an Affects line that says "nothing later" and names an ask holds that ask 
     assert.deepEqual(builtSo('### Phase 1: a (done)\n', item(1, { affects: said })), ['kept', 'item 1 is open'], said);
   }
   for (const said of ['nothing', 'Nothing: every asked item is done', 'none', 'no later phase', 'nothing; phases 3 and 4 were built without it']) assert.deepEqual(affects(said), { phases: [], asks: [] }, said);
+  for (const said of ['no ask; phases 2, 3', 'none of the asks; phases 2 and 3', 'nothing but phases 2 and 3', 'no ask, only phases 2, 3']) assert.deepEqual(affects(said), { phases: [2, 3], asks: [] }, said);
   assert.deepEqual(affects('asked 2, no later phase'), { phases: [], asks: [2] });
   assert.equal(affects('the export of big files'), null);
 });
@@ -1151,7 +1157,7 @@ test('check: a report is held against the phases of its plan and the items besid
 
 test('check: no approval text freezes it', () => {
   const MB = 1_000_000;
-  for (const text of [`1. ${'`a` with '.repeat(MB / 9)}`, `1. ${'`'.repeat(MB)}`, '1. `x` — approved\n'.repeat(MB / 19), `1. \`x\`${' —'.repeat(MB / 3)} approved`, `Needs: ${'phase '.repeat(MB / 6)}`, `## 1. a\nAffects: ${'phases 1,'.repeat(MB / 9)}`, Array.from({ length: MB / 20 }, (_, i) => `## ${i}. a\n\nAffects: `).join('\n'), '(git push --dry-run '.repeat(MB / 20), `"${'\\"'.repeat(MB / 2)}`, '"a '.repeat(MB / 3), `sh${' -sh'.repeat(MB / 4)}`, `${'then git push --x '.repeat(MB / 18)}"`, `rm -rf ${'./a// "b c" '.repeat(MB / 12)}`, `A=${'a$(b)'.repeat(30)}" x`, `A=${'$('.repeat(MB / 2)}`, `${'A=$(($(b)+1)) '.repeat(MB / 14)}x`, `A="${'b c '.repeat(MB / 5)}" ${'x '.repeat(MB / 10)}`, `${'A="b c" x '.repeat(MB / 10)}`]) {
+  for (const text of [`1. ${'`a` with '.repeat(MB / 9)}`, `1. ${'`'.repeat(MB)}`, '1. `x` — approved\n'.repeat(MB / 19), `1. \`x\`${' —'.repeat(MB / 3)} approved`, `Needs: ${'phase '.repeat(MB / 6)}`, `## 1. a\nAffects: ${'phases 1,'.repeat(MB / 9)}`, Array.from({ length: MB / 20 }, (_, i) => `## ${i}. a\n\nAffects: `).join('\n'), '(git push --dry-run '.repeat(MB / 20), `"${'\\"'.repeat(MB / 2)}`, '"a '.repeat(MB / 3), `sh${' -sh'.repeat(MB / 4)}`, `${'then git push --x '.repeat(MB / 18)}"`, `rm -rf ${'./a// "b c" '.repeat(MB / 12)}`, `A=${'a$(b)'.repeat(30)}" x`, `A=${'$('.repeat(MB / 2)}`, `${'A=$(($(b)+1)) '.repeat(MB / 14)}x`, `A="${'b c '.repeat(MB / 5)}" ${'x '.repeat(MB / 10)}`, `${'A="b c" x '.repeat(MB / 10)}`, `sudo${' -E -u b'.repeat(MB / 8)} x`, `powershell${' -a b -c'.repeat(MB / 8)} x`, `${'eval xargs -n 1 '.repeat(MB / 16)}x`]) {
     const since = performance.now();
     approvalsOf(planOf({ approvals: text }));
     problemsOf('plan', planOf({ approvals: text }), { isOwnerHere: true });

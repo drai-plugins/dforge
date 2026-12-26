@@ -49,12 +49,15 @@ const judgedBy = value => {
 
 const listAfter = (text, word) => [...text.matchAll(word)].flatMap(match => numbersOf(match[1]));
 
+const PHASES_ALONE = /^(?:(?:but|only)\s+)*phases?\s+(?:[\d\s,–—-]|and|to)+\.?$/i;
+
 // The phases and asks an Affects line names; null when it names neither and does not say nothing.
 function affectsOf(value) {
   if (value === null) return null;
-  // "nothing later; asked 2": no phase waits, and the ask does.
+  // "nothing later; asked 2": no phase waits, and the ask does. "no ask; phases 2, 3": a part that is phases alone names them all the same.
   const isNothing = /^(?:nothing|none|no\s)/i.test(value);
-  const phases = isNothing ? [] : listAfter(value, /\bphases?\s+((?:[\d\s,–—-]|and|to)+)/gi);
+  const said = isNothing ? value.split(/[;,]\s*(?=(?:only\s+)?phase)|\s(?=but\s)/i).slice(1).filter(part => PHASES_ALONE.test(part)).join('; ') : value;
+  const phases = listAfter(said, /\bphases?\s+((?:[\d\s,–—-]|and|to)+)/gi);
   const asks = listAfter(value, /\bask(?:ed|s)?\s+((?:[\d\s,–—-]|and|to)+)/gi);
   return !isNothing && phases.length + asks.length === 0 ? null : { phases, asks };
 }
