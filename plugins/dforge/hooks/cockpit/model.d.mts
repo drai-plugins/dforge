@@ -76,6 +76,8 @@ export function askNumbersOf(rows: readonly string[], top?: readonly string[]): 
 export function askWordsOf(text: string): string
 export function asksWithoutPart(rows: readonly string[], askNumbers: readonly number[]): number[]
 /** `isPlanned`: its Status line does not say that a plan is still to be made. `parts`: of its roadmap. */
+export function partOf(text: string): { design: string; ids: string[] } | null
+export function partsBefore(text: string, ids: readonly string[]): { label: string; folder: string | null }[]
 export function designOf(text: string): { name: string; isPlanned: boolean; parts: { left: string[]; all: number; next: string } | null }
 /** A problem of a file, by line from 0. */
 export type Unread = { at: number; words: string }

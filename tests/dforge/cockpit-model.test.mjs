@@ -24,6 +24,8 @@ import {
   noteStands,
   isDesignOver,
   notesIn,
+  partOf,
+  partsBefore,
   parseHandoff,
   parsePlan,
   parseReport,
@@ -1453,6 +1455,27 @@ test('designOf: of a roadmap the parts with no folder are left, and the next is 
   // Every part has its folder: only the line was not written anew. A table with no Folder says nothing of its parts.
   assert.deepEqual([partly(['1 One', '-', 'x']).isPlanned, partly(['1 One', '-', 'x']).parts], [true, null]);
   assert.deepEqual(designOf(design('**Status:** not planned', '| Part | Asks |\n|---|---|\n| 1 | 1 |')).parts, null);
+});
+
+test('partOf and partsBefore: the parts a plan takes of its design, and those they depend on (C3.78)', () => {
+  const taken = line => partOf(`# T\n\n**Design:** ${line}\n**Approved:** 2026-12-10\n\n## Phases\n`);
+  const path = 'docs/dforge/work/2026-12-22-0433-remote-module/design.md';
+  for (const [line, ids] of [
+    [`${path} · part 4 of 12`, ['4']],
+    [`\`${path}\` · part B of 4; the last to land takes dforge:planning's parts.md`, ['B']],
+    [`${path} · parts 3 and 4 of 12`, ['3', '4']],
+    [`${path} · part A1 of 12 (the numbers in brackets are the design's)`, ['A1']],
+    [path, []],
+  ]) assert.deepEqual(taken(line), { design: path, ids }, line);
+  assert.equal(partOf('# T\n\n**Approved:** 2026-12-10\n'), null);
+  const before = (ids, ...rows) => partsBefore(design('**Status:** partly planned — 1 of 3 parts', roadmap(...rows)), ids);
+  const rows = [['1 Kernels', '-', '`docs/dforge/work/k/`'], ['2 Terminal', '1', '`docs/dforge/work/t`'], ['3 Forwarding', '1 (landed; 4 shares it), 2', '`docs/dforge/work/t`'], ['~~4 Telnet~~', '-', ''], ['5 Sample', '2, 4, 6', ''], ['6 Net', '-', '-']];
+  assert.deepEqual(before(['3'], ...rows), [{ label: '1 Kernels', folder: 'docs/dforge/work/k' }, { label: '2 Terminal', folder: 'docs/dforge/work/t' }]);
+  // Two parts of one plan do not wait for each other, nor any for one that was dropped.
+  assert.deepEqual(before(['2', '3'], ...rows), [{ label: '1 Kernels', folder: 'docs/dforge/work/k' }]);
+  assert.deepEqual(before(['5'], ...rows), [{ label: '2 Terminal', folder: 'docs/dforge/work/t' }, { label: '6 Net', folder: null }]);
+  for (const ids of [['1'], ['9'], []]) assert.deepEqual(before(ids, ...rows), [], String(ids));
+  assert.deepEqual(partsBefore('# A design\n', ['1']), []);
 });
 
 test('designOf: no text freezes it', () => {

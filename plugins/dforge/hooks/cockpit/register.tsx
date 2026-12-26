@@ -23,7 +23,7 @@ import type { IconSet } from './icons.mjs'
 import { kTokens, withoutControls } from './meter.mjs'
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows, titleRow } from './pages.mjs'
 import { APP, paint, paletteFor } from './palette.mjs'
-import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
+import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, partOf, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
 import type { GoodReport, Plan, Report, Stands } from './model.mjs'
 import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, committedArgs, committedFrom, fetchFrom, fetchHeadPaths, fetchWords, gitDirOf, ignoredIn, recordedFolder, repoFrom, statusFrom, trackFrom, unlandedFrom, unreadArgs } from './repo.mjs'
 import type { Fetch, FileStat, Track } from './repo.mjs'
@@ -5189,6 +5189,32 @@ async function codexAt($: any, at: string, path: string, isResume = false): Prom
   return plan === null ? null : codexRefusal(at, path, plan, isResume)
 }
 
+/**
+ * The parts of its design that a plan nobody has begun depends on and that have
+ * no report yet, by their names: a part builds on what those left. A report lies
+ * beside the main checkout's copy of the plan or in the worktree which that
+ * names. One whose owner closed it, or that landed, is waited for no more, and a
+ * design that cannot be read holds nothing up.
+ */
+async function partsAwaited($: any, at: string, { plan, text }: PlanAt): Promise<string[]> {
+  const own = plan.isPart && settledPhases(plan.phases).length === 0 ? partOf(text) : null
+  if (own === null || own.ids.length === 0) return []
+  const main = await mainRootOf($, at)
+  const design = await $.fs.read(`${main}/${own.design}`).catch(() => $.fs.read(`${at}/${own.design}`)).catch(() => '')
+  const awaited = await Promise.all(
+    partsBefore(design, own.ids).map(async ({ label, folder }) => {
+      if (folder === null) return [label]
+      const path = `${folder}/plan.md`
+      const before = await $.fs.read(`${main}/${path}`).then(parsePlan, () => null)
+      if (before !== null && (before.closed !== null || before.landed !== null)) return []
+      const places = [main, ...(before === null || before.worktree === null ? [] : [worktreeFolder({ worktree: before.worktree }, main)])]
+      const has = await Promise.all(places.map(place => $.fs.exists(`${place}/${placeOf(path).report}`).catch(() => true)))
+      return has.includes(true) ? [] : [label]
+    }),
+  )
+  return awaited.flat()
+}
+
 /** Why no run can start on a plan here, the permission mode aside; null when one can. */
 async function refusalOf($: any, at: string, path: string, plan: PlanAt | null, isSetAside = false): Promise<string | null> {
   if (plan === null) return `${path} cannot be read.`
@@ -5198,7 +5224,7 @@ async function refusalOf($: any, at: string, path: string, plan: PlanAt | null, 
   const run = isSetAside ? null : await readRun($, at)
   if (isLive(run)) return isHeld(run, at) ? `The auto run is on: ${sessionWords(run)}.` : ON_ELSEWHERE
   if (run?.state === 'stopped') return `The auto run of ${run.plan} is stopped: go on with it or dismiss it first.`
-  const facts = { ...placed(plan), isTerminal, approved: plan.plan.approved, isClosed: plan.isClosed, hasReport: plan.hasReport, blocker: await blockerAt($, at, plan) }
+  const facts = { ...placed(plan), isTerminal, approved: plan.plan.approved, isClosed: plan.isClosed, hasReport: plan.hasReport, blocker: await blockerAt($, at, plan), waitsFor: await partsAwaited($, at, plan) }
   // While Codex has the plan its phase in hand is not half built: the line is told ahead of that.
   return cannotRun({ ...facts, building: [] }) ?? codexRefusal(at, path, plan.plan) ?? cannotRun({ ...facts, building: buildingPhases(plan.plan.phases) })
 }
@@ -5237,7 +5263,7 @@ async function questionFacts($: any, path: string): Promise<QuestionFacts | null
   const here = await currentRoot($)
   const plan = await planNow($, here, path)
   if (plan === null) return null
-  const [copy, blocker, run, runs] = await Promise.all([$.vcs.detect({ path: here }).catch(() => null), blockerAt($, here, plan), readRun($, here), runsAt($, here)])
+  const [copy, blocker, run, runs, waitsFor] = await Promise.all([$.vcs.detect({ path: here }).catch(() => null), blockerAt($, here, plan), readRun($, here), runsAt($, here), partsAwaited($, here, plan)])
   const liveElsewhere = isLive(run) && !isHeld(run, here) ? ((await planNow($, here, run.plan))?.plan.title ?? run.plan) : null
   const isLinked = typeof copy?.mainRoot === 'string' && typeof copy?.root === 'string' && folderKey(copy.mainRoot) !== folderKey(copy.root)
   return {
@@ -5253,6 +5279,7 @@ async function questionFacts($: any, path: string): Promise<QuestionFacts | null
     isLinked,
     // A design's part: its Where has Background first.
     isPart: plan.plan.isPart,
+    waitsFor,
   }
 }
 

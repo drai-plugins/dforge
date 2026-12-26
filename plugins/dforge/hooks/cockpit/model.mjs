@@ -1174,6 +1174,47 @@ const PART = /^(?:[Pp]art\s+)?([A-Za-z]{0,2}\d{1,3}[a-z]?(?!\w|\.\d)|[A-Z](?=[�
 // A capital letter with a blank behind it is a word as well, "A settings page": a label only beside parts that all have one.
 const MAYBE = /^[A-Z]\s+(?![\s—–:.-])/;
 
+/** The design that a plan takes its asks from and the parts of it that the plan is, by their numbers or letters; null for a plan of its own. */
+export function partOf(text) {
+  const said = field(topOf(linesOf(text)), 'Design');
+  const design = /docs\/dforge\/work\/[\w.-]+\/design\.md/.exec(said ?? '')?.[0];
+  if (design === undefined) return null;
+  const ids = /·\s*parts?\s+([^·;]{1,99}?)\s+of\s+\d/.exec(said)?.[1] ?? '';
+  return { design, ids: ids.split(/\W+/).filter(one => one !== '' && one !== 'and') };
+}
+
+// The parts of a design's roadmap, each by its number or label, what it needs, and whether it still has to be planned; null for a table that does not say it.
+function partsIn(rows) {
+  const body = section(rows, 'Roadmap') ?? [];
+  const heads = cellsOf(body.find(isTableRow) ?? '').map(cell => plain(cell).toLowerCase());
+  const [part, folder, needs] = ['part', 'folder', 'depends on'].map(one => heads.indexOf(one));
+  if (part < 0 || folder < 0) return null;
+  const [table] = tablesIn(body);
+  const labels = table.map(({ cells }) => plain(cells[part]));
+  // Struck out a part keeps its label; two with the same letter have none.
+  const marks = labels.map(one => PART.exec(one.replaceAll('~~', ''))?.[1]);
+  const isEach = marks.length > 1 && !marks.includes(undefined) && new Set(marks).size === marks.length;
+  return table.map(({ cells }, index) => {
+    const label = labels[index];
+    const isDropped = (cells[part] ?? '').includes('~~');
+    return {
+      label,
+      id: (isEach || !MAYBE.test(label) ? PART.exec(label)?.[1] : null) ?? String(index + 1),
+      isDropped,
+      isLeft: isPlaceholder(plain(cells[folder])) && !isDropped,
+      folder: /docs\/dforge\/work\/[\w.-]*\w/.exec(cells[folder] ?? '')?.[0] ?? null,
+      needs: (cells[needs] ?? '').replace(/\([^()]*\)/g, ' ').split(/\W+/),
+    };
+  });
+}
+
+/** The parts of a design that those in `ids` depend on, and the folder of each, null for one with no plan. Of two in one plan neither waits for the other, and nothing waits for one that was dropped. */
+export function partsBefore(text, ids) {
+  const parts = partsIn(linesOf(text)) ?? [];
+  const needed = new Set(parts.filter(one => ids.includes(one.id)).flatMap(one => one.needs));
+  return parts.filter(one => needed.has(one.id) && !ids.includes(one.id) && !one.isDropped).map(({ label, folder }) => ({ label, folder }));
+}
+
 /**
  * What a design says of its planning: a plan is still to be made only where
  * its `**Status:**` begins so. Of a roadmap the parts whose Folder is empty
@@ -1185,20 +1226,8 @@ export function designOf(text) {
   const rows = linesOf(text);
   const name = rows.find(line => line.startsWith('# '))?.slice(2).trim() ?? '';
   const isPlanned = !/^(?:not|partly) planned\b/i.test(field(topOf(rows), 'Status') ?? '');
-  const body = section(rows, 'Roadmap') ?? [];
-  const heads = cellsOf(body.find(isTableRow) ?? '').map(cell => plain(cell).toLowerCase());
-  const [part, folder, needs] = ['part', 'folder', 'depends on'].map(one => heads.indexOf(one));
-  if (part < 0 || folder < 0) return { name, isPlanned, parts: null };
-  const [table] = tablesIn(body);
-  const labels = table.map(({ cells }) => plain(cells[part]));
-  // Struck out a part keeps its label; two with the same letter have none.
-  const marks = labels.map(one => PART.exec(one.replaceAll('~~', ''))?.[1]);
-  const isEach = marks.length > 1 && !marks.includes(undefined) && new Set(marks).size === marks.length;
-  const all = table.map(({ cells }, index) => {
-    const label = labels[index];
-    const isLeft = isPlaceholder(plain(cells[folder])) && !(cells[part] ?? '').includes('~~');
-    return { label, id: (isEach || !MAYBE.test(label) ? PART.exec(label)?.[1] : null) ?? String(index + 1), isLeft, needs: (cells[needs] ?? '').replace(/\([^()]*\)/g, ' ').split(/\W+/) };
-  });
+  const all = partsIn(rows);
+  if (all === null) return { name, isPlanned, parts: null };
   const left = all.filter(one => one.isLeft);
   const ids = new Set(left.map(one => one.id));
   const next = left.find(one => !one.needs.some(id => id !== one.id && ids.has(id))) ?? left[0];

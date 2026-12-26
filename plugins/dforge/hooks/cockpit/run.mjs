@@ -870,17 +870,25 @@ export const refusalWords = why => (why.endsWith(BLOCKED) || why.startsWith("The
 /** Why no session can build a plan here, however it is started; null when one can. */
 export const cannotBuild = plan => (plan.isClosed ? 'It is closed.' : (standsWords(plan) ?? blockedWords(plan.blocker ?? null)));
 
+const waitsWords = parts => {
+  const names = parts.map(one => `"${withoutControls(one)}"`);
+  const last = names.pop();
+  return names.length === 0 ? `Part ${last} has no report yet, and this one depends on it.` : `Parts ${names.join(', ')} and ${last} have no report yet, and this one depends on them.`;
+};
+
 /**
  * Why a first auto run cannot start on a plan, in the command's words; null
  * when it can. `building` is the phases marked so: a run would take the
- * half-built files for the owner's.
+ * half-built files for the owner's. `waitsFor`: the parts of its design that it
+ * depends on and that have no report, by their names.
  */
-export function cannotRun({ isTerminal, path, approved, isClosed, hasReport, building, stands, worktree, branch = null, blocker = null }) {
+export function cannotRun({ isTerminal, path, approved, isClosed, hasReport, building, stands, worktree, branch = null, blocker = null, waitsFor = [] }) {
   if (!isTerminal) return 'Only in the terminal.';
   const why = cannotBuild({ isClosed, stands, worktree, branch, path });
   if (why !== null) return why;
   if (approved === null) return 'Not approved.';
   if (hasReport) return 'It has a report.';
+  if (waitsFor.length > 0) return waitsWords(waitsFor);
   if (blocker !== null) return blockedWords(blocker);
   if (building.length === 0) return null;
   const words = phaseWords(building);

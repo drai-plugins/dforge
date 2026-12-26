@@ -21,7 +21,7 @@ import {
   buildsPhase, tooBig, compacts, clearedTo, uncommitted, NAMES_FILE, commits, HAND_SAID, TALK, TALK_NOTE, PRESS, attended, handRow, handButtons, presses,
   notes, noteTurn, LACKS, WHERE_LINE, without, asks, told, lands, set_stepNo, setOptions, optionsSet, setRuns, pickedOf, setSizes, cachedBy, buttonsOf, NO_STEP,
   listedHandoffs, pressKey, pickItem, MAIN_COPY, ROADMAP,
-  HALF_BUILT, ON_CI, PIECE_ROW,
+  HALF_BUILT, ON_CI, PIECE_ROW, buildAsked,
 } from './register.fixture'
 
 
@@ -1143,6 +1143,26 @@ test('/dforge:cockpit run says why it cannot, and plan mode shows no Start', asy
   expect(await answered($, 'run')).toBe('Only in the terminal.')
   expect(await answered($, 'stop')).toBe('No auto run and no landing is on here.')
   expect(await answered($, 'nonsense')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | deferred]')
+})
+
+test('run: a part of a design is not started before those it depends on have their reports, by the command and by the dialog (C3.78)', async ($, on) => {
+  const LIST = `${WORK}/2026-12-01-0900-remote/design.md`
+  const [FIRST, TREE] = [`${WORK}/2026-12-01-0901-kernels`, '.claude/worktrees/2026-12-01-0901-kernels']
+  const PARTS = `# Remote\n\n**Status:** partly planned — 2 of 2 parts\n\n## Asked\n\n1. a\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n| 1 Kernels | 1 | a | - | \`${FIRST}\` |\n| 2 Terminal | 1 | b | 1 | \`${WORK}/${PIECE}\` |\n`
+  const part = (text: string) => STUDIO(text).replace('**Approved:**', `**Design:** ${LIST} · part 2 of 2\n**Approved:**`)
+  const first = (lines = '') => OTHER('Kernels').replace('**Approved:** 2026-12-01', `**Approved:** 2026-12-01${lines}`)
+  const w = await runSession($, on, { files: { [PIECE_PLAN]: part(UNMARKED), [LIST]: PARTS, [`${FIRST}/plan.md`]: first(`\n**Branch:** dforge/2026-12-01-0901-kernels\n**Worktree:** ${TREE}`) } })
+  const WAITS = 'Part "1 Kernels" has no report yet, and this one depends on it.'
+  expect(await answered($, `run ${PIECE_PLAN}`)).toContain(WAITS)
+  const sent = await sends($, w, [buildAsked(PIECE_PLAN)])
+  expect(sent.deny).toContain(`Auto run cannot start: ${WAITS}`)
+  expect([w.clears, prompts(w)]).toEqual([0, []])
+  await turn($, w, 'Asked again.')
+  // Its report lies in the worktree that the main checkout's copy names.
+  put(w, `${TREE}/${FIRST}/verify.md`, REPORT_TEXT)
+  expect(await answered($, `run ${PIECE_PLAN}`)).toBe(`Auto run starting: ${PIECE_PLAN}.`)
+  await w.clock.advance(SETTLE)
+  expect([w.logs, record(w)?.plan]).toEqual([[], PIECE_PLAN])
 })
 
 test('the time to a limit\'s reset is drawn again each minute in the row', async ($, on) => {

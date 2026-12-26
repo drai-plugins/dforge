@@ -53,6 +53,7 @@ is used.
   cancels it.
 - **You can type in a run's session.** That never stops it. It answers you and waits, until you type
   `go on` or press `Go on`.
+- **A part of a design** gets no first run before every part it depends on has its report.
 - **A plan with a phase left half built** gets no first run. `Continue <plan>` takes that phase up first.
 - **After a crash** `Go on` names every uncommitted file it does not know and asks whose they are:
   `The run's work` hands them to the next session, `Mine` leaves them alone.

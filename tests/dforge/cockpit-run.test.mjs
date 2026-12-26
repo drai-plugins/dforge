@@ -579,6 +579,9 @@ test('what cannot run, and the two modes that refuse it', () => {
   assert.equal(cannotRun({ ...fine, isTerminal: false }), 'Only in the terminal.');
   assert.equal(cannotRun({ ...fine, approved: null }), 'Not approved.');
   assert.equal(cannotRun({ ...fine, hasReport: true }), 'It has a report.');
+  assert.equal(cannotRun({ ...fine, waitsFor: [] }), null);
+  assert.equal(cannotRun({ ...fine, waitsFor: ['1 Kernels'] }), 'Part "1 Kernels" has no report yet, and this one depends on it.');
+  assert.equal(cannotRun({ ...fine, waitsFor: ['1 Kernels', 'B\u0007 — Net'] }), 'Parts "1 Kernels" and "B — Net" have no report yet, and this one depends on them.');
   assert.equal(cannotRun({ ...fine, isClosed: true, hasReport: true }), 'It is closed.');
   assert.equal(modeRefusal('plan'), 'Plan mode cannot build. Change it with shift+tab, then ask again.');
   assert.equal(modeRefusal('dontAsk'), 'dontAsk mode denies what needs a prompt. Change it with shift+tab, then ask again.');
