@@ -50,6 +50,8 @@ export type Status = {
   look: Look
   why: string | null
   say: string | null
+  /** What else the owner may say, under it. */
+  or: string | null
   did: string[]
   refused: string | null
   then: string | null

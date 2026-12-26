@@ -640,6 +640,16 @@ test("Verify's prompt for the next part names it", () => {
   assert.match(template, /the design's roadmap has it as part 2 · `Plan [^`]*\/design\.md part 2 with dforge:planning\.`/);
 });
 
+test('each step of a report starts by a line that the cockpit sends, and two for one plan say which step they are', async () => {
+  const { nextPrompt, promptForm } = await import('../../plugins/dforge/hooks/cockpit/model.mjs');
+  const template = read('skills/verifying/report-template.md');
+  assert.equal(promptForm(nextPrompt(template), 'D:/work/shop').kind, 'build', 'the recommended one is on the button');
+  const prompts = template.split('\n## Next\n')[1].split('\n').filter(line => /^\d\. /.test(line)).map(line => /`([^`]+)`$/.exec(line)[1]);
+  assert.deepEqual(prompts.map(text => promptForm({ text, isCode: true }, 'D:/work/shop')?.kind), ['build', 'build', 'plan']);
+  assert.equal(new Set(prompts).size, prompts.length);
+  assert.ok(flatText('skills/verifying/SKILL.md').includes('`Continue <plan.md>: <why>`'));
+});
+
 // ---- A handoff that comes in time ----
 
 test('skills: a note filled in as its template says lacks nothing', async () => {

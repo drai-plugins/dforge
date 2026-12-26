@@ -193,6 +193,12 @@ Below that stand the plan's long checks with their results, the screens beside t
 review with every finding that was not fixed, and at most three next steps, each with the prompt that
 starts it. A report after an auto run opens with the choices that were made for you.
 
+**While something in it is open**, a row, a check that failed or one that CI still runs, the plan goes
+on by a line that names the step, such as
+`Continue docs/dforge/work/2026-05-02-0930-export/plan.md: fix F3`. The session does that one step,
+has a fix judged, and brings the same report up to date. With the cockpit `Resume` sends the line
+when it is the first next step, and Plans shows one for what is open.
+
 ## Closing a plan
 
 A plan is closed by a clean report, one with every ask done and checked and every long check passed.

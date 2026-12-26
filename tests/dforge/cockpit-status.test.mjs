@@ -37,13 +37,13 @@ function drawnIn({ rows }) {
   };
 }
 
-const saidBy = ({ icon, look, long, why, say, did, refused, then, busy, buttons }) => ({
+const saidBy = ({ icon, look, long, why, say, or, did, refused, then, busy, buttons }) => ({
   icon,
   look: classOf(look),
   words: bare(long),
   says: bare([say !== null && why !== null && say.endsWith(why) ? '' : (why ?? ''), refused ?? ''].join('')),
   copy: bare(say ?? ''),
-  dim: bare([did.join(' · '), then === null ? '' : `then: ${then}`].join('')),
+  dim: bare([or ?? '', did.join(' · '), then === null ? '' : `then: ${then}`].join('')),
   busy: busy ?? '',
   buttons: [...buttons],
 });
@@ -274,6 +274,17 @@ test('what a report leaves open: the asks by their numbers, then the gates', () 
   assert.deepEqual(told(reportOf(lint('not run: no such machine here'))), ['verified, 1 gate in doubt', 'the gate "Lint": not run: no such machine here']);
   assert.deepEqual(told(reportOf(lint('on CI')), leftToCi), ['verified, 1 gate on CI', 'the gate "Lint" is still on CI']);
   assert.deepEqual(told(reportOf(lint('on CI')), { ...leftToCi, land: LAND }), ['verified, not landed yet', null]);
+});
+
+test('a report that is not clean has its way on where no branch lands: the line that says why, and that it may be accepted', () => {
+  const plan = { ...parsePlan(D3a), from: null, landsBy: null };
+  const open = statusWith({ plan, note: null, run: null, report: DF_GAP });
+  assert.equal(open.say, `Continue ${PAUSED.path}: ${open.why}`);
+  assert.equal(open.or, 'or accept it as it is: say "close it, accepted"');
+  const far = statusWith({ plan: { ...plan, worktree: `.claude/worktrees/${WP}` }, path: WT_PATH, stands: 'elsewhere', worktree: { kind: 'report', summary: { ...CHECKED.summary, done: 4 } } });
+  assert.equal(far.say, `Continue .claude/worktrees/${WP}/${WT_PATH}: 2 asks open`);
+  const clean = statusWith({ plan, note: null, run: null, report: DF_CLEAN });
+  assert.deepEqual([clean.say, clean.or], [null, null]);
 });
 
 test('of a report in a worktree the counts say what is open, and what runs on CI is not', () => {

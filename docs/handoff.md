@@ -52,8 +52,8 @@ brings the old conversation back, and the note stays on disk.
 - **The list.** A new conversation with several notes and no run shows them all, the newest first,
   each with its own `Resume`. `l` opens and closes the list.
 - **After a finish** there is no note. When the last answer's first next step is one that dforge can
-  start, such as `Plan … with dforge:planning.`, Plans shows it as `next step` with a `Resume` of its
-  own. A line such as `git …` is shown only to copy.
+  start, such as `Plan … with dforge:planning.` or `Continue …/plan.md: fix F3`, Plans shows it as
+  `next step` with a `Resume` of its own. A line such as `git …` is shown only to copy.
 - **`/dforge:cockpit resume`** does the same with the cockpit closed. When there are several notes it
   opens the list.
 

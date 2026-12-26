@@ -1619,6 +1619,23 @@ test('resume: only two forms: a line to copy, a file that is not there, more wor
   expect(prompts(w)).toEqual([BUILD])
 })
 
+test('resume: after a finish: a step on the plan itself goes in with its reason while the report is not clean, and not once it is', async ($, on) => {
+  const w = await runSession($, on, { files: { [PIECE_PLAN]: BUILT(STUDIO(PLAN_TEXT)), [PIECE_REPORT]: REPORT_TEXT } })
+  const FIX = `Continue ${PIECE_PLAN}: fix F3, the label that is cut`
+  put(w, PIECE_REPORT, FINISHED_REPORT)
+  expect(await next($, w, VERIFIED(FIX))).toBe('No handoff note here.')
+  put(w, PIECE_REPORT, REPORT_TEXT, NOW + 1)
+  await turn($, w, VERIFIED(FIX))
+  await answered($, 'resume')
+  // The report was brought up to date in the moment after the press.
+  put(w, PIECE_REPORT, FINISHED_REPORT, NOW + 2)
+  await w.clock.advance(SETTLE)
+  expect([w.clears, w.logs]).toEqual([0, ['not resumed: its plan has a report.']])
+  put(w, PIECE_REPORT, REPORT_TEXT, NOW + 3)
+  expect(await next($, w, VERIFIED(FIX))).toBe(`Clearing, then: ${FIX}`)
+  expect([w.clears, prompts(w)]).toEqual([1, [FIX]])
+})
+
 test('resume: clears and sends from the pane: the note on show, with its whole next step', async ($, on) => {
   const LONG_STEP = 'Phase 3: write the streaming writer test, then the writer, and drive the download button at both widths'
   const { w, pane } = await panedWith($, on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT.replace('Phase 3: write the streaming writer test', LONG_STEP) } })

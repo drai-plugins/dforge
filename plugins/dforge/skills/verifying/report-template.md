@@ -65,8 +65,8 @@
 
 ## Next
 
-<at most three steps, the recommended one first: what only the owner can settle to close the plan, a fix worth making before it lands, the next piece; one line when there is none. How the branch lands is no step. No question mark outside backticks. Verify starts none of them; the message ends with this section too>
+<at most three steps, the recommended one first: what only the owner can settle to close the plan, a fix worth making before it lands, the next piece; one line when there is none. How the branch lands is no step. A `Continue` line says which step it is. No question mark outside backticks. Verify starts none of them; the message ends with this section too>
 
-1. **Recommended:** Try A3's demo, or accept it as not verified — the plan stays open until you settle it · `Continue docs/dforge/work/2026-05-02-0930-export/plan.md`
-2. Fix F3 before it lands, the label that is cut — you read that row every day · `Continue docs/dforge/work/2026-05-02-0930-export/plan.md`
+1. **Recommended:** Try A3's demo, or accept it as not verified — the plan stays open until you settle it · `Continue docs/dforge/work/2026-05-02-0930-export/plan.md: A3's demo`
+2. Fix F3 before it lands, the label that is cut — you read that row every day · `Continue docs/dforge/work/2026-05-02-0930-export/plan.md: fix F3`
 3. Plan the import — the design's roadmap has it as part 2 · `Plan docs/dforge/work/2026-05-02-0930-export/design.md part 2 with dforge:planning.`

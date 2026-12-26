@@ -153,19 +153,28 @@ function landingOf({ plan, path, stands, deferred, land, landing }) {
   if ((deferred?.own ?? 0) > 0 && ['kept', 'landed', 'left'].includes(view.state)) {
     return { icon: 'ok', words: view.state === 'kept' ? 'finished, branch kept' : said.words, look: loud('green'), why: said.why, buttons: ['Deferred'] };
   }
-  return { ...said, say: goOnPrompt(view, stands !== 'here' && plan.worktree !== null ? `${plan.worktree}/${path}` : path) };
+  return { ...said, say: goOnPrompt(view, builtAt(plan, path, stands)) };
 }
+
+/** The plan's path where it is built, for a line that a session goes on by. */
+const builtAt = (plan, path, stands) => (stands !== 'here' && plan.worktree !== null ? `${plan.worktree}/${path}` : path);
 
 // ---- Its report ----
 
-function reported({ plan, run, report, worktree, land }) {
+function reported({ plan, path, stands, run, report, worktree, land }) {
   if (report !== null && 'error' in report) return { icon: 'bad', words: 'its report cannot be read', short: 'report not read', tiny: 'bad report', look: loud('red'), why: report.error };
   if (report === null && worktree?.kind !== 'report') return null;
   const lead = run?.record?.state === 'finished' ? 'finished' : 'verified';
   const left = report === null ? leftThere(worktree.summary) : leftIn(plan, report, land !== null);
-  if (left !== null) return { icon: 'need', words: `${lead}, ${left.words}`, look: loud('yellow'), why: left.why, card: 'Open' };
+  if (left !== null) {
+    const say = `Continue ${builtAt(plan, path, stands)}: ${report === null ? left.words : left.why}`;
+    return { icon: 'need', words: `${lead}, ${left.words}`, look: loud('yellow'), why: left.why, say, or: land === null ? ACCEPT : null, card: 'Open' };
+  }
   return { icon: 'ok', words: land === null ? lead : `${lead}, not landed yet`, short: lead, look: loud('green'), card: land === null ? null : 'Open' };
 }
+
+// A plan whose branch dforge does not land is over by its owner's word.
+const ACCEPT = 'or accept it as it is: say "close it, accepted"';
 
 // "no row for ask 6 in the report", "the gate "Lint" failed: see the report"
 const inReport = why => `${why}${why.startsWith('no ') ? ' in' : ': see'} the report`;
@@ -271,14 +280,15 @@ const NO_FACTS = { error: null, last: null, note: null, report: null, run: null,
 // The card has one button, that of the pane which comes first; the others take more than one press, or are not for it.
 const ON_CARD = ['Stop', 'Go on', 'Auto run', 'Deferred'];
 
-function whole({ icon, words, look, long = words, short = words, tiny = short, why = null, say = null, did = [], refused = null, then = null, buttons = [], busy = null, below = null, isAtRest = false, isWhole = false, card = ON_CARD.includes(buttons[0]) ? buttons[0] : null }) {
-  return { icon, words, long, short, tiny, look, why, say, did, refused, then, buttons, busy, card, below, isAtRest, isWhole };
+function whole({ icon, words, look, long = words, short = words, tiny = short, why = null, say = null, or = null, did = [], refused = null, then = null, buttons = [], busy = null, below = null, isAtRest = false, isWhole = false, card = ON_CARD.includes(buttons[0]) ? buttons[0] : null }) {
+  return { icon, words, long, short, tiny, look, why, say, or, did, refused, then, buttons, busy, card, below, isAtRest, isWhole };
 }
 
 /**
  * How a plan stands: the first of RULES that holds, from the facts that Plans
  * is given and what only the line under the input knew. `say` is a line to
- * copy; one that ends with `why` stands in its place. `did` is told oldest
+ * copy; one that ends with `why` stands in its place, and `or` is what else the
+ * owner may say. `did` is told oldest
  * first; `refused` stands under the why, and on the card in its place. `busy`
  * is in the buttons' place from a press on one until it is over. `card` is the
  * card's button; where it has none, `tiny` stands there without a frame.

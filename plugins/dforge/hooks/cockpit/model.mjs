@@ -812,10 +812,12 @@ const PLAN_LINE = /^Plan (.+\/design\.md)(?: part [\w.-]+)? with dforge:planning
 const BUILD_LINE = /^(?:Build|Continue) (.+\/plan\.md)(?: \(dforge:using-dforge\))?\.?$/;
 // The same of a plan of the old layout, which lies in plans/ under its own name.
 const OLD_BUILD_LINE = /^(?:Build|Continue) (.*docs\/dforge\/plans\/[^/`\s]+\.md)(?: \(dforge:using-dforge\))?\.?$/;
+/** Why a plan goes on that has its report: which of its steps the owner chose. */
+const MEND_LINE = /^Continue (.+?\/plan\.md): \S/;
 const COPIED = /^(?:Close|cd|git|gh) \S/;
 
 /** Whether a prompt reads as one of the forms, wherever its file is: most answers end in none. */
-export const hasForm = ({ text, isCode }) => PLAN_LINE.test(text) || BUILD_LINE.test(text) || OLD_BUILD_LINE.test(text) || (isCode && COPIED.test(text));
+export const hasForm = ({ text, isCode }) => PLAN_LINE.test(text) || BUILD_LINE.test(text) || OLD_BUILD_LINE.test(text) || MEND_LINE.test(text) || (isCode && COPIED.test(text));
 
 const OLD_PLAN = /^docs\/dforge\/plans\/(?!\.)(?![^/]+\.(?:handoff|verify|mockups|deferred)\.md$)[^/`]+\.md$/;
 
@@ -826,7 +828,7 @@ const OLD_PLAN = /^docs\/dforge\/plans\/(?!\.)(?![^/]+\.(?:handoff|verify|mockup
  * any other words. The whole text must be one of the forms.
  */
 export function promptForm({ text, isCode }, root) {
-  const found = PLAN_LINE.exec(text) ?? BUILD_LINE.exec(text) ?? OLD_BUILD_LINE.exec(text);
+  const found = PLAN_LINE.exec(text) ?? BUILD_LINE.exec(text) ?? OLD_BUILD_LINE.exec(text) ?? MEND_LINE.exec(text);
   if (found === null) return isCode && COPIED.test(text) ? { kind: 'copy' } : null;
   const given = withDrive(found[1].replace(/\\/g, '/'), root);
   const isInRoot = isAbsolute(given) && folderKey(given).startsWith(`${folderKey(root)}/`);

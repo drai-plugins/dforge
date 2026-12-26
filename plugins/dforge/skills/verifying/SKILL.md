@@ -6,7 +6,7 @@ description: Use when every phase of a plan is built, before calling the work do
 # Verifying
 
 Start the long gates first, in the background; the review and the UI go on beside
-them.
+them. With a report there already: [after-report.md](after-report.md).
 
 ## 1. Review
 
@@ -79,10 +79,10 @@ most three lines, the recommended first, each `<n>. <step> — <why> · ` and th
 the prompt or command that starts it, in backticks; the first step begins
 `**Recommended:**`. Draw them in order from what only the owner can settle to
 close the plan (a row left open, an `Owner choice`); a fix worth making before it
-lands (a confirmed Low that changes what the owner sees or reads); the next piece (the
+lands (a confirmed Low that the owner sees); the next piece (the
 design's next part, another open plan or design, a follow-up from "Not in scope,
 noticed"). Prompts take the skills' forms: `Plan <design.md> part <n> with
-dforge:planning.`, `Continue <plan.md>`, `Build <plan.md> (dforge:using-dforge).`, a
+dforge:planning.`, `Continue <plan.md>: <why>`, `Build <plan.md> (dforge:using-dforge).`, a
 `git` or `gh` command.
 
 Once the report is written, delete the plan's handoff note, and the questions note

@@ -1038,14 +1038,14 @@ test('nextPrompt: the last code of the first step under Next, else the last line
   assert.equal(nextPrompt(''), null);
 });
 
-test('promptForm: only the two forms, whole and under this checkout; the others are to copy, or nothing', () => {
+test('promptForm: only the two forms, with why a plan goes on, whole and under this checkout; the others are to copy, or nothing', () => {
   const form = (text, isCode = true) => promptForm({ text, isCode }, 'D:/work/shop');
   const design = 'docs/dforge/work/2026-12-20-1032-x/design.md';
   const plan = 'docs/dforge/work/2026-12-20-1032-x/plan.md';
   assert.deepEqual(form(`Plan ${design} part A1 with dforge:planning.`), { kind: 'plan', path: design });
   assert.deepEqual(form(`Plan ${design} with dforge:planning.`, false), { kind: 'plan', path: design });
   assert.deepEqual(form(`Plan d:\\Work\\shop\\${design.replace(/\//g, '\\')} with dforge:planning.`.replace('\\design.md', '/design.md')), { kind: 'plan', path: design });
-  for (const text of [`Build ${plan}`, `Build ${plan} (dforge:using-dforge).`, `Continue ${plan}.`, `Continue D:/work/shop/${plan}`, `Continue /d/work/shop/${plan}`]) assert.deepEqual(form(text), { kind: 'build', path: plan }, text);
+  for (const text of [`Build ${plan}`, `Build ${plan} (dforge:using-dforge).`, `Continue ${plan}.`, `Continue D:/work/shop/${plan}`, `Continue /d/work/shop/${plan}`, `Continue ${plan}: A3's demo`, `Continue D:/work/shop/${plan}: fix F3, as docs/dforge/work/y/plan.md says.`]) assert.deepEqual(form(text), { kind: 'build', path: plan }, text);
   const old = 'docs/dforge/plans/2026-05-02-export.md';
   for (const text of [`Build ${old} (dforge:using-dforge).`, `Continue ${old}`, `Continue D:/work/shop/${old}`]) assert.deepEqual(form(text), { kind: 'build', path: old }, 'a plan of the old layout');
   for (const text of [
@@ -1054,6 +1054,9 @@ test('promptForm: only the two forms, whole and under this checkout; the others 
     `Plan ${design} part A1 and B with dforge:planning.`,
     `Please build ${plan}`,
     `Continue ${plan} and push it`,
+    `Continue ${plan}:`,
+    `Build ${plan}: fix F3`,
+    `Continue D:/work/other/${plan}: fix F3`,
     `Build D:/work/other/${plan}`,
     `Build /c/work/shop/${plan}`,
     'Build docs/dforge/work/../../../x/plan.md',

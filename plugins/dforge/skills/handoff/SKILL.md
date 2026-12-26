@@ -5,7 +5,7 @@ description: Use when a prompt says to continue a piece of work ("Continue from 
 
 # Handoff and resume
 
-Read [note.md](note.md) only to write a note, never to resume from one.
+Read [note.md](note.md) only to write a note.
 
 ## When to hand off
 
@@ -96,5 +96,5 @@ was interrupted, whatever the note says: follow reconcile.md first.
 
 In an auto run follow [auto-run.md](auto-run.md), both ways.
 
-After the last phase, this session or a fresh one from its note runs
-dforge:verifying.
+After the last phase run dforge:verifying; with a report already,
+[after-report.md](../verifying/after-report.md).

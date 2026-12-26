@@ -655,7 +655,7 @@ function sayRows(say, pad, room) {
 }
 
 /** How the plan stands, from statusOf: its words with their buttons, else those at the end of a row below; between them why, what to say, and what a run did by itself. */
-function statusRows({ icon, words, long, look, why, say, did, refused, then, buttons, busy, isWhole }, width, ic) {
+function statusRows({ icon, words, long, look, why, say, or, did, refused, then, buttons, busy, isWhole }, width, ic) {
   const lead = `${icon === '▸' ? icon : ic(icon)} `;
   const pad = run(' '.repeat(cellWidth(lead)));
   const room = width - cellWidth(lead);
@@ -664,6 +664,7 @@ function statusRows({ icon, words, long, look, why, say, did, refused, then, but
     // A line to say that ends with the why stands in its place.
     ...(why === null || say?.endsWith(why) ? [] : under(isWhole ? wrapWhole(why, room) : inThree(why, room))),
     ...(say === null ? [] : sayRows(say, pad, room)),
+    ...(or === null ? [] : under(wrapWhole(or, room), { dim: true })),
     ...(refused === null ? [] : under(inThree(refused, room))),
     ...under(lately(did, room), { dim: true }),
     ...(then === null ? [] : under([cutText(`then: ${then}`, room)], { dim: true })),
