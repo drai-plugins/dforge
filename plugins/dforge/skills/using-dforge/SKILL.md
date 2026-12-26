@@ -18,8 +18,9 @@ description: Use when starting, building, accepting, closing or merging any piec
 Also: dforge:debugging for a bug, dforge:game-development-studio for a game.
 
 What is left: each `docs/dforge/work/*/design.md` whose `**Status:**` is not or partly
-planned or `done but for` an ask, each plan there with no `verify.md`, and each
-`deferred.md`. Look in the folder itself: a search from the root skips what Git ignores.
+planned or `done but for` an ask, each plan there not closed (see below), reported or
+not, and each `deferred.md`. Look in the folder itself: a search from the root skips
+what Git ignores.
 
 A small, obvious change (no open decision, no risk) needs no plan: build it under
 the rules, run the project's tests, say the command and its result with the word
@@ -93,4 +94,4 @@ clean is closed without the line; with a `**From:**` line and a merge or a pull
 request in `**Lands by:**`, once it has its `**Landed:**` line. To land its branch,
 read dforge:planning's worktree.md and take the steps of "Close it" yourself: a
 bare `git merge` and `git worktree remove` lose the plan's ignored files. In a
-worktree never move or merge: the owner presses Merge, Pull request or Leave.
+worktree never move or merge: worktree.md has the way.

@@ -1,10 +1,10 @@
 # In an auto run
 
 In Codex this is one session: read [codex-run.md](codex-run.md) too, not "How a
-session ends". On Claude Code the start line
+session ends". In Claude Code's terminal the start line
 `Auto run <the plan's path> (dforge:handoff).` is answered with
-`/dforge:cockpit run <the plan's path>`, alone in backticks, for the owner to
-type, and nothing more; a plan's `**Run:**` line says nothing there.
+`/dforge:cockpit run <the plan's path>`, in backticks and nothing more, for the
+owner to type; a plan's `**Run:**` line says nothing there.
 
 An auto run is a chain of fresh sessions with nobody at the prompt. Your prompt says
 so; else none of this applies.

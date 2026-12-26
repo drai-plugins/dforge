@@ -124,6 +124,8 @@ The conversation is cleared first only when its context is over 75% of the
 'Close …'`. A session in a worktree never merges from there.
 
 `Leave`, in the cockpit's Repo section, takes this session from a worktree back to the main checkout.
+That ends no plan. To leave a finished plan's branch as it is, type this in the main checkout:
+`Close <the plan's absolute path in the worktree>: leave the branch.`
 
 ## Removing a worktree
 

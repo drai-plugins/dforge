@@ -23,7 +23,7 @@ worktree list`.
    now on. Then copy the plan's files to the same folder there, the note too, its
    `.gitignore` as work-folder.md says: that copy is the live plan. Rewrite every
    absolute path into the plan's folder in that copy to the worktree's. Write its
-   note's `**Where:**` line anew.
+   note's `**Where:**` anew.
 3. Run the project's install there, finished before the turn ends, and copy the
    ignored files that the plan names or `.worktreeinclude` matches. Give it its own
    ports, database and data folder; name what cannot be doubled: one checkout at a time.
@@ -36,8 +36,8 @@ worktree list`.
    (dforge:planning §5).'`; elsewhere the folder, then `Ask how <the plan's path> is
    built (dforge:planning §5).`
 
-Commit nothing on the owner's branch. When step 1 itself fails, remove nothing. When
-a later step fails, take back the lines, the folder (`git worktree remove --force
+Commit nothing on the owner's branch. When step 1 fails, remove nothing. If a
+later step fails, take back the lines, the folder (`git worktree remove --force
 <folder>`) and the branch (`git branch -d dforge/<piece>`).
 
 ## Close it
@@ -48,8 +48,8 @@ push` (step 1, then [landing.md](../verifying/landing.md) §3: push, open it, wr
 line; give the `Close …: pull request, merged.` line); `pull request, merged` (the
 others, `git pull` for the merge, if `gh pr view` says MERGED); `leave the branch`
 (step 1). Until the merge the copy here keeps its lines. A session in the worktree
-never moves itself or merges: with the cockpit the owner presses Merge, Pull request
-or Leave, else it gives the line. The prompt is their word: `**Closed:** <date> —
+never moves itself or merges: with the cockpit the owner presses Merge or Pull
+request; else, and for `leave the branch`, it gives the line. The prompt is their word: `**Closed:** <date> —
 landed on the owner's word`, `left …` where the branch stays.
 
 1. Ask before a note in the worktree goes. Take the Worktree, Branch and Landing
@@ -64,7 +64,7 @@ landed on the owner's word`, `left …` where the branch stays.
    the parent's commits first (parts.md).
 3. In order:
    - `git diff --no-index --name-status` the plan's folder here with the worktree's:
-     what changed here beside the plan stays, as `<name>.main.md`. Name it.
+     what changed here beside the plan stays as `<name>.main.md`. Name it.
    - Move the plan's files here to `<folder>.aside`, those the branch brings
      (`git diff --name-only HEAD...dforge/<piece>`), then `git merge dforge/<piece>`.
      On success delete them, the path written out: `rm -r` on a variable asks.
@@ -78,7 +78,7 @@ landed on the owner's word`, `left …` where the branch stays.
      last>` under `**Approved:**` in the plan here, committed if Git tracks
      it. Another plan with a report that names this branch gets it too.
    - A plan with a `**Design:**` line: now do parts.md's "The last part to land".
-4. Name the other files only the worktree holds, each: `git
+4. Name each other file only the worktree holds: `git
    ls-files --others -- ':!<folder>'`, run there, with a `:!` for each folder the
    install made. On their word, with the cockpit its Remove press, `git worktree
    remove <folder>` and `git branch -d dforge/<piece>`.

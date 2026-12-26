@@ -50,7 +50,7 @@ too while the cockpit is closed.
 | `/dforge:cockpit` | Opens or closes it. |
 | `/dforge:cockpit full` | Shows all of it over the whole window. |
 | `/dforge:cockpit settings` | Opens [the settings](settings.md), one file for all your sessions. |
-| `/dforge:cockpit run`, `stop` | Starts, takes up or ends an [auto run](auto-run.md). |
+| `/dforge:cockpit run [<plan>]`, `stop` | Starts, takes up or ends an [auto run](auto-run.md); of the plan on show where you name none. |
 | `/dforge:cockpit resume`, `handoff` | Goes on [from a note](handoff.md#resume), or [writes one](handoff.md#hand-off) first. |
 | `/dforge:cockpit deferred` | Lists [what runs left to you](auto-run.md#what-a-run-leaves-to-you). |
 
