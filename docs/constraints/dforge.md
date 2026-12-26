@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 613 numbers, and whoever adds or
+  test means the line here. This list holds 614 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -356,6 +356,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **E3.347** [high] A landing that was cut off between closing its plan and the merge goes on: that line, which it writes first, is not taken for the owner's word that the plan is given up. — test `landing by itself: one that was held back behind another session's, the line of its own first step in the plan by then: it goes on once that is over (E3.347)` and `landing by itself: one that was held back behind another session's, the owner's word that they give the plan up in the plan by then: nothing more is sent (E3.347)`
 - **E3.348** [high] A plan whose landing broke off behind the Closed line that it writes first stays on show with why and its buttons, and so does one that waits for its pull request: it is over with its Landed line, or by its owner's word. — test `landing: one that broke off behind the Closed line that it writes first leaves its plan on show, with why and the buttons (E3.348)`
 - **E3.390** [middle] A branch that its plan's line keeps can be landed later without typing: its row offers Merge and Pull request. — test `landing: a branch that its own line keeps can be merged or go out as a pull request from its row (E3.390)` and `the buttons a landing has`
+- **E3.400** [middle] The report of a branch that is kept is held to the same form as one that lands, and its session is told as it writes: a Merge pressed later is not held up by words that nobody can explain any more. — test `a pass lets a branch land with counts behind it that say all passed; what says more is told as the report is written` and `check: a report that names no commit, for a plan that lands`
 
 ## Review
 

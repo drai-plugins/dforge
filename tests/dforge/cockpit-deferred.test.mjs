@@ -595,6 +595,7 @@ test('a pass lets a branch land with counts behind it that say all passed; what 
     const seen = REPORT({ gates: rows(cell) });
     assert.equal(landingOffer(plan, seen, landingNow(plan, seen, []), []), 'land', 'nothing by itself, and the owner has the buttons');
     assert.match(said('verify', text(cell), { plan })[0], /"The types".*write "pass" or "pass, known failures only", with counts in brackets at most/, cell);
+    assert.match(said('verify', text(cell), { plan: { ...plan, landsBy: 'keep' } })[0] ?? '', /"The types".*write "pass"/, `kept, and merged by a press later: ${cell}`);
     // A report that lands nothing reads as before.
     assert.equal(outcome({ by: 'keep', gateRows: rows(cell) }).kind, 'closed', cell);
   }
@@ -1008,7 +1009,7 @@ test('check: a report that names no commit, for a plan that lands', () => {
   assert.equal(told('').length, 1, 'with no such line at all');
   assert.equal(told(' · **Head:** see below', 'pull request').length, 1);
   assert.deepEqual(told(' · **Head:** b6f29d13 (the report comes after it)'), []);
-  assert.deepEqual(told(' · **Head:** see below', 'keep'), [], 'a plan with nothing to land');
+  assert.equal(told(' · **Head:** see below', 'keep').length, 1, 'a kept branch has its Merge button too');
 });
 
 test("check: the owner's lines are told only while they are there, and never to be filled in", () => {

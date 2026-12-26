@@ -185,7 +185,7 @@ const ROW_WORDS = {
 /** How much of a cell is quoted: its right form has to stand behind it. */
 const SAID = 50;
 
-// The gates whose cell is in none of the forms there are, and a run of CI for another commit. A plan that lands nothing is not held to what a pass may say behind it.
+// The gates whose cell is in none of the forms there are, and a run of CI for another commit. A plan on the owner's own branch is not held to what a pass may say behind it.
 function gateProblems(plan, report, isLanding) {
   const PASSED = 'write "pass" or "pass, known failures only", with counts in brackets at most, "pass (run <id> on <sha7>)" for CI or "pass on retry: <test>"; the rest goes beside its command';
   const OTHER = 'begin it with "pass", "fail", "not run: <why>" or "on CI"; what more there is to say goes beside its command';
@@ -263,7 +263,8 @@ function itemWhy({ n, label, result, items = [] }, left, isOwnerHere) {
 
 function verifyProblems(text, plan, left, isOwnerHere) {
   const { report, at, items, gatesAt, headAt, reviewAt, reviewLines, uiAt, ui } = readReport(text);
-  const isLanding = plan !== null && isToLand(plan);
+  // A branch that is kept can land by a press later on, and this session is the last that knows what it meant.
+  const isLanding = plan !== null && (isToLand(plan) || (plan.from !== null && plan.landsBy === 'keep'));
   if ('error' in report) return [{ at, words: `${report.error} that can be read: write "| # | Asked | Result | Evidence or what is missing |", one row an ask` }];
   return [
     ...reportProblems(report, plan?.askNumbers ?? []).map(words => (words.startsWith('No gate') ? { at: gatesAt, words: `${words}: under "## Gates" a row for each, or one that says none` } : { at, words })),
@@ -272,7 +273,7 @@ function verifyProblems(text, plan, left, isOwnerHere) {
     ...(left === null ? [] : items.flatMap(one => itemWhy(one.row, left, isOwnerHere).map(words => ({ at: one.at, words })))),
     ...(plan === null ? [] : uiProblems(plan, report, ui, uiAt)),
     ...gateProblems(plan, report, isLanding).map(words => ({ at: gatesAt, words })),
-    // Only a plan that lands is held to these.
+    // Only a plan whose branch can land is held to these.
     ...(isLanding ? reviewProblems(report, reviewLines, reviewAt) : []),
     ...(isLanding && report.head === null ? [{ at: headAt, words: '"**Head:**" names no commit, and without one the branch does not land: write "**Head:** <sha7>", the commit the gates\' results hold for' }] : []),
     ...items.filter(one => one.unread !== null).map(one => ({ at: one.at, words: ROW_WORDS[one.unread](one) })),
