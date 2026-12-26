@@ -55,7 +55,7 @@ test('each state with a card has its facts, and no facts are without a picture',
 
 const textOf = row => row.map(one => one.text).join('');
 const { facts: PAUSED } = CARDS.C2;
-const PAST = { context: { tokens: 560_000, window: 1_000_000 }, effective: 50 };
+const PAST = { context: { tokens: 560_000, window: 1_000_000 }, budget: 500_000 };
 const HAND = { words: 'hand off after phase 3', hasButton: true };
 const WRITES = { isWriting: true, hasButton: false };
 const STEP = { text: 'Continue docs/dforge/work/x/plan.md at phase 3', isAsking: false, canResume: true };

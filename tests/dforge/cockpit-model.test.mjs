@@ -44,7 +44,7 @@ import {
   CARDS,
   HIDEABLE,
   DEFAULT_OPTIONS,
-  effectiveBudget,
+  budgetFrom,
   optionsFrom,
   stepBudget,
 } from '../../plugins/dforge/hooks/cockpit/settings.mjs';
@@ -595,34 +595,27 @@ test('options: bad values read as their defaults', () => {
   assert.deepEqual(optionsFrom({ hidden: [...HIDEABLE] }).hidden, [], 'and so do the five that can be hidden');
   // Shells says what the session waits for: it folds and cannot be hidden.
   assert.deepEqual(optionsFrom({ hidden: ['shells', 'repo'], collapsed: ['repo', 'shells'] }), { ...DEFAULT_OPTIONS, hidden: ['repo'], collapsed: ['shells', 'repo'] });
-  for (const budget of [15, 95, 42, 50.5, NaN, null, Infinity]) assert.equal(optionsFrom({ budget }).budget, 50, String(budget));
-  for (const budget of [20, 35, 90]) assert.equal(optionsFrom({ budget }).budget, budget);
+  for (const budget of [15, 95, 42, 50.5, NaN, null, Infinity, 49_999, 1_000_001, 300_000.5]) assert.equal(optionsFrom({ budget }).budget, 50, String(budget));
+  for (const budget of [20, 35, 90, 50_000, 312_500, 1_000_000]) assert.equal(optionsFrom({ budget }).budget, budget);
   assert.equal(optionsFrom({ fetch: true }).fetch, true, 'fetching by itself, once turned on');
   assert.equal(optionsFrom({ fetch: 1 }).fetch, false);
 });
 
-test('stepBudget: 5% steps from 20 to 90, refused at either end', () => {
-  assert.deepEqual(stepBudget(50, -5), { budget: 45 });
-  assert.deepEqual(stepBudget(50, 5), { budget: 55 });
-  assert.deepEqual(stepBudget(25, -5), { budget: 20 });
-  assert.deepEqual(stepBudget(20, -5), { refused: '20% is the least' });
-  assert.deepEqual(stepBudget(85, 5), { budget: 90 });
-  assert.deepEqual(stepBudget(90, 5), { refused: '90% is the most' });
+test('stepBudget: to the next 25k from 50k to 1M, a share from what it is in this window, refused at either end', () => {
+  const M = 1_000_000;
+  assert.deepEqual(stepBudget(350_000, true, M), { budget: 375_000 });
+  assert.deepEqual(stepBudget(350_000, false, M), { budget: 325_000 });
+  // One that was typed goes to the next whole step.
+  assert.deepEqual([stepBudget(310_000, true, M), stepBudget(310_000, false, M)], [{ budget: 325_000 }, { budget: 300_000 }]);
+  assert.deepEqual([stepBudget(50, true, M), stepBudget(50, false, M), stepBudget(35, true, M)], [{ budget: 525_000 }, { budget: 475_000 }, { budget: 375_000 }]);
+  assert.deepEqual(stepBudget(50, true, 200_000), { budget: 125_000 });
+  assert.deepEqual(stepBudget(50_000, false, M), { refused: '50k is the least' });
+  assert.deepEqual(stepBudget(1_000_000, true, M), { refused: '1M is the most' });
 });
 
-test('effectiveBudget: the setting, held so far under compaction that both lines come before it, never under 20%', () => {
-  assert.equal(effectiveBudget(50, null), 50);
-  assert.equal(effectiveBudget(90, undefined), 90);
-  assert.equal(effectiveBudget(50, 65), 50);
-  assert.equal(effectiveBudget(70, 65), 50);
-  assert.equal(effectiveBudget(90, 80), 65);
-  assert.equal(effectiveBudget(80, 80), 65, 'a budget at compaction is held under it');
-  assert.equal(effectiveBudget(65, 80), 65);
-  assert.equal(effectiveBudget(90, 83.4), 70);
-  assert.equal(effectiveBudget(50, 37), 25, 'a session of 1M that is compacted at 367k');
-  assert.equal(effectiveBudget(50, 25), 20, 'compaction at 25% holds it at the least');
-  assert.equal(effectiveBudget(50, 10), 20);
-  assert.equal(effectiveBudget(20, 100), 20);
+test('budgetFrom: tokens as an owner types them, or half', () => {
+  assert.deepEqual(['300k', '300000', ' 0.5M ', '312.5k', 'half', '50k', '1m'].map(budgetFrom), [300_000, 300_000, 500_000, 312_500, 50, 50_000, 1_000_000]);
+  for (const wrong of ['', '300', '35%', '49k', '1.1M', 'k', '-300k', '300 k k', 'NaN']) assert.equal(budgetFrom(wrong), null, wrong);
 });
 
 test('accountFrom: a login, no login, no file, and a long email', () => {

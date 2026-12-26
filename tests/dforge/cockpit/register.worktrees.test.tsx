@@ -350,7 +350,7 @@ test('background: Where and run <plan> — the command refuses as the pick does,
   w.agentsList = []
   expect(await answered($, `run ${FOLDER}/2026-12-11-nothing.md`)).toBe(`Auto run not started: ${FOLDER}/2026-12-11-nothing.md cannot be read.`)
   expect(await answered($, 'run notes.md')).toBe('Auto run not started: no plan here is named "notes.md". /dforge:cockpit run <plan> takes its path or its folder\'s name.')
-  expect(await answered($, 'run docs/notes.md')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | deferred]')
+  expect(await answered($, 'run docs/notes.md')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
   await w.clock.advance(SETTLE)
   expect([w.clears, runsOf(w)]).toEqual([0, {}])
 })

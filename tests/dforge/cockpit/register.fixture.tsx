@@ -1536,7 +1536,7 @@ export const pageTitle = async (pane: any) => (await pageText(pane))[0]?.replace
 export async function budgetRows(pane: any) {
   const rows = await pageText(pane)
   const at = rows.findIndex(row => row.includes('lower'))
-  return [/\d+%/.exec(rows[at] ?? '')?.[0], rows.slice(at + 1, rows.findIndex(row => row.startsWith('Open at start'))).join(' ')]
+  return [/\d[\d.]*[kM]|half the window|\d+% of the window/.exec(rows[at] ?? '')?.[0], rows.slice(at + 1, rows.findIndex(row => row.startsWith('Open at start'))).join(' ')]
 }
 export const budgetOf = async (pane: any) => (await budgetRows(pane))[0]
 
@@ -1556,8 +1556,9 @@ export const stopInside = (tokens: string, budget: string) =>
   `dforge: the context is far past the handoff budget (${tokens} of ${budget}). Stop inside the phase now, do not finish it: commit what stands on its own, leave the phase marked \`(building from …)\`, name every other uncommitted file in the note and say whose it is, run dforge:handoff and stop.`
 /** What a run's session hears with any of these: a hand-off is no stop. */
 export const GOES_ON = "This hands the auto run on, it does not stop it: end with the note's `Continue from …` line, and write no `Auto run stopped:` line."
-export const noted = (percent: number, tokens: string) => `dforge: the handoff budget is ${percent}% of the context window (${tokens}); hand off at a phase end past it.`
-export const HALF = 'dforge: the handoff budget is back to half the window.'
+export const noted = (tokens: string) => `dforge: the handoff budget is ${tokens} tokens; hand off at a phase end past it, or where the plan's Sessions line breaks.`
+export const compactsFirst = (tokens: string, at: string) => `dforge: the owner set the handoff budget to ${tokens} tokens, and this conversation is compacted before that, at ${at}: go on through a compaction. Hand off for the size of the context only when the cockpit tells you to, and not where the plan's Sessions line breaks. After the last phase, or when the work stops, hand off as before.`
+export const HALF = "dforge: the handoff budget is back to half the window, and the breaks of a plan's Sessions line hold."
 export const CSV = 'Export orders to CSV'
 // Each step a turn of its own, as the main loop numbers them.
 export let stepNo = 0

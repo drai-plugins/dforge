@@ -54,6 +54,7 @@ too while the cockpit is closed.
 | `/dforge:cockpit settings` | Opens [the settings](settings.md), one file for all your sessions. |
 | `/dforge:cockpit run [<plan>]`, `stop` | Starts, takes up or ends an [auto run](auto-run.md); of the plan on show where you name none. A plan you name, by its path or its folder's name, with or without the date, comes on show, and the same question is asked before it starts. |
 | `/dforge:cockpit resume`, `handoff` | Goes on [from a note](handoff.md#resume), or [writes one](handoff.md#hand-off) first. |
+| `/dforge:cockpit budget <tokens>` | Sets [the handoff budget](settings.md#the-handoff-budget), as in `300k`; `half` for half of the window. |
 | `/dforge:cockpit deferred` | Lists [what runs left to you](auto-run.md#what-a-run-leaves-to-you). |
 
 `/cockpit` is the same command in short, and the one to type while the agent is working: Claude Code

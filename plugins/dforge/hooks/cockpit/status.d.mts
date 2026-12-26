@@ -99,7 +99,8 @@ export type GlanceFacts = {
   hasReply?: boolean
   showLimits?: boolean
   context?: ContextReading | null
-  effective?: number
+  /** The handoff budget in this window, in tokens. */
+  budget?: number
   repo?: Pick<RepoReading, 'branch' | 'revision' | 'track'> | null
   hidden?: readonly string[]
   now?: number

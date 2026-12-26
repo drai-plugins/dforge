@@ -17,7 +17,7 @@ import { PALETTES, paint, paletteFor } from '../../plugins/dforge/hooks/cockpit/
 import { repoFrom, trackFrom } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { statusText } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows } from '../../plugins/dforge/hooks/cockpit/pages.mjs';
-import { effectiveBudget, optionsFrom } from '../../plugins/dforge/hooks/cockpit/settings.mjs';
+import { handoffLines, optionsFrom } from '../../plugins/dforge/hooks/cockpit/settings.mjs';
 import {
   accountCard,
   agentsCard,
@@ -244,7 +244,7 @@ const account = (width, over = {}, ic = undefined) =>
 const M = 1_000_000;
 /** So much of a hundred tokens in came from the prompt cache. */
 const hit = cached => ({ spent: { input: 100, cached, output: 10 } });
-const context = (tokens, width, over = {}, ic = undefined) => contextCard({ context: { tokens, window: M, compactAt: null }, effective: 50, ...over }, width, ic);
+const context = (tokens, width, over = {}, ic = undefined) => contextCard({ context: { tokens, window: M, compactAt: null }, line: 500_000, ...over }, width, ic);
 
 const plans = (text, width, over = {}) => plansCard({ plan: parsePlan(text), path: PATH, note: null, error: null, last: null, ...over }, width);
 
@@ -268,7 +268,7 @@ const hand = (words, hasButton = false) => ({ hand: { words, hasButton } });
 test('no plan, before the first reply', () => {
   assertState('C1', width => ({
     header: header(0, 0, width),
-    cards: [account(width, { limits: [], hasReply: false }), contextCard({ context: null, effective: 50 }, width), noPlansCard({ oldPlans: 0 }, width), repo(width, CLEAN)],
+    cards: [account(width, { limits: [], hasReply: false }), contextCard({ context: null, line: 0 }, width), noPlansCard({ oldPlans: 0 }, width), repo(width, CLEAN)],
   }));
 });
 
@@ -285,7 +285,7 @@ test('C2 with the other two sets of icons', () => {
 
 test('past a 40% budget, compaction at 65%', () => {
   assertState('C3', width => ({
-    cards: [context(450_000, width, { context: { tokens: 450_000, window: M, compactAt: 650_000 }, effective: 40, ...hand(due(D1), true) }), planOf('C3', width)],
+    cards: [context(450_000, width, { context: { tokens: 450_000, window: M, compactAt: 650_000 }, line: 400_000, ...hand(due(D1), true) }), planOf('C3', width)],
   }));
 });
 
@@ -309,11 +309,11 @@ test('Hand off stands once: at the end of its row, under 48 columns at the end o
   assert.deepEqual(rows(500_000, 56, { words: due(D1b) }), []);
 });
 
-test('a 200k window, the budget set above compaction is held under it', () => {
-  const effective = effectiveBudget(90, 90);
-  assert.equal(effective, 75);
+test('a 200k window, the budget past it: the card counts to 90% of the window', () => {
+  const { first: line } = handoffLines(350_000, 200_000);
+  assert.equal(line, 180_000);
   assertState('C3w', width => ({
-    cards: [contextCard({ context: { tokens: 120_000, window: 200_000, compactAt: 180_000 }, effective, ...hit(92) }, width)],
+    cards: [contextCard({ context: { tokens: 120_000, window: 200_000, compactAt: null }, line, ...hit(92) }, width)],
   }));
 });
 
@@ -464,7 +464,7 @@ test('each threshold on its two sides, by the rounded figure, for a limit and fo
   const steps = [[0, 'green'], [49, 'green'], [49.4, 'green'], [49.6, 'yellow'], [50, 'yellow'], [74, 'yellow'], [75, 'orange'], [89, 'orange'], [89.4, 'orange'], [89.6, 'red'], [90, 'red'], [100, 'red'], [130, 'red']];
   for (const [percent, color] of steps) {
     assert.equal(heatOf(percent / 100), color, `${percent}%`);
-    const [limit, ofBudget] = [limitsAt(52, ['seven_day', percent, DAY]), context(percent * 4000, 52, { effective: 40 })];
+    const [limit, ofBudget] = [limitsAt(52, ['seven_day', percent, DAY]), context(percent * 4000, 52, { line: 400_000 })];
     for (const [bar, figure] of [[limit.rows[1], limit.rows[1].at(-1)], [ofBudget.rows[0], ofBudget.headline.at(-1)]]) {
       assert.equal(figure.color, color, `${percent}%: the figure`);
       assert.equal(figure.text.includes('▲'), color === 'red', `${percent}%: ${figure.text}`);
@@ -824,7 +824,7 @@ test('every card of the mockup that the owner approved, in the main checkout and
         header: header(...index, width),
         cards: [
           account(width, { account: facts.account, limits }, ic),
-          contextCard({ context: facts.context, effective: facts.effective, hand: facts.hand ?? null, ...hit(cache) }, width, ic),
+          contextCard({ context: facts.context, line: facts.budget, hand: facts.hand ?? null, ...hit(cache) }, width, ic),
           ...(work.length === 0 ? [] : [shells(work, width, watches, ic)]),
           agents(counted(calls, running), width, ic),
           PLANS[key] === undefined ? noPlansCard({ oldPlans: 0 }, width, ic) : planOf(key, width, {}, ic),
@@ -1011,24 +1011,24 @@ test('the question with the other two sets of icons', () => {
 // ---- The settings and the pages behind them ----
 
 const [WINDOW, ALL] = [1_000_000, optionsFrom({ fetch: true })];
-const settingsAt = (stored, over = {}) => (room, ic) => settingsRows({ options: optionsFrom(stored), figures: { window: WINDOW, compact: 65 }, radios: RADIOS, hasHome: true, ...over }, room, ic);
+const settingsAt = (stored, over = {}) => (room, ic) => settingsRows({ options: optionsFrom(stored), figures: { window: WINDOW, compact: 650_000 }, radios: RADIOS, hasHome: true, ...over }, room, ic);
 const automaticAt = (options, over = {}) => room => automaticRows({ options, figures: { window: WINDOW, compact: null }, acted: {}, now: local(15, 0), paused: null, ...over }, room);
 const acted = {
   handOff: local(11, 20), keepWarm: local(14, 5), away: local(23, 10) - 86_400_000, carryOn: local(9, 0), defer: local(12, 41), holdShell: local(14, 31),
   checkPlan: local(10, 2), judgeReads: local(10, 15),
 };
-const AT_35 = { budget: 35 };
+const AT_350K = { budget: 350_000 };
 const PAGES = {
   T1: settingsAt({}),
-  T3: settingsAt({ budget: 20, hidden: ['repo'] }, { figures: { window: WINDOW, compact: null } }),
+  T3: settingsAt({ budget: 50_000, hidden: ['repo'] }, { figures: { window: WINDOW, compact: null } }),
   T4: resetRows,
-  T5: settingsAt({ budget: 90 }, { figures: { window: WINDOW, compact: 90 }, hasHome: false }),
-  S1: automaticAt(optionsFrom(AT_35), { acted }),
-  S1b: automaticAt({ ...ALL, ...AT_35, keepWarm: false, defer: false, land: false }, { paused: 'folded' }),
-  S1c: automaticAt(optionsFrom(AT_35), { figures: null }),
-  S1d: automaticAt(optionsFrom(AT_35), { figures: { window: WINDOW, compact: 28 } }),
-  D1F: automaticAt({ ...ALL, ...AT_35 }),
-  D1F2: automaticAt({ ...ALL, ...AT_35 }, { paused: 'hidden' }),
+  T5: settingsAt({ budget: 700_000 }, { figures: { window: WINDOW, compact: 250_000 }, hasHome: false }),
+  S1: automaticAt(optionsFrom(AT_350K), { acted }),
+  S1b: automaticAt({ ...ALL, ...AT_350K, keepWarm: false, defer: false, land: false }, { paused: 'folded' }),
+  S1c: automaticAt(optionsFrom(AT_350K), { figures: null }),
+  S1d: automaticAt(optionsFrom(AT_350K), { figures: { window: WINDOW, compact: 280_000 } }),
+  D1F: automaticAt({ ...ALL, ...AT_350K }),
+  D1F2: automaticAt({ ...ALL, ...AT_350K }, { paused: 'hidden' }),
   S2: room => iconsRows({ picked: 'picture' }, room),
   F2: (room, ic) => settingsAt({})({ ...room, isWhole: true }, ic),
 };
@@ -1045,7 +1045,7 @@ for (const key of Object.keys(PAGES)) {
 }
 
 test('Automatic in the app: when an act comes and when it last came share a row, where both fit whole', () => {
-  const page = (width, isApp) => automaticAt(optionsFrom(AT_35), { acted, isApp })({ width }).map(row => text(row).trimEnd());
+  const page = (width, isApp) => automaticAt(optionsFrom(AT_350K), { acted, isApp })({ width }).map(row => text(row).trimEnd());
   const [app, terminal] = [page(100, true), page(100, false)];
   assert.ok(app.includes('  at a phase end, or earlier if the next won’t fit · last: today 11:20'), app.join('\n'));
   assert.ok(app.every(row => !row.startsWith('  last: ')));
@@ -1076,10 +1076,12 @@ test('every row of the settings and of the pages behind them holds its words who
   }
 });
 
-test('before the first reply the settings make no figure of the window or its compaction, and the page Automatic counts in percent', () => {
+test('before the first reply the settings make no figure of the window or its compaction, and the page Automatic counts the default in percent', () => {
   const rows = settingsAt({}, { figures: null })({ width: 56 }).map(text);
   assert.deepEqual(rows.filter(row => /\dk|1M|compaction/.test(row)), []);
-  assert.equal(rows.length, settingsAt({})({ width: 56 }).length - 1);
+  assert.ok(rows.some(row => row.includes('half the window')), rows.join('\n'));
+  const known = settingsAt({}, { figures: { window: WINDOW, compact: null } })({ width: 56 });
+  assert.equal(rows.length, known.length - 1);
   // Past 85% there is no second line, whoever compacts.
   const lines = automaticAt(optionsFrom({ budget: 85 }), { figures: null })({ width: 56 }).map(text).slice(3, 8).map(row => row.trim().replace(/\s{2,}/g, ' '));
   assert.deepEqual([lines[0], ...lines.slice(3)], ['✓ Hand off at 85% on', '✓ Hand off inside a phase on', 'not here: the context is all but full by then']);
@@ -1237,17 +1239,17 @@ test('handKey: h presses with Context folded, says that a note is being written,
 
 test('under the budget the words of a hand-off are not there; a note written by the command is, with no reading too', () => {
   assert.equal(rowTexts(context(240_000, 52, hand(due(D1b), true))).join().includes('hand off'), false);
-  const unread = contextCard({ context: null, effective: 50, hand: { isWriting: true, hasButton: false } }, 52);
+  const unread = contextCard({ context: null, line: 0, hand: { isWriting: true, hasButton: false } }, 52);
   assert.deepEqual(rowTexts(unread), ['Shown after the next reply.', '⏳ the session writes its note']);
 });
 
 const rowTexts = card => card.rows.map(text);
 
 test('the context bar is the whole window with its size behind it: it marks the handoff alone, and compaction stands in the settings', () => {
-  const bar = (compactAt, effective, width = 52) => text(contextCard({ context: { tokens: 100_000, window: M, compactAt }, effective }, width).rows[0]);
+  const bar = (compactAt, percent, width = 52) => text(contextCard({ context: { tokens: 100_000, window: M, compactAt }, line: percent * 10_000 }, width).rows[0]);
   for (const compactAt of [null, 180_000, 930_000]) assert.deepEqual([bar(compactAt, 50).indexOf('┃'), bar(compactAt, 50)], [24, `▰▰▰▰▰${'▱'.repeat(19)}┃${'▱'.repeat(24)} 1M`]);
   assert.deepEqual([bar(null, 20).indexOf('┃'), bar(null, 90).indexOf('┃'), bar(null, 90, 36).indexOf('┃')], [9, 44, 29]);
-  const full = contextCard({ context: { tokens: 200_000, window: 200_000, compactAt: null }, effective: 75 }, 52);
+  const full = contextCard({ context: { tokens: 200_000, window: 200_000, compactAt: null }, line: 150_000 }, 52);
   assert.match(text(full.rows[0]), /^▰{35}┃▰{11} 200k$/);
   assert.match(text(context(999_000, 52).rows[0]), /▰▱ 1M$/, 'never full before the window is');
 });
@@ -1257,7 +1259,7 @@ test('the cache hit: never rounded up, green from 80%, none before a request was
   assert.deepEqual([4_050_000 / 42_000, 99.9, 80, 79.9, 0].map(cached => text(row({ input: 100, cached, output: 1 }))), ['🔥 96% cache hit', '🔥 99% cache hit', '🔥 80% cache hit', '🔥 79% cache hit, low', '🔥 0% cache hit, low']);
   assert.deepEqual([80, 79.9].map(cached => classOf(row({ input: 100, cached, output: 1 })[0])), ['green', 'yellow']);
   for (const spent of [null, undefined, { input: 0, cached: 0, output: 0 }, { input: 0, cached: 0, output: 5 }]) assert.equal(row(spent), undefined);
-  assert.deepEqual(rowTexts(contextCard({ context: { window: M }, effective: 50, ...hit(96) }, 52)), ['Shown after the next reply.', '🔥 96% cache hit']);
+  assert.deepEqual(rowTexts(contextCard({ context: { window: M }, line: 0, ...hit(96) }, 52)), ['Shown after the next reply.', '🔥 96% cache hit']);
 });
 
 test('more gates than a row holds wrap, every dot and the count kept', () => {
@@ -1294,7 +1296,7 @@ test('every bar of the cockpit is the one small bar: ▰▱ after a label and a 
 });
 
 test('a stale headline fits beside its title, the least of it dropped', () => {
-  const stale = (width, tokens, window = M) => contextCard({ context: { tokens, window, compactAt: null, isStale: true }, effective: 40 }, width);
+  const stale = (width, tokens, window = M) => contextCard({ context: { tokens, window, compactAt: null, isStale: true }, line: 0.4 * window }, width);
   assert.equal(text(stale(52, 450_000).headline), 'stale · ▲ 450k of 400k');
   assert.equal(text(stale(36, 450_000).headline), 'stale · ▲ 450k of 400k');
   assert.equal(text(stale(34, 450_000).headline), 'stale · ▲ 450k', 'the mark on the bar has the budget');
@@ -1354,7 +1356,7 @@ test('at every width from 36 to 100, with each set of icons, a card has its head
         assert.ok(cellWidth(card.title) >= 10, `${card.title}@${width}`);
       }
       assertFits(account(width, { account: accountFrom(null, 'D:/a/very/deep/folder/for/the/profile/of/an/api/key/.claude-api', HOME), limits: spent }, ic), width, 'Account with no login');
-      const old = { context: { tokens: 1_990_000, window: 2 * M, compactAt: null, isStale: true }, effective: 90, ...hit(100) };
+      const old = { context: { tokens: 1_990_000, window: 2 * M, compactAt: null, isStale: true }, line: 1_800_000, ...hit(100) };
       for (const [what, hand] of [['nothing to do', null], ['on no plan', { words: due(null), hasButton: true }], ['due', { words: due(D1b, { isFar: true }), hasButton: true }], ['writing', { words: due(null), isWriting: true, hasButton: false }], ['lacks', { words: due(null), lacks: 'the right commit, plugins/dforge/hooks/cockpit/register.test.tsx, the plan, +2 more', hasButton: true }]]) {
         const card = context(0, width, { ...old, hand }, ic);
         assertFits(card, width, `Context, ${what}`);

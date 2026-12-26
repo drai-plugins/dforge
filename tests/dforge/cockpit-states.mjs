@@ -261,8 +261,8 @@ const M = 1_000_000;
 const track = (ahead, behind) => ({ upstream: 'origin/main', ahead, behind, isGone: false });
 const onBranch = (branch, ahead, behind) => ({ name: 'acme/orders', branch, track: track(ahead, behind) });
 /** The session of a picture that says nothing else of it. */
-const SESSION = { account: ACCOUNT, engine: ENGINE, hasReply: true, context: { tokens: 240_000, window: M }, effective: 50, repo: onBranch('main', 2, 5) };
-const at = (tokens, effective = 50, window = M) => ({ context: { tokens: tokens * 1000, window }, effective });
+const SESSION = { account: ACCOUNT, engine: ENGINE, hasReply: true, context: { tokens: 240_000, window: M }, budget: 500_000, repo: onBranch('main', 2, 5) };
+const at = (tokens, percent = 50, window = M) => ({ context: { tokens: tokens * 1000, window }, budget: (percent * window) / 100 });
 const limits = (h5, d7) => ({ limits: [{ kind: 'five_hour', percent: h5, resetsAt: NOW + 5_880_000 }, { kind: 'seven_day', percent: d7, resetsAt: NOW + 300_000_000 }] });
 const hand = over => ({ hand: { words: null, isWriting: false, lacks: null, hasButton: true, ...over } });
 const due = words => hand({ words });
@@ -319,7 +319,7 @@ const BESIDE = {
   C2: { ...at(380), repo: onBranch('feat/export-csv', 3, 5) },
   C3: { ...at(450, 40), ...due('hand off now, before phase 3') },
   C3m: { ...at(560), ...due('hand off after phase 3') },
-  C3w: { shown: PLANS.C2, ...at(120, 75, 200_000) },
+  C3w: { shown: PLANS.C2, ...at(120, 90, 200_000) },
   C5: { shown: PLANS.C5[1] },
   C7: { shown: PLANS.C2, account: accountFrom({ numStartups: 3 }, 'D:\\work\\.claude-api\\', 'C:/Users/dev'), engine: { model: 'claude-sonnet-5-5', effort: 'medium' }, limits: [{ kind: 'spend_limit', percent: 64, resetsAt: null }] },
   C10: { repo: onBranch('feature/a-very-long-branch-name-for-the-importer-rework', 12, 1043) },

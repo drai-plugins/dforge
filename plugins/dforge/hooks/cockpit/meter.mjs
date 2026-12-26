@@ -6,6 +6,11 @@ export function kTokens(n) {
   return `${Math.round(n / 1000)}k`;
 }
 
+/** 1000000 → "1M"; other windows as kTokens gives them. */
+export function windowLabel(tokens) {
+  return tokens % 1_000_000 === 0 ? `${tokens / 1_000_000}M` : kTokens(tokens);
+}
+
 /** 0.8 → "▰▰▰▰▰▰▰▰▱▱" at width 10; never full below 100%. */
 export function bar(share, width) {
   const clamped = Math.min(Math.max(share, 0), 1);

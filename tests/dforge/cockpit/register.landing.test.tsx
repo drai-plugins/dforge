@@ -3224,7 +3224,7 @@ test('deferred: the command opens the list, empty or not, and unfolds its card; 
   expect(await headline(pane, 'plans')).not.toBe('deferred')
   setOptions(w, { hidden: ['plans'] })
   await pressKey(pane, w, 'pane-settings')
-  expect((await $.command.run(run('nonsense')) as any).text).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | deferred]')
+  expect((await $.command.run(run('nonsense')) as any).text).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
 })
 
 test('deferred: with the Plans card hidden the command says where to show it', async ($, on) => {

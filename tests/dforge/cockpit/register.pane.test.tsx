@@ -45,7 +45,7 @@ for (const surface of SURFACES) {
 
   test(`C3 on ${surface}: past a 40% budget, compaction at 65%`, async ($, on) => {
     const w = world(on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT }, tokens: 450_000, compactAt: 650_000 })
-    setOptions(w, { budget: 40 })
+    setOptions(w, { budget: 400_000 })
     await expectPast($, surface, 'C3')
   })
 
@@ -70,9 +70,9 @@ for (const surface of SURFACES) {
     await expectState($, surface, 'C3n')
   })
 
-  test(`C3w on ${surface}: a 200k window, the budget set above compaction is held under it`, async ($, on) => {
-    const w = world(on, { tokens: 120_000, window: 200_000, compactAt: 180_000 })
-    setOptions(w, { budget: 90 })
+  test(`C3w on ${surface}: a 200k window, the budget past it: the card counts to 90% of the window`, async ($, on) => {
+    const w = world(on, { tokens: 120_000, window: 200_000 })
+    setOptions(w, { budget: 350_000 })
     await start($, surface)
     w.usage = cachedBy(92)
     await mainStep($)
@@ -963,7 +963,7 @@ test('the command opens with focus, closes, and answers its usage', async ($, on
   const w = world(on)
   setOptions(w, { openAtStart: 'never' })
   await sessionStart($, START)
-  expect((await $.command.run(run('nonsense'))).text).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | deferred]')
+  expect((await $.command.run(run('nonsense'))).text).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
   expect((await $.command.run(run())).text).toBe('Cockpit opened.')
   expect(w.calls).toContain('open dforge-cockpit focus')
   expect((await $.command.run(run())).text).toBe('Cockpit closed.')
@@ -971,7 +971,7 @@ test('the command opens with focus, closes, and answers its usage', async ($, on
 
 test('/cockpit is the short form of the command, which the engine runs in the middle of a turn: it takes the same words, says at once what is to be read, and leaves the turn alone', async ($, on) => {
   const w = await runSession($, on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT } })
-  const words = '[full | settings | run [<plan>] | stop | resume | handoff | deferred]'
+  const words = '[full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]'
   expect(w.commands).toEqual({ cockpit: { name: 'cockpit', description: expect.any(String), argumentHint: words, immediate: true } })
   await says($, w, 'busy')
   await mainStep($)

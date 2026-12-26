@@ -156,7 +156,7 @@ export type CockpitOptions = {
   limits: boolean
   openAtStart: OpenAtStart
   collapsed: CockpitCard[]
-  /** The handoff budget, percent of the context window: 20–90 in steps of 5. */
+  /** The handoff budget in tokens; up to 100 it is a share of the context window in percent: 50 until the owner sets one, or what an older dforge kept. */
   budget: number
   /** Which signs the pane is drawn with: pictures, a Nerd Font's, or plain shapes. */
   icons: 'picture' | 'nerd' | 'plain'
@@ -291,12 +291,13 @@ export type CockpitRepo = {
 /**
  * What the model was told of the handoff budget, kept with the transcript:
  * whether the reminder was told since the context was last at or under the
- * budget, and the budget last noted (null: none, read as half; `off`: that
- * the owner turned the handoff at the budget off).
+ * budget, and the budget last noted in tokens (null: none, read as half the
+ * window; `off`: that the owner turned the handoff at the budget off;
+ * `compacted`: that the host compacts before the budget they set).
  */
 export type CockpitHandoff = {
   told: boolean
-  noted: number | 'off' | null
+  noted: number | 'off' | 'compacted' | null
   /** The run's session was told that the owner turned deferring off. */
   defers?: false
   /** The second line was told: a build was to stop inside its phase. */

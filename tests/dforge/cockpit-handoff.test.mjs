@@ -16,24 +16,19 @@ const FOLDER = 'docs/dforge/work/2026-05-02-0930-export';
 const PLAN = `${FOLDER}/plan.md`;
 const NOTE = `${FOLDER}/handoff.md`;
 
-test('lines: they follow the setting and the window, and the second one gives way to compaction and a full context', () => {
-  const tokens = (budget, window, compact = null) => {
-    const { first, second } = handoffLines(budget, compact);
-    return [first, second].map(one => (one === null ? null : (one * window) / 100));
-  };
-  assert.deepEqual(tokens(35, 1_000_000), [350_000, 450_000]);
-  assert.deepEqual(tokens(35, 200_000), [70_000, 90_000]);
-  assert.deepEqual(handoffLines(50, null), { first: 50, second: 60 });
-  // Compaction at the second line, or before it: both move down.
-  assert.deepEqual(handoffLines(35, 46), { first: 35, second: 45 });
-  assert.deepEqual(handoffLines(35, 45), { first: 30, second: 40 });
-  assert.deepEqual(handoffLines(90, 80), { first: 65, second: 75 });
-  // At the least budget there may be no room for the second line.
-  assert.deepEqual(handoffLines(50, 28), { first: 20, second: null });
+test('lines: the budget its owner set, in tokens, and 10% of the window more; at 90% of the window at the latest (B3.37)', () => {
+  assert.deepEqual(handoffLines(350_000, 1_000_000), { first: 350_000, second: 450_000 });
+  assert.deepEqual(handoffLines(80_000, 200_000), { first: 80_000, second: 100_000 });
+  // Until one is set, and as an older dforge kept it, a share of the window.
+  assert.deepEqual(handoffLines(50, 1_000_000), { first: 500_000, second: 600_000 });
+  assert.deepEqual(handoffLines(50, 200_000), { first: 100_000, second: 120_000 });
+  assert.deepEqual(handoffLines(35, 1_000_000), { first: 350_000, second: 450_000 });
+  // Past the window nobody would ever be told, and a phase would run into a full context.
+  assert.deepEqual(handoffLines(350_000, 200_000), { first: 180_000, second: null });
   // 95% and over is the full context's own rule.
-  assert.deepEqual(handoffLines(80, null), { first: 80, second: 90 });
-  assert.deepEqual(handoffLines(85, null), { first: 85, second: null });
-  assert.deepEqual(handoffLines(90, null), { first: 90, second: null });
+  assert.deepEqual(handoffLines(840_000, 1_000_000), { first: 840_000, second: 940_000 });
+  assert.deepEqual(handoffLines(850_000, 1_000_000), { first: 850_000, second: null });
+  assert.deepEqual(handoffLines(1_000_000, 1_000_000), { first: 900_000, second: null });
 });
 
 // ---- The note's check ----

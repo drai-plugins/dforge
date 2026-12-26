@@ -441,7 +441,7 @@ function branchOf({ branch = null, revision = null, track = null }) {
   return { name: branch ?? `@${revision.slice(0, 7)}`, track: isTracked ? { ahead: track.ahead, behind: track.behind } : null };
 }
 
-const NO_GLANCE = { shown: null, fails: null, lostRun: null, hand: null, waiting: null, next: null, notes: [], items: [], left: [], landings: [], deferred: null, designs: 0, account: null, engine: null, limits: [], hasReply: false, showLimits: true, context: null, effective: 0, repo: null, hidden: [], now: 0 };
+const NO_GLANCE = { shown: null, fails: null, lostRun: null, hand: null, waiting: null, next: null, notes: [], items: [], left: [], landings: [], deferred: null, designs: 0, account: null, engine: null, limits: [], hasReply: false, showLimits: true, context: null, budget: 0, repo: null, hidden: [], now: 0 };
 
 /**
  * What the card above the input says, for stripRows to lay out: the plan on
@@ -450,9 +450,9 @@ const NO_GLANCE = { shown: null, fails: null, lostRun: null, hand: null, waiting
  * settings hide.
  */
 export function glanceOf(facts) {
-  const { shown, fails, hand, next, deferred, hidden, account, engine, limits, hasReply, showLimits, context, effective, repo, now, ...given } = { ...NO_GLANCE, ...facts };
+  const { shown, fails, hand, next, deferred, hidden, account, engine, limits, hasReply, showLimits, context, budget, repo, now, ...given } = { ...NO_GLANCE, ...facts };
   const tokens = context?.tokens ?? null;
-  const line = tokens === null ? null : (effective * context.window) / 100;
+  const line = tokens === null ? null : budget;
   const said = {
     ...given,
     shown,

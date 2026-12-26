@@ -20,7 +20,7 @@ import { actedFrom, checkoutName, cockpitFile, cockpitFrom, cockpitUnreadWords, 
 import type { Joined, Origin } from './kept.mjs'
 import { iconsOf, setOn } from './icons.mjs'
 import type { IconSet } from './icons.mjs'
-import { kTokens, withoutControls } from './meter.mjs'
+import { kTokens, windowLabel, withoutControls } from './meter.mjs'
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows, titleRow } from './pages.mjs'
 import { APP, paint, paletteFor } from './palette.mjs'
 import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, partOf, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
@@ -32,7 +32,7 @@ import type { LeftFs } from './removal.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
 import { EARLIER, NUDGE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, backgroundWords, cannotBuild, cannotRun, checkQuestion, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
 import type { QuestionFacts, Stop } from './run.mjs'
-import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, differWords, effectiveBudget, escapeStep, givenOptions, handoffLines, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
+import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, budgetFrom, differWords, escapeStep, givenOptions, handoffLines, isShare, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
 import type { CardKey, Safety, Switch } from './settings.mjs'
 import { Refused, WRITE_TRIES, changeKept, errnoOf, homeOf, lastKept, lookKept, putKept, readKept, readyState, settingsPath, slash, versionOf, writeOver } from './storage'
 import type { Values } from './storage'
@@ -70,7 +70,7 @@ const PANE = 'dforge-cockpit'
 const COMMAND = 'dforge:cockpit'
 // Its short form, which the engine runs in the middle of a turn too: a command that comes from a Markdown file, as the long one does, it holds back to the turn's end.
 const SHORT = 'cockpit'
-const ARGUMENTS = '[full | settings | run [<plan>] | stop | resume | handoff | deferred]'
+const ARGUMENTS = '[full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]'
 const COLUMNS = 56
 const POLL_MS = 1000
 const REPO_MS = 5000
@@ -1418,7 +1418,7 @@ function handoffFrom(value: unknown): CockpitHandoff {
   const isPhase = hasPlan && Number.isInteger(n) && (from === null || (typeof from === 'number' && Number.isFinite(from) && from >= 0))
   return {
     told: kept.told === true,
-    noted: noted === 'off' || (typeof noted === 'number' && optionsFrom({ budget: noted }).budget === noted) ? noted : null,
+    noted: noted === 'off' || noted === 'compacted' || (typeof noted === 'number' && Number.isInteger(noted) && !isShare(noted)) ? noted : null,
     ...(kept.defers === false ? { defers: false } : {}),
     ...(kept.cut === true ? { cut: true } : {}),
     ...(hasPlan ? { plan } : {}),
@@ -1439,10 +1439,12 @@ async function setHandoff($: any, change: (kept: CockpitHandoff) => CockpitHando
 }
 
 // Off, the note takes back what a session reads in dforge:handoff: half the window with no word of the cockpit's, and a plan's breaks, which are sized by the budget.
-function budgetNote(effective: number | 'off', window: number): string {
-  if (effective === 'off') return "dforge: the owner turned the handoff at the budget off: hand off for the size of the context only when the cockpit tells you to, and not where the plan's Sessions line breaks. After the last phase, or when the work stops, hand off as before."
-  if (effective === BUDGET.half) return 'dforge: the handoff budget is back to half the window.'
-  return `dforge: the handoff budget is ${effective}% of the context window (${kTokens((effective * window) / 100)}); hand off at a phase end past it.`
+function budgetNote(noted: CockpitHandoff['noted'], line: number, compact: number | null): string {
+  const goesOn = "and off for the size of the context only when the cockpit tells you to, and not where the plan's Sessions line breaks. After the last phase, or when the work stops, hand off as before."
+  if (noted === 'off') return `dforge: the owner turned the handoff at the budget off: h${goesOn}`
+  if (noted === 'compacted') return `dforge: the owner set the handoff budget to ${kTokens(line)} tokens, and this conversation is compacted before that, at ${kTokens(compact ?? 0)}: go on through a compaction. H${goesOn}`
+  if (noted === null) return 'dforge: the handoff budget is back to half the window, and the breaks of a plan\'s Sessions line hold.'
+  return `dforge: the handoff budget is ${kTokens(line)} tokens; hand off at a phase end past it, or where the plan's Sessions line breaks.`
 }
 
 /**
@@ -1518,24 +1520,26 @@ async function decideAtStep($: any, isTurnsFirst: boolean): Promise<void> {
   await readContext($, isTurnsFirst)
   const context = await read($, contextAtom)
   if (context === null) return
-  const { first, second } = handoffLines(options.budget, compactPct(context))
+  const { first, second } = handoffLines(options.budget, context.window)
   const before = await handoffNow($)
   let { told, noted, cut } = before
-  const due = options.handOff ? first : 'off'
-  if (due !== (noted ?? BUDGET.half) && (await tell($, budgetNote(due, context.window)))) {
+  const compact = compactionOf(context)
+  // Compacted before the budget that the owner set, a session goes on by itself; half the window is what it takes for the budget with no word.
+  const due = !options.handOff ? 'off' : isCompactedFirst(context, first) && !isShare(options.budget) ? 'compacted' : first === handoffLines(BUDGET.half, context.window).first ? null : first
+  if (due !== noted && (await tell($, budgetNote(due, first, compact)))) {
     noted = due
     acted($, 'informs')
   }
   const { tokens } = context
   if (typeof tokens === 'number') {
-    const line = (first * context.window) / 100
-    if (tokens <= line) {
+    const line = first
+    if (tokens <= line || isCompactedFirst(context, line)) {
       told = false
       cut = undefined
       others = null
     } else if (ownTurn === null) {
       // All but full, a context has the run's own rule.
-      const isFar = second !== null && tokens > (second * context.window) / 100 && tokens < FULL * context.window
+      const isFar = second !== null && !isCompactedFirst(context, second) && tokens > second && tokens < FULL * context.window
       const inside = isFar && !cut ? await pastWords($, tokens, line, true, options) : null
       const past = inside ?? (told ? null : await pastWords($, tokens, line, false, options))
       if (past !== null && (await tell($, past.words))) {
@@ -1668,8 +1672,8 @@ async function marked($: any, at: string, piece: string, begun: number | null, e
   const sizes = await keepSizes($, at, now => ended.reduce((all, n) => withPhase(all, { plan, n, tokens: 0, isDone: true }), now)).catch(() => [])
   if (context === null || tokens === null || told) return null
   const { budget, handOff } = await loadOptions($)
-  const size = { tokens, largest: largestPhase(sizes, plan), line: (handoffLines(budget, compactPct(context)).first * context.window) / 100 }
-  if (!handOff || !isNextTooBig(size)) return null
+  const size = { tokens, largest: largestPhase(sizes, plan), line: handoffLines(budget, context.window).first }
+  if (!handOff || isCompactedFirst(context, size.line) || !isNextTooBig(size)) return null
   acted($, 'handOff')
   return inRun($, phaseEndWords(size))
 }
@@ -2928,7 +2932,7 @@ async function glanceNow($: any): Promise<{ facts: GlanceFacts; shelf: Shelf }> 
     hasReply: usage.hasReply,
     showLimits: options.limits,
     context,
-    effective: effectiveBudget(options.budget, compactPct(context)),
+    ...(context === null ? {} : { budget: handoffLines(options.budget, context.window).first }),
     repo: repo?.repo ?? null,
     hidden: options.hidden,
     now,
@@ -3144,12 +3148,13 @@ async function toggleCardShown($: any, key: CardKey): Promise<void> {
   else if (key === 'repo' && !isHidden) await reopenRepo($)
 }
 
-// The budget steps by 5%; at an end it stays and a toast says why. The focus stays on the button.
-function stepBudgetBy($: any, by: number, key: string): Promise<void> {
+// The budget goes a step up or down; at an end it stays and a toast says why. The focus stays on the button.
+function moveBudget($: any, isUp: boolean, key: string): Promise<void> {
   const press = async () => {
     let refused = null as string | null
+    const window = (await read($, contextAtom))?.window ?? BUDGET.most
     await changeOption($, 'budget', ({ budget }) => {
-      const next = stepBudget(budget, by)
+      const next = stepBudget(budget, isUp, window)
       refused = 'refused' in next ? next.refused : null
       return 'refused' in next ? undefined : next.budget
     })
@@ -3200,10 +3205,21 @@ async function keepOptions($: any): Promise<void> {
   await focus($, 'options-reset')
 }
 
-/** The compaction point in percent of the window, when known. */
-function compactPct(context: CockpitContext | null): number | null {
-  return context !== null && typeof context.compactAt === 'number' && context.compactAt < context.window ? Math.round((context.compactAt / context.window) * 100) : null
+/** `/dforge:cockpit budget <tokens>`: the budget to the token, for every session; with none, what it is. */
+async function askBudget($: any, said: string): Promise<string> {
+  const isTold = said !== ''
+  const next = budgetFrom(said)
+  if (isTold && next === null) return `Budget not changed: it takes ${windowLabel(BUDGET.least)} to ${windowLabel(BUDGET.most)} tokens, as in 300k, or half for half of the window.`
+  if (next !== null) await setOption($, 'budget', next)
+  const budget = await budgetNow($)
+  const words = `The handoff budget is ${budget === BUDGET.half ? 'half of the window' : isShare(budget) ? `${budget}% of the window` : `${windowLabel(budget)} tokens`}`
+  return isTold ? `${words}, in every session of yours.` : `${words}. /${COMMAND} budget <tokens> changes it: 300k, 0.5M or half.`
 }
+
+/** Where the host compacts, in tokens, when known. */
+const compactionOf = ({ compactAt, window }: CockpitContext): number | null => (typeof compactAt === 'number' && compactAt < window ? compactAt : null)
+/** Whether the host compacts before the context reaches `line`. */
+const isCompactedFirst = (context: CockpitContext, line: number): boolean => (compactionOf(context) ?? Infinity) <= line
 
 function drawRuns(table: any, key: string, runs: Run[]) {
   if (table.isDesktop) return runs.map((one, index) => appRun(table, `${key}-${index}`, one))
@@ -3387,8 +3403,8 @@ async function pressPage($: any, name: string): Promise<unknown> {
   if (of === 'open') return setOption($, 'openAtStart', value as OpenAtStart)
   if (of === 'icons') return setOption($, 'icons', value as IconSet)
   if (of === 'option') return value === 'fetch' ? pressFetch($) : pressSwitch($, value as 'limits' | Switch)
-  if (name === 'budget-lower') return stepBudgetBy($, -BUDGET.step, name)
-  if (name === 'budget-raise') return stepBudgetBy($, BUDGET.step, name)
+  if (name === 'budget-lower') return moveBudget($, false, name)
+  if (name === 'budget-raise') return moveBudget($, true, name)
   if (name === 'settings-back') return pressHead($, 'Back')
   if (name === 'settings-icons') return openPage($, 'icons')
   if (name === 'settings-automatic') return openPage($, 'automatic')
@@ -3403,7 +3419,7 @@ async function drawSettings($: any, table: any, view: CockpitView, width: number
   const [options, context, usage, minute, path, times] = await Promise.all([read($, optionsAtom), read($, contextAtom), read($, usageAtom), read($, minuteAtom), settingsPath($), read($, actedAtom)])
   // Before the first reply the host's window and compaction are not this session's: no figure is made of them.
   const isKnown = context !== null && (usage.hasReply || typeof context.tokens === 'number')
-  const figures = isKnown ? { window: context.window, compact: compactPct(context) } : null
+  const figures = isKnown ? { window: context.window, compact: compactionOf(context) } : null
   const radios = table.isDesktop ? ['⦿', '○'] : RADIOS
   const isIn = (list: CardKey[]) => list.includes('repo')
   const paused = isIn(options.hidden) ? 'hidden' as const : isIn(options.collapsed) ? 'folded' as const : null
@@ -6668,8 +6684,7 @@ async function isPastClearLine($: any): Promise<boolean> {
   await readContext($).catch(() => undefined)
   const context = await read($, contextAtom)
   if (context === null || typeof context.tokens !== 'number') return false
-  const { first } = handoffLines(await budgetNow($), compactPct(context))
-  return context.tokens > (0.75 * first * context.window) / 100
+  return context.tokens > 0.75 * handoffLines(await budgetNow($), context.window).first
 }
 
 const LISTED = 3
@@ -9257,11 +9272,12 @@ const notHanded = ($: any, why: string): void => say($, why === WRITING ? why : 
 async function showHand($: any): Promise<void> {
   const context = await read($, contextAtom)
   const { budget, offerHandoff } = await read($, optionsAtom)
-  const { first, second } = handoffLines(budget, compactPct(context))
-  const share = typeof context?.tokens === 'number' ? (context.tokens / context.window) * 100 : 0
-  const isDue = share > first && !hasHandedOff
+  const tokens = context?.tokens ?? 0
+  const { first, second } = handoffLines(budget, context?.window ?? 0)
+  const isPast = (line: number) => context !== null && !isCompactedFirst(context, line) && tokens > line
+  const isDue = isPast(first) && !hasHandedOff
   const plan = isDue ? await planInHand($) : null
-  const words = isDue && (plan !== null || offerHandoff) ? dueWords({ plan: plan?.plan ?? null, isFar: second !== null && share > second, isVerifying: (await handoffNow($)).verify === true }) : null
+  const words = isDue && (plan !== null || offerHandoff) ? dueWords({ plan: plan?.plan ?? null, isFar: second !== null && isPast(second), isVerifying: (await handoffNow($)).verify === true }) : null
   const value: CockpitHand = { words, isWriting: writing !== null, lacks: lacking === null ? null : lacksWords(lacking) }
   if (!same(await read($, handAtom), value)) await update($, handAtom, () => value)
 }
@@ -9925,6 +9941,7 @@ export const register: Register = on => {
       await focus($, 'settings-back')
       return { text: opened.isPlaced ? OPENED : `Cockpit waiting: ${opened.reason ?? 'no surface placed it'}` }
     }
+    if (/^budget\b/.test(args)) return { text: await askBudget($, args.slice('budget'.length).trim()) }
     if (args === 'handoff') {
       if (!isTerminal) return { text: ONLY_TERMINAL }
       const why = await pressHand($).catch(whyNot)
@@ -10002,7 +10019,7 @@ export const register: Register = on => {
   // "=" raises the budget too, for keyboards where "+" needs Shift. A file is written for it: the key is taken first, as those below are.
   on('ui.key', { component: 'Pane', requestId: PANE, key: '=' }, async ($, e, next) => {
     if ((await read($, viewAtom)) !== 'settings') return next(e)
-    later($, () => stepBudgetBy($, BUDGET.step, 'budget-raise'))
+    later($, () => moveBudget($, true, 'budget-raise'))
     return {}
   })
 
@@ -10176,7 +10193,7 @@ export const register: Register = on => {
     const shown = snapshot?.shown ?? null
     const { index, list } = shownAt(snapshot)
     const count = list.length
-    const effective = effectiveBudget(options.budget, compactPct(context))
+    const line = context === null ? 0 : handoffLines(options.budget, context.window).first
 
     // Only there a press clears the conversation; the app has the prompt to copy where the terminal has Resume.
     const canResume = isTerminal && e.surface === 'terminal'
@@ -10206,7 +10223,7 @@ export const register: Register = on => {
               width,
               ic,
             ),
-      context: () => contextCard({ context, effective, hand: hand.words === null && !hand.isWriting && hand.lacks === null ? null : { ...hand, hasButton: canResume && hasHandButton(hand, shownRun) }, spent: tokensFrom(spent) }, width, ic),
+      context: () => contextCard({ context, line, hand: hand.words === null && !hand.isWriting && hand.lacks === null ? null : { ...hand, hasButton: canResume && hasHandButton(hand, shownRun) }, spent: tokensFrom(spent) }, width, ic),
       shells: () => shellsCard({ ...shells, kept, now: beat, isCollapsed: isFolded('shells') }, width, ic),
       agents: () => (totals.count === 0 ? null : agentsCard({ totals, now: beat, kept, isAlone: shells.running.length === 0, isCollapsed: isFolded('agents') }, width, ic)),
       plans: () =>

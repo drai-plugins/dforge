@@ -627,7 +627,7 @@ test('a Codex auto run: the start line that the skill gives is the one the hooks
 });
 
 test('the cockpit command names each word that it takes', () => {
-  assert.match(read('commands/cockpit.md'), /argument-hint: \[full \| settings \| run \[<plan>\] \| stop \| resume \| handoff \| deferred\]/);
+  assert.match(read('commands/cockpit.md'), /argument-hint: \[full \| settings \| run \[<plan>\] \| stop \| resume \| handoff \| budget <tokens> \| deferred\]/);
 });
 
 // ---- Notes, judges and what a session leaves ----

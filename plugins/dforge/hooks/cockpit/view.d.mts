@@ -48,7 +48,6 @@ export const COLORS: Record<string, string>
 export const FOLDER_COUNTED: number
 export function wrap(text: string, width: number): string[]
 export function shortPath(path: string, width: number): string
-export function windowLabel(tokens: number): string
 type HeaderInput = { version: string | null; index: number; count: number; isList: boolean }
 export function headerRow(input: HeaderInput, width: number): Run[]
 export function wholeHeaderRows(input: HeaderInput, width: number): Run[][]
@@ -68,7 +67,7 @@ export function dueWords(of: { plan: Pick<Plan, 'phases'> | null; isFar?: boolea
 export function handKey(of: { view: string; hidden: readonly string[]; collapsed: readonly string[]; isWriting: boolean; hasButton: boolean }): 'busy' | 'press' | null
 /** What Context says under its bar: `words` past the budget; or that the session writes its note, or what that lacks. */
 export type Hand = { words?: string | null; isWriting?: boolean; lacks?: string | null; hasButton: boolean }
-export function contextCard(input: { context: ContextReading | null; effective: number; hand?: Hand | null; spent?: TokenCounts | null }, width: number, ic?: IconsOfSet): Card
+export function contextCard(input: { context: ContextReading | null; line: number; hand?: Hand | null; spent?: TokenCounts | null }, width: number, ic?: IconsOfSet): Card
 export function shellsCard(input: CockpitShells & { kept: number; now: number; isCollapsed: boolean }, width: number, ic?: IconsOfSet): Card | null
 export function agentsCard(input: { totals: AgentTotals; now: number; kept?: number; isAlone?: boolean; isCollapsed?: boolean }, width: number, ic?: IconsOfSet): Card
 /** What stands in Plans beside the plan's own facts (status.d.mts). */

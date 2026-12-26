@@ -13,7 +13,7 @@ ends with a note, `handoff.md` in the plan's folder, and the next one goes on fr
 
 - at a break that the plan's Sessions line names;
 - at the end of a phase, once the context is past the
-  [handoff budget](settings.md#the-handoff-budget), half of the window by default;
+  [handoff budget](settings.md#the-handoff-budget), half of the window until you set one;
 - inside a phase only when the context is far past the budget;
 - when you stop, or the work waits for something outside the session;
 - when a question to you stays open for 50 minutes, see

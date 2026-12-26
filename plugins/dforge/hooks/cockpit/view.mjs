@@ -6,7 +6,7 @@ import { MOST_WAKES, agentName, waitAge, workWords } from './agents.mjs';
 import { pickKey } from './deferred.mjs';
 import { iconsOf } from './icons.mjs';
 import { asksLeft } from './landing.mjs';
-import { agoText, cellWidth, duration, kTokens, limitForecast, limitLabel, runsCut, runsWidth, stackedRuns, track, withoutControls } from './meter.mjs';
+import { agoText, cellWidth, duration, kTokens, limitForecast, limitLabel, runsCut, runsWidth, stackedRuns, track, windowLabel, withoutControls } from './meter.mjs';
 import { buildingPhases, currentPhase, currentPhases, folderKey, phaseWords, pieceName, reportSummary, settledPhases, stuckOf, withDrive } from './model.mjs';
 import { CHANGE_STATES, NAMED } from './repo.mjs';
 import { choiceWords, plannedSessions } from './run.mjs';
@@ -90,11 +90,6 @@ export function middleOf(name, width) {
   let start = '';
   while (chars.length > 0 && cellWidth(`${start}${chars[0]}…${end}`) <= width) start += chars.shift();
   return `${start}…${end}`;
-}
-
-/** 1000000 → "1M"; other windows as kTokens gives them. */
-export function windowLabel(tokens) {
-  return tokens % 1_000_000 === 0 ? `${tokens / 1_000_000}M` : kTokens(tokens);
 }
 
 const ownButton = (label, look = {}) => run(label, { ...look, button: label });
@@ -389,15 +384,14 @@ const CACHE_WELL = 80;
  * The Context card: the whole window as a bar, `┃` at the
  * budget and its colour by how near the context is to that; what the session
  * has to do; and the share of its input that the prompt cache had. The headline
- * is the context of the budget, `▲` from 90% of it on. `effective` is the
- * budget in force. `hand`: the words of dueWords, drawn past the budget alone;
+ * is the context of the budget, `▲` from 90% of it on. `line` is the
+ * budget in tokens. `hand`: the words of dueWords, drawn past the budget alone;
  * or, at any size, that the session writes its note after a press, or what that
  * note lacks. On no plan the figure says it already, and Hand off stands beside
  * the cache. `spent` is the session's token counts.
  */
-export function contextCard({ context, effective, hand = null, spent = null }, width, ic = iconsOf()) {
+export function contextCard({ context, line, hand = null, spent = null }, width, ic = iconsOf()) {
   const isRead = typeof context?.tokens === 'number';
-  const line = isRead ? (effective * context.window) / 100 : 0;
   const isPressed = hand !== null && (hand.isWriting === true || typeof hand.lacks === 'string');
   const isDue = !isPressed && hand !== null && isRead && context.tokens > line;
   const isBare = isDue && hand.hasButton && hand.words === NO_PLAN_DUE;
@@ -416,7 +410,7 @@ export function contextCard({ context, effective, hand = null, spent = null }, w
   // The budget's own figure gives way first: the bar's mark shows it.
   const whole = `${figure} of ${kTokens(line)}`;
   const room = width - cellWidth(`▾ ${ic('context')} ${TITLES.context}`) - HEAD_GAP - runsWidth(stale);
-  return cardOf([...stale, run(cellWidth(whole) <= room ? whole : figure, loud(heat))], [...barRuns(tokens / window, heat, width - cellWidth(size), effective / 100), dim(size)]);
+  return cardOf([...stale, run(cellWidth(whole) <= room ? whole : figure, loud(heat))], [...barRuns(tokens / window, heat, width - cellWidth(size), line / window), dim(size)]);
 }
 
 // ---- What runs: Shells and Agents ----

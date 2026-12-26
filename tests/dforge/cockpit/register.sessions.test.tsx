@@ -138,15 +138,15 @@ test('a budget lowered under the context reminds at the next step; one raised ab
   const pane = await inSettings($)
   await mainStep($)
   expect(w.said()).toEqual([])
-  for (let i = 0; i < 3; i += 1) await pane.press({ key: 'budget-lower' })
+  for (let i = 0; i < 6; i += 1) await pane.press({ key: 'budget-lower' })
   expect(w.said()).toEqual([])
   await mainStep($)
-  expect(w.said()).toEqual([noted(35, '350k'), remind('380k', '350k', `"${CSV}"`)])
-  await pane.press({ key: 'budget-raise' })
+  expect(w.said()).toEqual([noted('350k'), remind('380k', '350k', `"${CSV}"`)])
+  for (let i = 0; i < 2; i += 1) await pane.press({ key: 'budget-raise' })
   await mainStep($)
-  await pane.press({ key: 'budget-lower' })
+  for (let i = 0; i < 2; i += 1) await pane.press({ key: 'budget-lower' })
   await mainStep($)
-  expect(w.said()).toEqual([noted(35, '350k'), remind('380k', '350k', `"${CSV}"`), noted(40, '400k'), noted(35, '350k'), remind('380k', '350k', `"${CSV}"`)])
+  expect(w.said()).toEqual([noted('350k'), remind('380k', '350k', `"${CSV}"`), noted('400k'), noted('350k'), remind('380k', '350k', `"${CSV}"`)])
 })
 
 test('a refused append is told again at the next step', async ($, on) => {
@@ -157,10 +157,10 @@ test('a refused append is told again at the next step', async ($, on) => {
   expect(w.said()).toEqual([])
   w.denyAppend = false
   await mainStep($)
-  expect(w.said()).toEqual([noted(40, '400k'), remind('450k', '400k', `"${CSV}"`)])
+  expect(w.said()).toEqual([noted('400k'), remind('450k', '400k', `"${CSV}"`)])
 })
 
-test('the note, none at 50%, one with the last value after presses, back to half, and again after a compaction', async ($, on) => {
+test('the note, none at half the window, one with the last value after presses, back to half, and again after a compaction', async ($, on) => {
   const w = world(on)
   const pane = await inSettings($)
   const compact = (input: Record<string, unknown>) => $.session.compact({ messages: [{ role: 'user', text: 'a', toolUses: [] }], ...input } as any)
@@ -170,11 +170,11 @@ test('the note, none at 50%, one with the last value after presses, back to half
   await pane.press({ key: 'budget-raise' })
   await mainStep($)
   await mainStep($)
-  expect(w.said()).toEqual([noted(40, '400k')])
+  expect(w.said()).toEqual([noted('450k')])
   await pane.press({ key: 'budget-raise' })
   await pane.press({ key: 'budget-raise' })
   await mainStep($)
-  expect(w.said()).toEqual([noted(40, '400k'), HALF])
+  expect(w.said()).toEqual([noted('450k'), HALF])
   await pane.press({ key: 'budget-lower' })
   await pane.press({ key: 'budget-lower' })
   await mainStep($)
@@ -189,7 +189,7 @@ test('the note, none at 50%, one with the last value after presses, back to half
   expect(w.said().length).toBe(3)
   await compact({ trigger: 'auto' })
   await mainStep($)
-  expect(w.said()).toEqual([noted(40, '400k'), HALF, noted(40, '400k'), noted(40, '400k')])
+  expect(w.said()).toEqual([noted('450k'), HALF, noted('450k'), noted('450k')])
 })
 
 test('a budget stored by another session is used at the next step', async ($, on) => {
@@ -197,7 +197,7 @@ test('a budget stored by another session is used at the next step', async ($, on
   const pane = await opened($)
   setOptions(w, { budget: 40 })
   await mainStep($)
-  expect(w.said()).toEqual([noted(40, '400k')])
+  expect(w.said()).toEqual([noted('400k')])
   expect(await headline(pane, 'context')).toBe('▲ 380k of 400k')
 })
 
@@ -316,7 +316,7 @@ test('a resume brings told and noted back, and every write of them lasts with th
   const w = await closedSession($, on, { tokens: 450_000 })
   setOptions(w, { budget: 40 })
   await mainStep($)
-  expect(w.said()).toEqual([noted(40, '400k'), remind('450k', '400k', `"${CSV}"`)])
+  expect(w.said()).toEqual([noted('400k'), remind('450k', '400k', `"${CSV}"`)])
   w.sessionId = 's2'
   await sessionStart($, START)
   await mainStep($)
@@ -1142,7 +1142,7 @@ test('/dforge:cockpit run says why it cannot, and plan mode shows no Start', asy
   await sessionStart($, { ...START, surface: 'desktop' })
   expect(await answered($, 'run')).toBe('Only in the terminal.')
   expect(await answered($, 'stop')).toBe('No auto run and no landing is on here.')
-  expect(await answered($, 'nonsense')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | deferred]')
+  expect(await answered($, 'nonsense')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
 })
 
 test('run: a part of a design is not started before those it depends on have their reports, by the command and by the dialog (C3.78)', async ($, on) => {
@@ -2866,17 +2866,17 @@ test('lines: past the second one a build is told to stop inside its phase, once,
 })
 
 test('lines: no second one where auto-compaction comes first, with the pane closed too, none at 95% or over, and none on an unknown size', async ($, on) => {
-  const w = await onPiece($, on, { compactAt: 58_000, tokens: undefined })
+  const w = await onPiece($, on, { compactAt: 80_000, tokens: undefined })
   setOptions(w, { budget: 35 })
   await ownerTypes($, `Build ${PIECE_PLAN} (dforge:using-dforge).`)
   await mainStep($)
   const [note] = w.said()
   expect(w.said()).toEqual([note!])
-  w.tokens = 41_000
+  w.tokens = 71_000
   await mainStep($)
   w.tokens = 95_000
   await mainStep($)
-  expect(w.said().slice(1)).toEqual([remindOwn('41k', '40k')])
+  expect(w.said().slice(1)).toEqual([remindOwn('71k', '70k')])
   // Turned off between two turns: the next turn's first request hears of it.
   await turnEnd($, TURN)
   w.compactAt = undefined
@@ -2898,14 +2898,14 @@ test("lines: a slow reading at a turn's end does not take the next turn's compac
   await turnEnd($, TURN)
   await w.clock.advance(1000)
   w.holdUsage = null
-  w.compactAt = 58_000
+  w.compactAt = 80_000
   await mainStep($)
   release()
   await w.clock.advance(1000)
   w.tokens = 95_000
   await mainStep($)
   // Past the second line too, but auto-compaction comes before that.
-  expect(w.said().at(-1)).toBe(remindOwn('95k', '40k'))
+  expect(w.said().at(-1)).toBe(remindOwn('95k', '70k'))
 })
 
 test('lines: Verify is told its own words', async ($, on) => {

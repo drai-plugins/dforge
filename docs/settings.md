@@ -18,7 +18,7 @@ two cockpits get in each other's way. Your settings come over by themselves at t
 |---|---|
 | Cards shown | Hides a section. Shells always stands, because nothing else would say what the session waits for. What you hide is not on the card above the input either, but for the plan. |
 | Usage limits | Shows or hides them in Account. |
-| Handoff budget | See [below](#the-handoff-budget). `-` and `+` change it. |
+| Handoff budget | See [below](#the-handoff-budget). `-` and `+` move it by 25k tokens; `/dforge:cockpit budget 310k` sets it to the token. |
 | Open at start | `Always` (the default), `With a plan` or `Never`. |
 | Icons | Picture icons; those of a Nerd Font, which you install yourself and choose as the font of your terminal; or plain shapes. |
 | Automatic | [What dforge does by itself](#what-dforge-does-by-itself). |
@@ -26,10 +26,17 @@ two cockpits get in each other's way. Your settings come over by themselves at t
 
 ## The handoff budget
 
-The budget is the share of the context window past which a session hands its work to a fresh one, at
-the end of its phase: half by default, 20% to 90% in steps of 5%. Where Claude Code would compact the
-conversation before the second line below, the budget moves down, to 20% at the least.
-The page shows the budget in force, and under it the one you set where that is another.
+The budget is a number of tokens, 50k to 1M. Past it a session hands its work to a fresh one, at the
+end of its phase. Until you set one it is half of the context window, and `/dforge:cockpit budget half`
+goes back to that. A percentage that you set in an older dforge holds until you change it.
+
+It is what you set, wherever Claude Code compacts the conversation. **Where a compaction comes before
+the budget that you set, the session goes on through it and is not handed off,** not at the breaks of
+the plan's sessions either: so an auto run stays in one session. Settings says so under the budget.
+For fresh sessions instead, set a budget below that point, or turn auto-compact off. While you have
+set none, the plan's breaks hold there.
+
+In a window smaller than the budget a session is told at 90% of the window, before it is full.
 
 - **At the budget** a session that builds or verifies a plan is told to finish what is in hand, commit
   and [hand off](handoff.md). One on no plan is told to say that a handoff is due.

@@ -5,6 +5,7 @@ export type TrackMark = { at: number; glyph: string; name: string }
 export type TrackPart = { text: string; kind: 'fill' | 'empty' | 'mark'; mark?: string }
 
 export function kTokens(n: number): string
+export function windowLabel(tokens: number): string
 export function bar(share: number, width: number): string
 export function duration(ms: number): string
 export function ageOf(ms: number): string | null

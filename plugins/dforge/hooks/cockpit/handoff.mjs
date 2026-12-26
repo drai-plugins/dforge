@@ -372,7 +372,7 @@ export function budgetWords({ tokens, line, plan, isVerify = false, others = [],
   return `${past} If you are building or verifying ${plansWords(others)}, finish the phase in hand (or the Verify step), commit it, run dforge:handoff and stop. If not, ${isOffered ? plain : NOT_OFFERED}`;
 }
 
-/** What it is told at the budget plus 10% of the window: a build stops inside its phase. */
+/** What it is told at the budget and 10% of the window more: a build stops inside its phase. */
 export function secondWords({ tokens, line, plan, isVerify = false, others = [], isTerminal, isAttended, isOffered = true }) {
   const past = `dforge: the context is far past the handoff budget ${pastWords(tokens, line)}.`;
   const stop = isVerify
