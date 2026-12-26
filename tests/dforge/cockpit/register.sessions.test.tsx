@@ -1835,6 +1835,20 @@ test('resume: after a finish: Plans shows the next step with its Resume, the ope
   expect(prompts(w)).toEqual([PLAN_NEXT])
 })
 
+test("resume: an answer that ends with going on with the plan on show is its note's own Resume, and no second row (G3.429)", async ($, on) => {
+  const { w, pane } = await panedWith($, on, { files: { [PIECE_PLAN]: PLAN_TEXT, [PIECE_NOTE]: NOTE_TEXT } })
+  const heads = async () => (await rowText(pane, 'plans')).map(row => row.trim()).filter(row => /^📝/.test(row)).map(row => row.replace(/\s{2,}.*/, ''))
+  await turn($, w, VERIFIED(`Build ${PIECE_PLAN} (dforge:using-dforge).`))
+  expect([await heads(), await hasKey(pane, 'resume'), await hasKey(pane, `resume-${PIECE_NOTE}`)]).toEqual([['📝 handoff note 2'], true, false])
+  // One that says why it goes on tells more than the note.
+  await turn($, w, VERIFIED(`Continue ${PIECE_PLAN}: mend the header row.`))
+  expect(await heads()).toEqual(['📝 handoff note 2', '📝 next step'])
+  // Without a note the step stands alone.
+  delete w.files[`/repo/${PIECE_NOTE}`]
+  await w.clock.advance(5000)
+  expect([await heads(), await hasKey(pane, 'resume')]).toEqual([['📝 next step'], true])
+})
+
 test('watch: what only watches stands in Shells, dim and not counted, in a turn too and past a clear, until the watch ends', async ($, on) => {
   const { w, pane } = await panedWith($, on)
   const shells = async () => [await headline(pane, 'shells'), await shellText(pane)]

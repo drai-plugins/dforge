@@ -871,7 +871,7 @@ export const codexWords = (line, isResume = false) => `${isResume ? 't' : 'T'}${
 export const refusalWords = why => (why.endsWith(BLOCKED) || why.startsWith("The plan's Run line") ? `Auto run not started: ${why}` : why);
 
 /** Why no session can build a plan here, however it is started; null when one can. */
-export const cannotBuild = plan => (plan.isClosed ? 'It is closed.' : (standsWords(plan) ?? blockedWords(plan.blocker ?? null)));
+export const cannotBuild = plan => (plan.isClosed ? 'It is closed, or finished with a clean report.' : (standsWords(plan) ?? blockedWords(plan.blocker ?? null)));
 
 const waitsWords = parts => {
   const names = parts.map(one => `"${withoutControls(one)}"`);

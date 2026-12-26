@@ -66,7 +66,7 @@ test('codex: a phase that Codex has in hand is told as that, and as half built o
   expect([await answered($, named), await answered($, named)]).toEqual([NOT_STARTED('auto run in Codex since 2026-12-15 13:20'), `Auto run not started: ${HALF}`])
   // What holds for good comes first, and does not spend the press.
   writes(w, D1, inCodex(UNMARKED.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Closed:** 2026-12-16 — done')))
-  expect(await answered($, named)).toBe('Auto run not started: It is closed.')
+  expect(await answered($, named)).toBe('Auto run not started: It is closed, or finished with a clean report.')
 })
 
 for (const line of ['stopped 2026-12-15 13:10 — it needs a key', 'finished 2026-12-15 14:00', `${SINCE}, stopped 2026-12-15 13:10 — it needs a key`]) {

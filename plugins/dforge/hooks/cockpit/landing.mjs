@@ -511,18 +511,19 @@ export function isOnOwners(plan, copy, on) {
   return built !== null && built !== defaultOf(plan, copy, on) && !isPlans(built);
 }
 
+const NO_FROM = 'its plan has no "**From:** <branch> at <commit>" line, so the branch to land on is not known';
 export const NO_REMOTE = 'there is no remote to push its branch to';
 
 /** Why a plan's branch does not land by itself for what it was made from, or will be; null for nothing. */
 export function baseWhy(plan, copy, on) {
-  if (plan.from === null && isPlans(plan.branch)) return 'its plan has no "From" line';
+  if (plan.from === null && isPlans(plan.branch)) return NO_FROM;
   const wanted = defaultOf(plan, copy, on);
   if (copy !== null && !wanted && isPlans(plan.from?.branch)) return `its branch was made from ${withoutControls(plan.from.branch)}, the branch of another plan`;
   if (!wanted) return 'the default branch is not known here';
   if (plan.landsBy === 'pull request' && !copy.remote) return NO_REMOTE;
   if (plan.from !== null) return plan.from.branch === wanted ? null : `its branch was made from ${withoutControls(plan.from.branch)}, not from ${withoutControls(wanted)}`;
   if (isOnOwners(plan, copy, on)) return `it is built on ${withoutControls(plan.branch ?? on)}, a branch of yours`;
-  return plan.branch === null || plan.branch === wanted ? null : 'its plan has no "From" line';
+  return plan.branch === null || plan.branch === wanted ? null : NO_FROM;
 }
 
 /** What a pull request would take along of the default branch `into`, by its `commits` that the remote lacks, each its number and its subject; null for none. `commits` null: git could not say. */

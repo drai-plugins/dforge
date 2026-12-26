@@ -109,10 +109,10 @@ export type OtherLanding = { piece: string; title: string; landing: LandingView;
 /** The items deferred here, in how many plans, and `own` of them of the plan on show. */
 export type DeferredCount = { own?: number; items: number; plans: number }
 /** The open items of one plan, `isKept` when its branch has not landed. */
-export type DeferredGroup = { piece: string; title: string; isKept: boolean; items: readonly Pick<Item, 'n' | 'what' | 'kind'>[] }
+export type DeferredGroup = { piece: string; title: string; isKept: boolean; items: readonly (Pick<Item, 'n' | 'what' | 'kind'> & Partial<Pick<Item, 'why' | 'closing'>>)[] }
 export function deferredKey(of: { view: string; hidden: readonly string[]; collapsed: readonly string[]; isOpen: boolean; isList: boolean; items: number }): boolean
 export function deferredPages(groups: readonly DeferredGroup[]): number
-export function deferredCard(input: { groups: readonly DeferredGroup[]; page: number; picks: readonly string[]; said?: string | null }, width: number, ic?: IconsOfSet): Card
+export function deferredCard(input: { groups: readonly DeferredGroup[]; page: number; picks: readonly string[]; said?: string | null; isWhole?: boolean }, width: number, ic?: IconsOfSet): Card
 /** An ignored entry of a worktree: `bytes` null when its size could not be read, `isOver` when it holds more files than are counted. */
 export type SeenEntry = { name: string; bytes: number | null; isOver: boolean }
 /** A repository of its own, or another worktree, inside the one that goes. */
@@ -145,7 +145,7 @@ export type RemovalStep =
 export type Strays = { base: string; isHere: boolean; isFetched: boolean; branches: readonly { branch: string; hasWorktree: boolean }[] }
 /** The folder that Copy was pressed for, and why it is not on the clipboard, null when it is. */
 export type Copied = { path: string; refusal: string | null }
-export function repoCard(input: { repo: RepoReading | null; failed: boolean; state: RepoState; now?: number; worktree?: { piece: string; refusal?: string | null } | null; removals?: readonly { piece: string; branch: string; step: RemovalStep }[]; strays?: Strays | null; copied?: Copied | null; home?: string }, width: number, ic?: IconsOfSet): Card
+export function repoCard(input: { repo: RepoReading | null; failed: boolean; state: RepoState; isWhole?: boolean; now?: number; worktree?: { piece: string; refusal?: string | null } | null; removals?: readonly { piece: string; branch: string; step: RemovalStep }[]; strays?: Strays | null; copied?: Copied | null; home?: string }, width: number, ic?: IconsOfSet): Card
 export function sizeText(bytes: number): string
 export function staysWords(of: { base: string | null; hasRemote: boolean; isAsked: boolean }): string
 export function needsForce(seen: Pick<Seen, 'status' | 'inner'>): boolean

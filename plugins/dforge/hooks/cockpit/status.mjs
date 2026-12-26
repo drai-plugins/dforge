@@ -220,7 +220,7 @@ const NO_SESSION = { icon: 'need', words: 'no session builds it', look: loud('ye
 // What the main checkout knows of who builds in a plan's worktree, by the kind of its view.
 const THERE = {
   run: backgroundRun,
-  session: ({ id }) => ({ icon: 'wait', words: `session ${id}, no run yet`, short: 'no run yet', tiny: 'no run', look: DIM, why: 'why shows in', say: attach(id), below: { icon: 'wait', words: `why shows in ${attach(id)}`, look: DIM } }),
+  session: ({ id }) => ({ icon: 'wait', words: `session ${id}, no run yet`, short: 'no run yet', tiny: 'no run', look: DIM, why: 'its run shows here once it began; to look in:', say: attach(id), below: { icon: 'wait', words: `to look in: ${attach(id)}`, look: DIM } }),
   unlisted: () => ({ icon: 'need', words: 'its session cannot be looked up', short: 'not looked up', tiny: 'not known', look: loud('yellow'), why: 'claude agents could not be read' }),
   starting: () => ({ ...NO_SESSION, busy: 'starting…', below: { icon: 'wait', words: 'starting a session in the background', look: tone('cyan') } }),
   // What a start failed for may hold a line to say or to paste.
@@ -248,7 +248,7 @@ function leftHalf({ plan, path, isLeft, worker }) {
   const phases = phaseWords(building);
   const isOne = building.length === 1;
   if (worker !== null) return { icon: 'wait', words: `${phases} ${isOne ? 'is' : 'are'} being built`, tiny: 'elsewhere', look: DIM, why: `session ${worker} works in this checkout` };
-  return { icon: 'need', words: `${phases} ${isOne ? 'was' : 'were'} left half built`, short: `${phases} half built`, look: loud('yellow'), why: 'Not in another terminal?', say: sayGoOn(path), card: 'Open' };
+  return { icon: 'need', words: `${phases} ${isOne ? 'was' : 'were'} left half built`, short: `${phases} half built`, look: loud('yellow'), why: 'If no terminal builds it:', say: sayGoOn(path), card: 'Open' };
 }
 
 function inHand({ plan }) {

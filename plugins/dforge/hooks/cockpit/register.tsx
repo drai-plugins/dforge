@@ -9131,14 +9131,14 @@ async function leaveList($: any): Promise<string | null> {
 type Shelf = { isList: boolean; usedPlan: string | null; noteEnd: NoteEnd; others: number; next: NextStep | null; resumes: Map<string, Resumed> }
 type ShelfSeen = { snapshot: CockpitSnapshot | null; shownRun: CockpitShownRun | null; step: CockpitNext | null; list: boolean | null; isNew: boolean; canResume: boolean; took: CockpitHandoff['took']; worker: { plan: string; id: string } | null }
 
-function shelfOf({ snapshot, shownRun, step, list, isNew, canResume, took, worker }: ShelfSeen): Shelf {
+function shelfOf({ snapshot, shownRun, step: said, list, isNew, canResume, took, worker }: ShelfSeen): Shelf {
   const notes = snapshot?.notes ?? []
   const shown = snapshot?.shown ?? null
   const run = shownRun?.run ?? null
   // One that waits for a limit goes on by itself: the note is its own until then.
   const usedPlan = run !== null && (isLive(run) || run.auto === true) ? run.plan : null
   // A run goes its own way from the step its last session ended with.
-  const due = usedPlan === null ? step : null
+  const due = usedPlan === null ? said : null
   const resumes = new Map<string, Resumed>()
   // A run whose plan file is gone has its row, and the button that ends it, before any note.
   const isDue = shown === null ? due === null && lostRunOf(shownRun, snapshot) === null : isNew && run === null && due === null && notes.length > 1
@@ -9147,20 +9147,25 @@ function shelfOf({ snapshot, shownRun, step, list, isNew, canResume, took, worke
     return { isList: true, usedPlan, noteEnd: null, others: 0, next: null, resumes }
   }
 
-  const sent = canResume && due !== null ? resumedStep(root, due) : null
-  if (sent !== null) resumes.set('', sent)
   const path = shown === null ? null : placeOf(shown.path).note
   // Only the note whose step is the one drawn: what you see is what is sent.
   const own = notes.find(one => one.path === path && !shown!.isNoteStale && one.step === shown!.note?.step)
+  const isTaken = own !== undefined && own.path === took?.path && own.mtimeMs === took.mtimeMs
+  const isSent = canResume && own !== undefined && !isTaken && worker?.plan !== shown?.path
+  // An answer that ends with going on with this very plan, and gives no reason, says what its note's Resume does, and that knows more.
+  const isSame = isSent && due !== null && due.kind === 'build' && due.path === shown?.path && !/\.md: \S/.test(due.text)
+  const step = isSame ? null : due
+  const sent = canResume && step !== null ? resumedStep(root, step) : null
+  if (sent !== null) resumes.set('', sent)
   let noteEnd: NoteEnd = null
   if (shown !== null && shown.path === usedPlan) noteEnd = 'used'
-  else if (own !== undefined && own.path === took?.path && own.mtimeMs === took.mtimeMs) noteEnd = 'here'
+  else if (isTaken) noteEnd = 'here'
   // Beside a session at work on the marked phase nobody goes on from its note.
-  else if (canResume && own !== undefined && worker?.plan !== shown?.path) {
+  else if (isSent) {
     noteEnd = sent === null ? 'main' : { at: own.path }
     resumes.set(sent === null ? '' : own.path, resumedNote(root, own))
   }
-  return { isList: false, usedPlan, noteEnd, others: notes.filter(one => one.path !== path).length, next: due === null ? null : { text: due.text, isAsking: due.isAsking, canResume: sent !== null }, resumes }
+  return { isList: false, usedPlan, noteEnd, others: notes.filter(one => one.path !== path).length, next: step === null ? null : { text: step.text, isAsking: step.isAsking, canResume: sent !== null }, resumes }
 }
 
 /** The shelf as the pane would draw it now, for a key. */
@@ -10179,7 +10184,7 @@ export const register: Register = on => {
         snapshot === null
           ? null
           : picking !== null
-            ? deferredCard({ groups, page: picking.page, picks: openPicks(groups, picking.picks), said: groups.length === 0 ? null : picking.said }, width, ic)
+            ? deferredCard({ groups, page: picking.page, picks: openPicks(groups, picking.picks), said: groups.length === 0 ? null : picking.said, isWhole }, width, ic)
           : areDesignsShown
             ? designsCard({ designs, page: designing.page, now: minute, said: designing.said }, width, ic)
           : shelf.isList
@@ -10204,7 +10209,7 @@ export const register: Register = on => {
                 width,
                 ic,
               ),
-      repo: () => (repo === null ? null : repoCard({ repo: repo.repo, failed: repo.failed, state: repo.state, now: minute, worktree: linked, removals: removals.map(({ piece, branch, step }) => ({ piece, branch, step })), strays, copied, home }, width, ic)),
+      repo: () => (repo === null ? null : repoCard({ repo: repo.repo, failed: repo.failed, state: repo.state, isWhole, now: minute, worktree: linked, removals: removals.map(({ piece, branch, step }) => ({ piece, branch, step })), strays, copied, home }, width, ic)),
     }
     // Agents, hidden, stands folded while one runs: nothing else would say what the session waits for.
     const cards = CARDS.filter(key => !isHidden(key) || (key === 'agents' && totals.running.length > 0))

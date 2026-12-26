@@ -1149,7 +1149,7 @@ test('tokens: every request counts, a subagent\'s too, cached input apart, and t
   expect(await counted()).toEqual([[], undefined])
   w.usage = { input_tokens: 100, cache_read_input_tokens: 6000, cache_creation_input_tokens: 1900, output_tokens: 250 }
   await mainStep($)
-  expect(await counted()).toEqual([['🔥 75% cache hit'], { input: 8000, cached: 6000, output: 250 }])
+  expect(await counted()).toEqual([['🔥 75% cache hit, low'], { input: 8000, cached: 6000, output: 250 }])
   w.usage = { ...w.usage, cache_read_input_tokens: 7500, cache_creation_input_tokens: 400 }
   await stepTurn($, { ...STEP, agentId: 'agent-1' })
   await Promise.all([stepTurn($, { ...STEP, agentId: 'agent-2' }), stepTurn($, { ...STEP, agentId: 'agent-3' })])

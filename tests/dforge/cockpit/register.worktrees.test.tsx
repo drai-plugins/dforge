@@ -339,7 +339,7 @@ test('background: Where and run <plan> — the command refuses as the pick does,
   const w = await runSession($, on, { files: { [D1]: UNMARKED.replace('**Approved:** 2026-12-10\n', '') } })
   expect(await answered($, `run ${D1}`)).toBe('Auto run not started: Not approved.')
   put(w, D1, CLOSED(UNMARKED, '2026-12-14 — given up'))
-  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: It is closed.')
+  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: It is closed, or finished with a clean report.')
   put(w, D1, UNMARKED)
   makesWorktree(w)
   // A plan a worktree of this main checkout builds starts its background session there.
@@ -871,7 +871,7 @@ test('worktrees: the main checkout shows the run a background session builds, it
   expect(await wtRows(pane)).toEqual(['🔔 waits for you', 'a permission prompt is open: answer it in', 'claude attach 5f3a9c1e'])
   setRuns(w, {})
   await w.clock.advance(5000)
-  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'why shows in', 'claude attach 5f3a9c1e'])
+  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'its run shows here once it began; to look in:', 'claude attach 5f3a9c1e'])
   // The session went away: listed again only after 30 s.
   w.agentsList = []
   await w.clock.advance(5000)
@@ -900,10 +900,10 @@ test('worktrees: Run in background starts the session as the pick does; its row 
   await w.clock.advance(0)
   expect(bgCall(w)).toEqual([[WT_ARGV('acceptEdits'), WORKTREE, {}, 30_000]])
   // `claude --bg` named it: no list has to.
-  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'why shows in', 'claude attach 5f3a9c1e'])
+  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'its run shows here once it began; to look in:', 'claude attach 5f3a9c1e'])
   w.agentsList = [BG_SESSION]
   await w.clock.advance(30_000)
-  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'why shows in', 'claude attach 5f3a9c1e'])
+  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'its run shows here once it began; to look in:', 'claude attach 5f3a9c1e'])
   w.agentsList = []
   w.bgAnswer = { exitCode: 1, stdout: '', stderr: 'error: not logged in' }
   await w.clock.advance(30_000)

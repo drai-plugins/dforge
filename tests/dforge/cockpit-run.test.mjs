@@ -582,7 +582,7 @@ test('what cannot run, and the two modes that refuse it', () => {
   assert.equal(cannotRun({ ...fine, waitsFor: [] }), null);
   assert.equal(cannotRun({ ...fine, waitsFor: ['1 Kernels'] }), 'Part "1 Kernels" has no report yet, and this one depends on it.');
   assert.equal(cannotRun({ ...fine, waitsFor: ['1 Kernels', 'B\u0007 — Net'] }), 'Parts "1 Kernels" and "B — Net" have no report yet, and this one depends on them.');
-  assert.equal(cannotRun({ ...fine, isClosed: true, hasReport: true }), 'It is closed.');
+  assert.equal(cannotRun({ ...fine, isClosed: true, hasReport: true }), 'It is closed, or finished with a clean report.');
   assert.equal(modeRefusal('plan'), 'Plan mode cannot build. Change it with shift+tab, then ask again.');
   assert.equal(modeRefusal('dontAsk'), 'dontAsk mode denies what needs a prompt. Change it with shift+tab, then ask again.');
   for (const mode of ['default', 'acceptEdits', 'auto', 'bypassPermissions', undefined]) assert.equal(modeRefusal(mode), null);
@@ -593,7 +593,7 @@ test('no first run on a plan left half built, nor on a closed one; a new session
   assert.equal(cannotRun({ ...fine, building: [3] }), 'Phase 3 is half built: finish it, or say Continue 2026-12-10-export-csv.');
   assert.equal(cannotRun({ ...fine, building: [2, 3, 4] }), 'Phases 2-4 are half built: finish them, or say Continue 2026-12-10-export-csv.');
   assert.equal(cannotBuild({ ...fine, building: [3] }), null);
-  assert.equal(cannotBuild({ ...fine, isClosed: true }), 'It is closed.');
+  assert.equal(cannotBuild({ ...fine, isClosed: true }), 'It is closed, or finished with a clean report.');
 });
 
 test('a plan built elsewhere, or whose worktree is gone, gets no run and no new session here', () => {
@@ -605,7 +605,7 @@ test('a plan built elsewhere, or whose worktree is gone, gets no run and no new 
     assert.equal(standsWords({ ...at, stands }), words);
     assert.equal(cannotBuild({ ...at, stands }), words);
     assert.equal(cannotRun({ ...at, stands, approved: null }), words, 'before what the copy here says of the plan');
-    assert.equal(cannotBuild({ ...at, stands, isClosed: true }), 'It is closed.');
+    assert.equal(cannotBuild({ ...at, stands, isClosed: true }), 'It is closed, or finished with a clean report.');
   }
   assert.equal(standsWords({ ...at, stands: 'here' }), null);
   assert.equal(cannotBuild({ ...at, stands: 'here' }), null);
@@ -841,7 +841,7 @@ test('half built, a report: Auto run left out, This session says why; a run of i
 
 test('closed, built elsewhere: neither Auto run nor New session, Not now in their place', () => {
   for (const [facts, why] of [
-    [{ isClosed: true }, 'It is closed.'],
+    [{ isClosed: true }, 'It is closed, or finished with a clean report.'],
     [{ stands: 'elsewhere', branch: 'feat/x' }, 'Built on feat/x: start it there.'],
     [{ stands: 'gone', worktree: '.claude/worktrees/x' }, 'Its worktree is gone: say Continue 2026-12-10-export-csv.'],
   ]) {
@@ -902,7 +902,7 @@ test('worktree: Where first: Where asked alone is a start dialog, checked as Bui
   assert.equal(checkQuestion(whereAlone(['New worktree (Recommended)', 'This checkout', 'Background']), FACTS), null);
   assert.match(checkQuestion(whereAlone(), { ...FACTS, approved: null }).deny, /is not approved, or its \*\*Approved:\*\* line does not begin with the date\. With the owner's yes write it so, then ask this again; without it ask them first, as dforge:planning §4 says\.$/);
   for (const [facts, why] of [
-    [{ isClosed: true }, 'It is closed.'],
+    [{ isClosed: true }, 'It is closed, or finished with a clean report.'],
     [{ stands: 'elsewhere', branch: 'feat/x' }, 'Built on feat/x: start it there.'],
     [{ stands: 'gone', worktree: '.claude/worktrees/x' }, 'Its worktree is gone: say Continue 2026-12-10-export-csv.'],
   ]) {

@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 621 numbers, and whoever adds or
+  test means the line here. This list holds 626 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -526,6 +526,11 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **G3.422** [middle] Over the whole window, where only the key of a button is heard, `b` closes a list as it does in the pane. — test `whole view: b steps back from a list there, as in the dock (G3.422)`
 - **G3.423** [middle] The card's lower edge names the command that opens the cockpit where its words are cut and its button does not open it. — test `the way to the cards stands on the bottom edge wherever it fits beside the whole words, and where they are cut anyway, unless the button opens them (G3.423)`
 - **G3.424** [middle] A plan that waits for its approval, for open asks or for a report that can be read names the file, or the line to say. — test `a plan that waits for its approval, for asks or for a report that can be read names the file or the line that goes on (G3.424)`
+- **G3.425** [middle] The pane says above the phases it shows how many stand before them and below how many after; the whole view has all of them. — test `phases: the pane counts those before the window on top and those after it below, and the whole view has them all (G3.425)`
+- **G3.426** [middle] A deferred item that is picked, and in the whole view each, says why it is left and what closes it, and for a check or an approval the line to say. — test `a deferred item that is picked, and in the whole view each, says why it is left, what closes it, and the line that settles one with nothing to plan (G3.426)`
+- **G3.427** [middle] Other plans' handoffs stand below a plan's own rows. — test `other plans' handoffs stand below what is the plan's own (G3.427)`
+- **G3.428** [middle] A branch's name that is too long is cut in its middle, and stands whole in the whole view. — test `a branch's long name is cut in its middle in the pane, and whole in the whole view (G3.428)`
+- **G3.429** [middle] An answer that ends with going on with the plan on show, and gives no reason, adds no row beside that plan's note with its Resume. — test `resume: an answer that ends with going on with the plan on show is its note's own Resume, and no second row (G3.429)`
 
 ## Screens
 

@@ -1254,7 +1254,7 @@ test('the context bar is the whole window with its size behind it: it marks the 
 
 test('the cache hit: never rounded up, green from 80%, none before a request was counted, and kept after a compaction', () => {
   const row = spent => context(380_000, 52, { spent }).rows[1];
-  assert.deepEqual([4_050_000 / 42_000, 99.9, 80, 79.9, 0].map(cached => text(row({ input: 100, cached, output: 1 }))), ['🔥 96% cache hit', '🔥 99% cache hit', '🔥 80% cache hit', '🔥 79% cache hit', '🔥 0% cache hit']);
+  assert.deepEqual([4_050_000 / 42_000, 99.9, 80, 79.9, 0].map(cached => text(row({ input: 100, cached, output: 1 }))), ['🔥 96% cache hit', '🔥 99% cache hit', '🔥 80% cache hit', '🔥 79% cache hit, low', '🔥 0% cache hit, low']);
   assert.deepEqual([80, 79.9].map(cached => classOf(row({ input: 100, cached, output: 1 })[0])), ['green', 'yellow']);
   for (const spent of [null, undefined, { input: 0, cached: 0, output: 0 }, { input: 0, cached: 0, output: 5 }]) assert.equal(row(spent), undefined);
   assert.deepEqual(rowTexts(contextCard({ context: { window: M }, effective: 50, ...hit(96) }, 52)), ['Shown after the next reply.', '🔥 96% cache hit']);
@@ -1799,6 +1799,38 @@ test('a phase left out, and the stop when none can be built', () => {
 test('leftWords: a phase left out for an item is not still to build', () => {
   assert.equal(leftWords(parsePlan(D1.replace(/(### Phase 3: [^\n]+)/, '$1 (deferred 1)'))), 'Phase 4, then Verify · 2 sessions');
   assert.equal(leftWords(parsePlan(D3a.replace(/(### Phase 4: [^\n(]+) \(done\)/, '$1 (deferred 1)'))), 'Verify · 1 session');
+});
+
+test('phases: the pane counts those before the window on top and those after it below, and the whole view has them all (G3.425)', () => {
+  const plan = parsePlan(phased(titled(D1), Array.from({ length: 20 }, (_, i) => `Step ${i + 1}${i < 9 ? ' (done)' : ''}`)));
+  const rows = isWhole => plansCard({ plan, path: PATH, note: null, error: null, last: null, now: NOW, isWhole }, 52).rows.map(text).map(row => row.trim()).filter(row => /Step|^\+/.test(row));
+  const own = rows(false);
+  assert.deepEqual([own[0], own[1], own.at(-2), own.at(-1), own.length], ['+6 before', '✓ 7 Step 7', '○ 13 Step 13', '+7 after', 9]);
+  assert.deepEqual([rows(true).length, rows(true).at(-1)], [20, '○ 20 Step 20']);
+});
+
+test("other plans' handoffs stand below what is the plan's own (G3.427)", () => {
+  const rows = plansCard({ plan: parsePlan(D1), path: PATH, note: { n: 2, step: 'Go on.', next: 'Go on.' }, noteEnd: 'main', others: 2, error: null, last: null, now: NOW, report: parseReport(REPORT_TEXT) }, 52).rows.map(text);
+  const at = pattern => rows.findIndex(row => pattern.test(row));
+  assert.ok(at(/handoff note 2/) < at(/gates/) && at(/gates/) < at(/\+2 other handoffs/), rows.join('\n'));
+});
+
+test("a branch's long name is cut in its middle in the pane, and whole in the whole view (G3.428)", () => {
+  const branch = 'feature/PROJ-1234-that-somebody-made-with-the-whole-title-of-the-ticket-in-it';
+  const named = isWhole => repo(40, { ...DIRTY, repo: { ...DIRTY.repo, branch } }, { isWhole }).rows.map(text);
+  assert.match(named(false)[0], /feature\/PROJ-1234.*….*ticket-in-it$/);
+  assert.ok(named(true).map(row => row.replace('🌿', '').trim()).join('').includes(branch));
+});
+
+test('a deferred item that is picked, and in the whole view each, says why it is left, what closes it, and the line that settles one with nothing to plan (G3.426)', () => {
+  const items = [{ n: 1, what: 'look on a phone', kind: 'your check', why: 'no phone here', closing: 'a look at the page' }, { n: 2, what: 'the store key', kind: 'only yours', why: 'nobody has it', closing: null }];
+  const said = over => cardText(deferredCard({ groups: [{ piece: 'x', title: 'X', isKept: false, items }], page: 0, picks: [], ...over }, 80));
+  assert.doesNotMatch(said({}), /Why/);
+  assert.match(said({}), /Pick one to read it/);
+  assert.match(said({ picks: [pickKey('x', 1)] }), /Why: no phone here[^]*Closing it takes: a look at the page[^]*Say: Deferred item 1 of x: I looked, it is fine\./);
+  assert.doesNotMatch(said({ picks: [pickKey('x', 1)] }), /nobody has it/);
+  assert.match(said({ isWhole: true }), /no phone here[^]*Why: nobody has it/);
+  assert.equal(said({ isWhole: true }).match(/Say:/g).length, 1);
 });
 
 const item = (n, what, kind) => ({ n, what, kind });

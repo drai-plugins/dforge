@@ -139,7 +139,9 @@ a line of the plan's Approvals [approves exactly that command](plans.md#approvin
 **The list.** Plans counts what is deferred: `3 deferred items in 2 plans  [ Show ]`. The button, `f` or
 `/dforge:cockpit deferred` opens the list, with the items of every plan here, in the worktrees and on
 branches that have not landed. Pick items with Enter or a click. `Plan them` sends one prompt that plans
-the picked ones as one small plan. Once you approve that plan they are off the list; give it up and they
+the picked ones as one small plan. A picked item says why it is left and what closes it; over the whole
+window each does. For `your check` and `approval` it also has the line to say, which settles it without a
+plan. Once you approve that plan they are off the list; give it up and they
 are back.
 
 - Items of a branch that was kept are planned by themselves, on that branch. The new plan then decides how
