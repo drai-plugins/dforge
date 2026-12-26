@@ -36,7 +36,7 @@ import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, dif
 import type { CardKey, Safety, Switch } from './settings.mjs'
 import { Refused, WRITE_TRIES, changeKept, errnoOf, homeOf, lastKept, lookKept, putKept, readKept, readyState, settingsPath, slash, versionOf, writeOver } from './storage'
 import type { Values } from './storage'
-import { FOLDER_COUNTED, TITLES, accountCard, agentsCard, askFocus, askRows, builtCard, escapeList, RESUME_LINE, contextCard, deferredCard, deferredKey, deferredPages, DESIGNS_LIST, HANDOFFS_LIST, SAID, designsCard, dueWords, escapeKeeps, handKey, handoffPages, needsForce, handoffsCard, headKey, headerRow, leftWords, noPlansCard, plansCard, promptRows, repoCard, resumeRows, changedSince, shellsCard, staysWords, stopRows, HAND_BUTTONS, notFilledWords, rowsInApp, saidRows, wholeHeaderRows } from './view.mjs'
+import { FOLDER_COUNTED, TITLES, accountCard, agentsCard, askFocus, askRows, builtCard, escapeList, GO_ON_LINE, RESUME_LINE, contextCard, deferredCard, deferredKey, deferredPages, DESIGNS_LIST, HANDOFFS_LIST, SAID, designsCard, dueWords, escapeKeeps, handKey, handoffPages, needsForce, handoffsCard, headKey, headerRow, leftWords, noPlansCard, plansCard, promptRows, repoCard, resumeRows, changedSince, shellsCard, staysWords, stopRows, HAND_BUTTONS, notFilledWords, rowsInApp, saidRows, wholeHeaderRows } from './view.mjs'
 import { glanceOf, statusOf } from './status.mjs'
 import type { GlanceFacts, StatusFacts } from './status.mjs'
 import { isFramed, stripRows } from './strip.mjs'
@@ -2001,20 +2001,21 @@ async function appendPrompt($: any, note: { path: string; text: string; mtimeMs:
     return true
   }
   // The answer ended with the prompt: one line says that the cockpit can do it, but for a run that went on meanwhile.
+  const isRun = (await stoppedFor($, note.path, true)) !== null
   if (hasLine) {
-    if (!isStop && isTerminal) await $.session.append({ message: { type: 'system', name: 'dforge.next', content: [{ type: 'text', text: RESUME_LINE }], data: { resume: true } } })
+    if (!isStop && isTerminal) await $.session.append({ message: { type: 'system', name: 'dforge.next', content: [{ type: 'text', text: isRun ? GO_ON_LINE : RESUME_LINE }], data: { resume: true, isRun } } })
     return true
   }
   const text = handoffPrompt(note.path, parseHandoff(note.text)?.step ?? null)
-  await $.session.append({ message: { type: 'system', name: 'dforge.next', content: [{ type: 'text', text }] } })
+  await $.session.append({ message: { type: 'system', name: 'dforge.next', content: [{ type: 'text', text }], ...(isRun ? { data: { isRun } } : {}) } })
   return true
 }
 
-/** The run of the checkout, stopped, whose plan's note is at `path`; null for none, and for a stop of the owner's own, who works by hand. */
-async function stoppedFor($: any, path: string): Promise<CockpitRun | null> {
+/** The run of the checkout, stopped, whose plan's note is at `path`; null for none, and, unless `isAny`, for a stop of the owner's own, who works by hand. */
+async function stoppedFor($: any, path: string, isAny = false): Promise<CockpitRun | null> {
   const at = await currentRoot($)
   const run = await readRun($, at).catch(() => null)
-  if (run === null || run.state !== 'stopped' || run.kind === 'owner') return null
+  if (run === null || run.state !== 'stopped' || (run.kind === 'owner' && !isAny)) return null
   return slash(`${at}/${placeOf(run.plan).note}`) === slash(path) ? run : null
 }
 
@@ -4095,7 +4096,8 @@ const UNHEARD = 'To hear the next one: /config, Local notifications, Terminal be
 /** A stop, told: a native notification where a channel sends one, and its row in the transcript, which says how to go on; a stop the cockpit carries on by itself is nobody's news, but for a limit's wait, whose row says when. */
 async function tellStop($: any, run: CockpitRun, at: string, text: string): Promise<void> {
   acted($, 'waits')
-  const unsent = run.auto === true ? null : await notify($, text, at, run.plan)
+  // Their own Escape is no news to its owner.
+  const unsent = run.auto === true || run.kind === 'interrupted' ? null : await notify($, text, at, run.plan)
   const row = stopRow(run, await $.clock.now(), at)
   if (row !== null) await appendStop($, unsent === 'no-channel' ? { ...row, why: [row.why, UNHEARD].filter(Boolean).join(' ') } : row)
 }
@@ -9922,7 +9924,7 @@ export const register: Register = on => {
     const data = (e.props as any).data
     const isStop = data?.stop === true && typeof data.way === 'string'
     const isLine = data?.resume === true
-    const rows = isStop ? stopRows(e.props.text.endsWith(data.way) ? e.props.text.slice(0, -data.way.length).trim() : '', data.way) : isLine ? resumeRows() : promptRows(e.props.text, e.surface === 'terminal')
+    const rows = isStop ? stopRows(e.props.text.endsWith(data.way) ? e.props.text.slice(0, -data.way.length).trim() : '', data.way) : isLine ? resumeRows(data.isRun === true) : promptRows(e.props.text, e.surface === 'terminal', data?.isRun === true)
     return (
       <Box flexDirection="column">
         {rows.map((row, index) => (

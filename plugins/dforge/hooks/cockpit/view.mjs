@@ -618,7 +618,7 @@ const LANDING_KEYS = {
   open: ['Dismiss'],
   'pull request': ['It is merged', 'Dismiss'],
   landed: ['Dismiss'],
-  left: ['Dismiss'],
+  left: ['Merge', 'Pull request', 'Dismiss'],
 };
 /** Of how many other plans the landing is shown. */
 const LANDINGS_SHOWN = 3;
@@ -1338,11 +1338,13 @@ export function askRows(ask, width, ic = iconsOf()) {
 
 /** The one line that says Resume exists, under an answer that handed off in the terminal. */
 export const RESUME_LINE = 'Go on: Resume in the cockpit, or /dforge:cockpit resume';
-export const resumeRows = () => [{ text: RESUME_LINE, dim: true }];
+/** The same beside a stopped run, which Resume would leave for one session with its owner. */
+export const GO_ON_LINE = 'Go on: Go on in the cockpit, or /dforge:cockpit run, builds on alone to the end. Resume builds one session with you.';
+export const resumeRows = (isRun = false) => [{ text: isRun ? GO_ON_LINE : RESUME_LINE, dim: true }];
 
 /** The row under an answer that handed off and did not end with the prompt to go on with, once the work here has ended: what to do, then the prompt, whole and alone. `canResume`: in the terminal the cockpit can do it. */
-export const promptRows = (prompt, canResume = false) => [
-  ...(canResume ? resumeRows() : []),
+export const promptRows = (prompt, canResume = false, isRun = false) => [
+  ...(canResume ? resumeRows(isRun) : []),
   { text: canResume ? 'Or by hand: /clear, then' : 'Next session: /clear, then', dim: true },
   { text: prompt, color: 'suggestion' },
 ];

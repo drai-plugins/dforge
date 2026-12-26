@@ -1519,6 +1519,8 @@ test('the handoff prompt stands alone on its line, whole, under a dim line that 
   // Where the cockpit can do it, its one line comes first.
   assert.deepEqual(promptRows(prompt, true), [{ text: RESUME_LINE, dim: true }, { text: 'Or by hand: /clear, then', dim: true }, { text: prompt, color: 'suggestion' }]);
   assert.deepEqual(resumeRows(), [{ text: 'Go on: Resume in the cockpit, or /dforge:cockpit resume', dim: true }]);
+  // Beside a stopped run its Go on is the way, and Resume another.
+  for (const [first] of [resumeRows(true), promptRows(prompt, true, true)]) assert.equal(first.text, 'Go on: Go on in the cockpit, or /dforge:cockpit run, builds on alone to the end. Resume builds one session with you.');
 });
 
 test('stopRows: why the run stopped, dim, then the way on in the suggestion color; the way alone where there is no why', () => {
@@ -1750,16 +1752,16 @@ test('a card that is folded still warns of a branch that is not landed, and gree
 test("the prompt that goes on names a worktree's plan where it was built, and stands for no other plan's row (E3.165)", () => {
   const conflict = { state: 'not landed', why: 'main has a conflict in a.ts', isMendable: true };
   const there = cardText(wtPlans(200, { worktree: CHECKED, land: LAND, landing: conflict }));
-  assert.match(there, /🔔 not landed\n {3}Continue \.claude\/worktrees\/[^ ]+\/docs\/dforge\/work\/[^ ]+\/plan\.md: main has a conflict in a\.ts\n🌳/);
+  assert.match(there, /🔔 not landed\n {3}Say: Continue \.claude\/worktrees\/[^ ]+\/docs\/dforge\/work\/[^ ]+\/plan\.md: main has a conflict in a\.ts\n🌳/);
   // In the worktree's own cockpit the plan is this checkout's.
-  assert.match(cardText(wtPlans(200, { stands: 'here', report: DF_CLEAN, reportPath: placeOf(WT_PATH).report, land: LAND, landing: conflict })), / {3}Continue docs\/dforge\/work\//);
+  assert.match(cardText(wtPlans(200, { stands: 'here', report: DF_CLEAN, reportPath: placeOf(WT_PATH).report, land: LAND, landing: conflict })), / {3}Say: Continue docs\/dforge\/work\//);
   assert.doesNotMatch(cardText(none(200, { landings: [other('Import', conflict)] })), /Continue/);
 });
 
 test('a plan this checkout built keeps Land it while another branch is out', () => {
   const away = (over = {}) => cardText(dfPlans(52, { report: DF_CLEAN, reportPath: placeOf(DF_PATH).report, stands: 'elsewhere', land: LAND, ...over }, DF_TEXT.replace(/(\*\*Approved:\*\* \S+)/, '$1\n**Branch:** dforge/csv')));
   assert.equal(away().match(/Land it +\[ Merge \] {2}\[ Pull request \]/g)?.length, 1);
-  assert.match(away({ landing: NOT_DONE }), /🔔 branch kept\n {3}Continue [^:]+: ask 2\s+is not done\nLand it/);
+  assert.match(away({ landing: NOT_DONE }), /🔔 branch kept\n {3}Say: Continue [^:]+: ask 2\s+is not done\nLand it/);
   assert.match(away({ land: { kind: 'pull request' } }), /Merged on the remote\?/);
   assert.doesNotMatch(away({ land: null }), /Land it/);
 });

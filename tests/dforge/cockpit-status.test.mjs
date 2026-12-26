@@ -164,6 +164,11 @@ test('the buttons of a run in each of its states, and the one that the card has'
   }
 });
 
+test('Escape is told as a stop of its owner, with what it ended, and not as one that needs them (G3.393)', () => {
+  const { words, why, icon, tiny } = statusWith({ run: stopped({ kind: 'interrupted' }) });
+  assert.deepEqual([words, why, icon, tiny], ['stopped by you', 'its turn was interrupted', 'wait', 'stopped']);
+});
+
 test('only a stop that waits for its owner says so; a full context goes on in a fresh session by itself', () => {
   assert.deepEqual(wordsOf(statusWith({ run: stopped({ kind: 'context', auto: true }) })), ['goes on in a fresh session', 'its context is full']);
   assert.deepEqual(wordsOf(statusWith({ run: stopped({ kind: 'context' }) })), ['stopped, needs you', 'its context is full']);
@@ -253,8 +258,8 @@ test('a landing in each of its states, with and without items that only the owne
 
 test('the line that goes on with a branch kept names the plan where it is built', () => {
   const kept = { landing: { state: 'kept', why: 'no review on record' }, path: WT_PATH, plan: { ...PAUSED.plan, worktree: `.claude/worktrees/${WP}` } };
-  assert.equal(statusWith(kept).say, `Continue ${WT_PATH}: no review on record`);
-  assert.equal(statusWith({ ...kept, stands: 'elsewhere' }).say, `Continue .claude/worktrees/${WP}/${WT_PATH}: no review on record`);
+  assert.equal(statusWith(kept).say, `Say: Continue ${WT_PATH}: no review on record`);
+  assert.equal(statusWith({ ...kept, stands: 'elsewhere' }).say, `Say: Continue .claude/worktrees/${WP}/${WT_PATH}: no review on record`);
 });
 
 test('what a report leaves open: the asks by their numbers, then the gates', () => {

@@ -1226,7 +1226,7 @@ test('the buttons a landing has', () => {
   for (const state of ['landing', 'asked', 'moved', 'waiting']) assert.equal(offer({}, reportFor(), { state, why: 'x', by: 'merge', into: 'main' }), null, state);
   assert.equal(offer({}, reportFor(undefined, ['| Unit tests | x | fail | |', '| The types | x | pass | |'])), null, 'a gate failed');
   assert.equal(offer({ by: 'pull request', top: '**Pull request:** https://x/1\n' }, reportFor()), 'pull request');
-  assert.equal(offer({ by: 'keep' }, reportFor()), null);
+  assert.equal(offer({ by: 'keep' }, reportFor()), 'land', 'to look first, and then to land');
   assert.equal(offer({ by: null }, reportFor()), null);
   assert.equal(offer({}, null), null, 'no report yet');
   assert.equal(offer({ top: '**Landed:** 2026-12-22 def5678\n' }, reportFor()), null);

@@ -51,6 +51,8 @@ brings the old conversation back, and the note stays on disk.
 - **`Resume`** beside a note in Plans or on the card, or `e`.
 - **The list.** A new conversation with several notes and no run shows them all, the newest first,
   each with its own `Resume`. `l` opens and closes the list.
+- **Beside an [auto run](auto-run.md) that stopped** `Go on` is the way to its end with nobody at the prompt;
+  `Resume` builds one session with you.
 - **After a finish** there is no note. When the last answer's first next step is one that dforge can
   start, such as `Plan … with dforge:planning.` or `Continue …/plan.md: fix F3`, Plans shows it as
   `next step` with a `Resume` of its own. A line such as `git …` is shown only to copy.

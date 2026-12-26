@@ -266,6 +266,17 @@ test('prompt: a turn that wrote a note and names it, not ending with the prompt,
   }
 })
 
+test('prompt: beside a run that its owner stopped the line under a hand-off names Go on, and what Resume does instead (G3.392)', async ($, on) => {
+  const w = await started($, on)
+  await answered($, 'stop')
+  await w.clock.advance(SETTLE)
+  const before = w.said().length
+  await ownerTypes($)
+  await writesNote($, w)
+  await turnSays($, READY)
+  expect(w.said().slice(before)).toEqual(['Go on: Go on in the cockpit, or /dforge:cockpit run, builds on alone to the end. Resume builds one session with you.'])
+})
+
 test('prompt: no prompt row when the answer ends with the prompt, in backticks or a fence: one line says that Resume exists', async ($, on) => {
   const w = await handsOff($, on)
   await writesNote($, w)
@@ -987,7 +998,9 @@ for (const [answer, reason, why] of [
   test(`run: stopped, "${why}", it says so, starts nothing more and can be dismissed`, async ($, on) => {
     const w = await started($, on)
     await turn($, w, answer, reason)
-    expect([record(w).state, w.line, w.notices]).toEqual(['stopped', `dforge auto run stopped: ${why} · go on with /dforge:cockpit run`, [`dforge auto run stopped: ${why} · go on with /dforge:cockpit run`]])
+    // Escape is a stop of the owner's, and no news to them.
+    const said = `dforge auto run stopped${reason === 'aborted' ? ' by you' : ''}: ${why} · go on with /dforge:cockpit run`
+    expect([record(w).state, w.line, w.notices]).toEqual(['stopped', said, reason === 'aborted' ? [] : [said]])
     await turn($, w, 'The owner asked something.')
     expect([w.prompts.length, w.clears]).toEqual([1, 1])
     expect(await answered($, 'stop')).toBe('Auto run dismissed.')
@@ -2478,7 +2491,7 @@ test('old run: aside in Plans: its row says so with Dismiss, which forgets it; i
 for (const [kind, make, why, way] of [
   ['session', async ($: any, w: World) => { await shellWrites($, w); await turn($, w, 'I need it.\n\nAuto run stopped: Phase 3 needs the S3 key.') }, '', WAY],
   ['progress', async ($: any, w: World) => turn($, w, READY), 'Auto run stopped: a session handed off with nothing new.', WAY],
-  ['interrupted', async ($: any, w: World) => turn($, w, '', 'aborted'), 'Auto run stopped: its turn was interrupted.', WAY],
+  ['interrupted', async ($: any, w: World) => turn($, w, '', 'aborted'), 'Auto run stopped by you: its turn was interrupted.', WAY],
   ['lines', async ($: any, w: World) => { await turn($, w, 'Done.'); await turn($, w, 'Done again.') }, 'Auto run stopped: a session ended without saying why.', WAY],
   ['moved', async ($: any, w: World) => { moved(w, '/wt'); await turn($, w, READY, 'answer', () => builds(w)) }, "Auto run stopped: its session left the run's checkout.", 'Go on from /repo: /dforge:cockpit run'],
   ['owner', async ($: any, w: World) => { await answered($, 'stop'); await w.clock.advance(SETTLE) }, '', 'Auto run stopped by you. Go on: /dforge:cockpit run'],
@@ -2491,7 +2504,7 @@ for (const [kind, make, why, way] of [
     w.hasChannel = false
     await make($, w)
     // Its owner's own stop is no news to them.
-    const said = [why, kind === 'owner' ? '' : UNHEARD].filter(Boolean).join(' ')
+    const said = [why, kind === 'owner' || kind === 'interrupted' ? '' : UNHEARD].filter(Boolean).join(' ')
     expect(stopRowsOf(w)).toEqual(why === null ? [] : [[said === '' ? way : `${said}\n${way}`, way]])
     // No Continue from row in its place, and no dforge: line that says it again.
     expect(w.said().filter(text => text.startsWith('Continue from'))).toEqual([])

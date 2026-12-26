@@ -98,7 +98,8 @@ function stopped(record, now) {
   }
   // A full context: the cockpit hands it to a fresh session.
   if (record.auto === true) return { icon: 'wait', words: 'goes on in a fresh session', short: 'goes on by itself', tiny: 'goes on', look: loud('yellow'), why: stopWords(record, now) };
-  if (record.kind === 'owner') return { icon: 'wait', words: 'stopped by you', tiny: 'stopped', look: loud('gray'), why: null };
+  // Escape is a stop of the owner's as well: nobody else interrupts a turn.
+  if (record.kind === 'owner' || record.kind === 'interrupted') return { icon: 'wait', words: 'stopped by you', tiny: 'stopped', look: loud('gray'), why: record.kind === 'owner' ? null : stopWords(record, now) };
   return { icon: 'need', words: 'stopped, needs you', tiny: 'needs you', look: loud('yellow'), why: stopWords(record, now) };
 }
 
@@ -153,7 +154,8 @@ function landingOf({ plan, path, stands, deferred, land, landing }) {
   if ((deferred?.own ?? 0) > 0 && ['kept', 'landed', 'left'].includes(view.state)) {
     return { icon: 'ok', words: view.state === 'kept' ? 'finished, branch kept' : said.words, look: loud('green'), why: said.why, buttons: ['Deferred'] };
   }
-  return { ...said, say: goOnPrompt(view, builtAt(plan, path, stands)) };
+  const prompt = goOnPrompt(view, builtAt(plan, path, stands));
+  return { ...said, say: prompt === null ? null : `Say: ${prompt}` };
 }
 
 /** The plan's path where it is built, for a line that a session goes on by. */

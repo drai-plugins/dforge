@@ -955,6 +955,8 @@ const strayWords = ({ on, plan }) => (plan === null ? `its commits stand on ${br
 
 const limitName = run => LIMITS[run.limit] ?? 'usage limit';
 
+/** That a run stopped: Escape is a stop of its owner's too, for nobody else interrupts a turn. */
+const stoppedAs = run => (run.kind === 'interrupted' ? 'stopped by you' : 'stopped');
 /** Why a run stopped, in one line; a limit counts down to its reset. */
 export function stopWords(run, now) {
   if (run.kind === 'session' || run.kind === 'stuck') return run.reason;
@@ -1010,7 +1012,7 @@ export function stopRow(run, now, root) {
   if (run.kind === 'owner') return { why: '', way: 'Auto run stopped by you. Go on: /dforge:cockpit run' };
   if (run.kind === 'session') return { why: '', way: WAY };
   // A limit's countdown would be wrong a minute later.
-  const why = `Auto run stopped: ${run.kind === 'limit' ? `${limitName(run)} reached` : stopWords(run, now)}.`;
+  const why = `Auto run ${stoppedAs(run)}: ${run.kind === 'limit' ? `${limitName(run)} reached` : stopWords(run, now)}.`;
   if (run.kind === 'branch' && run.stray) return strayRow(run, why);
   if (run.kind === 'stuck') return { why, way: `First ${decideWords(run)}go on: ${KEYS}` };
   return { why, way: run.kind === 'moved' ? `Go on from ${withoutControls(root)}: /dforge:cockpit run` : WAY };
@@ -1020,7 +1022,7 @@ export function stopRow(run, now, root) {
 export function stoppedWords(run, title, now, isTerminal) {
   // A limit's countdown would be wrong a minute later.
   const why = run.kind === 'owner' ? ' by you' : `: ${cutText(run.kind === 'limit' ? `${limitName(run)} reached` : stopWords(run, now), STATUS_REASON)}`;
-  return `the auto run of "${title}" stopped${why}${isTerminal ? goOnWords(run) : ' · /dforge:cockpit shows it'}`;
+  return `the auto run of "${title}" ${stoppedAs(run)}${why}${isTerminal ? goOnWords(run) : ' · /dforge:cockpit shows it'}`;
 }
 
 /** Whether a stopped run waits for a usage limit's reset, to go on by itself. */
@@ -1051,7 +1053,7 @@ export function statusText(run, choices, now, retryAt = null, then = null, waits
   if (run.state === 'waiting') return run.waitingFor === 'you' ? TALKING : `dforge auto run waits for you: ${waitWords(run)}`;
   const follows = then === null ? '' : ` · then "${withoutControls(then)}"`;
   if (isLimitWait(run)) return `dforge auto run ${limitWaitWords(run, now).join(' · ')}`;
-  if (run.state === 'stopped') return run.kind === 'owner' ? `dforge auto run stopped by you${follows}` : `dforge auto run stopped: ${cutText(stopWords(run, now), STATUS_REASON)}${follows}${goOnWords(run)}`;
+  if (run.state === 'stopped') return run.kind === 'owner' ? `dforge auto run stopped by you${follows}` : `dforge auto run ${stoppedAs(run)}: ${cutText(stopWords(run, now), STATUS_REASON)}${follows}${goOnWords(run)}`;
   if (run.state === 'finished') return `dforge auto run finished${choices > 0 ? ` · ${choiceWords(choices)} made for you, in the report` : ''}`;
   // To the next full minute: what it says is the latest.
   if (waits !== null) return `dforge auto run waits for ${waits.what}, or until ${clockWords(Math.ceil(waits.by / 60_000) * 60_000, now)}`;
@@ -1193,7 +1195,7 @@ export function oldRunAsk(run, oldTitle, newTitle, now, files = 0) {
   const name = oldTitle === null ? run.plan : `"${withoutControls(oldTitle)}"`;
   const short = oldTitle === null ? pieceName(run.plan) : shortTitle(oldTitle);
   const next = `"${withoutControls(newTitle)}"`;
-  const state = isLive ? `is on in this session, ${sessionWords(run)}` : run.kind === 'owner' ? 'was stopped by you' : `stopped: ${stopWords(run, now).replace(/\.$/, '')}`;
+  const state = isLive ? `is on in this session, ${sessionWords(run)}` : run.kind === 'owner' ? 'was stopped by you' : `${stoppedAs(run)}: ${stopWords(run, now).replace(/\.$/, '')}`;
   const opening = `The auto run of ${name} ${state}${oldTitle === null ? '; its plan cannot be read here.' : '. Its plan stays open.'}`;
   const keeps = `${short} keeps its run${files > 0 ? ` and its ${fileWords(files)}` : ''} and goes on when you pick Auto run for it.`;
   const aside = isLive ? `Set it aside: it stops, and ${next} starts once this turn ends; ${keeps}` : `Set it aside: ${next} starts now; ${keeps}`;

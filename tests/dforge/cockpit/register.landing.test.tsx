@@ -43,7 +43,7 @@ test('landing: with an ask that is not done the branch is kept and can be landed
   expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
   put(w, REPORT, RED_REPORT, NOW + 5)
   await w.clock.advance(READ_AGAIN)
-  expect(await cardText(pane, 'plans')).toContain(`🔔 branch kept Continue ${D1}: the gate "Lint" failed`)
+  expect(await cardText(pane, 'plans')).toContain(`🔔 branch kept Say: Continue ${D1}: the gate "Lint" failed`)
   expect(await buttonsOf(pane)).toEqual([])
 })
 
@@ -163,6 +163,19 @@ test('landing: "Press again" counts for the plan it was said of, not for the one
   expect(prompts(w)).toEqual([`Close /repo/${SECOND}: merge.`])
 })
 
+test('landing: a branch that its own line keeps can be merged or go out as a pull request from its row (E3.390)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, {})
+  putLanding(w, { piece: 'prices', path: `${WORK}/prices/plan.md`, title: 'Prices', landsBy: 'keep', landing: { state: 'left', at: w.clock.now() } })
+  await w.clock.advance(READ_AGAIN)
+  expect((await rowText(pane, 'plans')).join(' ')).toContain('Prices · finished, branch kept')
+  await pressKey(pane, w, 'land-pr-prices')
+  expect(prompts(w)).toEqual([`Close /repo/${WORK}/prices/plan.md: pull request, before the push.`])
+  // The plan on show has them too.
+  put(w, `${WORK}/prices/plan.md`, LANDS('keep'))
+  await w.clock.advance(READ_AGAIN)
+  expect(await cardText(pane, 'plans')).toContain('finished, branch kept Land it')
+})
+
 test('landing: a landed row and one kept by its own line go after a day, with their files; one that says why it did not land stays', async ($, on) => {
   const { w, pane } = await landsHere($, on, {})
   const tells = (at: number) => {
@@ -235,10 +248,10 @@ test("landing: a worktree's kept plan says why in the main checkout, from its li
   put(w, `${WORKTREE}/${D1}`, lines(WT_MAIN()), NOW + 20)
   put(w, `${WORKTREE}/${REPORT}`, GAP_REPORT, NOW + 20)
   await w.clock.advance(2 * READ_AGAIN)
-  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔branchkeptContinue.claude/worktrees/export-csv/${D1}:ask2isnotdone🌳worktreeexport-csvLandit`)
+  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔branchkeptSay:Continue.claude/worktrees/export-csv/${D1}:ask2isnotdone🌳worktreeexport-csvLandit`)
   put(w, `${WORKTREE}/${REPORT}`, RED_REPORT, NOW + 21)
   await w.clock.advance(READ_AGAIN)
-  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔branchkeptContinue.claude/worktrees/export-csv/${D1}:thegate"Lint"failed🌳`)
+  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔branchkeptSay:Continue.claude/worktrees/export-csv/${D1}:thegate"Lint"failed🌳`)
   expect(await buttonsOf(pane)).toEqual([])
 })
 

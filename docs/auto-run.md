@@ -34,7 +34,7 @@ nobody at the prompt. This page is about Claude Code's terminal. In Codex a run 
 |---|---|
 | Start | Pick `Auto run` in the question after your approval, press `Auto run` in Plans, or type `/dforge:cockpit run`, with a plan's path for another plan than the one on show. The last two ask first, and name the plan, the branch, the permission mode, your uncommitted changes and how the branch lands. |
 | Stop after this turn | `Stop` (`x`), or `/cockpit stop` while it works. No further session starts, and the turn in hand ends by itself. |
-| Stop at once | Escape. |
+| Stop at once | Escape. Plans says `stopped by you`, as after `Stop`, and `Go on` takes the run up again. |
 | Go on | `Go on` (`a`), or `/dforge:cockpit run`. In the same conversation when it is still open, else in a fresh one. |
 | Forget a stopped run | `Dismiss` (`d`), or `/dforge:cockpit stop` once more. What it built stays. |
 
@@ -158,7 +158,7 @@ sends the prompt that does it, before you have read the report:
 |---|---|
 | `merge` | The branch is merged into your default branch on this machine. Nothing is pushed. |
 | `pull request` | The branch is pushed and a pull request opened. Merging it is yours: press `[ It is merged ]` afterwards. |
-| `keep` | Nothing. To look first, choose this. |
+| `keep` | Nothing. To look first, choose this; `[ Merge ]` and `[ Pull request ]` stand in its row in Plans for a day, or until you dismiss it. |
 
 **The branch is kept,** and Plans says why, unless all of this holds:
 

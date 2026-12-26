@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 606 numbers, and whoever adds or
+  test means the line here. This list holds 610 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -355,6 +355,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **E3.357** [high] A part that is planned while another is built keeps that one from landing by nothing: what is uncommitted in a design is no change in the way, for planning writes there and nobody commits it; only when the branch changes that design too, it is. — test `worktrees: an uncommitted design keeps no plan from landing, whatever planning a part wrote there; one that the branch changes too does (E3.357)`
 - **E3.347** [high] A landing that was cut off between closing its plan and the merge goes on: that line, which it writes first, is not taken for the owner's word that the plan is given up. — test `landing by itself: one that was held back behind another session's, the line of its own first step in the plan by then: it goes on once that is over (E3.347)` and `landing by itself: one that was held back behind another session's, the owner's word that they give the plan up in the plan by then: nothing more is sent (E3.347)`
 - **E3.348** [high] A plan whose landing broke off behind the Closed line that it writes first stays on show with why and its buttons, and so does one that waits for its pull request: it is over with its Landed line, or by its owner's word. — test `landing: one that broke off behind the Closed line that it writes first leaves its plan on show, with why and the buttons (E3.348)`
+- **E3.390** [middle] A branch that its plan's line keeps can be landed later without typing: its row offers Merge and Pull request. — test `landing: a branch that its own line keeps can be merged or go out as a pull request from its row (E3.390)` and `the buttons a landing has`
 
 ## Review
 
@@ -511,6 +512,9 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **G3.384** [middle] What Context says of a hand-off names the step the session is at: before the next phase once one has ended, and after this step in Verify, whichever way its skill was read. — test `dueWords: after the current phase, inside it past the second line, before Verify and in it, and on no plan`
 - **G3.390** [high] `/dforge:cockpit run <plan>` in the terminal of its owner shows that plan with the question before a run, and only Start there begins it; a background session's first prompt, with nobody there to ask, begins it at once. — test `run <plan>: in the terminal of its owner that plan comes on show with the question, and nothing starts before Start there (G3.390)` and `codex: a background session's first prompt starts its run over the line: the press that began it has met it`
 - **G3.391** [high] A press on Start never comes to nothing unseen: its row says `starting…` until the run is there, and a press that waits, is refused or is lost says so. — test `a press on Start shows starting… until the run is there, and says what it waits for when that takes long (G3.391)` and `a press on Start that was lost as dforge was loaded anew is told once, and has its button back (G3.391)`
+- **G3.392** [middle] Beside a run that stopped, the line under a hand-off names Go on, which builds on alone, ahead of Resume, which builds one session with the owner. — test `prompt: beside a run that its owner stopped the line under a hand-off names Go on, and what Resume does instead (G3.392)`
+- **G3.393** [middle] A turn that the owner ends with Escape is told as `stopped by you`, with what it ended, and by no notice. — test `Escape is told as a stop of its owner, with what it ended, and not as one that needs them (G3.393)` and `run: stopped, "its turn was interrupted", it says so, starts nothing more and can be dismissed`
+- **G3.394** [middle] A prompt that the pane has its owner send stands behind `Say:`, never as if it were the reason. — test `the line that goes on with a branch kept names the plan where it is built`
 
 ## Screens
 

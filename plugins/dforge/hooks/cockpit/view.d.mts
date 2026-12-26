@@ -153,8 +153,9 @@ export function goesWith(seen: Seen, width: number, ic?: IconsOfSet): { rows: Ru
 export function escapeKeeps(of: { hidden: readonly string[]; collapsed: readonly string[]; removals: readonly { piece: string; step: { kind: string } }[] }): string | null
 export function changedSince(before: Seen, now: Seen): string | null
 export const RESUME_LINE: string
-export function resumeRows(): Run[]
-export function promptRows(prompt: string, canResume?: boolean): Run[]
+export const GO_ON_LINE: string
+export function resumeRows(isRun?: boolean): Run[]
+export function promptRows(prompt: string, canResume?: boolean, isRun?: boolean): Run[]
 export function stopRows(why: string, way: string): Run[]
 /** By what the buttons of a sentence to say go in the place of a note's path. */
 export const SAID: string

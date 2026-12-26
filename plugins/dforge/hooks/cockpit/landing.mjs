@@ -650,7 +650,7 @@ export function landingNow(plan, report, items, before = null, answered = plan.l
 export function landingOffer(plan, report, view, items) {
   if (view?.state === 'pull request') return 'pull request';
   if (plan.landed !== null || plan.closed !== null || isLandingOn(view)) return null;
-  if (view !== null) return view.state === 'kept' || view.state === 'not landed' ? 'land' : null;
+  if (view !== null) return ['kept', 'not landed', 'left'].includes(view.state) ? 'land' : null;
   return isToLand(plan) && outcomeOf(plan, report, items)?.kind === 'land' ? 'land' : null;
 }
 
