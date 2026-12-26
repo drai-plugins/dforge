@@ -1,6 +1,6 @@
 ---
 name: judge-opus-xhigh
-description: "Read-only reviewer (Opus, xhigh): the code in Verify. Refused: dforge:judge-opus reads in its place."
+description: "Read-only reviewer (Opus, xhigh): the code in Verify, and a plan with the risk lens beside judge-fable. Refused: dforge:judge-opus reads in its place."
 model: opus
 effort: xhigh
 tools: Read, Grep, Glob, Bash

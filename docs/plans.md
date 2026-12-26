@@ -20,7 +20,7 @@ For what happens between approval and report with nobody at the prompt, see [Aut
 | Step | Skill | What happens |
 |---|---|---|
 | Talk it through, when what to build is not settled | `dforge:brainstorming` | The agent reads the code first and says plainly what it thinks. It asks in rounds, with a recommended answer to each question, and shows the ways there are, the smallest one among them. The talk ends with your numbered asks, in chat and in a short `design.md`, or with "not worth building". |
-| Plan | `dforge:planning` | One short plan: your asks, the design decisions, questions for you, phases that each end with a check of a minute at most, and for each ask how you will see that it is done. One reviewer reads the plan for missing asks, design, feasibility and checks, and for risk and screens where they apply. One judge rules on what the reviewer found. You approve once. |
+| Plan | `dforge:planning` | One short plan: your asks, the design decisions, questions for you, phases that each end with a check of a minute at most, and for each ask how you will see that it is done. One reviewer reads the plan for missing asks, design, feasibility and checks, and for risk and screens where they apply. Where the work touches security, data, money or a migration, a second one on another model reads it too, without knowing of the first. One judge rules on what they found. You approve once. |
 | Mock up | `dforge:ui` | For work with a user interface: a picture of each screen in each state, with the interactions beside it. You approve them with the plan. |
 | Build | `dforge:using-dforge` | Phase by phase: a test first where one is cheap, the simplest code that does it, a short check, then one commit with the phase's own files. |
 | Verify | `dforge:verifying` | A reviewer who did not build it reads the change against the plan, and a judge rules on the findings. What is Medium or worse is fixed, the rest is listed. The long checks run once. Each screen is driven in the running app and compared with its mockup, a second time by an agent that did not drive it. Then the report. |
@@ -125,7 +125,7 @@ A design too big for one plan is split into parts. Each part is a plan of its ow
 alone. The design's roadmap names each part's asks, the areas it changes, the parts it depends on
 and its folder.
 
-- The reviewer and the judge read the whole design once, before its first part is planned.
+- The reviewers and the judge read the whole design once, before its first part is planned.
 - A part is planned in your main checkout. It starts once every part it depends on has its report.
 - A part that starts before its parent has landed is made from the parent's branch, and lands after
   it.

@@ -12,12 +12,11 @@ Code's note on a `plan-for-review.md` is for other plans: none of it holds.
 
 ## 1. Read first
 
-**First [contract.md](../using-dforge/contract.md)**: where to look, the asks' form,
-what a `design.md` settles. If the work has one, look for a `plan.md` in the same
-folder of the other worktrees (`git worktree list`). One there: say where and stop. A
-design with a `## Roadmap` goes through the panel once, by itself, and then is planned
-one part at a time, as [parts.md](parts.md) says. Deferred items take
-[deferred.md](../handoff/deferred.md), "Planning the items".
+**First [contract.md](../using-dforge/contract.md)**. If the work has a `design.md`,
+look for a `plan.md` in the same folder of the other worktrees (`git worktree list`).
+One there: say where and stop. A design with a `## Roadmap` goes through the panel
+once, by itself, then is planned part by part ([parts.md](parts.md)). Deferred items
+take [deferred.md](../handoff/deferred.md), "Planning the items".
 
 Read the code and docs the work touches; for a game, first
 dforge:game-development-studio.
@@ -49,18 +48,19 @@ plan: `## 1. <what>`, under it `- Kind: later`, `- Why: <why>` and
 Dispatch one reviewer (`dforge:judge-fable`) with the plan's path, the owner's
 messages it comes from, word for word, and [panel.md](panel.md), naming its lenses:
 `requirements`, `design`, `feasibility`, `verification`, plus `risk` when the work
-touches security, data, money or a migration, and `ui` when it has a UI. Then one
-judge (`dforge:judge-opus`), as panel.md's "The judge" says. With no such agent:
+touches security, data, money or a migration, and `ui` when it has a UI. With `risk`
+`dforge:judge-opus-xhigh` reads too, on the same prompt, neither told of the other.
+Then one judge (`dforge:judge-opus`) rules on all. No such agent:
 [no-agents.md](no-agents.md).
 
 Until each has answered, change no file of the checkout but in `evidence/`,
 not through a shell either.
 
 Fix each confirmed finding; a fix of over a few lines goes to the judge once
-more: to the same one within five minutes of its answer, else to a fresh one with the
+more: the same one within five minutes of its answer, else a fresh one with the
 finding and the diff. A further round, of one reviewer, is only for the lenses the
 judge named or a fix that reshaped the plan. Under the title goes `**Panel:** <lenses>
-by <seat>; judge <seat>; <n> confirmed and fixed, <m> refuted`.
+by <seats>; judge <seat>; <n> confirmed and fixed, <m> refuted`.
 
 ## 4. One approval
 
