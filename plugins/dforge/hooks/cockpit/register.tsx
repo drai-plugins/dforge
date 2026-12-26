@@ -2413,6 +2413,21 @@ async function closeAt($: any, now: number): Promise<number | null> {
   return may === 'later' || running.length > 0 ? now + MINUTE_MS : now
 }
 
+// What a reply says before a tool call, the dialog's too, Claude Code shows its reader in two lines or so. So a message that asks ends its own reply, whole, and the dialog
+// comes in the next one: the turn's end is held for it, once until the owner has answered one.
+const ASK_NOW = 'dforge: that message now stands whole on the owner\'s screen. Open the host\'s question dialog for what it asks, as your next step and with no word before it, for what stands before a dialog in one reply is shown only in short: at most four questions, the weightiest, each with two to four ready answers, the recommended one first and marked so; the approval of a plan is one, `Yes, as recommended` first. Put nothing into a question that only the message says. Asks it nothing that has ready answers, or have you no such dialog, write only: The question stands above.'
+/** The message that this turn's end was held for; null once the owner has answered a dialog. */
+let askedBy: string | null = null
+
+/** What holds the end of a turn whose message asks its owner something; null where it may end. Nobody answers in a run's own turn, a landing or a turn of the cockpit's. */
+async function askInDialog($: any, answer: string): Promise<string | null> {
+  if (!isInteractive || askedBy !== null || !asksOwner(answer) || isEnding(answer) || (isRunsTurn && !hasOwnerTyped) || landingTurn() !== null) return null
+  if (ownTurn === 'wake' || ownTurn === 'handoff' || writing !== null || !(await awayNow($)).hasSkill || !(await isSwitchOn($, 'askDialog'))) return null
+  askedBy = answer
+  acted($, 'askDialog')
+  return ASK_NOW
+}
+
 /**
  * A dialog of the main agent: its owner's answer, or, when none came before the
  * prompt cache expires, a refusal that closes it and has the session hand off.
@@ -2454,6 +2469,7 @@ async function askOwner($: any, e: { agentId?: string }, next: any): Promise<any
   if (isOwners) {
     wakes = 0
     questionAt = null
+    askedBy = null
     await setAway($, { askedAt: null, isTold: false }).catch(() => undefined)
   }
   return answered
@@ -9198,12 +9214,15 @@ export const register: Register = on => {
     // A permission prompt that the owner answers with no ends the turn as an answer with no words.
     const reason = e.reason === 'answer' && e.answer.trim() === '' && hasWaited ? 'aborted' : e.reason
     let kept: Promise<void> | undefined
+    // Held to ask in a dialog, and none came: the message that asked is the turn's answer.
+    const words = e.agentId === undefined && askedBy !== null && !asksOwner(e.answer) ? askedBy : e.answer
     if (e.agentId === undefined) {
+      askedBy = null
       // What a failed turn leaves running is not listed: it is what was heard of.
       if (!isListed && e.reason !== 'answer') left = [...atWork.values()].filter(one => one.kind !== 'subagent' && !staying.has(one.id))
       isListed = false
       // Beside the rest, not ahead of it: the session's next state comes close behind.
-      kept = keepEnd($, reason, e.answer).catch(() => undefined)
+      kept = keepEnd($, reason, words).catch(() => undefined)
     }
     const completed = await next(e)
     if (e.agentId === undefined) {
@@ -9216,8 +9235,8 @@ export const register: Register = on => {
       const lands = landingTurn()
       if (lands === null) await giveMerge($).catch(() => undefined)
       const isJudged = held !== null && isLive(await readRun($, held.root).catch(() => null))
-      if (e.reason === 'answer' && saysMore(e.answer)) await passEnding($)
-      const said = sayEnd($, e.reason, e.answer, isJudged || lands !== null)
+      if (e.reason === 'answer' && saysMore(words)) await passEnding($)
+      const said = sayEnd($, e.reason, words, isJudged || lands !== null)
       const wasPressed = writing !== null
       if (writing?.isSent) heardPress($, writing, e.reason, said)
       else if (lacking !== null) later($, () => lookAgain($))
@@ -9432,6 +9451,8 @@ export const register: Register = on => {
     const answer = e.last_assistant_message ?? ''
     const block = await holdEnd($, answer).catch(() => null)
     if (block !== null) return { ...stopped, block }
+    const asks = await askInDialog($, answer).catch(() => null)
+    if (asks !== null) return { ...stopped, block: asks }
     // A `Stays:` line counts at the end of any turn, but in a live run: what the line names may be the gate that its session waits for, and it says so again where the run hands off.
     if (!isRunOn && ending?.isSettled !== false) letStay(settleLeftover(otherWork(), '', answer).kept)
     // A Background or New worktree pick of this turn: once, whatever it says.

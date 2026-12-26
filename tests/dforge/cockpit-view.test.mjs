@@ -1085,7 +1085,7 @@ test('before the first reply the settings make no figure of the window or its co
 
 test('the settings count the switches that are on', () => {
   const count = stored => settingsAt(stored)({ width: 56 }).map(text).find(row => row.startsWith('Automatic'));
-  assert.deepEqual([{}, { keepWarm: false }, { fetch: true }].map(one => /\d+ of \d+ on/.exec(count(one))[0]), ['10 of 11 on', '9 of 11 on', '11 of 11 on']);
+  assert.deepEqual([{}, { keepWarm: false }, { fetch: true }].map(one => /\d+ of \d+ on/.exec(count(one))[0]), ['11 of 12 on', '10 of 12 on', '12 of 12 on']);
 });
 
 test('the question opens on Cancel, on Go on here, or on Back when it is refused', () => {

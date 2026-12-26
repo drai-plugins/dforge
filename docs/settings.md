@@ -49,6 +49,7 @@ This is what happens when you turn one off:
 | Hand off by the budget and 10% | It is not told to stop inside a phase. |
 | Offer a handoff without a plan | A session on no plan hears nothing, and Context has no `Hand off`. |
 | Keep the cache warm | No [wake-up](cockpit.md#long-waits) while work runs in the background. |
+| Ask in a dialog | A question stands in the message's text alone, and you type the answer. |
 | Hand off when you are away | A question stands until you answer it. |
 | Carry on by itself | An auto run stops at a usage limit, an API error or a full context, and waits for `Go on`. One that waits already stops for good, and says so. |
 | Defer what only you can do | An auto run stops at the first step that only you can settle, and names it. |

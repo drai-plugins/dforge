@@ -521,6 +521,45 @@ test('wake-up: no budget reminder in its turn, and the reminder in the next one'
   expect(w.said()).toEqual([remind('560k', '500k', `"${CSV}"`)])
 })
 
+const ASK_NOW = 'dforge: that message now stands whole on the owner\'s screen. Open the host\'s question dialog for what it asks, as your next step and with no word before it, for what stands before a dialog in one reply is shown only in short: at most four questions, the weightiest, each with two to four ready answers, the recommended one first and marked so; the approval of a plan is one, `Yes, as recommended` first. Put nothing into a question that only the message says. Asks it nothing that has ready answers, or have you no such dialog, write only: The question stands above.'
+
+test('ask: a message that asks its owner ends whole, and is held once to open the dialog; an answer frees the next round (B3.369)', async ($, on) => {
+  const w = await working($, on)
+  const asks = 'Two ways lead there, and the first is smaller. Shall I build it?'
+  expect(await stopsWith($, [], 'It is built, and all tests pass.')).toBe(undefined)
+  expect(await stopsWith($, [], 'The text of `Are you sure?` is changed.')).toBe(undefined)
+  expect(await stopsWith($, [], asks)).toBe(ASK_NOW)
+  expect(await stopsWith($, [], 'The question stands above. Or not?')).toBe(undefined)
+  await opens($, w)
+  w.answer({ answers: { x: 'Yes' } })
+  await w.clock.advance(0)
+  expect(await stopsWith($, [], 'And under which name?')).toBe(ASK_NOW)
+})
+
+test('ask: where the dialog does not come, the message that asked is the answer: its question stands, and the owner who is away gets the handoff (B3.369)', LONG, async ($, on) => {
+  const w = await runSession($, on, { ttl: '1h', life: 15 })
+  await usesSkill($)
+  await mainStep($)
+  expect(await stopsWith($, [], 'Comma or semicolon?')).toBe(ASK_NOW)
+  await endsWith($, 'The question stands above.')
+  await w.clock.advance(5 * MINUTE)
+  expect(wakeUps(w)).toEqual([awayWords(5)])
+})
+
+for (const [name, given, isInteractive] of [
+  ['no dforge skill was used', { skill: null }, true],
+  ['the switch is off', { options: { askDialog: false } }, true],
+  ['nobody is at the prompt', {}, false],
+] as const) {
+  test(`ask: a question stands in the text alone where ${name} (B3.369)`, async ($, on) => {
+    world(on, { ttl: '1h', ...given } as any)
+    await start($, 'terminal', isInteractive)
+    if (!('skill' in given)) await usesSkill($)
+    await mainStep($)
+    expect(await stopsWith($, [], 'Shall I build it?')).toBe(undefined)
+  })
+}
+
 test('away, dialog: closed ten minutes before the cache expires, with the words the skill knows', async ($, on) => {
   const w = await working($, on)
   const call = await opens($, w)

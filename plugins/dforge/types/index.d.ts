@@ -159,6 +159,7 @@ export type CockpitOptions = {
   offerHandoff: boolean
   /** Whether an idle session is woken before its prompt cache expires, and hands off where its question stays open. */
   keepWarm: boolean
+  askDialog: boolean
   away: boolean
   /** Whether a run goes on by itself after a limit, an error or a full context, defers what only its owner can do, and lands its branch. */
   carryOn: boolean

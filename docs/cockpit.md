@@ -139,6 +139,15 @@ is, however full it is.
 With `Open at start` on `Always` the pane opens when the app's window joins the session, with
 `With a plan` when there is one, and not again after you closed it.
 
+## Questions in a dialog
+
+What a message of dforge asks you opens in Claude Code's question dialog, under the message, with the
+recommended answer first: pick one, or type your own. It comes as a step of its own because Claude
+Code shows what stands before a dialog in the same reply only in short, so you would not see the
+findings that the question rests on. An auto run opens none, and neither does a conversation that
+used no dforge skill. `Ask in a dialog` under [Settings](settings.md#what-dforge-does-by-itself)
+turns it off.
+
 ## Long waits
 
 An hour without a request costs a session its prompt cache, and the next turn pays for writing the

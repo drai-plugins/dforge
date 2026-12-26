@@ -92,7 +92,7 @@ in the background, but what the message names: `Stays: <its id> — <why>`. A cl
 report, every asked row done and checked, no gate failed or still `on CI`, closes the
 plan by itself, or once its branch has landed. For a plan built on a `dforge/…`
 branch, ask in the message's text, above `## Next`, how its branch lands: a merge, a
-pull request or leaving it; never in a dialog, which takes the message's place, and
+pull request or leaving it; not in a dialog of the same reply, which takes its place, and
 with the one of `**Lands by:**` recommended. An auto run asks nothing and lands
 nothing: the cockpit lands the branch after the report, by that line. On their
 answer, read dforge:planning's worktree.md and take the steps of "Close it" yourself:

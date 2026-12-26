@@ -66,7 +66,8 @@ That is yours to choose, and each way has a cost:
 ## Approving a plan
 
 The agent gives you the plan's path and, in short, your asks, the main decisions and the questions.
-A plain yes approves the plan, takes the recommended answer to each question, and approves every
+In Claude Code its question dialog then opens under that message, the
+recommended answer first. A plain yes approves the plan, takes the recommended answer to each question, and approves every
 command listed under Approvals. Name the ones you want otherwise.
 
 **How the branch lands** is one of the questions of every plan in Git: `merge` into your default

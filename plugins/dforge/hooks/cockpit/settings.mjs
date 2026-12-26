@@ -34,6 +34,7 @@ export const MECHANISMS = Object.freeze([
       { key: 'handOffInside', name: ({ second }) => (second === null ? 'Hand off inside a phase' : `Hand off by ${second}`), when: ({ second, noSecond }) => (second === null ? noSecond : 'in the middle of a phase, with a note') },
       { key: 'offerHandoff', name: () => 'Offer a handoff without a plan', when: ({ first }) => `a talk or art session past ${first}` },
       { key: 'keepWarm', name: () => 'Keep the cache warm', when: () => 'idle 50 min with work running, 3 at most' },
+      { key: 'askDialog', name: () => 'Ask in a dialog', when: () => 'a question opens under its message' },
       { key: 'away', name: () => 'Hand off when you are away', when: () => 'a question open for 50 min' },
     ],
   },
