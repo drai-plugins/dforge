@@ -2516,8 +2516,8 @@ export function gitSays(w: World, answers: GitAnswers = {}) {
 }
 
 /** A landed plan whose worktree is still there; the session in the main checkout, its pane up. */
-export async function removable($: any, on: any, answers: GitAnswers = {}, os: Record<string, string> = { OS: 'Windows_NT' }) {
-  const w = await runSession($, on, { files: { [D1]: LANDED(UNMARKED) }, env: { HOME, CLAUDE_CONFIG_DIR: '', ...os } })
+export async function removable($: any, on: any, answers: GitAnswers = {}, os: Record<string, string> = { OS: 'Windows_NT' }, given: Given = {}) {
+  const w = await runSession($, on, { files: { [D1]: LANDED(UNMARKED) }, env: { HOME, CLAUDE_CONFIG_DIR: '', ...os }, ...given })
   placedAt(w, '/repo')
   for (const dir of ['/repo/.claude', '/repo/.claude/worktrees', RM_FOLDER, `${RM_FOLDER}/node_modules`]) w.dirs.add(dir)
   w.files[`${RM_FOLDER}/README.md`] = { text: 'x', mtimeMs: NOW }

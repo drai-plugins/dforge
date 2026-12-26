@@ -1211,8 +1211,8 @@ for (const [name, words, act] of [
     return w.clock.advance(READ_AGAIN)
   }],
   ['tracked changes', 'the main checkout has 4 uncommitted changes: modified-0, modified-1, added-0, and 1 more.', (w: World) => void (w.status = status({ modified: 2, added: 1, deleted: 1, untracked: 3 }, 0))],
-  ['a build in hand', 'the main checkout has a build in hand: "Other plan".', (w: World) => void (w.files[`/repo/${SECOND}`] = { text: BUILT_OTHER, mtimeMs: NOW + 5 })],
-  ['an auto run there, of a session of an older dforge', 'the main checkout has a build in hand: "Other plan".', (w: World) => {
+  ['a build in hand', 'the main checkout has a build in hand: "Other plan": finish or close it first.', (w: World) => void (w.files[`/repo/${SECOND}`] = { text: BUILT_OTHER, mtimeMs: NOW + 5 })],
+  ['an auto run there, of a session of an older dforge', 'the main checkout has a build in hand: "Other plan": finish or close it first.', (w: World) => {
     w.files[`/repo/${SECOND}`] = { text: OTHER('Other plan'), mtimeMs: NOW + 5 }
     w.stored.runs = { '/repo': { ...LIVE_THERE, stampedAt: w.clock.now() } }
   }],
@@ -1304,11 +1304,11 @@ test('worktrees: a second press on Merge or Pull request while the first is at w
   answer()
   await Promise.all(presses)
   await w.clock.advance(0)
-  expect([closes(w), await buttonsOf(pane)]).toEqual([[LAND('merge')], ['Merge', 'Pull request']])
-  // Its prompt is in, its turn has made no request yet.
+  expect([closes(w), await buttonsOf(pane)]).toEqual([[LAND('merge')], ['Stop']])
+  // Its prompt is in, its turn has made no request yet: there is still nothing to press twice.
   await says($, w, 'busy')
-  await pressKey(pane, w, 'land-merge')
-  expect([closes(w).length, await cardText(pane, 'plans')]).toEqual([1, expect.stringContaining('× Not landed: this session is still working.')])
+  await w.clock.advance(5000)
+  expect([closes(w).length, await buttonsOf(pane)]).toEqual([1, ['Stop']])
 })
 
 test("worktrees: two presses at once over another session's claim are one: refused, and nothing is taken over (G3.46)", async ($, on) => {
@@ -1519,6 +1519,7 @@ test("worktrees: what the build and a landing do to a plan's two copies refuses 
   // The landing wrote the pull request's line here, an hour later, and took its own lines out of the live plan.
   put(w, `/repo/${D1}`, copy.replace('**Branch:**', '**Pull request:** https://github.com/acme/orders/pull/7\n**Branch:**'), NOW + 60 * MINUTE)
   put(w, `${WORKTREE}/${D1}`, w.files[`${WORKTREE}/${D1}`]!.text.replace(/\*\*(?:Branch|Worktree):\*\* [^\n]*\n/g, ''), NOW + 60 * MINUTE)
+  await turn($, w, 'Its pull request is open.')
   await w.clock.advance(5000)
   await pressKey(pane, w, 'land-merged')
   expect(prompts(w)).toEqual([LAND('merge'), LAND('pull request, merged')])
@@ -1606,6 +1607,7 @@ test('worktrees: a pull request opened and pushed shows It is merged; a failed p
   expect(await wtRows(pane)).toEqual(['🔀 branch pushed', 'open its pull request'])
   await pressKey(pane, w, 'land-merged')
   expect(prompts(w)).toEqual([LAND('pull request, merged')])
+  await turn($, w, 'It is not merged there yet.')
   w.git = 'origin/dforge/export-csv\tgone\n'
   await w.clock.advance(5000)
   expect(await buttonsOf(pane)).toEqual(['It is merged'])
@@ -1811,6 +1813,20 @@ test('worktrees: a stopped session that never lets go of the folder is told afte
   await w.clock.advance(SETTLE)
   expect(await cardText(pane, 'repo')).toContain('In use: a terminal or a program stands in the folder, or has a file of it open. Close it, then Retry.')
   expect(gits(w)).toEqual(Array(10).fill(move))
+})
+
+test('worktrees: a folder that this session was started in and left is held by its own process, and the row says so (G3.397)', async ($, on) => {
+  let isIn = true
+  const there = detect({ root: RM_FOLDER, mainRoot: '/repo', branch: RM_BRANCH })
+  const { w, pane } = await removable($, on, { 'worktree move': { exitCode: 1, stderr: `fatal: failed to move '${RM_FOLDER}': Permission denied` } }, { OS: 'Windows_NT' }, { files: { [D1]: LANDED(UNMARKED), [`${RM_FOLDER.slice(6)}/.git`]: 'gitdir: x' }, sessionRoot: RM_FOLDER, detect: (at: string) => (isIn && at.includes('worktrees') ? there : detect({ mainRoot: '/repo' })) })
+  // Leave: the session stands in the main checkout again.
+  isIn = false
+  w.sessionRoot = '/repo'
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, `remove-${RM_PIECE}`)
+  await pressKey(pane, w, 'remove')
+  expect(await cardText(pane, 'repo')).toContain('In use: this session was started there. End it, and remove the folder from a new one.')
+  expect((await buttonsOf(pane)).includes('Retry')).toBe(false)
 })
 
 test('worktrees: with untracked or changed files the second button is Force remove, and git is told --force', async ($, on) => {

@@ -1089,8 +1089,8 @@ function removalRows(removals, width, ic) {
       const { rows: list, button: label } = goesWith(step.seen, width, ic);
       rows.push(head, ...(step.changed ? saidRows('▲ ', loud('yellow'), `Changed since you looked: ${step.changed}`, width) : []), ...list, endKeys([label, 'Keep it'], width));
     } else if (step.kind === 'held') {
-      const words = step.session ? `In use: session ${step.session} stands in it. Leave it there, or close it, then Retry.` : 'In use: a terminal or a program stands in the folder, or has a file of it open. Close it, then Retry.';
-      rows.push(head, ...saidRows('▲ ', loud('yellow'), words, width), endKeys(['Retry', 'Keep it'], width));
+      const words = step.isOwn ? 'In use: this session was started there. End it, and remove the folder from a new one.' : step.session ? `In use: session ${step.session} stands in it. Leave it there, or close it, then Retry.` : 'In use: a terminal or a program stands in the folder, or has a file of it open. Close it, then Retry.';
+      rows.push(head, ...saidRows('▲ ', loud('yellow'), words, width), endKeys(step.isOwn ? ['Keep it'] : ['Retry', 'Keep it'], width));
     } else if (step.kind === 'failed') rows.push(head, ...saidRows('× ', loud('red'), `Not removed: ${step.words}`, width), endKeys(['Retry', 'Keep it'], width));
     else if (step.kind === 'kept') {
       const gone = step.left ? saidRows('▲ ', loud('yellow'), `${piece} is half removed: ${step.left}`, width) : saidRows('✓ ', loud('green'), `${piece} removed`, width);

@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 610 numbers, and whoever adds or
+  test means the line here. This list holds 613 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -515,6 +515,9 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **G3.392** [middle] Beside a run that stopped, the line under a hand-off names Go on, which builds on alone, ahead of Resume, which builds one session with the owner. — test `prompt: beside a run that its owner stopped the line under a hand-off names Go on, and what Resume does instead (G3.392)`
 - **G3.393** [middle] A turn that the owner ends with Escape is told as `stopped by you`, with what it ended, and by no notice. — test `Escape is told as a stop of its owner, with what it ended, and not as one that needs them (G3.393)` and `run: stopped, "its turn was interrupted", it says so, starts nothing more and can be dismissed`
 - **G3.394** [middle] A prompt that the pane has its owner send stands behind `Say:`, never as if it were the reason. — test `the line that goes on with a branch kept names the plan where it is built`
+- **G3.395** [high] While a landing that its owner began is in hand, its row says so with Stop alone, and once it has landed a row says into which branch. — test `landing: from a press on Merge to the end of its turn the row says that it lands, with Stop alone, and then that it is merged (G3.395)` and `landing: Stop in the row of a pressed landing stops that landing, and the branch is kept (G3.395)`
+- **G3.396** [middle] A press refused for a build in hand names the way out, with one row of that plan's title, and the refusal goes once its reason does. — test `landing: a refusal for a build in hand names the way out of it in one row of title, and goes once that build does (G3.396)`
+- **G3.397** [middle] A worktree that cannot be removed because this very session was started in it says so, and offers no Retry. — test `worktrees: a folder that this session was started in and left is held by its own process, and the row says so (G3.397)`
 
 ## Screens
 

@@ -93,6 +93,9 @@ export type Report =
 export type CockpitView = 'cards' | 'settings' | 'reset' | 'icons' | 'automatic' | 'run'
 
 /** The auto run's question: start on a plan, or go on with a stopped run, or why neither can be. */
+/** The landing that this session carries out by a press or a typed line, while its turn is on. */
+export type CockpitClosing = { piece: string; by: 'merge' | 'pull request'; into: string }
+
 export type CockpitAsk = {
   plan: string
   /** The checkout it was asked about. */
@@ -555,7 +558,8 @@ export type CockpitRemoval = {
     | { kind: 'reading' }
     | { kind: 'removing'; size?: number | null }
     | { kind: 'seen'; seen: CockpitSeen; changed: string | null }
-    | { kind: 'held'; session: string | null }
+    // `isOwn`: this very process was started in the folder, and holds it to its end.
+    | { kind: 'held'; session: string | null; isOwn?: true }
     | { kind: 'failed'; words: string }
     /** The worktree is gone: `why` its branch is not, null once it is; `left`: git's words where half of the folder stayed, and what to do. */
     | { kind: 'kept'; why: string | null; left?: string }
@@ -660,6 +664,7 @@ declare module 'claude-code' {
       /** A start that waits for `mode` to end. */
       starts: { plan: string; mode: string } | null
       starting: string | null
+      closing: CockpitClosing | null
       /** The other session that works on the phase marked in the plan on show, by its short id. */
       worker: { plan: string; id: string } | null
       aside: Record<string, CockpitRun>

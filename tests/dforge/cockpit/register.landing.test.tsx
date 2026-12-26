@@ -51,14 +51,17 @@ test('landing: each press for a plan of the main checkout sends its Close, and a
   const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
   putLanding(w)
   await pressKey(pane, w, 'land-merge')
+  await turn($, w, 'Nothing has landed yet.')
   await pressKey(pane, w, 'land-pr')
   expect(prompts(w)).toEqual([CLOSE_HERE('merge'), CLOSE_HERE('pull request, before the push')])
   put(w, D1, PR_OPEN(LANDS('pull request')), NOW + 5)
+  await turn($, w, 'Nothing has landed yet.')
   await w.clock.advance(READ_AGAIN)
   expect(await rowText(pane, 'plans')).toContain('🔀 pull request open')
   expect(await buttonsOf(pane)).toEqual(['It is merged'])
   await pressKey(pane, w, 'land-merged')
   expect(prompts(w).at(-1)).toBe(CLOSE_HERE('pull request, merged'))
+  await turn($, w, 'Nothing has landed yet.')
   expect(w.clears).toBe(0)
   // Closed on the remote without a merge: with its line taken out the plan is where its report left it.
   put(w, D1, LANDS('pull request'), NOW + 6)
@@ -77,7 +80,7 @@ test('landing: a press is refused by a live run, a build in hand and another lan
   setPicked(w, { '/repo': D1 })
   put(w, SECOND, ON(HERE, BUILT_OTHER), NOW + 5)
   await pressKey(pane, w, 'land-merge')
-  expect(await cardText(pane, 'plans')).toContain('× Not landed: this checkout has a build in hand: "Other plan".')
+  expect(await cardText(pane, 'plans')).toContain('× Not landed: this checkout has a build in hand: "Other plan": finish or close it first.')
   delete w.files[`/repo/${SECOND}`]
   const theirs = THEIRS(w, 60_000)
   put(w, MERGE_CLAIM, claimText(theirs.session, theirs.at), theirs.at)
@@ -88,6 +91,55 @@ test('landing: a press is refused by a live run, a build in hand and another lan
   await pressKey(pane, w, 'land-merge')
   expect(await cardText(pane, 'plans')).toContain('is on. Stop it first.')
   expect([prompts(w), w.clears]).toEqual([[], 0])
+})
+
+test('landing: from a press on Merge to the end of its turn the row says that it lands, with Stop alone, and then that it is merged (G3.395)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  const goes = async () => {
+    await pressKey(pane, w, 'land-merge')
+    await says($, w, 'busy')
+    await mainStep($)
+    await w.clock.advance(READ_AGAIN)
+  }
+  await goes()
+  expect([/landing +(· )?merge into main/.test(await cardText(pane, 'plans')), await buttonsOf(pane)]).toEqual([true, ['Stop']])
+  // A turn that ends with nothing landed gives the two ways back.
+  await turnEnd($, { ...TURN, answer: 'Shall I commit src/a.ts first?' })
+  await says($, w, 'idle')
+  await w.clock.advance(READ_AGAIN)
+  expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
+  await goes()
+  expect([prompts(w).length, await buttonsOf(pane)]).toEqual([2, ['Stop']])
+  putLanded(w)
+  await turnEnd($, { ...TURN, answer: 'Landed: def5678' })
+  await says($, w, 'idle')
+  await w.clock.advance(2 * READ_AGAIN)
+  expect((await rowText(pane, 'plans')).join(' ')).toContain('✅ Export orders to CSV · merged into main')
+  expect(await buttonsOf(pane)).toEqual(['Dismiss'])
+})
+
+test('landing: Stop in the row of a pressed landing stops that landing, and the branch is kept (G3.395)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  await pressKey(pane, w, 'land-merge')
+  await says($, w, 'busy')
+  await mainStep($)
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, 'run-stop')
+  expect([w.logs.at(-1), claimOf(w), await buttonsOf(pane)]).toEqual([`${STOPPED} This session still finishes its turn.`, null, ['Merge', 'Pull request']])
+})
+
+test('landing: a refusal for a build in hand names the way out of it in one row of title, and goes once that build does (G3.396)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  setPicked(w, { '/repo': D1 })
+  const long = 'Rework the importer so that large uploads stream to the queue in batches'
+  put(w, SECOND, ON(HERE, BUILT_OTHER).replace('# Other plan', `# ${long}`), NOW + 5)
+  await pressKey(pane, w, 'land-merge')
+  expect(await cardText(pane, 'plans')).toContain(`× Not landed: this checkout has a build in hand: "${long.slice(0, 43)}…": finish or close it first.`)
+  await w.clock.advance(20_000)
+  expect(await cardText(pane, 'plans')).toContain('× Not landed')
+  delete w.files[`/repo/${SECOND}`]
+  await w.clock.advance(20_000)
+  expect([(await cardText(pane, 'plans')).includes('Not landed'), prompts(w)]).toEqual([false, []])
 })
 
 test("landing: a plan of this checkout keeps its buttons while another branch is out, and the prompt names the plan's", async ($, on) => {
@@ -119,6 +171,7 @@ test("landing: a kept plan's row stands beside the next one's, on another branch
   await w.clock.advance(READ_AGAIN)
   await pressKey(pane, w, `land-pr-${CSV_PIECE}`)
   expect(prompts(w)).toEqual([`${CLOSE_HERE('pull request, before the push')}\n${GO_THERE(HERE)}`])
+  await turn($, w, 'Nothing has landed yet.')
   await pressKey(pane, w, `run-dismiss-${CSV_PIECE}`)
   expect(await hasKeptRow(pane)).toBe(false)
   expect(landingRecord(w).landing.isDismissed).toBe(true)
@@ -141,6 +194,9 @@ test("landing: a press on another plan's row says so in that row alone, and a pr
   await Promise.all(presses)
   await w.clock.advance(0)
   expect(closes(w)).toEqual([`Close /repo/${WORK}/import/plan.md: merge.`])
+  // The one that lands has none while it does.
+  expect([(await rowText(pane, 'plans')).join(' ').includes('Import · landing: merge into '), (await buttonsOf(pane)).length]).toEqual([true, 3])
+  await turn($, w, 'Nothing has landed yet.')
   expect((await buttonsOf(pane)).length).toBe(6)
 })
 
@@ -170,6 +226,7 @@ test('landing: a branch that its own line keeps can be merged or go out as a pul
   expect((await rowText(pane, 'plans')).join(' ')).toContain('Prices · finished, branch kept')
   await pressKey(pane, w, 'land-pr-prices')
   expect(prompts(w)).toEqual([`Close /repo/${WORK}/prices/plan.md: pull request, before the push.`])
+  await turn($, w, 'Nothing has landed yet.')
   // The plan on show has them too.
   put(w, `${WORK}/prices/plan.md`, LANDS('keep'))
   await w.clock.advance(READ_AGAIN)
@@ -1594,6 +1651,7 @@ test('landing: one that broke off behind the Closed line that it writes first le
   expect(await buttonsOf(pane)).toEqual(expect.arrayContaining(['Merge', 'Pull request']))
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w).at(-1)).toBe(CLOSE_HERE('merge'))
+  await turn($, w, 'Nothing has landed yet.')
   // Its pull request, once it is open, waits for It is merged as any other.
   put(w, D1, CLOSED_FIRST(PR_OPEN(LANDS('pull request'))), NOW + 9000)
   await w.clock.advance(READ_AGAIN)
@@ -1734,6 +1792,7 @@ test('landing: a pressed Pull request that could not be opened: the card says wh
   putLanding(w, { landsBy: 'pull request' })
   await pressKey(pane, w, 'land-pr')
   put(w, D1, PR_OPEN(LANDS('pull request')).replace('/pull/7', `/pull/new/${HERE}`), NOW + 5)
+  await turn($, w, 'Nothing has landed yet.')
   await w.clock.advance(READ_AGAIN)
   expect([await rowText(pane, 'plans'), await buttonsOf(pane)]).toEqual([expect.arrayContaining(['🔀 branch pushed', '   open its pull request']), ['It is merged']])
   expect(told(w)).toEqual({ state: 'pull request', isUnopened: true })
@@ -1750,7 +1809,7 @@ test('landing by itself: why it did not land is the row\'s, and the plan has its
   const pane = await paneOf($)
   await w.clock.advance(READ_AGAIN)
   // The prompt that goes on holds the reason, which stands there once.
-  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔notlandedContinue${D1}:${why}Landit`.replace(/\s/g, ''))
+  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔notlandedSay:Continue${D1}:${why}Landit`.replace(/\s/g, ''))
   expect(await headline(pane, 'plans')).toBe('not landed')
   expect(await buttonsOf(pane)).toEqual(expect.arrayContaining(['Merge', 'Pull request']))
 })

@@ -103,19 +103,25 @@ main checkout. A press is your word on the report as it stands.
   then `Merge` and `Pull request` are there again. So they are when a landing broke off half way, with the
   reason beside them.
 
+From the press to the end of that turn the plan's row says `landing · merge into main` with a `Stop`. When
+the turn ends with nothing landed the buttons are back; a branch that landed has its own row for a day.
+
 Before it lands anything the session looks at the branch, and asks you about what Plans has not told you,
 such as code committed after the report.
 
 A press is refused, with the reason under the buttons,
 
 - while this session works, holds text you have not sent, or runs an auto run;
-- while the main checkout is not on its default branch, has a build in hand, or has uncommitted
+- while the main checkout is not on its default branch, has a build in hand (finish or close it first),
+  or has uncommitted
   changes in tracked files, but for the lines that dforge itself wrote into a plan;
 - while another session lands a plan into the same main checkout. Press again to land all the same.
   A session that has not been heard of for ten minutes is taken for gone, and the next one is told to
   look first for a landing half done;
 - once, when you wrote into the main checkout's copy of the plan while the worktree built it. The
   landing takes that copy away, so Plans names your words first.
+
+The first two reasons go by themselves, within half a minute after they no longer hold.
 
 The conversation is cleared first only when its context is over 75% of the
 [handoff budget](settings.md#the-handoff-budget).
@@ -153,7 +159,8 @@ first press back.
 - **The branch goes too** when Git says that your default branch, here or on the remote as last
   fetched, has its commits. Else it stays, also after a squash merge, and you get the command to
   delete it.
-- **When a session or a program still stands in the folder,** Repo says so and removes nothing. On
+- **When a session or a program still stands in the folder,** Repo says so and removes nothing.
+  A session that was started there holds it to its end, also after `Leave`: remove it from a new one. On
   Linux and macOS a terminal standing in it is not seen. There nothing is removed when the sessions
   cannot be listed.
 - **On Windows** Git leaves junctions, such as those that `pnpm` makes, with the folders around them.
