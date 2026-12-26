@@ -349,7 +349,8 @@ test('background: Where and run <plan> — the command refuses as the pick does,
   expect(w.bgCalls.length).toBe(1)
   w.agentsList = []
   expect(await answered($, `run ${FOLDER}/2026-12-11-nothing.md`)).toBe(`Auto run not started: ${FOLDER}/2026-12-11-nothing.md cannot be read.`)
-  expect(await answered($, 'run notes.md')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | deferred]')
+  expect(await answered($, 'run notes.md')).toBe('Auto run not started: no plan here is named "notes.md". /dforge:cockpit run <plan> takes its path or its folder\'s name.')
+  expect(await answered($, 'run docs/notes.md')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | deferred]')
   await w.clock.advance(SETTLE)
   expect([w.clears, runsOf(w)]).toEqual([0, {}])
 })
@@ -531,10 +532,12 @@ for (const [layout, first] of [['work', PIECE_PLAN], ['plans', D1]] as const) {
     const second = `${WORK}/2026-12-18-0900-second/plan.md`
     const w = await runSession($, on, { files: { [first]: { text: ON(HERE, PLAN_TEXT), mtimeMs: NOW - 9000 }, [second]: { text: OTHER('Second piece').replace(' (done)', ''), mtimeMs: NOW - 1000 } } })
     const why = `Auto run not started: ${IN_THE_WAY(CSV)}`
-    expect(await answered($, 'run')).toBe(why)
+    expect(await answered($, `run ${second}`)).toBe(why)
     await $.command.run(run())
     await w.clock.advance(1000)
     const pane = await paneOf($)
+    // The branch's own plan stands first.
+    await pane.press({ key: 'plan-next' })
     expect((await rowText(pane, 'plans'))[0]).toBe('Second piece')
     await pane.press({ key: 'run-ask' })
     expect(w.logs.at(-1)).toBe(why)

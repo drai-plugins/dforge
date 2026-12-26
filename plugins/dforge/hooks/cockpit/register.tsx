@@ -30,7 +30,7 @@ import type { Fetch, FileStat, Track } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
-import { EARLIER, NUDGE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, backgroundWords, cannotBuild, cannotRun, checkQuestion, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
+import { EARLIER, NUDGE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, backgroundWords, cannotBuild, cannotRun, checkQuestion, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
 import type { QuestionFacts, Stop } from './run.mjs'
 import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, differWords, effectiveBudget, escapeStep, givenOptions, handoffLines, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
 import type { CardKey, Safety, Switch } from './settings.mjs'
@@ -2932,10 +2932,14 @@ function glanceOrBroken(facts: GlanceFacts) {
   }
 }
 
+const holdsDraft = async ($: any): Promise<boolean> => ((await $.prompt.read().catch(() => null))?.text ?? '').trim() !== ''
+
 /** The card's one button, which does what the pane's does; what takes more than a press opens the whole view. */
 async function pressCard($: any, label: string, due: Resumed | undefined): Promise<void> {
   if (label === 'Resume') return pressHandoff($, label, due)
   if (label === 'Hand off') return onHand($)
+  // With words in the input the host gives no whole window but some rows over it, which would hide the most of what is asked.
+  if (label !== 'Stop' && room?.isFullscreen === true && (await holdsDraft($))) return say($, 'Cockpit not opened: the input holds text you have not sent. Send or clear it first.')
   if (label === 'Auto run' || label === 'Go on' || label === 'Stop') return pressRun($, label, true)
   if (label === 'Open') {
     await showView($, 'cards')
@@ -3240,7 +3244,8 @@ const BUTTONS: Record<string, { key: string; hotkey?: string; inWhole?: string }
   Show: { key: 'deferred', hotkey: 'f' },
   Pick: { key: 'pick' },
   'Plan them': { key: 'deferred-plan' },
-  'Close list': { key: 'deferred-close', hotkey: 'f' },
+  // Over the whole window no plugin hears a key that no button has: there it is the one that steps back.
+  'Close list': { key: 'deferred-close', hotkey: 'f', inWhole: 'b' },
   Plan: { key: 'plan' },
 }
 const DEFERRED_BUTTONS = ['Deferred', 'Show', 'Pick', 'Plan them', 'Close list']
@@ -3264,7 +3269,8 @@ function drawRow(table: any, key: string, row: Run[], onPress: (label: string, a
         </Button>
       )
     }
-    return <Button key={own} label={label} hotkey={one.at === undefined ? hotkey : undefined} onPress={() => table.answers(() => onPress(label, at))} />
+    const isBack = table.isWhole && inWhole !== hotkey
+    return <Button key={own} label={label} hotkey={isBack ? inWhole : one.at === undefined ? hotkey : undefined} onPress={() => table.answers(() => onPress(label, at))} />
   }
   if (table.isDesktop) return appRow(table, key, row, drawButton)
   if (!row.some(one => one.button !== undefined)) {
@@ -5257,6 +5263,15 @@ async function sendBack($: any, e: unknown): Promise<{ deny: string } | null> {
 }
 
 const NOT_HERE: QuestionFacts = { path: '', stands: 'here', worktree: null, branch: null, approved: '', isClosed: false, hasReport: false, building: [], blocker: null, liveElsewhere: null, aside: false, isLinked: false }
+
+/** The plan of this checkout by its folder's name, with its date or, where only one has it, without; null for none. */
+async function planNamed($: any, name: string): Promise<string | null> {
+  const at = await currentRoot($)
+  const { found } = await plansIn($, at, (await listPieces($, at, true)).listings)
+  const paths = found.map(one => one.path)
+  const by = (of: (path: string) => string) => paths.filter(path => of(path).toLowerCase() === name.toLowerCase())
+  return [by(pieceName), by(path => pieceName(path).replace(/^\d{4}-\d\d-\d\d(?:-\d{4})?-/, ''))].find(list => list.length === 1)?.[0] ?? null
+}
 
 /** A plan by its path as it was written, and the folder of the other checkout it belongs to, null for this one's, by a link too; null for no plan's path. */
 async function planHere($: any, written: string): Promise<{ plan: string; folder: string | null } | null> {
@@ -9893,7 +9908,10 @@ export const register: Register = on => {
     if (args === 'stop') return { text: await stopRun($, undefined, e.command === COMMAND) }
     if (args === 'resume') return { text: await askResume($).catch((error: unknown) => `Not resumed: ${whyNot(error)}`) }
     if (args === 'deferred') return { text: await askDeferred($) }
-    const written = runPlanOf(args)
+    const name = runNameOf(args)
+    const named = name === null ? null : await planNamed($, name).catch(() => null)
+    if (name !== null && named === null) return { text: `Auto run not started: no plan here is named "${name}". /${e.command} run <plan> takes its path or its folder's name.` }
+    const written = named ?? runPlanOf(args)
     // A plan a worktree of this main checkout builds, and no session there: its background session starts.
     const inBackground = typeof written === 'string' ? await backgroundRun($, written).catch(() => null) : null
     if (inBackground !== null) return { text: inBackground }

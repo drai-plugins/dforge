@@ -30,7 +30,9 @@ By default it opens at every session start, also when you closed it the last tim
 
 **The card** has two lines in a frame. The first has the plan, how far it is and how it stands, with
 the one button that fits that. The second has the context, the usage limits, the model and the
-branch. Its lower edge says why the plan stands still, or what the session waits for. In a very
+branch. Its lower edge says why the plan stands still, or what the session waits for, and where to
+read it whole. While you have words in the input its button opens nothing and says so: Claude Code
+would show only some rows of the cockpit over it. In a very
 narrow or low terminal the frame goes, and one line under the input says it instead. That line stands
 too while the cockpit is closed.
 
@@ -50,7 +52,7 @@ too while the cockpit is closed.
 | `/dforge:cockpit` | Opens or closes it. |
 | `/dforge:cockpit full` | Shows all of it over the whole window. |
 | `/dforge:cockpit settings` | Opens [the settings](settings.md), one file for all your sessions. |
-| `/dforge:cockpit run [<plan>]`, `stop` | Starts, takes up or ends an [auto run](auto-run.md); of the plan on show where you name none. A plan you name comes on show, and the same question is asked before it starts. |
+| `/dforge:cockpit run [<plan>]`, `stop` | Starts, takes up or ends an [auto run](auto-run.md); of the plan on show where you name none. A plan you name, by its path or its folder's name, with or without the date, comes on show, and the same question is asked before it starts. |
 | `/dforge:cockpit resume`, `handoff` | Goes on [from a note](handoff.md#resume), or [writes one](handoff.md#hand-off) first. |
 | `/dforge:cockpit deferred` | Lists [what runs left to you](auto-run.md#what-a-run-leaves-to-you). |
 
@@ -68,7 +70,7 @@ only.
 |---|---|
 | `s`, `r` | Settings, Refresh |
 | `[`, `]` | The plan before, the plan after; over the whole window `p` and `n` |
-| `b`, Escape | One step back |
+| `b`, Escape | One step back; over the whole window `b` closes a list, Escape the window |
 | `a`, `x`, `d` | Auto run or Go on, Stop, Dismiss |
 | `e`, `l` | Resume, the list of handoffs |
 | `h`, `f` | Hand off, the list of deferred items |

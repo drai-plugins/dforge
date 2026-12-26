@@ -6,7 +6,7 @@ import { PALETTES, paint } from './palette.mjs'
 import { BACKGROUND_WHY, NUDGE, PLANNING_LINE, waitingNudge } from './run.mjs'
 import type { World, Given, Branch } from './register.fixture'
 import {
-  BAND, lineAlone, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, BUILT, CLOSED, HALF_BUILT, UNMARKED, OTHER, D1, NOTE, REPORT, SECOND, detect, status, DIRTY, CLEAN,
+  BAND, CSV_PIECE, lineAlone, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, BUILT, CLOSED, HALF_BUILT, UNMARKED, OTHER, D1, NOTE, REPORT, SECOND, detect, status, DIRTY, CLEAN,
   world, START, TURN, STEP, stepTurn, clock, sessionStart, turnEnd, run, PANE, SURFACES, WIDTHS, real, runsIn, words, CARD_KEYS, itemRowsOf, rowText,
   headline, label, place, opened, expectState, start, HOUR, LONG, passes, spawns, uses, ends, background, described, leaves, expectSettings, moved,
   shownTitle, past, remindOwn, stopInside, GOES_ON, CSV, stepNo, mainStep, shellText, called, taskEnds, MINUTE, wakeUps, awayWords, usesSkill, working, endsWith,
@@ -898,6 +898,13 @@ test("run: the record keeps each session's agents", async ($, on) => {
   await ends($, w, 'a')
   await turn($, w, READY, 'answer', () => builds(w))
   expect(record(w).sessions.map((one: any) => one.agents)).toEqual([{ count: 1, input: 5000, output: 50 }, undefined])
+})
+
+test("run: a plan is named by its folder's name too, with its date or without, and a name that no plan has is told (B3.421)", async ($, on) => {
+  world(on, { files: { [D1]: UNMARKED.replace(/^\*\*Approved:\*\*.*\n/m, ''), [SECOND]: OTHER('Other plan') } })
+  await opened($)
+  for (const name of [D1, CSV_PIECE, 'export-csv', `"${CSV_PIECE}"`]) expect(await answered($, `run ${name}`)).toBe('Auto run not started: Not approved.')
+  expect(await answered($, 'run export')).toBe('Auto run not started: no plan here is named "export". /dforge:cockpit run <plan> takes its path or its folder\'s name.')
 })
 
 test('run: says what it waits for, and until when, in place of its session; then goes on by then', async ($, on) => {

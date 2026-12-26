@@ -113,6 +113,7 @@ export const PLANNING_LINE: string
 export function backgroundPick(input: unknown, result: unknown): string | null
 export function worktreePick(input: unknown, result: unknown): string | null
 export function backgroundWords(given: { mainRoot: string; plan: string; mode: string | undefined; profile: string | null }, said?: string): string
+export function runNameOf(args: string | undefined): string | null
 export function runPlanOf(args: string | undefined): string | null | undefined
 /** A plan's path from its checkout's root, and the folder of another checkout than `root`'s; null when it is no plan's. */
 export function planAt(path: string, root: string): { plan: string; folder: string | null } | null

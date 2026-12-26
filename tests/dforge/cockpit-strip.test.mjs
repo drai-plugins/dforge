@@ -132,7 +132,7 @@ test('names as long as they come keep to the room too, and characters of two cel
   }
 });
 
-test('the way to the cards stands on the bottom edge wherever it fits beside the whole words, else it goes', () => {
+test('the way to the cards stands on the bottom edge wherever it fits beside the whole words, and where they are cut anyway, unless the button opens them (G3.423)', () => {
   const { facts } = CARDS.R5;
   const glance = glanceOf(facts);
   // The short form is heard in the middle of a turn, the long one where another command has that name.
@@ -141,8 +141,11 @@ test('the way to the cards stands on the bottom edge wherever it fits beside the
     for (let columns = 48; columns <= 200; columns += 1) {
       const bottom = textOf(stripRows(glance, { columns, maxRows: 4, command }).at(-1));
       const isWhole = bottom.includes(glance.below.words);
-      assert.equal(bottom.includes(` ${hint} `), cellWidth(`🔔 ${glance.below.words}${hint}`) + 9 <= columns, `${hint}@${columns}`);
-      assert.ok(isWhole || !bottom.includes(hint), `${hint}@${columns}`);
+      const isCut = cellWidth(`🔔 ${glance.below.words}`) > columns - 6;
+      assert.equal(bottom.includes(` ${hint} `), cellWidth(`🔔 ${glance.below.words}${hint}`) + 9 <= columns || (isCut && columns >= 56), `${hint}@${columns}`);
+      assert.ok(isWhole || isCut, `${hint}@${columns}`);
+      const opens = textOf(stripRows({ ...glance, press: 'Open' }, { columns, maxRows: 4, command }).at(-1));
+      assert.ok(opens.includes(glance.below.words) || !opens.includes(hint), `Open ${hint}@${columns}`);
     }
   }
 });

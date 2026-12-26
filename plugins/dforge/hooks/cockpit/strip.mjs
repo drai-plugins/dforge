@@ -96,20 +96,24 @@ function edge([from, to], left, right, width, look) {
   return [run(open, look), ...said, run(`${pad[0]}${'─'.repeat(rest)}${pad[1]}`, look), ...right, run(close, look)];
 }
 
-function framed({ account, below }, rows, width, command, ic) {
+function framed({ account, below, press }, rows, width, command, ic) {
   const look = tone(account?.color ?? 'gray');
   const lead = run(`${ic('account')} `);
   const who = account === null ? [] : [lead, account.email === null ? run('Account', loud('gray')) : run(account.email, BOLD)];
   const told = below === null ? [] : [run(`${ic(below.icon)} `), run(below.words, below.look)];
-  // The way to the cards stands wherever it fits beside the whole words.
+  // The way to the cards stands wherever it fits beside the whole words, and where they are cut anyway, for there the rest is read; a button that opens them is way enough.
   const way = [dim(`/${command} full`)];
-  const hint = runsWidth(told) + runsWidth(way) + 9 <= width ? way : [];
+  const isCut = runsWidth(told) > width - 6;
+  const hint = runsWidth(told) + runsWidth(way) + 9 <= width || (isCut && press !== 'Open' && width >= TOLD) ? way : [];
   return [
     edge('╭╮', who, account?.plan ? runsCut([dim(account.plan)], Math.floor(width / 2)) : [], width, look),
     ...rows.map(row => [run('│ ', look), ...row, run(' '.repeat(width - 4 - runsWidth(row)), { kind: 'gap' }), run(' │', look)]),
     edge('╰╯', told, hint, width, look),
   ];
 }
+
+/** Room for the way to the cards beside words worth reading. */
+const TOLD = 56;
 
 /** Whether the card has its frame in that room, and with it a row for the reason of what it says. */
 export const isFramed = ({ columns, maxRows }) => columns >= FRAMED && maxRows >= FRAMED_ROWS;

@@ -122,6 +122,12 @@ test('of the rules that hold the first says how a plan stands', () => {
   }
 });
 
+test('a plan that waits for its approval, for asks or for a report that can be read names the file or the line that goes on (G3.424)', () => {
+  assert.match(statusWith({ plan: { ...parsePlan(D1u), approved: null } }).why, /^say it is approved once you have read docs\/dforge\/\S+\.md$/);
+  assert.match(statusWith({ plan: parsePlan(D1), report: { error: 'No table' } }).say, /^Say: Continue \S+: its report cannot be read$/);
+  assert.match(statusWith({ plan: parsePlan(D1), report: parseReport(REPORT_TEXT.replace(/^\| 1 .*\n/m, '')) }).say, /^Continue docs\/dforge\/\S+\.md: /);
+});
+
 test('a plan that cannot be read keeps the buttons of its run, and says of a last reading only where there is one', () => {
   const lost = { plan: null, error: 'not found', last: null };
   assert.deepEqual(statusWith({ ...lost, run: running() }).buttons, ['Stop']);

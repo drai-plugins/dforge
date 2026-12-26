@@ -164,7 +164,7 @@ const builtAt = (plan, path, stands) => (stands !== 'here' && plan.worktree !== 
 // ---- Its report ----
 
 function reported({ plan, path, stands, run, report, worktree, land }) {
-  if (report !== null && 'error' in report) return { icon: 'bad', words: 'its report cannot be read', short: 'report not read', tiny: 'bad report', look: loud('red'), why: report.error };
+  if (report !== null && 'error' in report) return { icon: 'bad', words: 'its report cannot be read', short: 'report not read', tiny: 'bad report', look: loud('red'), why: report.error, say: `${sayGoOn(path)}: its report cannot be read` };
   if (report === null && worktree?.kind !== 'report') return null;
   const lead = run?.record?.state === 'finished' ? 'finished' : 'verified';
   const left = report === null ? leftThere(worktree.summary) : leftIn(plan, report, land !== null);
@@ -258,7 +258,7 @@ function inHand({ plan }) {
 
 // ---- Nothing goes on ----
 
-function atRest({ plan, note, run }) {
+function atRest({ plan, path, note, run }) {
   const phases = plan.phases ?? [];
   const rest = { icon: 'wait', look: DIM, buttons: offered(run), isAtRest: true };
   const current = currentPhase(phases);
@@ -266,7 +266,7 @@ function atRest({ plan, note, run }) {
     const n = phases.filter(one => one.deferred !== undefined).length;
     return { ...rest, words: 'built, not verified yet', short: 'not verified yet', tiny: 'not verified', why: n === 0 ? null : `${counted(n, 'phase')} deferred` };
   }
-  if (plan.approved === null) return { icon: 'need', words: 'not approved', look: loud('yellow'), isAtRest: true };
+  if (plan.approved === null) return { icon: 'need', words: 'not approved', look: loud('yellow'), why: `say it is approved once you have read ${path}`, isWhole: true, isAtRest: true };
   if (!plan.marked) return note === null ? { ...rest, words: 'not started' } : { ...rest, words: 'progress not recorded', short: 'not recorded' };
   // Of those left each may wait for an item: then none can be built.
   const stuck = current === null ? stuckOf(phases) : null;

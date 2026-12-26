@@ -826,6 +826,9 @@ export function closeOf(text) {
   return PLAN_PATH.test(plan) ? { plan, landing } : null;
 }
 
+/** The word after `run` that is no path: a plan's folder by its name; null for anything else. */
+export const runNameOf = args => /^run\s+(['"`]?)([\w.-]+)\1$/.exec(String(args ?? '').trim())?.[2] ?? null;
+
 /** `/dforge:cockpit run <plan>`'s plan, its path as it was written: planAt says whose it is. Undefined for other words, null for a path that is no plan's. */
 export function runPlanOf(args) {
   const found = /^run\s+(.+)$/s.exec(String(args ?? '').trim());
