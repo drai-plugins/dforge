@@ -47,6 +47,8 @@ is used.
 
 - **One run at a time in a checkout,** whichever profile started it. Plans in two worktrees can each
   have one.
+- **When another session is at work in this checkout,** the first press starts nothing and names that
+  session. Press again within ten minutes to run beside it. Only sessions of the same profile are seen.
 - **When this checkout holds the stopped run of another plan,** the cockpit asks: `Set it aside`
   starts the new run and keeps the old one until you pick `Auto run` for its plan again; `Go on with it
   first` starts the new one once the old one finishes; `Not now` starts nothing.

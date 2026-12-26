@@ -1712,11 +1712,11 @@ test('go on: a run whose session closed is taken up by a new one; refused, it st
   expect(runsOf(w)['/elsewhere'].owner).toBe('x')
 })
 
-test('the cockpit writes nothing in the project but its own folder, and runs no process, in a run either', async ($, on) => {
+test('the cockpit writes nothing in the project but its own folder, and runs no process but one look, as a run starts, at who else works here', async ($, on) => {
   const w = await started($, on)
   await turn($, w, READY, 'answer', () => builds(w))
   await turn($, w, 'Auto run stopped: x')
-  expect(doneIn(w)).toEqual([])
+  expect(doneIn(w)).toEqual(['process claude agents --json'])
 })
 
 test('busy disk: down for a moment, the relay still goes on, with one prompt and one clear', async ($, on) => {

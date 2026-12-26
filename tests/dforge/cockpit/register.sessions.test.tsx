@@ -1277,7 +1277,7 @@ test('work: an auto run goes over three sessions to its report, its own files ne
     put(w, PIECE_REPORT, REPORT_TEXT, NOW + 9)
   })
   expect([record(w).state, w.clears]).toEqual(['finished', 3])
-  expect(doneIn(w)).toEqual([])
+  expect(doneIn(w)).toEqual(['process claude agents --json'])
 })
 
 test('notes: those of open plans, of questions, of folders with no plan and in folders of plans/, the newest first; none of a plan that is closed, has a clean report, or has one that was written since', async ($, on) => {

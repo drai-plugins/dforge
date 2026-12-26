@@ -185,6 +185,32 @@ test('another session: one that is busy here is named while a phase is marked as
   await w.clock.advance(0)
   expect(claims(w)).toEqual(['s1'])
 })
+const BESIDE = 'Auto run not started: session bbbb2222 is at work in this checkout, and both would change its files. Start it again to run beside it.'
+const startsOver = async ($: any, w: World) => {
+  await picks($, w, 'Auto run')
+  await turn($, w, 'The cockpit starts it.')
+  await w.clock.advance(SETTLE)
+}
+test('another session: a start beside one at work here names it and starts nothing; the second press within ten minutes starts (A3.452)', async ($, on) => {
+  const w = await runSession($, on, { tokens: 100_000, agentsList: [{ ...BUSY, sessionId: 's1' }, BUSY] })
+  await startsOver($, w)
+  expect([w.clears, w.logs.at(-1), record(w) ?? null]).toEqual([0, BESIDE, null])
+  await w.clock.advance(11 * MINUTE)
+  await startsOver($, w)
+  expect([w.clears, w.logs.at(-1)]).toEqual([0, BESIDE])
+  await startsOver($, w)
+  expect([w.clears, record(w)?.state]).toEqual([1, 'running'])
+})
+for (const [who, agentsList] of [
+  ['one that rests', [{ ...BUSY, status: 'idle' }]],
+  ['one at work in another folder', [{ ...BUSY, cwd: '/elsewhere' }]],
+  ['a list that cannot be read', null],
+] as [string, unknown[] | null][])
+  test(`another session: ${who} holds no start back (A3.452)`, async ($, on) => {
+    const w = await runSession($, on, { tokens: 100_000, agentsList } as any)
+    await startsOver($, w)
+    expect([w.clears, record(w)?.state]).toEqual([1, 'running'])
+  })
 test('another session: one that stands at a dialog in its hidden window holds the phase too (D3.37)', async ($, on) => {
   const w = await closedSession($, on, { files: { [D1]: HALF_BUILT }, agentsList: [{ ...BUSY, status: 'waiting', waitingFor: 'permission prompt' }] })
   expect(await hears($, w, `Continue ${D1}`)).toEqual(ASKS_FIRST(AT_WORK))
@@ -303,13 +329,17 @@ test("another session: a run's record that cannot be read counts as a run that m
 })
 
 test("another session: a run's own sessions hear of no other, inside a phase and from their owner too", async ($, on) => {
-  const w = await cutRun($, on, { agentsList: [BUSY] })
+  const w = await cutRun($, on)
+  // The run looked once as it started; the other session came after that.
+  const looks = () => w.calls.filter(call => call.startsWith('process claude ')).length
+  expect(looks()).toBe(1)
+  w.agentsList = [BUSY]
   await cutTurn($, w, () => void put(w, D1, HALF_BUILT, w.clock.now() + 1))
   expect([w.clears, record(w).state]).toEqual([2, 'running'])
   expect(await hears($, w, `Continue ${D1}`)).toEqual([[], [WAITS_FOR_YOU]])
   // As the cockpit sends it, in a run and at a press.
   expect(await beside($, `Continue ${D1}`, 'plugin')).toEqual([])
-  expect([w.logs, w.said().filter(text => text.includes('another session')), w.procs.filter(one => one.argv[0] === 'claude')]).toEqual([[], [], []])
+  expect([w.logs, w.said().filter(text => text.includes('another session')), looks()]).toEqual([[], [], 1])
 })
 
 // ---- What another program's list holds ----

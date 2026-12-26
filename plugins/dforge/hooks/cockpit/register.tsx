@@ -5081,6 +5081,10 @@ async function grant($: any, due: Wish, step: Step): Promise<void> {
     if (due.follows === true && (await runsKeptAt($, here)).isUnread) return refuse('the auto runs on record here cannot be read.')
     // Only Auto run picked touches the run the checkout holds; any start goes on with the plan's own run set aside, the plan kept to follow a run too.
     const hasAside = asideKeyIn(await runsAt($, here), here, due.plan) !== null
+    // One that follows a run by itself has nobody at the prompt to press again.
+    const beside = due.kind === 'start' && due.follows !== true ? await besideRefusal($, here, due.plan) : null
+    if (isOver()) return
+    if (beside !== null) return refuse(beside)
     return due.isPicked || hasAside ? startPicked($, here, due, step) : startRun($, here, due.plan, step)
   }
 
@@ -5223,6 +5227,21 @@ async function runElsewhere($: any, at: string): Promise<string | null> {
 }
 
 /** The Run line of a Codex run that the owner was told of here, by its plan: with their next press what they asked for is done all the same. */
+const besideTold = new Map<string, number>()
+/** How long a session that was named as being at work in a checkout lets the owner's second press go by. */
+const BESIDE_MS = 10 * 60_000
+/** Why the owner's start waits for a second press: a session of this profile is in the middle of a turn in the checkout. Null for nobody, for one named within ten minutes, and where the list cannot be read. */
+async function besideRefusal($: any, at: string, path: string): Promise<string | null> {
+  const [list, own, now] = await Promise.all([within($, agentsListed($, 0), HOOK_LIST_MS), $.session.id(), $.clock.now()])
+  const other = sessionsIn(list ?? [], at).find(one => isInTurn(one, own))
+  if (other === undefined) return null
+  const key = `${at}\n${path}\n${other.id}`
+  const isTold = now - (besideTold.get(key) ?? -Infinity) < BESIDE_MS
+  if (isTold) besideTold.delete(key)
+  else besideTold.set(key, now)
+  return isTold ? null : `session ${other.id} is at work in this checkout, and both would change its files. Start it again to run beside it.`
+}
+
 const codexTold = new Map<string, string>()
 
 /** Why a press on a plan does nothing beside an auto run of it in Codex, the first time that its Run line is met; null after that, and with no such line. */
