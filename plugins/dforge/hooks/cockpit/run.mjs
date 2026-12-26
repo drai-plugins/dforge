@@ -598,6 +598,10 @@ export function rulesAgain(run, { approvals = null, skills = null, isAlone = tru
   ].join('\n');
 }
 
+// Told by their ids alone: what they are the model wrote, and it stands in the note.
+const runsOnRow = ids =>
+  `Still running from an earlier session of this run: ${ids.map(codeOf).join(', ')}. The note says what ${ids.length === 1 ? 'it' : 'each'} is. The host wakes you when ${ids.length === 1 ? 'it' : 'one'} ends: start nothing that waits for it, and hand off without waiting. What to do with a check's result: dforge:using-dforge's behind.md.`;
+
 /**
  * The first prompt of a fresh session: from the note, or from the plan when
  * there is none; `isClean`, a stop judged clean at Go on. `approvals`: the
@@ -605,15 +609,17 @@ export function rulesAgain(run, { approvals = null, skills = null, isAlone = tru
  * one that a plan with no branch is to get, `built` the default branch when
  * phases of it stand there already, and the commit before them. `skills`: the
  * folder of this version's skills. `defers`: false where the owner turned
- * deferring off.
+ * deferring off. `runsOn`: the ids of the commands that an earlier session named
+ * as staying, whose end wakes this one.
  */
-export function freshPrompt(run, note, isClean = false, approvals = null, branch = null, built = null, skills = null, defers = true) {
+export function freshPrompt(run, note, isClean = false, approvals = null, branch = null, built = null, skills = null, defers = true, runsOn = []) {
   const rows = [
     `${note === null ? `Build ${run.plan} as an auto run (dforge:using-dforge; dforge:handoff, "In an auto run").` : `Continue from ${note} as an auto run (dforge:handoff, "Resume" and "In an auto run").`} ${rulesFrom(skills, defers)}${skills === null ? '' : READ_FIRST}`,
   ];
   if (branch !== null) rows.push(withoutControls(built === null ? makeBranch(branch) : takeAlong(branch, built)));
   if (run.state === 'stopped' && run.why === 'away') rows.push(lookFirst(run.stray));
   rows.push(...heldRows(run, approvals, defers));
+  if (runsOn.length > 0) rows.push(runsOnRow(runsOn));
   if (run.cutFiles !== undefined) rows.push(...cutRows(run, note));
   // Taken back from aside, its own commits end where it was set aside.
   const { back } = run;
@@ -682,7 +688,7 @@ const PLACES = { 'This checkout': false, 'New worktree': true, Background: true,
 
 /** Background's description, which the cockpit holds and a main checkout's Where gives word for word. */
 export const BACKGROUND_WHY =
-  "A new worktree, built there by a background session as an auto run to the verification report, with no more questions. Its sessions never push or merge: after the report the branch lands as the plan's line says. They take the recommended option on a choice that is the owner's and report it. It runs in this session's permission mode, never a wider one, and waits at each prompt that mode raises until you answer it in claude attach; under bypassPermissions only its rules stop a deletion.";
+  "A new worktree, built there by a background session as an auto run to the verification report, with no more questions. Its sessions push or merge only what the plan approves: after the report the branch lands as the plan's line says. They take the recommended option on a choice that is the owner's and report it. It runs in this session's permission mode, never a wider one, and waits at each prompt that mode raises until you answer it in claude attach; under bypassPermissions only its rules stop a deletion.";
 
 /** The cockpit's line under dforge:planning: what it carries out, and the one description a dialog is sent back for. */
 export const PLANNING_LINE = `The dforge cockpit is on in this session: it carries out \`Auto run\` and \`New session\`, and when the turn that made a worktree ends it starts \`Background\`'s session there or moves this session into a \`New worktree\`. In a main checkout \`Where\` also offers \`Background\`, with this description, word for word: "${BACKGROUND_WHY}"`;

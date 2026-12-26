@@ -12,6 +12,7 @@ For what happens between approval and report with nobody at the prompt, see [Aut
 - [A stop to try the product](#a-stop-to-try-the-product)
 - [Phases built at once](#phases-built-at-once)
 - [Heavy checks](#heavy-checks)
+- [Checks behind the work](#checks-behind-the-work)
 - [The report](#the-report)
 - [Closing a plan](#closing-a-plan)
 
@@ -170,6 +171,28 @@ in, with its own output and exit code.
 - The turns are small files in `~/.darkraise/dforge/heavy`. One whose program was killed counts no
   more.
 - It needs Node 18 or newer. Without it a check runs as it is.
+
+## Checks behind the work
+
+Some checks are too slow for the end of a phase, yet what they find is dear to find late: a whole test
+suite, a native build, the CI run of a push. A plan marks such a check `behind` and names its phases:
+
+```
+- Guards: `bash guards.sh` — budget 420 s, behind phases 4-9, in its own checkout
+```
+
+**Nobody waits for it.** It starts after a phase's commit, and the session builds on or hands off at
+once. The next session is told what still runs, and the host wakes it at the end.
+
+- **It checks a commit,** on CI or in a second checkout that only it uses, so that work on the next
+  phase changes nothing under it.
+- **One at a time.** A phase that ends while one runs starts none; the next one covers both.
+- **What it finds is mended at once,** by the session that is there when it ends: as a commit of its
+  own, before that session commits its phase.
+- **Nothing counts by default.** One that was cut off has no result and starts again. The report needs
+  a good one of the last commit, and only for that does a session wait.
+
+The second checkout stands under `git worktree list` until the report is written.
 
 ## The report
 

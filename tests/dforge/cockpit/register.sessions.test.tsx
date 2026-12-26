@@ -2461,7 +2461,9 @@ test('leftover: at a hand-off of the run the command named runs on, the other is
   const [list, again] = await heldRunTurn($, w, [GATE, DEV], READY, 'Stays: b1 — it waits for CI')
   expect([list?.startsWith(listOf('b1 · Run the gate', 'b2 · Serve the app')), again]).toEqual([true, undefined])
   expect([w.killed, w.logs.filter(one => /running/.test(one))]).toEqual([['b2'], ['stopped what was left running: Serve the app', 'left running: Run the gate (it waits for CI)']])
-  expect([w.clears, prompts(w).at(-1), record(w).state]).toEqual([2, NEXT_PROMPT, 'running'])
+  expect([w.clears, record(w).state]).toEqual([2, 'running'])
+  // The next session is told of it by its id, and of the stopped one nothing (D3.452).
+  expect([prompts(w).at(-1)!.startsWith(NEXT_PROMPT), /still running from an earlier session of this run: `b1`\./i.test(prompts(w).at(-1)!), prompts(w).at(-1)!.includes('b2')]).toEqual([true, true, false])
   expect(await actsOf(w)).toHaveProperty('leftovers')
 })
 

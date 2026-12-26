@@ -11,7 +11,8 @@ report the owner says how, whatever the plan's `**Lands by:**` line names.
 The owner sends `Auto run <the plan's path> (dforge:handoff).`, in a new
 session or this one. When dforge:planning §5 offers `Auto run` in Codex, its
 description is: "This session builds on to the verification report through
-Codex's compaction, with no more questions. It never pushes or merges, takes
+Codex's compaction, with no more questions. It pushes or merges only what
+the plan approves, takes
 the recommended option on a choice that is the owner's and reports it, and
 waits at each prompt the approval mode raises; with approvals off only its
 rules stop a push or a deletion. dforge's Codex hooks keep it going once

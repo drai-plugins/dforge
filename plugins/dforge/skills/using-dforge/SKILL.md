@@ -51,8 +51,9 @@ turns out bigger gets a plan.
   problems (`Noticed: …`), fix none.
 - **The project's rules:** its `CLAUDE.md`, `AGENTS.md` and what the plan names.
 - **Short checks, each once.** The check that ends a phase takes at most about a
-  minute and runs only what the change can reach. A longer one belongs to the plan's
-  Gates, which Verify runs once. Both pass by their own exit code, read before the
+  minute and runs only what the change can reach. A longer one is one of the plan's
+  Gates: Verify runs it, or phases do and none waits when it is `behind`
+  ([behind.md](behind.md)). Both pass by their own exit code, read before the
   phase is marked: `| tail` hides it without `set -o pipefail`, and one that was cut
   off has not passed. The next phase starts once the check has passed, but for what
   was red before, and the phase is committed. A passed check is not run again until
@@ -65,8 +66,7 @@ turns out bigger gets a plan.
   install, a CI run) starts in the background, and you go on with work that does not
   touch the files it reads. Never poll or sleep: the host wakes you when it ends.
   Where not, and in a subagent, which nothing wakes, run it in the foreground with a
-  time limit. In every session one in the background has an end: what can hang carries
-  a limit itself, `timeout -k 10 45m gh run watch …`. One that fills the machine or
+  time limit. What can hang has a limit itself, `timeout -k 10 45m gh run watch …`. One that fills the machine or
   measures time waits its turn among all sessions. How: [commands.md](commands.md).
 - **Decide what the plan left open**, and ask the owner only what is theirs, all at
   once, each with your recommendation first. A decision is a line of the plan's

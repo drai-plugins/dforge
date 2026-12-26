@@ -37,9 +37,10 @@ not a pipe's. The report has a row for each, by its name there.
 - A fix waits until the gates that read its files have ended. Then run again only
   the gates those fixes can reach.
 - A gate that measures time runs alone, last.
+- One marked `behind`: [behind.md](../using-dforge/behind.md).
 - A gate CI runs on the push is not run here, nor a suite that cannot pass on this
-  machine: its row says `on CI` until its run is read.
-- Failures known before the work are listed by name, in the project's rules or
+  machine: `on CI` until its run is read.
+- Known failures are listed by name, in the project's rules or
   the plan's Gates. A gate with no others is `pass, known failures only`. Run any
   failure not on that list once at the base, in a `git worktree add --detach`
   removed after, never by stash or checkout: fix what the work broke, report the rest.
@@ -49,9 +50,9 @@ not a pipe's. The report has a row for each, by its name there.
 Drive each acceptance line marked `UI` in the running app, as the plan says and by
 keyboard too, at the mockups' sizes and with their data. Save a screenshot of each
 state in `evidence/`; after a fix drive again the flows it can reach. Look at each
-yourself beside its mockup and interaction lines. Then `dforge:judge-sonnet-high`
+beside its mockup and interaction lines. Then `dforge:judge-sonnet-high`
 does so, by "The pictures" in reviewer.md, told the paths and not what you saw. What
-differs is fixed, or its row says `no`. A flow you cannot drive goes on the owner's
+differs is fixed, or is a `no`. A flow you cannot drive goes on the owner's
 demo list with exact steps.
 
 ## 4. The report
@@ -69,9 +70,9 @@ Every asked item gets exactly one row:
 After an auto run every row that is not "done and checked" names its item, and the
 message lists the items: [deferred.md](../handoff/deferred.md), "At Verify".
 
-Hold every row against the item's words, not the plan's phases. Then tell the
+Hold every row against the item's words, not the plan's phases. Tell the
 owner: the outcome first, the rows that are not "done and checked",
-demo list, gates and findings. While such a row stands the work is not done:
+demo list, gates, findings. With such a row the work is not done:
 ask about each in the message, above `## Next`.
 
 End the report and the message with `## Next`: a numbered list, not bullets, of at

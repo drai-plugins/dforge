@@ -24,7 +24,7 @@ dforge:game-development-studio.
 ## 2. Write the plan
 
 - **Asked.** The owner's items, and nothing that no item asks for. What is not
-  settled yet goes to dforge:brainstorming first.
+  settled goes to dforge:brainstorming.
 - **Decisions.** The owner's are scope, money, taste and accounts, each with your
   recommendation.
 - **Phases.** In build order. Each names the phases it needs, its closing check, of a
@@ -36,7 +36,8 @@ dforge:game-development-studio.
   `in parallel` group; elsewhere `phases 2-4 in parallel` only where
   dforge:using-dforge's parallel.md, "When", allows it.
 - **Gates.** The long checks Verify runs once, each with a time budget: what the
-  changed files and the project's rules call for. One CI runs is `on CI`.
+  changed files and the project's rules call for. One CI runs is `on CI`;
+  a slow one needed early runs [behind](../using-dforge/behind.md).
 
 Then set its design's `**Status:**`, `planned — plan.md`, and write what only waits,
 here or in the design (once, with its first part), into a `deferred.md` beside the
@@ -66,7 +67,7 @@ by <seats>; judge <seat>; <n> confirmed and fixed, <m> refuted`.
 
 Give the owner the plan's path and, in short, the asks, the main decisions and the
 fixes, with each line of the Approvals whole. Ask the questions there too, how the
-branch lands among them, and end it with the question "Do you approve the plan?" A
+branch lands too, and end it with the question "Do you approve the plan?" A
 plain yes takes every recommendation and approves every line but those they name:
 write it on `**Approved:**`, `**Lands by:**` and at the end of each line. A rejected
 step changes the plan before the build. What they add or reshape the judge reads
@@ -88,15 +89,15 @@ On `This checkout`, in a linked worktree and outside Git, ask header `Build`,
 the question `How should <the plan's path> be built?` and no other word, and
 these options, each with the whole text below as description:
 
-- `Auto run`: fresh sessions one after another to the verification report,
-  with no more questions; then the branch lands as the plan says. Its sessions
-  never push or merge, take the recommended option on a choice of the
+- `Auto run`: fresh sessions to the verification report, with no
+  more questions; then the branch lands as the plan says. They push or
+  merge only what is approved, take the recommended option on a choice of the
   owner's and report it, and defer what only the owner can settle. It waits at
-  each prompt the permission mode raises, and under `bypassPermissions` only its
-  rules stop a deletion. This conversation is cleared. Leave this
-  checkout alone until it ends.
-- `This session`: build here, with the owner.
-- `New session`: with the owner, in a clean conversation.
+  each permission prompt, and under `bypassPermissions` only its
+  rules stop a deletion. It clears this conversation. Leave this
+  checkout alone meanwhile.
+- `This session`: with the owner.
+- `New session`: with the owner, a clean one.
 
 With a phase half built offer `Auto run` only if its run stopped.
 

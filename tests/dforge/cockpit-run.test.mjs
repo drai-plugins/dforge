@@ -366,6 +366,13 @@ test('every fresh prompt carries the run\'s own rules on its first row: no push,
 });
 
 // A session that looked for a named file on the disk took another version's: an update leaves the older ones beside the new.
+test('freshPrompt: a command that an earlier session left running on purpose is named by its id, and nothing of what the model wrote (D3.452)', () => {
+  const rows = ids => freshPrompt(run(), NOTE, false, null, null, null, null, true, ids).split('\n').filter(row => /still run/i.test(row));
+  assert.deepEqual(rows([]), []);
+  assert.deepEqual(rows(['b45uu6g9f']), ["Still running from an earlier session of this run: `b45uu6g9f`. The note says what it is. The host wakes you when it ends: start nothing that waits for it, and hand off without waiting. What to do with a check's result: dforge:using-dforge's behind.md."]);
+  assert.match(rows(['b1', 'b2'])[0], /: `b1`, `b2`\. The note says what each is\. The host wakes you when one ends/);
+});
+
 test('freshPrompt: its first row says where the files that it names are, of this version alone (B3.24)', () => {
   const at = 'C:/Users/dev/.claude/plugins/cache/drai-plugins/dforge/1.0.0/skills';
   for (const note of [null, NOTE]) {
@@ -945,7 +952,7 @@ const SAY_REST = "dforge: nothing starts in this session. Unless a part this pla
 test('background: Where and run <plan> — a main checkout\'s Where offers Background in its words, or goes back with them', () => {
   assert.equal(
     BACKGROUND_WHY,
-    "A new worktree, built there by a background session as an auto run to the verification report, with no more questions. Its sessions never push or merge: after the report the branch lands as the plan's line says. They take the recommended option on a choice that is the owner's and report it. It runs in this session's permission mode, never a wider one, and waits at each prompt that mode raises until you answer it in claude attach; under bypassPermissions only its rules stop a deletion.",
+    "A new worktree, built there by a background session as an auto run to the verification report, with no more questions. Its sessions push or merge only what the plan approves: after the report the branch lands as the plan's line says. They take the recommended option on a choice that is the owner's and report it. It runs in this session's permission mode, never a wider one, and waits at each prompt that mode raises until you answer it in claude attach; under bypassPermissions only its rules stop a deletion.",
   );
   assert.equal(checkQuestion(whereAlone(), FACTS), null);
   assert.equal(checkQuestion(whereAlone(['Background (Recommended)', 'This checkout', 'New worktree']), FACTS), null, 'the order is the model\'s, from §5');
