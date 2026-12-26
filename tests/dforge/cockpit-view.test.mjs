@@ -1833,15 +1833,16 @@ test('a deferred item that is picked, and in the whole view each, says why it is
   assert.equal(said({ isWhole: true }).match(/Say:/g).length, 1);
 });
 
-const item = (n, what, kind) => ({ n, what, kind });
+const item = (n, what, kind) => ({ n, what, kind, why: 'x', closing: 'your word' });
+const EXPORTED = '2026-12-01-0900-export';
 const GROUPS = [
-  { piece: DP, title: 'Export CSV', isKept: false, items: [item(1, 'look at the file on a phone', 'your check'), item(2, 'delete the old exports', 'approval')] },
+  { piece: EXPORTED, title: 'Export CSV', isKept: false, items: [item(1, 'look at the file on a phone', 'your check'), item(2, 'delete the old exports', 'approval')] },
   { piece: '2026-12-21-import', title: 'Import', isKept: true, items: [item(1, 'the store key', 'only yours')] },
 ];
 const deferredList = (width, over = {}) => deferredCard({ groups: GROUPS, page: 0, picks: [], said: null, ...over }, width);
 
 test('the Deferred list, its picks, its pages and its messages', () => {
-  assertState('DF10', width => ({ cards: [deferredList(width, { picks: [pickKey(DP, 1)] })] }));
+  assertState('DF10', width => ({ cards: [deferredList(width, { picks: [pickKey(EXPORTED, 1)] })] }));
   assertState('DF11', width => ({ cards: [deferredList(width, { said: 'Pick an item first.' })] }));
   assertState('DF11b', width => ({ cards: [deferredList(width, { picks: [pickKey('2026-12-21-import', 1)], said: 'Items of a kept branch are planned by themselves.' })] }));
   assertState('DF11c', width => ({ cards: [deferredList(width, { groups: [] })] }));
@@ -1849,12 +1850,12 @@ test('the Deferred list, its picks, its pages and its messages', () => {
     { ...GROUPS[0], items: [GROUPS[0].items[0]] },
     { ...GROUPS[1], items: [...Array.from({ length: 4 }, (_, i) => item(i + 2, `item ${i}`, 'approval')), item(6, "compare the picture of the importer's settings with the mockup on a screen with 200% scaling", 'your check'), item(7, 'the store key', null)] },
   ];
-  assertState('DF10b', width => ({ cards: [deferredList(width, { groups: seven, page: 1, picks: [pickKey(DP, 1)] })] }));
+  assertState('DF10b', width => ({ cards: [deferredList(width, { groups: seven, page: 1, picks: [pickKey(EXPORTED, 1)] })] }));
   assert.equal(deferredPages(seven), 2);
   assert.equal(deferredPages(GROUPS), 1);
   assert.deepEqual(deferredList(52, { groups: seven, page: 2 }).rows, deferredList(52, { groups: seven, page: 0 }).rows, 'the last page leads to the first');
   const picks = deferredList(52).rows.flat().filter(one => one.button === 'Pick');
-  assert.deepEqual(picks.map(one => one.at), [pickKey(DP, 1), pickKey(DP, 2), pickKey('2026-12-21-import', 1)], 'each item is a button of its own');
+  assert.deepEqual(picks.map(one => one.at), [pickKey(EXPORTED, 1), pickKey(EXPORTED, 2), pickKey('2026-12-21-import', 1)], 'each item is a button of its own');
   const long = 'Rework the importer so that large uploads stream to the queue in batches';
   assert.match(cardText(deferredList(36, { groups: [{ ...GROUPS[1], title: long }] })), /(^|\n)Rewo[^\n]*… · on its kept branch\n/);
 });

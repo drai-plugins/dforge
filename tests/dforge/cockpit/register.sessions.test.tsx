@@ -1674,6 +1674,22 @@ test('resume: clears and sends from the pane: the note on show, with its whole n
   expect([w.clears, prompts(w), w.logs.length]).toEqual([1, [ROW], 1])
 })
 
+test('resume: why a press sent nothing stands under its row until the next press or the end of a turn (B3.422)', async ($, on) => {
+  const { w, pane } = await panedWith($, on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT } })
+  const why = async () => (await rowText(pane, 'plans')).map(row => row.trim()).filter(row => row.startsWith('× Not resumed'))
+  w.draft = 'and then'
+  await pane.press({ key: 'resume' })
+  expect(await why()).toEqual(['× Not resumed: the input holds text you have not'])
+  w.draft = ''
+  await pane.press({ key: 'pane-refresh' })
+  expect(await why()).toEqual([])
+  w.draft = 'and then'
+  await pane.press({ key: 'resume' })
+  expect((await why()).length).toBe(1)
+  await turn($, w, 'Done.')
+  expect(await why()).toEqual([])
+})
+
 test('resume: a note written anew since it was drawn is not sent, and is drawn as it is now', async ($, on) => {
   const { w, pane } = await panedWith($, on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT } })
   put(w, NOTE, NOTE_TEXT.replace('streaming writer', 'other'))

@@ -548,7 +548,7 @@ const ruled = (blocks, color, width) => blocks.flatMap((rows, index) => (index =
  * with its own Resume and its whole next step. `usedPlan`: the plan whose
  * auto run is on; `canResume`: a mod can clear only in the terminal.
  */
-export function handoffsCard({ notes, page, usedPlan, canResume, now }, width, ic = iconsOf()) {
+export function handoffsCard({ notes, page, usedPlan, canResume, now, notResumed = null }, width, ic = iconsOf()) {
   const at = pageOf(notes, page, counted(notes.length, 'handoff'), 'blue');
   const blocks = at.shown.map(({ path, name, step, plan, mtimeMs, isQuestions }) => {
     const isUsed = plan !== null && plan === usedPlan;
@@ -558,7 +558,7 @@ export function handoffsCard({ notes, page, usedPlan, canResume, now }, width, i
     return [end.length === 0 ? head : spread(head, end, width), ...(step === null ? [] : wrapWhole(step, width)).map(text => [run(text)]), [dim(when)]];
   });
   const buttons = [button('Close list', HANDOFFS_LIST), ...(at.isPaged ? [button('More')] : [])];
-  return listCard(at, [...ruled(blocks, 'blue', width), ...listEnd(buttons, { color: 'blue' }, width)], width, ic);
+  return listCard(at, [...ruled(blocks, 'blue', width), ...listEnd(buttons, { color: 'blue', said: notResumed === null ? null : `Not resumed: ${notResumed}` }, width)], width, ic);
 }
 
 // ---- Designs without a plan ----
@@ -753,6 +753,9 @@ function nextRows({ text, isAsking, canResume }, width, ic) {
   return [rule('blue', width), ...titledRows('next step', [...wholeRows(text, width), ...asks], canResume ? 'main' : null, width, ic)];
 }
 
+// Why the last press on a Resume sent nothing.
+const notResumedRows = (why, width) => (why === null ? [] : saidRows('× ', loud('red'), `Not resumed: ${why}`, width));
+
 const othersRows = (n, width, ic) => besideRows('note', tone('blue'), `+${counted(n, 'other handoff')}`, [button('Handoffs')], width, ic);
 
 // A dot a gate: passed, failed, in doubt, left to CI; then how many passed, below them where it does not fit.
@@ -892,6 +895,7 @@ export function plansCard(input, width, ic = iconsOf()) {
   if (shown !== null && !isThere) rows.push(...phaseRows(shown, note, isRead(report), width, ic, facts.isWhole === true));
   if (note) rows.push(rule('blue', width), ...noteRows(note, noteEnd, width, ic));
   if (next !== null) rows.push(...nextRows(next, width, ic));
+  rows.push(...notResumedRows(facts.notResumed ?? null, width));
   rows.push(...reportedRows(countsOf(facts, shown), width, ic));
   // The status's own button opens the list already: a card has one for it.
   const beside = [...lostRunRows(facts.lostRun ?? null, width), ...(others > 0 ? othersRows(others, width, ic) : []), ...otherLandingRows(landings, width, ic, shown?.title), ...(status.buttons.includes('Deferred') ? [] : deferredRows(deferred, width, ic)), ...designRows({ designs, isBeside: true }, width, ic)];
@@ -904,13 +908,14 @@ const lostRunRows = (lost, width) =>
   lost === null ? [] : [...saidRows('▲ ', loud('yellow'), `The auto run of "${lost.name}" ${lost.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, width), ...keyRows([button(lost.isOn ? 'Stop' : 'Dismiss')], width)];
 
 /** The Plans card with no open plan, naming plans left in docs/plans, and those of another form in docs/dforge/plans; `lostRun`: a run whose plan file is gone; `notPlanned`: why a design's Plan sent nothing; the rest as plansCard's. */
-export function noPlansCard({ oldPlans, unread = 0, lostRun = null, others = 0, next = null, landings = [], deferred = null, designs = [], notPlanned = null }, width, ic = iconsOf()) {
+export function noPlansCard({ oldPlans, unread = 0, lostRun = null, others = 0, next = null, landings = [], deferred = null, designs = [], notPlanned = null, notResumed = null }, width, ic = iconsOf()) {
   const rows = lostRun === null ? [[dim('Say what you want to build.')]] : lostRunRows(lostRun, width);
   if (oldPlans > 0) rows.push(...saidRows('▲ ', loud('yellow'), `${counted(oldPlans, 'plan')} in docs/plans ${oldPlans === 1 ? 'is' : 'are'} not read: dforge reads docs/dforge only.`, width));
   if (unread > 0) rows.push(...saidRows('▲ ', loud('yellow'), `${counted(unread, 'plan')} in docs/dforge/plans ${unread === 1 ? 'is' : 'are'} not read: no **Asked:** line near the top.`, width));
   const beside = [...designRows({ designs, said: notPlanned }, width, ic), ...otherLandingRows(landings, width, ic), ...(others > 0 ? othersRows(others, width, ic) : []), ...deferredRows(deferred, width, ic)];
   if (beside.length > 0) rows.push(rule('magenta', width), ...beside);
   if (next !== null) rows.push(...nextRows(next, width, ic));
+  rows.push(...notResumedRows(notResumed, width));
   return card('plans', 'none', rows, width, COLORS.plans, ic('plans'));
 }
 

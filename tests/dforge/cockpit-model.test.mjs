@@ -1284,6 +1284,8 @@ test('a phase heading or a mark that is not read stands among the problems that 
     assert.deepEqual([problems.length, phasesUnread], [1, [heading]], heading);
     assert.match(problems[0], /^A phase that is not read: write "### Phase 2: <name>"/, heading);
   }
+  const [spelled] = plan('### Phase two - Two').problems;
+  assert.match(spelled ?? '', /^A phase that is not read: write "### Phase 2: <name>"/, 'a number written as a word');
   assert.match(plan('### Phase 2: Two (Done)').problems[0], /^A mark that is not read, so phase 2 counts as not begun/);
   assert.deepEqual([plan('### Phase 2: Two').problems, plan('### Phase 2: Two').phasesUnread], [[], undefined], 'a heading of another section is none');
   assert.match(parsePlan('# T\n\n**Asked:** 1. a\n\n## Phases\n\nOne.\n').problems[0], /^No phase read/);

@@ -177,7 +177,7 @@ export function deferredGroups(plans, places, old) {
   if (old.length > 0) sources.push({ piece: OLD_PIECE, title: OLD_LIST, list: OLD_LIST, isKept: false, branch: null, folder: null, isBuilt: true, items: old });
   const takers = plans.filter(one => one.plan.takes !== null).map(one => takerOf(pieceName(one.path), one.plan, one.report));
   return itemStates(sources, takers)
-    .map(group => ({ ...group, items: group.items.filter(one => one.state === 'open').map(({ n, what, kind }) => ({ n, what, kind })) }))
+    .map(group => ({ ...group, items: group.items.filter(one => one.state === 'open').map(({ n, what, kind, why, closing }) => ({ n, what, kind, why, closing })) }))
     .filter(group => group.items.length > 0)
     .sort((a, b) => (a.piece < b.piece ? -1 : 1));
 }

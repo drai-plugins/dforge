@@ -1119,6 +1119,15 @@ test('when the shown plan is closed the next open one takes its place', async ($
   expect([await place(pane), await shownTitle(pane)]).toEqual(['', 'Other plan'])
 })
 
+test('Repo follows a branch that was switched outside as soon as Plans does, also where nothing else happens (G3.431)', async ($, on) => {
+  const w = world(on, { files: { [D1]: ON(HERE, PLAN_TEXT) }, detect: detect({ branch: HERE }) })
+  const pane = await opened($)
+  await w.clock.advance(72_000)
+  w.detect = detect({ branch: 'feat/two' })
+  await w.clock.advance(8000)
+  expect((await rowText(pane, 'repo')).join(' ')).toContain('feat/two')
+})
+
 test('Refresh toasts at once, then names the cards that changed', async ($, on) => {
   const w = world(on)
   const pane = await opened($)

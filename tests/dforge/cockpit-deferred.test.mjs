@@ -1473,7 +1473,7 @@ test('the list: the open items of every plan by plan, a kept branch told by git,
   assert.deepEqual(namesOf(groupsOf(main)), ['a-export 1,3', 'b-import 1'], 'a branch that git no longer lists has landed');
   const [export_, import_, old] = groupsOf(main, places, item(2));
   assert.deepEqual([export_.title, export_.list, old.title, old.list], ['a-export', `${WORK}/a-export/deferred.md`, 'docs/dforge/deferred.md', 'docs/dforge/deferred.md']);
-  assert.deepEqual(import_.items[0], { n: 1, what: 'item 1', kind: 'approval' });
+  assert.deepEqual(import_.items[0], { n: 1, what: 'item 1', kind: 'approval', why: 'no line covers it', closing: 'your word' });
   assert.deepEqual(deferredCount([export_, import_, old], 'a-export'), { own: 2, items: 4, plans: 3 });
   assert.equal(deferredCount([export_], null).own, 0);
 });

@@ -857,6 +857,26 @@ test('worktrees: one whose plan names it only after a later call is heard of the
   expect([await stopsWith($, [], 'Merged.'), w.enters]).toEqual([undefined, [WORKTREE]])
 })
 
+test('worktrees: a plan that the owner turns to says at once who builds it, and a Refresh names Plans when only that has changed (G3.430)', async ($, on) => {
+  const w = await runSession($, on, { detect: MAIN_COPY, files: { [SECOND]: OTHER('Other plan') } })
+  inWorktree(w)
+  w.agentsList = [BG_SESSION]
+  await answered($, '')
+  const pane = await paneOf($)
+  await w.clock.advance(SETTLE)
+  const isThere = async () => (await rowText(pane, 'plans')).some(row => row.includes('5f3a9c1e'))
+  // From whichever is shown first to the other and back, within the five seconds of the last reading.
+  if (await isThere()) await pane.press({ key: 'plan-next' })
+  await w.clock.advance(5000)
+  expect(await isThere()).toBe(false)
+  await pane.press({ key: 'plan-next' })
+  await w.clock.advance(0)
+  expect(await isThere()).toBe(true)
+  setRuns(w, { [WORKTREE]: { ...RUN, owner: '5f3a9c1e-0000' } })
+  await pane.press({ key: 'pane-refresh' })
+  expect(w.toasts.at(-1)).toBe('Reread: Plans changed')
+})
+
 test('worktrees: the main checkout shows the run a background session builds, its session with no run, none, and its report', async ($, on) => {
   const w = await runSession($, on, { detect: MAIN_COPY })
   inWorktree(w)

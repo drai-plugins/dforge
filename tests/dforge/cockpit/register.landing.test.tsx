@@ -2943,6 +2943,7 @@ test('deferred: the button opens the list: the main checkout, a worktree, the ol
     '[ ] 1 the store key · only yours',
     'Small fixes · on its kept branch',
     '[ ] 4 the last label · not done',
+    'Pick one to read it',
   ])
   expect((await buttonsOf(pane)).slice(-3)).toEqual(['Plan them', 'Close list', 'More'])
   // The picks stay from page to page.

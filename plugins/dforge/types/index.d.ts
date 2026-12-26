@@ -614,7 +614,7 @@ export type CockpitDeferred = {
   branch: string | null
   folder: string | null
   isBuilt: boolean
-  items: { n: number; what: string; kind: 'your check' | 'approval' | 'only yours' | 'push or release' | 'your file' | 'not done' | 'later' | null }[]
+  items: { n: number; what: string; kind: 'your check' | 'approval' | 'only yours' | 'push or release' | 'your file' | 'not done' | 'later' | null; why: string | null; closing: string | null }[]
 }
 /** The Deferred list while it stands in Plans: the page, the picks by plan and number, and why the last press did nothing. */
 export type CockpitPicking = { page: number; picks: string[]; said: string | null }
@@ -637,6 +637,8 @@ declare module 'claude-code' {
       seat: number
       /** What was said in the conversation under the whole view. */
       covered: string | null
+      /** Why the last press on a Resume sent nothing, until the next press or the end of a turn. */
+      notResumed: string | null
       plan: string | null
       snapshot: Shaped<CockpitSnapshot | null>
       options: Shaped<CockpitOptions>

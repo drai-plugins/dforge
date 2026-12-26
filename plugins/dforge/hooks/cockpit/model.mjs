@@ -320,7 +320,8 @@ function parsePhases(rows) {
   return withWaits(phases, null);
 }
 
-const PHASE = /^(#{1,6})\s+Phase\s+(\d+)/i;
+const SPELLED = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const PHASE = new RegExp(`^(#{1,6})\\s+Phase\\s+(\\d+|(?:${SPELLED.join('|')})\\b)`, 'i');
 // A heading that ends as if it had a mark: a mark's words in brackets or behind a dash, or a tick, with a commit after them or not.
 const MARK = /(?:\((?:done|built|finished|completed?|in progress|deferred|building)\b[^()]*\)|\s[—–-]+\s*[*_`]*(?:done|built|finished|completed?|in progress|deferred))[^\p{L}]*(?:[0-9a-f]{7,40}\W*)?$|[✓✔✅☑]\W*$/iu;
 const MARK_READ = 200;
@@ -332,7 +333,7 @@ export function phasesUnreadIn(rows) {
   return rows.flatMap((line, at) => {
     const [, rank, n] = (line[0] === '#' ? PHASE.exec(line) : null) ?? [];
     if (n === undefined || /^### Phase \d+:/.test(line)) return [];
-    return [{ at, line, isInPlan: start >= 0 && at > start && (at < end || rank.length < 3), words: `a phase that is not read: write "### Phase ${n}: <name>", its number a whole one` }];
+    return [{ at, line, isInPlan: start >= 0 && at > start && (at < end || rank.length < 3), words: `a phase that is not read: write "### Phase ${SPELLED.indexOf(n.toLowerCase()) + 1 || n}: <name>", its number a whole one` }];
   });
 }
 

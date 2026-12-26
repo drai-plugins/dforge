@@ -116,6 +116,8 @@ const actedAtom = atom({ plugin: 'dforge', key: 'acted' } as const, {} as Record
 const seatAtom = atom({ plugin: 'dforge', key: 'seat' } as const, 0)
 // What was said in the conversation while the whole view stands over it, until the next press there.
 const coveredAtom = atom({ plugin: 'dforge', key: 'covered' } as const, null as string | null)
+/** Why the last press on a Resume sent nothing, until the next press or the end of a turn. */
+const notResumedAtom = atom({ plugin: 'dforge', key: 'notResumed' } as const, null as string | null)
 const planAtom = atom({ plugin: 'dforge', key: 'plan' } as const, null as string | null)
 // Bump a tag when its value's fields change: a reload keeps the old value.
 const snapshotAtom = atom({ plugin: 'dforge', key: 'snapshot' } as const, null as CockpitSnapshot | null, { shape: 'snapshot-11' })
@@ -224,6 +226,8 @@ let rowsDrawn = 0
 // When a turn, a key or a full reading last moved the session; null: since the last tick.
 let movedAt: number | null = null
 let lastRepoAt = 0
+/** The branch that the last reading of the folders saw checked out; undefined where no plan names one. */
+let foldersBranch: string | null | undefined
 // How long the last repository read by itself took: a slow one is repeated less often.
 let lastRepoMs = 0
 let lastMinute = -1
@@ -886,6 +890,9 @@ async function readFolders($: any, no: number, isForced: boolean, known: Cockpit
   const isNamed = open.some(one => one.plan.branch !== null)
   if (isNamed && !isBranchNamed) branch = await branchAt($, at)
   if (root === at) {
+    // Another branch is out: the repository is read at the next tick, also where nothing else happens.
+    if (branch !== undefined && foldersBranch !== undefined && branch !== foldersBranch) lastRepoAt = 0
+    foldersBranch = branch
     isBranchNamed = isNamed
     shownFolders = new Set([...open.map(one => placeOf(one.path).folder), ...[...notes, ...designs].map(one => dirOf(one.path))])
   }
@@ -2662,7 +2669,7 @@ async function readings($: any): Promise<Record<CardKey, string>> {
     context: JSON.stringify(await read($, contextAtom)),
     shells: JSON.stringify(await read($, shellsAtom)),
     agents: JSON.stringify(await read($, agentsAtom)),
-    plans: JSON.stringify([snapshot?.plans, snapshot?.oldPlans, snapshot?.isStale, snapshot?.shown, snapshot?.notes]),
+    plans: JSON.stringify([snapshot?.plans, snapshot?.oldPlans, snapshot?.isStale, snapshot?.shown, snapshot?.notes, await read($, worktreeAtom), await read($, landingsAtom), await read($, deferredAtom)]),
     repo: JSON.stringify([await read($, repoAtom), await read($, removalsAtom), await read($, straysAtom)]),
   }
 }
@@ -2671,6 +2678,8 @@ async function refreshNow($: any): Promise<string> {
   await $.ui.toast('Rereading…')
   const before = await readings($)
   await readAll($)
+  // From the plans just read: who builds elsewhere, what has not landed, what is left to the owner.
+  await Promise.all([readWorktree($, true), readLandings($, 0), readDeferred($, 0)].map(one => one.catch(() => undefined)))
   const after = await readings($)
   const changed = CARDS.filter(key => before[key] !== after[key]).map(key => TITLES[key])
   return changed.length === 0 ? 'Reread: no change' : `Reread: ${changed.join(', ')} changed`
@@ -3005,6 +3014,7 @@ async function pickPlan($: any, path: string): Promise<void> {
   const at = root
   await update($, planAtom, () => path)
   await readFiles($, true)
+  void readWorktree($).catch(() => undefined)
   await changeCockpit($, at, (value, name) => ({ ...value, picked: { ...recordsFrom(value.picked), [name]: path } }), [], true).catch(() => undefined)
 }
 
@@ -5996,6 +6006,7 @@ async function pressBackground($: any): Promise<void> {
 }
 
 let worktreeReadAt = 0
+let worktreeReadOf: string | null = null
 /** How many readings of it have begun: the list of sessions may be long in coming, and only the last one to begin is drawn. */
 let worktreeReads = 0
 /**
@@ -6006,10 +6017,13 @@ let worktreeReads = 0
  */
 async function readWorktree($: any, isForced = false): Promise<void> {
   const now = await $.clock.now()
-  if (!isForced && now - worktreeReadAt < REPO_MS) return
+  const drawn = (await read($, snapshotAtom))?.shown?.path ?? null
+  // Another plan is read at once: nothing is known of where it is built.
+  if (!isForced && now - worktreeReadAt < REPO_MS && drawn === worktreeReadOf) return
   // Nothing draws it while Plans is hidden, and the list of sessions is a process each time (A3.90).
   if (!isForced && (await read($, optionsAtom)).hidden.includes('plans')) return
   worktreeReadAt = now
+  worktreeReadOf = drawn
   const no = (worktreeReads += 1)
   const shown = (await read($, snapshotAtom))?.shown ?? null
   const plan = shown?.plan ?? null
@@ -8702,7 +8716,10 @@ type Resumed = { target: ResumeTarget; drawnAt: number | null }
 
 const WORKING = 'this session is still working.'
 const NOT_RESUMED = 'not resumed'
-const notResumed = ($: any, why: string): void => say($, `${NOT_RESUMED}: ${why}`)
+function notResumed($: any, why: string): void {
+  say($, `${NOT_RESUMED}: ${why}`)
+  void update($, notResumedAtom, () => String(withoutControls(why))).catch(() => undefined)
+}
 const ONLY_TERMINAL = 'Only in the terminal.'
 
 /** Why nothing may be cleared in this session now; null when it may. A watch is no work; with `isBeforeNote` a command is none either: the session that writes its note stops or names it. */
@@ -8841,6 +8858,7 @@ async function resumeRefusal($: any, at: string, { target, drawnAt }: Resumed): 
 
 /** The next step an answer ends with, when it can be sent or pasted here: read at the turn's end. */
 async function readNext($: any, answer: string): Promise<void> {
+  await update($, notResumedAtom, () => null)
   const prompt = nextPrompt(answer)
   const at = prompt !== null && hasForm(prompt) ? await currentRoot($) : null
   const form = at === null ? null : promptForm(prompt!, at)
@@ -10085,7 +10103,7 @@ export const register: Register = on => {
     const elements = $.ui.resolve(e) as any
     const width = Math.max(10, columns - 4)
     // Asked for at once: each read is a trip to the engine.
-    const [view, snapshot, options, context, account, usage, repo, engine, remote, minute, beat, spent, theme, version, shownRun, agents, waiting, shells, asides, step, listOpen, page, picked, hand, worktree, linked, copied, removals, strays, landings, groups, picking, designing, pressed, starts, worker, begins, closes, handoff, handed, covered, home] = await Promise.all([
+    const [view, snapshot, options, context, account, usage, repo, engine, remote, minute, beat, spent, theme, version, shownRun, agents, waiting, shells, asides, step, listOpen, page, picked, hand, worktree, linked, copied, removals, strays, landings, groups, picking, designing, pressed, starts, worker, begins, closes, handoff, handed, covered, notSent, home] = await Promise.all([
       read($, viewAtom),
       read($, snapshotAtom),
       read($, optionsAtom),
@@ -10127,11 +10145,17 @@ export const register: Register = on => {
       read($, handoffAtom),
       read($, handedAtom),
       read($, coveredAtom),
+      read($, notResumedAtom),
       homeOf($).catch(() => ''),
     ])
     const soon = answersSoon($)
     // A press in the whole view takes the words of the last one away.
-    const answers = (press: () => unknown) => soon(isWhole ? () => update($, coveredAtom, () => null).then(press) : press)
+    const unsay = async (press: () => unknown) => {
+      if (isWhole) await update($, coveredAtom, () => null)
+      if (notSent !== null) await update($, notResumedAtom, () => null)
+      return press()
+    }
+    const answers = (press: () => unknown) => soon(isWhole || notSent !== null ? () => unsay(press) : press)
     const table: any = { ...elements, handed: null as CockpitHanded | null, width, isDesktop: e.surface === 'desktop', isWhole, columns, palette: e.surface === 'desktop' ? APP : paletteFor(theme), answers }
     // Said in the conversation, which this view covers: under its first row.
     table.covered = isWhole && covered !== null ? saidRows('▲ ', { color: 'yellow', bold: true }, covered, columns).map((row, index) => drawRow(table, `covered-${index}`, row, () => undefined)) : null
@@ -10188,9 +10212,9 @@ export const register: Register = on => {
           : areDesignsShown
             ? designsCard({ designs, page: designing.page, now: minute, said: designing.said }, width, ic)
           : shelf.isList
-            ? handoffsCard({ notes: snapshot.notes, page, usedPlan: shelf.usedPlan, canResume: hasPrompt, now: minute }, width, ic)
+            ? handoffsCard({ notes: snapshot.notes, page, usedPlan: shelf.usedPlan, canResume: hasPrompt, now: minute, notResumed: isWhole ? null : notSent }, width, ic)
             : shown === null
-              ? noPlansCard({ oldPlans: snapshot.oldPlans, unread: snapshot.unread, lostRun: lostRunOf(shownRun, snapshot), others, next, landings: landed, deferred, designs, notPlanned: designing.said }, width, ic)
+              ? noPlansCard({ oldPlans: snapshot.oldPlans, unread: snapshot.unread, lostRun: lostRunOf(shownRun, snapshot), others, next, landings: landed, deferred, designs, notPlanned: designing.said, notResumed: isWhole ? null : notSent }, width, ic)
               : plansCard(
                 {
                   ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, begins, closes, starts, worker }),
@@ -10205,6 +10229,8 @@ export const register: Register = on => {
                   noteEnd,
                   others,
                   next,
+                  // Over the whole window it stands under the first row.
+                  notResumed: isWhole ? null : notSent,
                 },
                 width,
                 ic,

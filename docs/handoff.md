@@ -56,6 +56,8 @@ brings the old conversation back, and the note stays on disk.
 - **After a finish** there is no note. When the last answer's first next step is one that dforge can
   start, such as `Plan … with dforge:planning.` or `Continue …/plan.md: fix F3`, Plans shows it as
   `next step` with a `Resume` of its own. A line such as `git …` is shown only to copy.
+  A step that only goes on with the plan whose note stands there gets no row beside it.
+- **A press that sends nothing** says why in red under the row, until your next press or the end of a turn.
 - **`/dforge:cockpit resume`** does the same with the cockpit closed. When there are several notes it
   opens the list.
 
