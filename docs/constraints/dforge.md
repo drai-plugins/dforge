@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 595 numbers, and whoever adds or
+  test means the line here. This list holds 594 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -185,7 +185,6 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **C3.16** [middle] What talking cannot settle is settled by a throwaway try, and the code of that try is not the beginning of the build. — words in `plugins/dforge/skills/brainstorming/SKILL.md`: "offer a throwaway try and say what it would show. A try is not kept as the build."
 - **C3.19** [middle] A small, obvious change, with no open decision and no risk, is built without a plan; everything else gets one. — words in `plugins/dforge/skills/using-dforge/SKILL.md`: "A small, obvious change (no open decision, no risk) needs no plan"
 - **C3.20** [middle] In a session that uses nothing of dforge an unanswered question brings no handoff, and in Codex no hook sends its turns on as if it were a run. — test `away, chat: none after an answer that asks nothing, an interrupted turn, or a conversation with no dforge skill` and `a session with no file is never sent on and never told it is a run`
-- **C3.23** [middle] Risk decides how deep the review of the code goes: a plan that was read for its risk gets the stronger reviewer at the end, whatever its length. — words in `plugins/dforge/skills/verifying/SKILL.md`: "read it through the `risk` lens"
 - **C3.24, E3.30** [high] Every plan, however small, is read before its approval by a reviewer who did not write it, on hosts without dforge's reviewers too; where no agent can run, the plan says that it was self-reviewed. — words in `plugins/dforge/skills/planning/SKILL.md`: "Dispatch one reviewer (`dforge:judge-fable`)" and words in `plugins/dforge/skills/planning/no-agents.md`: "`self-reviewed`"
 - **C3.25** [middle] A Panel line that says that nobody has read the plan does not count as a panel, and the session is told to say so to the owner before the plan is built. — test `a Panel line that says that nobody has read the plan is no panel, and the owner is told before it is built`
 - **C3.27** [middle] A plan is one short text, by a template that has its decisions, interfaces and checks. — words in `plugins/dforge/skills/planning/SKILL.md`: "Write one short plan with [plan-template.md](plan-template.md)"

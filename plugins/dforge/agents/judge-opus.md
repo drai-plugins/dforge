@@ -1,6 +1,6 @@
 ---
 name: judge-opus
-description: "Read-only reviewer and judge (Opus): the code in Verify, the findings on plans and code."
+description: "Read-only judge (Opus): the findings on plans and code; reads in the place of a reviewer that is refused or at its limit."
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash

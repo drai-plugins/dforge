@@ -1,6 +1,6 @@
 ---
 name: judge-fable
-description: "Read-only reviewer (Fable): a plan through its lenses, and the code in Verify when the plan had the risk lens. Refused or at its limit: dforge:judge-opus reads in its place."
+description: "Read-only reviewer (Fable): a plan through its lenses. Refused or at its limit: dforge:judge-opus reads in its place."
 model: fable
 effort: high
 tools: Read, Grep, Glob, Bash

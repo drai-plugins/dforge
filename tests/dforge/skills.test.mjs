@@ -19,7 +19,7 @@ const GAME = {
   'game-development-studio': ['routes.md'],
 };
 const SKILLS = ['using-dforge', 'brainstorming', 'planning', 'ui', 'verifying', 'handoff', 'debugging', ...Object.keys(GAME)];
-const AGENTS = ['judge-opus', 'judge-fable', 'judge-sonnet-high'];
+const AGENTS = ['judge-opus', 'judge-opus-xhigh', 'judge-fable', 'judge-sonnet-high'];
 const LIMIT = 6000;
 // The reference files are short as well, in bytes: the two that hold the rules of the folder, the branch and the worktree get more.
 test('where no agent can run, the report has its Reviewed line all the same, in one form that lands nothing by itself (E3.11)', () => {
@@ -272,7 +272,7 @@ test('no file of the cockpit comes near the megabyte that the host reads at most
 test('each judge knows the file of its instructions itself', () => {
   // The host fills the variable in when it loads an agent (tried on Claude Code 2.1.355), so a dispatch that names no file leaves nobody without an order.
   const named = name => [...read(`agents/${name}.md`).matchAll(/`\$\{CLAUDE_PLUGIN_ROOT\}\/([^`]+)`/g)].map(match => match[1]);
-  for (const name of ['judge-fable', 'judge-opus']) assert.deepEqual(named(name), ['skills/planning/panel.md', 'skills/verifying/reviewer.md'], name);
+  for (const name of ['judge-fable', 'judge-opus', 'judge-opus-xhigh']) assert.deepEqual(named(name), ['skills/planning/panel.md', 'skills/verifying/reviewer.md'], name);
   assert.deepEqual(named('judge-sonnet-high'), ['skills/verifying/reviewer.md']);
   for (const rel of AGENTS.flatMap(named)) assert.ok(fs.existsSync(path.join(PLUGIN, rel)), rel);
 });

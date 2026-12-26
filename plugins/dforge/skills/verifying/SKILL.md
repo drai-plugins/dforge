@@ -16,8 +16,7 @@ takes [parts.md](../planning/parts.md)'s "Before its Verify" first: it merges th
 default branch in and names the base. One reviewer reads up to about 3,000 changed
 lines; more are split by area among several, sent in one message.
 
-The reviewer is `dforge:judge-opus`, or `dforge:judge-fable` when the plan's
-panel read it through the `risk` lens. Where one cannot run:
+The reviewer is `dforge:judge-opus-xhigh`. Where it cannot run:
 [no-agents.md](../planning/no-agents.md).
 
 Each reviewer gets [reviewer.md](reviewer.md), the plan's path, the diff file and

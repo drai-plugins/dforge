@@ -1,9 +1,9 @@
 # A review without the reviewers
 
-`dforge:judge-fable`, `dforge:judge-opus` and `dforge:judge-sonnet-high` are agents of
-the Claude Code plugin. When one is refused there, or its model is at its limit,
-`dforge:judge-opus` reads in its place at once, and for Opus an agent as in 1: no
-review waits for a limit or is left out.
+`dforge:judge-fable`, `dforge:judge-opus`, `dforge:judge-opus-xhigh` and
+`dforge:judge-sonnet-high` are agents of the Claude Code plugin. When one is refused
+there, or its model is at its limit, `dforge:judge-opus` reads in its place at once,
+and for Opus an agent as in 1: no review waits for a limit or is left out.
 
 Codex and other hosts load the skills, and Codex dforge's run hooks. The plan and the
 diff are reviewed there all the same:
