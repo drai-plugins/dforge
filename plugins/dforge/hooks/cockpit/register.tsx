@@ -1025,6 +1025,18 @@ async function readContext($: any, withBreakdown = false): Promise<void> {
   if (!same(usage, next)) await update($, usageAtom, () => next)
 }
 
+/** The settings that say where the host compacts, as last counted with; null before the first look. */
+let compactSaid: string | null = null
+
+/** Asked each second, for the owner may change them between two turns: the context is counted anew only once one of them has changed. */
+async function readCompaction($: any): Promise<void> {
+  const { autoCompactEnabled, autoCompactWindow, modelSettings } = await $.settings.read()
+  const said = JSON.stringify([autoCompactEnabled, autoCompactWindow, modelSettings])
+  if (said === compactSaid) return
+  if (compactSaid !== null) await readContext($, true)
+  compactSaid = said
+}
+
 // The account file of CLAUDE_CONFIG_DIR, else of home: once a session, and until it could be read.
 async function readAccount($: any): Promise<void> {
   const home = await homeOf($)
@@ -2584,6 +2596,7 @@ async function tick($: any): Promise<void> {
   }
   await readWorktree($).catch(() => undefined)
   await readWorker($).catch(() => undefined)
+  await readCompaction($).catch(() => undefined)
   await readLandings($, isIdle ? IDLE_REPO_MS : REPO_MS).catch(() => undefined)
   await readDeferred($, isIdle ? IDLE_REPO_MS : REPO_MS).catch(() => undefined)
   await showHand($).catch(() => undefined)

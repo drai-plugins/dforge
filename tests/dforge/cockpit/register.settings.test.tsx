@@ -115,6 +115,29 @@ for (const surface of SURFACES) {
     await inAutomatic(pane, () => expectSettings(pane, surface, 'S1d', WIDTHS[0]!))
   })
 
+  test(`compaction on ${surface}: turned off or moved between two turns, the budget's line follows within a second, and it is counted no more than that`, async ($, on) => {
+    const w = world(on, { options: AT_35, tokens: 36_000, compactAt: 370_000 })
+    w.settings = { ...w.settings, autoCompactEnabled: true, modelSettings: { 'claude-opus-5-6': { autoCompactWindow: 400_000 } } }
+    await start($, surface)
+    await turnEnd($, TURN)
+    const pane = await $.ui.mount({ ...PANE(), surface })
+    await pane.press({ key: 'pane-settings' })
+    await w.clock.advance(3_000)
+    expect(await budgetRows(pane)).toEqual(['35%', '250k of 1M, held under compaction at 37%'])
+    const counted = () => w.calls.filter(one => one === 'usage breakdown').length
+    const before = counted()
+    w.settings = { ...w.settings, autoCompactEnabled: false }
+    w.compactAt = undefined
+    await w.clock.advance(1_000)
+    expect(await budgetRows(pane)).toEqual(['35%', '350k of 1M'])
+    w.settings = { ...w.settings, autoCompactEnabled: true, modelSettings: { 'claude-opus-5-6': { autoCompactWindow: 500_000 } } }
+    w.compactAt = 470_000
+    await w.clock.advance(1_000)
+    expect(await budgetRows(pane)).toEqual(['35%', '350k of 1M, compaction at 47%'])
+    await w.clock.advance(20_000)
+    expect(counted() - before).toBe(2)
+  })
+
   test(`S2 on ${surface}: a set of icons is picked, stored, and drawn at once, in the cards too`, async ($, on) => {
     const w = world(on)
     await start($, surface)
