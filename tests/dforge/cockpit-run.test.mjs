@@ -373,6 +373,12 @@ test('freshPrompt: a command that an earlier session left running on purpose is 
   assert.match(rows(['b1', 'b2'])[0], /: `b1`, `b2`\. The note says what each is\. The host wakes you when one ends/);
 });
 
+test('freshPrompt: a plan with a gate that runs behind the phases has every session told to wait for it in no case (D3.453)', () => {
+  const rows = isBehind => freshPrompt(run(), NOTE, false, null, null, null, null, true, [], isBehind).split('\n').filter(row => /behind/.test(row));
+  assert.deepEqual(rows(false), []);
+  assert.deepEqual(rows(true), ["The plan has a gate that runs `behind` the phases: after your commit start it as dforge:using-dforge's behind.md says, and hand off at once. Wait neither for it nor for the one before it, nor when a push is due after it: the first session that finds it ended reads it, mends what is red and makes that push. Only Verify waits."]);
+});
+
 test('freshPrompt: its first row says where the files that it names are, of this version alone (B3.24)', () => {
   const at = 'C:/Users/dev/.claude/plugins/cache/drai-plugins/dforge/1.0.0/skills';
   for (const note of [null, NOTE]) {

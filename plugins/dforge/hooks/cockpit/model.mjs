@@ -1007,7 +1007,7 @@ const NONE_ON_CI = /^[`*_]*on CI\b[\s:*,—–-]*(?:none|nothing|n\/a)\b[`*_]*\s
  * The gates a plan names, `isCi` for one it leaves to CI, before its command or behind it: `- <name>: …`
  * or `- <name> — …`, and `On CI` for `- On CI, …`. The known failures and `none` are no gates, nor is
  * what stands under one. Any other item, a table and a line with a command have `name` null: a gate may
- * stand there that no report would be asked for. `at` is counted from the section's heading.
+ * stand there that no report would be asked for. `isBehind`: phases start it, and none waits. `at` is counted from the section's heading.
  */
 function gateLines(rows) {
   const lines = section(rows, 'Gates') ?? [];
@@ -1026,14 +1026,15 @@ function gateLines(rows) {
     const end = colon >= 0 ? colon : text.indexOf(' — ');
     const name = text.slice(0, Math.max(0, end)).replace(/\*\*/g, '').trim();
     const rest = text.slice(end + 1);
-    return [name === '' ? { at, name: null, said: line.trim() } : { at, name, isCi: ON_CI.test(rest.replace(/^[\s*—–-]+/, '')) || THEN_ON_CI.test(rest) }];
+    const isBehind = /\bbehind (?:the )?phases?\b/i.test(rest.replace(/`[^`]*`/g, ''));
+    return [name === '' ? { at, name: null, said: line.trim() } : { at, name, isCi: ON_CI.test(rest.replace(/^[\s*—–-]+/, '')) || THEN_ON_CI.test(rest), ...(isBehind ? { isBehind } : {}) }];
   });
 }
 
 /** The lines of a plan's Gates that name no gate, `at` counted from 0. */
 export const gatesUnreadIn = rows => gateLines(rows).filter(one => one.name === null).map(({ at, said }) => ({ at: headingAt(rows, 'Gates') + 1 + at, said }));
 
-const gatesOf = rows => gateLines(rows).filter(one => one.name !== null).map(({ name, isCi }) => ({ name, isCi }));
+const gatesOf = rows => gateLines(rows).filter(one => one.name !== null).map(({ at, ...gate }) => gate);
 // Only a plan that has such lines carries them.
 const withUnread = said => (said.length === 0 ? {} : { gatesUnread: said });
 

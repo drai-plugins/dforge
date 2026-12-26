@@ -602,6 +602,10 @@ export function rulesAgain(run, { approvals = null, skills = null, isAlone = tru
 const runsOnRow = ids =>
   `Still running from an earlier session of this run: ${ids.map(codeOf).join(', ')}. The note says what ${ids.length === 1 ? 'it' : 'each'} is. The host wakes you when ${ids.length === 1 ? 'it' : 'one'} ends: start nothing that waits for it, and hand off without waiting. What to do with a check's result: dforge:using-dforge's behind.md.`;
 
+// In a long plan the gate's mark alone was passed over: three sessions of four waited for the check.
+const BEHIND_ROW =
+  "The plan has a gate that runs `behind` the phases: after your commit start it as dforge:using-dforge's behind.md says, and hand off at once. Wait neither for it nor for the one before it, nor when a push is due after it: the first session that finds it ended reads it, mends what is red and makes that push. Only Verify waits.";
+
 /**
  * The first prompt of a fresh session: from the note, or from the plan when
  * there is none; `isClean`, a stop judged clean at Go on. `approvals`: the
@@ -610,15 +614,17 @@ const runsOnRow = ids =>
  * phases of it stand there already, and the commit before them. `skills`: the
  * folder of this version's skills. `defers`: false where the owner turned
  * deferring off. `runsOn`: the ids of the commands that an earlier session named
- * as staying, whose end wakes this one.
+ * as staying, whose end wakes this one. `isBehind`: the plan has a gate that
+ * runs behind the phases.
  */
-export function freshPrompt(run, note, isClean = false, approvals = null, branch = null, built = null, skills = null, defers = true, runsOn = []) {
+export function freshPrompt(run, note, isClean = false, approvals = null, branch = null, built = null, skills = null, defers = true, runsOn = [], isBehind = false) {
   const rows = [
     `${note === null ? `Build ${run.plan} as an auto run (dforge:using-dforge; dforge:handoff, "In an auto run").` : `Continue from ${note} as an auto run (dforge:handoff, "Resume" and "In an auto run").`} ${rulesFrom(skills, defers)}${skills === null ? '' : READ_FIRST}`,
   ];
   if (branch !== null) rows.push(withoutControls(built === null ? makeBranch(branch) : takeAlong(branch, built)));
   if (run.state === 'stopped' && run.why === 'away') rows.push(lookFirst(run.stray));
   rows.push(...heldRows(run, approvals, defers));
+  if (isBehind) rows.push(BEHIND_ROW);
   if (runsOn.length > 0) rows.push(runsOnRow(runsOn));
   if (run.cutFiles !== undefined) rows.push(...cutRows(run, note));
   // Taken back from aside, its own commits end where it was set aside.

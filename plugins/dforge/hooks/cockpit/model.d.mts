@@ -52,8 +52,8 @@ export type Plan = {
   problems: string[]
 }
 export type LandsBy = 'merge' | 'pull request' | 'keep'
-/** `isCi`: the plan leaves it to CI. */
-export type Gate = { name: string; isCi: boolean }
+/** `isCi`: the plan leaves it to CI. `isBehind`: phases start it on their commit, and none waits for it. */
+export type Gate = { name: string; isCi: boolean; isBehind?: true }
 export type Current = number | 'built' | null
 export type Handoff = { n: number | null; date: string | null; next: string | null; step: string | null; done: number; notVerified: number; gaps: number }
 /** `n`: the ask a row answers, null for none; `isLine`: an acceptance line among the asks, `A3`, told by its label; `label`: its first cell, `2a` for a part of ask 2; `items`: those of deferred.md its evidence names. */

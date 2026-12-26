@@ -41,6 +41,8 @@ reads the end of the file:
 - **Red twice for the same cause:** what finds it goes into the phase's own check,
   when that stays under a minute.
 
+A push that is due after it is made by the session that found it green, or mended it.
+
 ## Verify
 
 Only Verify waits. The gate's row is the run on the last commit that changes more

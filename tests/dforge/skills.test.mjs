@@ -247,7 +247,7 @@ test('planning: what a plan puts off is an item in the form the cockpit reads', 
 test("a gate that runs behind the phases: the mark is no part of its name, nor makes it one that CI runs, and the page's line keeps the exit code", async () => {
   const { parsePlan } = await import('../../plugins/dforge/hooks/cockpit/model.mjs');
   const mark = /`(, behind phases 4-9, on CI)` \(or `(in its own checkout)`\)/.exec(read('skills/planning/plan-template.md'));
-  for (const tail of [mark[1], mark[1].replace('on CI', mark[2])]) assert.deepEqual(parsePlan(`# a\n\n## Gates\n\n- Guards: \`bash guards.sh\` — budget 420 s${tail}\n`).gates, [{ name: 'Guards', isCi: false }], tail);
+  for (const tail of [mark[1], mark[1].replace('on CI', mark[2])]) assert.deepEqual(parsePlan(`# a\n\n## Gates\n\n- Guards: \`bash guards.sh\` — budget 420 s${tail}\n`).gates, [{ name: 'Guards', isCi: false, isBehind: true }], tail);
   // A command whose last step writes the file would end well whatever the check said.
   const line = /`(f=[^`]+)`/.exec(read('skills/using-dforge/behind.md'))[1];
   assert.match(line, /<command> > \$f 2>&1; c=\$\?; .+; exit \$c$/);

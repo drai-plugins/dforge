@@ -2467,6 +2467,18 @@ test('leftover: at a hand-off of the run the command named runs on, the other is
   expect(await actsOf(w)).toHaveProperty('leftovers')
 })
 
+test('behind: each session of a run whose plan has such a gate is told that nobody waits for it, and of no other plan (D3.453)', async ($, on) => {
+  const gate = (mark: string) => `${UNMARKED.trimEnd()}\n\n## Gates\n\n- Guards: \`bash guards.sh\` — budget 420 s${mark}\n`
+  const w = await started($, on, { files: { [D1]: gate(', behind phases 1-3, in its own checkout') } })
+  const told = () => prompts(w).map(text => /^The plan has a gate that runs `behind` the phases: /m.test(text))
+  expect(told()).toEqual([true])
+  await turn($, w, READY, 'answer', () => {
+    put(w, D1, gate(''), w.clock.now() + 1)
+    builds(w)
+  })
+  expect(told()).toEqual([true, false])
+})
+
 test('leftover: a command of another session, or that no call was heard for, is neither listed nor stopped', async ($, on) => {
   const w = await started($, on)
   await says($, w, 'busy')

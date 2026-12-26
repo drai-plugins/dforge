@@ -4982,10 +4982,11 @@ async function nextSession($: any, isOver: () => boolean, { at, from, note, join
   await showRun($, run)
   const approvals = await approvedAt($, at, from.plan).catch(() => null)
   const [branch, built = null] = await branchToMake($, at, from)
+  const isBehind = (await planNow($, at, from.plan).catch(() => null))?.plan.gates.some(one => one.isBehind) ?? false
   const defers = await isSwitchOn($, 'defer')
   // Before it goes in: its first step may come before this does.
   await heardDefer($, defers)
-  await drive($, freshPrompt(from, note, isClean, approvals, branch, built, skillsOf($), defers, stayingWork().map(one => one.id)))
+  await drive($, freshPrompt(from, note, isClean, approvals, branch, built, skillsOf($), defers, stayingWork().map(one => one.id), isBehind))
   return true
 }
 
