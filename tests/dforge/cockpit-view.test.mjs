@@ -767,7 +767,7 @@ test('five shells and four agents, three of each by name, over an hour', () => {
 
 test('how often the session was woken to keep its cache, and that the third was the last; beside the shells, else beside the agents', () => {
   waits('W4', { work: [['Run every suite', 62 * 60]], kept: 1 });
-  waits('W5', { work: [['npm run dev', 132 * 60]], running: [['Build phase 3', 'general-purpose', 160]], kept: 3 });
+  waits('W5', { work: [['agent: npm run dev', 132 * 60]], running: [['Build phase 3', 'general-purpose', 160]], kept: 3 });
   waits('W6', { running: [['Build phase 3', 'general-purpose', 62]], kept: 1 });
 });
 

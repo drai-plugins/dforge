@@ -1894,7 +1894,11 @@ async function problemsAt($: any, file: string): Promise<string | null> {
 /** A file was just written, by a tool or a shell: what problemsAt says of it. A report is what the turn in hand ends with. */
 async function heardFile($: any, file: string): Promise<string | null> {
   if (/(?:^|\/)docs\/dforge\/(?:.+[./])?verify\.md$/.test(slash(file))) newReport = file
-  if (isRunOn && /(?:^|\/)docs\/dforge\/(?:.+[./])?deferred\.md$/.test(slash(file))) acted($, 'defer')
+  if (/(?:^|\/)docs\/dforge\/(?:.+[./])?deferred\.md$/.test(slash(file))) {
+    // Its plan may be over, and those are read again only at a turn's end.
+    isWholeDue = true
+    if (isRunOn) acted($, 'defer')
+  }
   return problemsAt($, file).catch(() => null)
 }
 

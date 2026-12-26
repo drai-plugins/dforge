@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 629 numbers, and whoever adds or
+  test means the line here. This list holds 630 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -534,6 +534,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **G3.429** [middle] An answer that ends with going on with the plan on show, and gives no reason, adds no row beside that plan's note with its Resume. — test `resume: an answer that ends with going on with the plan on show is its note's own Resume, and no second row (G3.429)`
 - **G3.430** [middle] A plan that the owner turns to says at once who builds it in its worktree, and a Refresh names Plans when only that has changed. — test `worktrees: a plan that the owner turns to says at once who builds it, and a Refresh names Plans when only that has changed (G3.430)`
 - **G3.431** [middle] Repo follows a branch that was switched outside as soon as Plans does. — test `Repo follows a branch that was switched outside as soon as Plans does, also where nothing else happens (G3.431)`
+- **G3.440** [middle] An item that is settled is off the count of deferred items within seconds, also in the middle of a turn and at a plan that is over. — test `deferred: an item that the session settles is off the count while its turn still goes on, at a plan that is over too (G3.440)`
 
 ## Screens
 

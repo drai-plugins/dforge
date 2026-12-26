@@ -3032,6 +3032,20 @@ test('deferred: git is asked of the branches only when they may have changed, an
   expect(listings().slice(before)).toEqual(['--no-merged=refs/heads/main', '--no-merged=refs/remotes/origin/main', '--no-merged=HEAD'])
 })
 
+test('deferred: an item that the session settles is off the count while its turn still goes on, at a plan that is over too (G3.440)', async ($, on) => {
+  const { w, pane } = await defers($, on, ROADMAP)
+  const counts = async () => (await listRows(pane)).at(-1)
+  await w.clock.advance(READ_AGAIN)
+  expect(await counts()).toBe('📌 2 deferred items in 1 plan')
+  await says($, w, 'busy')
+  await mainStep($)
+  const file = IN_PIECE(PIECE, 'deferred.md')
+  const text = w.files[`/repo/${file}`]!.text.replace(/^(## 1\.[^\n]*\n)/m, '$1\n- State: dropped — settled: "It is fine."\n')
+  await edits($, w, file, text, { tool: 'Write', file_path: `/repo/${file}`, content: text })
+  await w.clock.advance(READ_AGAIN)
+  expect(await counts()).toBe('📌 1 deferred item in 1 plan')
+})
+
 test('deferred: a repository with no branch of dforge\'s runs no process for the list', async ($, on) => {
   const { w, pane, git } = await defers($, on, ROADMAP)
   await pressKey(pane, w, 'deferred')
