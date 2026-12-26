@@ -58,8 +58,8 @@ function ownRun(run, { choices, waits, then, now }) {
   if (isElsewhere) return { icon: 'run', words: 'auto run in another session', tiny: 'elsewhere', look: DIM };
   if (record.state === 'waiting') return { icon: 'need', words: 'waits for you', look: loud('yellow'), why: waitWords(record), buttons };
   if (record.state === 'running') {
-    const words = [ofSessions(record), ...(choices.length === 0 ? [] : [choiceWords(choices.length)])].join(' · ');
-    return { icon: 'run', words, short: ofSessions(record, true), look: loud('green'), why: waits !== null ? heldWords(waits, now) : retryAt !== null ? retryWords(retryAt, now) : null, buttons };
+    const withChoices = words => [words, ...(choices.length === 0 ? [] : [choiceWords(choices.length)])].join(' · ');
+    return { icon: 'run', words: withChoices(ofSessions(record)), long: withChoices(`auto run ${sessionWords(record)}`), short: ofSessions(record, true), look: loud('green'), why: waits !== null ? heldWords(waits, now) : retryAt !== null ? retryWords(retryAt, now) : null, buttons };
   }
   // It goes on by itself at the reset, so the one press that changes that comes first.
   if (isLimitWait(record)) return { ...stopped(record, now), buttons, card: 'Stop' };
@@ -71,8 +71,8 @@ function ownRun(run, { choices, waits, then, now }) {
 
 /** "auto run 14 (12 planned)", in short without what was planned. */
 const ofSessions = (record, isShort = false) => sessionWords(record).replace('session', 'auto run').replace(isShort ? / \(.*$/ : '', '');
-// To the next full minute: what it says is the latest.
-const heldWords = ({ what, by }, now) => `waits for ${what}, goes on by ${clockWords(Math.ceil(by / 60_000) * 60_000, now)} at the latest`;
+// To the next full minute. Each turn's end moves it on, so it is no last hour.
+const heldWords = ({ what, by }, now) => `waits for ${what}, or until ${clockWords(Math.ceil(by / 60_000) * 60_000, now)}`;
 const offered = run => (run === 'offer' ? ['Auto run'] : []);
 
 const two = n => String(n).padStart(2, '0');
@@ -222,7 +222,7 @@ function backgroundRun({ record, id, now }) {
   const say = attach(id);
   // It has no button here: the way on is its own session.
   const inIts = (status, act) => ({ ...status, why: [status.why, act].filter(Boolean).join(': '), say, card: 'Open', below: { icon: status.icon, words: [status.why, say].filter(Boolean).join(' · '), look: calm(status.look) } });
-  if (record.state === 'running') return { icon: 'run', words: `${ofSessions(record)} in the background`, short: ofSessions(record, true), tiny: 'background', look: loud('green'), say, below: { icon: 'tree', words: `in the background · ${say}`, look: tone('blue') } };
+  if (record.state === 'running') return { icon: 'run', words: `${ofSessions(record)} in the background`, long: `auto run ${sessionWords(record)} in the background`, short: ofSessions(record, true), tiny: 'background', look: loud('green'), say, below: { icon: 'tree', words: `in the background · ${say}`, look: tone('blue') } };
   if (record.state === 'waiting') return inIts({ icon: 'need', words: 'waits for you', look: loud('yellow'), why: waitWords(record) }, record.waitingFor === 'you' ? 'go on in' : 'answer it in');
   if (record.state === 'finished') return { icon: 'ok', words: 'auto run finished', tiny: 'finished', look: loud('green'), say };
   if (isLimitWait(record)) return { ...stopped(record, now), words: 'waits for the limit', short: 'waits for the limit', tiny: `until ${clockWords(record.resetsAt, now)}`, why: `goes on at ${clockWords(record.resetsAt, now)}`, say };
@@ -271,8 +271,8 @@ const NO_FACTS = { error: null, last: null, note: null, report: null, run: null,
 // The card has one button, that of the pane which comes first; the others take more than one press, or are not for it.
 const ON_CARD = ['Stop', 'Go on', 'Auto run', 'Deferred'];
 
-function whole({ icon, words, look, short = words, tiny = short, why = null, say = null, did = [], refused = null, then = null, buttons = [], busy = null, below = null, isAtRest = false, isWhole = false, card = ON_CARD.includes(buttons[0]) ? buttons[0] : null }) {
-  return { icon, words, short, tiny, look, why, say, did, refused, then, buttons, busy, card, below, isAtRest, isWhole };
+function whole({ icon, words, look, long = words, short = words, tiny = short, why = null, say = null, did = [], refused = null, then = null, buttons = [], busy = null, below = null, isAtRest = false, isWhole = false, card = ON_CARD.includes(buttons[0]) ? buttons[0] : null }) {
+  return { icon, words, long, short, tiny, look, why, say, did, refused, then, buttons, busy, card, below, isAtRest, isWhole };
 }
 
 /**

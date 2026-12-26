@@ -392,12 +392,12 @@ test('loaded anew: between two turns, with a gate still running: the run waits f
   const by = w.clock.now() + 50 * MINUTE
   await passes(w, 10 * MINUTE)
   await loadsAnew($, w)
-  expect(w.line).toBe(`dforge auto run waits for 1 shell · goes on by ${clockOf(w, by)} at the latest`)
+  expect(w.line).toBe(`dforge auto run waits for 1 shell, or until ${clockOf(w, by)}`)
   // Plans says it too, not that the run works.
   await answered($, '')
   const pane = await paneOf($)
   await passes(w, 1000)
-  expect(await cardText(pane, 'plans')).toContain(`auto run 1 of 3 waits for 1 shell, goes on by ${clockOf(w, by)} at the latest`)
+  expect(await cardText(pane, 'plans')).toContain(`auto run session 1 of 3 waits for 1 shell, or until ${clockOf(w, by)}`)
   await passes(w, 38 * MINUTE)
   expect([record(w).state, w.prompts.length, w.notices]).toEqual(['running', 1, []])
   // The gate never ends: its session is asked at the time that it would have been.
@@ -411,7 +411,7 @@ test('loaded anew: three times in a row, the run has lost nothing (B3.118)', asy
   await $.classic.Stop({ stop_hook_active: false, background_tasks: [SHELL] } as any)
   await turnEnd($, { ...TURN, answer: 'The gate runs.' })
   await says($, w, 'idle')
-  const line = `dforge auto run waits for 1 shell · goes on by ${clockOf(w, w.clock.now() + 50 * MINUTE)} at the latest`
+  const line = `dforge auto run waits for 1 shell, or until ${clockOf(w, w.clock.now() + 50 * MINUTE)}`
   for (let n = 0; n < 3; n += 1) await loadsAnew($, w)
   expect(w.line).toBe(line)
 })
@@ -460,7 +460,7 @@ test('loaded anew: before it is through with the end of a turn that left a gate 
   const by = w.clock.now() + 50 * MINUTE
   await loadsInTheEnd($, w, host, 'The gate runs.')
   await w.clock.advance(SETTLE)
-  expect([w.line, record(w).state, w.prompts.length]).toEqual([`dforge auto run waits for 1 shell · goes on by ${clockOf(w, by)} at the latest`, 'running', 1])
+  expect([w.line, record(w).state, w.prompts.length]).toEqual([`dforge auto run waits for 1 shell, or until ${clockOf(w, by)}`, 'running', 1])
 })
 
 test('loaded anew: before it is through with a turn that an API error ended, the turn is tried again at its time (B3.118)', async ($, on) => {

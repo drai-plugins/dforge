@@ -1046,7 +1046,7 @@ export function statusText(run, choices, now, retryAt = null, then = null, waits
   if (run.state === 'stopped') return run.kind === 'owner' ? `dforge auto run stopped by you${follows}` : `dforge auto run stopped: ${cutText(stopWords(run, now), STATUS_REASON)}${follows}${goOnWords(run)}`;
   if (run.state === 'finished') return `dforge auto run finished${choices > 0 ? ` · ${choiceWords(choices)} made for you, in the report` : ''}`;
   // To the next full minute: what it says is the latest.
-  if (waits !== null) return `dforge auto run waits for ${waits.what} · goes on by ${clockWords(Math.ceil(waits.by / 60_000) * 60_000, now)} at the latest`;
+  if (waits !== null) return `dforge auto run waits for ${waits.what}, or until ${clockWords(Math.ceil(waits.by / 60_000) * 60_000, now)}`;
   if (retryAt !== null) return `dforge auto run · ${retryWords(retryAt, now)}`;
   return `dforge auto run · ${sessionWords(run)}${choices > 0 ? ` · ${choiceWords(choices)}` : ''}`;
 }

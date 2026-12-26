@@ -241,9 +241,17 @@ const WINDOWED = ['five_hour', 'seven_day'];
 const hasReset = (limit, now) => typeof limit.resetsAt === 'number' && limit.resetsAt <= now;
 
 // How long before its reset a limit runs out at the pace so far, in words: none when it lasts, to the minute; null when nobody can say.
+// The host gives whole percents, and early in the week one of them is hours: what is said of a week is rounded.
+const HOUR = 3_600_000;
+function earlyWords(kind, ms) {
+  if (kind === 'five_hour' || ms < HOUR) return duration(ms);
+  const hours = Math.round(ms / HOUR);
+  return hours < 24 ? `~${hours}h` : `~${Math.round(hours / 24)}d`;
+}
+
 function earlyBy({ kind, percent, resetsAt }, now) {
   const forecast = limitForecast(kind, percent, resetsAt, now);
-  return typeof forecast === 'number' ? duration(resetsAt - now - forecast) : forecast === 'pace' ? '' : null;
+  return typeof forecast === 'number' ? earlyWords(kind, resetsAt - now - forecast) : forecast === 'pace' ? '' : null;
 }
 
 // One rate limit: its bar, then its time, that of the five hours always and that of the week only as it warns. Colour, mark
@@ -647,7 +655,7 @@ function sayRows(say, pad, room) {
 }
 
 /** How the plan stands, from statusOf: its words with their buttons, else those at the end of a row below; between them why, what to say, and what a run did by itself. */
-function statusRows({ icon, words, look, why, say, did, refused, then, buttons, busy, isWhole }, width, ic) {
+function statusRows({ icon, words, long, look, why, say, did, refused, then, buttons, busy, isWhole }, width, ic) {
   const lead = `${icon === '▸' ? icon : ic(icon)} `;
   const pad = run(' '.repeat(cellWidth(lead)));
   const room = width - cellWidth(lead);
@@ -660,11 +668,13 @@ function statusRows({ icon, words, look, why, say, did, refused, then, buttons, 
     ...under(lately(did, room), { dim: true }),
     ...(then === null ? [] : under([cutText(`then: ${then}`, room)], { dim: true })),
   ];
-  const head = [run(lead, look), run(words, look)];
-  if (busy !== null) return [spread(head, [dim(busy)], width), ...below];
   const keys = buttons.map(label => button(label));
+  // The longer words only where they move nothing to another row.
+  const said = isBeside([run(lead), run(long)], busy === null ? inOneRow(keys) : [dim(busy)], width) ? long : words;
+  const head = [run(lead, look), run(said, look)];
+  if (busy !== null) return [spread(head, [dim(busy)], width), ...below];
   if (keys.length > 0 && isBeside(head, inOneRow(keys), width)) return [spread(head, inOneRow(keys), width), ...below];
-  return [...wrapWhole(words, room).map((text, index) => [index === 0 ? head[0] : { ...pad, ...look }, run(text, look)]), ...below, ...keyRows(keys, width)];
+  return [...wrapWhole(said, room).map((text, index) => [index === 0 ? head[0] : { ...pad, ...look }, run(text, look)]), ...below, ...keyRows(keys, width)];
 }
 
 // Right under how the plan stands: Land it with its two ways, or, with its branch on the remote, It is merged; a press at work in the buttons' place, else why the last one was refused.
@@ -700,7 +710,7 @@ function phaseRows(plan, note, hasReport, width, ic) {
   for (const one of shown) {
     const name = `${one.n} ${one.name}`;
     if (out.includes(one)) rows.push(...outRows(one));
-    else rows.push(one.done ? [marked('✓', loud('green')), dim(name)] : inHand.includes(one.n) ? [marked('▸', loud('yellow')), run(name, loud('yellow'))] : [marked('○', { dim: true }), run(name)]);
+    else rows.push(one.done ? [marked('✓', loud('green')), dim(name)] : one.building !== null ? [marked('▸', loud('yellow')), run(name, loud('yellow'))] : inHand.includes(one.n) ? [marked('▸', loud('cyan')), run(name)] : [marked('○', { dim: true }), run(name)]);
   }
   const beyond = [before > 0 ? `+${before} before` : '', after > 0 ? `+${after} after` : ''].filter(Boolean).join(SEPARATOR);
   return beyond === '' ? rows : [...rows, [dim(`  ${beyond}`)]];
@@ -735,7 +745,9 @@ const othersRows = (n, width, ic) => besideRows('note', tone('blue'), `+${counte
 
 // A dot a gate: passed, failed, in doubt, left to CI; then how many passed, below them where it does not fit.
 function gateRows({ gates, gateRows: read = [] }, width, ic) {
-  const doubt = read.filter(({ result, said }) => result === 'doubt' && said !== '').length;
+  const unsure = read.filter(({ result, said }) => result === 'doubt' && said !== '');
+  const doubt = unsure.length;
+  const notRun = unsure.filter(({ said }) => /^\W*not run\b/i.test(said)).length;
   const { pass, fail, ci } = gates;
   const all = pass + fail + ci;
   if (all === 0) return [];
@@ -744,7 +756,7 @@ function gateRows({ gates, gateRows: read = [] }, width, ic) {
   const inRow = Math.max(1, Math.floor((width - indent) / 2));
   const rows = [];
   for (let at = 0; at < dots.length; at += inRow) rows.push([...(at === 0 ? [run(`${ic('gate')} `), run('gates ')] : [run(' '.repeat(indent))]), ...dots.slice(at, at + inRow).map((one, index) => (index === 0 ? one : { ...one, text: ` ${one.text}` }))]);
-  const words = `${pass} of ${all} pass${doubt > 0 ? `, ${doubt} in doubt` : ''}${ci > 0 ? `, ${ci} on CI` : ''}`;
+  const words = `${pass} of ${all} pass${notRun > 0 ? `, ${notRun} not run` : ''}${doubt > notRun ? `, ${doubt - notRun} in doubt` : ''}${ci > 0 ? `, ${ci} on CI` : ''}`;
   if (runsWidth(rows.at(-1)) + 2 + cellWidth(words) <= width) rows.at(-1).push(dim(`  ${words}`));
   else rows.push([run(' '.repeat(indent)), dim(words)]);
   return rows;

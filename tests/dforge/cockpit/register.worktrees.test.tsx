@@ -856,7 +856,7 @@ test('worktrees: the main checkout shows the run a background session builds, it
   await answered($, '')
   const pane = await paneOf($)
   await w.clock.advance(SETTLE)
-  expect(await wtRows(pane)).toEqual(['🚀 auto run 2 of 3 in the background', 'claude attach 5f3a9c1e'])
+  expect(await wtRows(pane)).toEqual(['🚀 auto run session 2 of 3 in the background', 'claude attach 5f3a9c1e'])
   setRuns(w, { [WORKTREE]: { ...RUN, owner: '5f3a9c1e-0000', state: 'waiting', waitingFor: 'permission prompt' } })
   await w.clock.advance(5000)
   expect(await wtRows(pane)).toEqual(['🔔 waits for you', 'a permission prompt is open: answer it in', 'claude attach 5f3a9c1e'])

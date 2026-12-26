@@ -1413,12 +1413,12 @@ for (const [name, args, program] of SHELLS) {
   });
 }
 
-test('a run whose next step waits for work names it and the minute it goes on by at the latest', () => {
+test('a run whose next step waits for work names it and the minute it waits until', () => {
   const by = new Date(2026, 11, 20, 15, 45, 20).getTime();
   const now = by - 60_000;
   const line = (over, waits = { what: '1 monitor, 2 shells', by }) => statusText(run(over), 1, now, null, null, waits);
-  assert.equal(line(), 'dforge auto run waits for 1 monitor, 2 shells · goes on by 15:46 at the latest');
-  assert.equal(line({}, { what: '1 monitor', by: new Date(2026, 11, 20, 15, 46).getTime() }), 'dforge auto run waits for 1 monitor · goes on by 15:46 at the latest');
+  assert.equal(line(), 'dforge auto run waits for 1 monitor, 2 shells, or until 15:46');
+  assert.equal(line({}, { what: '1 monitor', by: new Date(2026, 11, 20, 15, 46).getTime() }), 'dforge auto run waits for 1 monitor, or until 15:46');
   assert.equal(line({ state: 'stopped', kind: 'owner' }), 'dforge auto run stopped by you');
   assert.match(line({ state: 'waiting', waitingFor: 'you' }), /you are talking in its session/);
 });

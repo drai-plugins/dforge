@@ -605,7 +605,7 @@ test('start question: plan mode: the pick waits, and starts once the mode is off
   expect(await says()).toEqual(['⏳ starts once dontAsk mode is off', 'type to cancel'])
   w.mode = 'auto'
   await w.clock.advance(5000 + SETTLE)
-  expect((await says())[0]).toBe('🚀 auto run 1 of 3')
+  expect((await says())[0]).toBe('🚀 auto run session 1 of 3')
   expect([w.clears, record(w)?.plan, record(w)?.state, await lineAlone($, w), w.toasts]).toEqual([1, D1, 'running', 'dforge auto run · session 1 of 3', []])
 })
 
@@ -898,7 +898,7 @@ test('run: says what it waits for, and until when, in place of its session; then
   const by = w.clock.now() + 50 * 60_000
   await turnEnd($, { ...TURN, answer: 'The gates run.' })
   await says($, w, 'idle')
-  const waits = (what: string) => `dforge auto run waits for ${what} · goes on by ${clockOf(w, by)} at the latest`
+  const waits = (what: string) => `dforge auto run waits for ${what}, or until ${clockOf(w, by)}`
   expect(w.line).toBe(waits('1 agent, 2 shells, 1 monitor'))
   // What ends is named no longer.
   await taskEnds($, 'b2')
@@ -910,7 +910,7 @@ test('run: says what it waits for, and until when, in place of its session; then
   await w.clock.advance(0)
   expect(w.line).toBe(LINE)
   await turnWith($, w, [CI], 'Still the CI.')
-  expect(w.line).toContain('dforge auto run waits for 1 monitor · goes on by ')
+  expect(w.line).toContain('dforge auto run waits for 1 monitor, or until ')
   expect(w.prompts.length).toBe(1)
   await passes(w, 50 * 60_000 + SETTLE)
   expect([w.prompts.length, prompts(w).at(-1), w.line]).toEqual([2, waitingNudge('1 monitor'), LINE])
@@ -1054,7 +1054,7 @@ test('run: the pane counts down to the next try, until a prompt the owner types 
     const at = rows.findIndex(one => one.includes('auto run '))
     return [rows[at]!.replace(/ +\[/, ' ['), rows[at + 1]]
   }
-  expect(await row()).toEqual(['🚀 auto run 1 of 3 [Stop]', '   API error, tries again in 15m'])
+  expect(await row()).toEqual(['🚀 auto run session 1 of 3 [Stop]', '   API error, tries again in 15m'])
   await w.clock.advance(5 * 60_000)
   expect([(await row())[1], await lineAlone($, w)]).toEqual(['   API error, tries again in 10m', 'dforge auto run · API error, tries again in 10m'])
   await w.clock.advance(9 * 60_000)
@@ -1065,7 +1065,7 @@ test('run: the pane counts down to the next try, until a prompt the owner types 
   await says($, w, 'busy')
   await mainStep($)
   await w.clock.advance(SETTLE)
-  expect([(await row())[0], await lineAlone($, w)]).toEqual(['🚀 auto run 1 of 3 [Stop]', 'dforge auto run · session 1 of 3'])
+  expect([(await row())[0], await lineAlone($, w)]).toEqual(['🚀 auto run session 1 of 3 [Stop]', 'dforge auto run · session 1 of 3'])
   // Past the time the retry would have come.
   await w.clock.advance(2 * 60_000)
   expect(w.prompts.length).toBe(before)

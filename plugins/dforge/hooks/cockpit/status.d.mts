@@ -43,6 +43,8 @@ export type StatusFacts = {
 export type Status = {
   icon: IconName | '▸'
   words: string
+  /** The words where there is room for more: in the pane. */
+  long: string
   short: string
   tiny: string
   look: Look

@@ -1143,7 +1143,7 @@ test('nothing to ask about, or a mode that cannot build, keeps the question as i
 
 test('what a picture has at one width or in one case holds in the others: a run that tries again says when, and what matters of a run is never cut', () => {
   const card = plans(D1, 52, { run: running({}, { retryAt: NOW + 15 * 60_000 }), now: NOW });
-  assert.deepEqual(rowTexts(card).slice(1, 3), [`🚀 auto run 2 of 3${' '.repeat(26)}[ Stop ]`, '   API error, tries again in 15m']);
+  assert.deepEqual(rowTexts(card).slice(1, 3), [`🚀 auto run session 2 of 3${' '.repeat(18)}[ Stop ]`, '   API error, tries again in 15m']);
   // A step under way in the place of the buttons of the row that was pressed; the longest words of a landing whole, their buttons under them.
   const long = 'Rework the importer so that large uploads stream to the queue in batches and never block the web tier';
   for (const width of [52, 36]) {
@@ -1280,7 +1280,8 @@ test('the report comes last of what is the plan\'s own, under its rule; what can
   assert.ok(note > 0 && note < bar && bar < gates && gates < other, rows.join('\n'));
   assert.equal(rows[bar - 1], '─'.repeat(52));
   assert.ok(!rows.some(row => row.startsWith('4/4')), 'the report counts, not the phases');
-  assert.match(shown({ report: { ...FAILED_GATE, gates: { pass: 1, fail: 2, ci: 0, none: 0 }, gateRows: [{ name: 'a', result: 'doubt', said: 'not run' }] } }).join('\n'), /gates ● × \? {2}1 of 3 pass, 1 in doubt/);
+  assert.match(shown({ report: { ...FAILED_GATE, gates: { pass: 1, fail: 2, ci: 0, none: 0 }, gateRows: [{ name: 'a', result: 'doubt', said: 'not run' }] } }).join('\n'), /gates ● × \? {2}1 of 3 pass, 1 not run/);
+  assert.match(shown({ report: { ...FAILED_GATE, gates: { pass: 1, fail: 3, ci: 0, none: 0 }, gateRows: [{ name: 'a', result: 'doubt', said: 'not run' }, { name: 'b', result: 'doubt', said: 'flaky' }] } }).join('\n'), /1 of 4 pass, 1 not run, 1 in doubt/);
 });
 
 test('every bar of the cockpit is the one small bar: ▰▱ after a label and a percent behind it, that of Context the window with its size', () => {
@@ -1681,7 +1682,7 @@ test('while the run still works, with its report written, nothing says that it f
   const over = { run: running(), report: DF_GAP, landing: NOT_DONE, land: LAND, deferred: { own: 2, items: 2, plans: 1 } };
   const said = cardText(dfHere(52, over));
   assert.doesNotMatch(said, /finished|branch kept|Land it|\[ Merge \]/);
-  assert.match(said, /auto run 2 of 3/);
+  assert.match(said, /auto run session 2 of 3/);
   assert.match(said, /5\/6 ▰/);
   assert.match(said, /2 deferred items in 1 plan/);
   assert.doesNotMatch(cardText(dfHere(52, { run: running(), land: LAND })), /Land it/);
@@ -1955,7 +1956,7 @@ test('the app: in no state a button that needs a terminal, no blank row, none th
 
 test('the app: Stop leaves its way by hand under the words of the run, a prompt that did not go stands whole under why', () => {
   const plans = (state, columns, handed) => textsOf(inApp(state, columns, handed).find(one => one.key === 'plans').rows);
-  for (const columns of [56, 40]) assert.deepEqual(plans('M1', columns).slice(1, 3), ['🚀 auto run 2 of 4', '   Stop it with /dforge:cockpit stop']);
+  for (const columns of [56, 40]) assert.deepEqual(plans('M1', columns).slice(1, 3), ['🚀 auto run session 2 of 4', '   Stop it with /dforge:cockpit stop']);
   // Beside a button that stays, too, it is one row under the words above.
   for (const columns of [56, 40]) assert.deepEqual(plans('R5e', columns).filter(row => row.includes('/dforge:cockpit')), ['   Stop it with /dforge:cockpit stop'], `${columns}`);
   const line = 'Continue from /repo/docs/dforge/work/2026-12-23-0011-export-csv/handoff.md: Phase 5, upload to the test account';

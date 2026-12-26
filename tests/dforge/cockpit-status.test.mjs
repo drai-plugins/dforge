@@ -37,10 +37,10 @@ function drawnIn({ rows }) {
   };
 }
 
-const saidBy = ({ icon, look, words, why, say, did, refused, then, busy, buttons }) => ({
+const saidBy = ({ icon, look, long, why, say, did, refused, then, busy, buttons }) => ({
   icon,
   look: classOf(look),
-  words: bare(words),
+  words: bare(long),
   says: bare([say !== null && why !== null && say.endsWith(why) ? '' : (why ?? ''), refused ?? ''].join('')),
   copy: bare(say ?? ''),
   dim: bare([did.join(' · '), then === null ? '' : `then: ${then}`].join('')),
@@ -61,8 +61,11 @@ test('the status of every state is what its picture of Plans says', () => {
       const cards = (LAYOUT[key][outer] ?? []).filter(one => one.key === 'plans' && !one.collapsed);
       [given].flat().slice(0, cards.length).forEach((facts, i) => {
         const drawn = drawnIn(cards[i]);
-        const said = saidBy(statusOf(facts));
-        assert.deepEqual({ ...said, says: cutLike(said.says, drawn.says) }, drawn, `${key}@${outer}`);
+        const status = statusOf(facts);
+        const said = saidBy(status);
+        // The shorter words where the longer ones have no room.
+        const words = [status.long, status.words].map(bare).find(one => one === drawn.words) ?? said.words;
+        assert.deepEqual({ ...said, words, says: cutLike(said.says, drawn.says) }, drawn, `${key}@${outer}`);
       });
     }
   }
@@ -173,8 +176,8 @@ test('what holds the next step back is told before a try after an API error, to 
   const run = running({}, { retryAt: NOW + 60_000 });
   const now = local(13, 0);
   const why = by => statusWith({ run, now, waits: { what: '1 agent', by } }).why;
-  assert.equal(why(local(14, 20)), 'waits for 1 agent, goes on by 14:20 at the latest');
-  assert.equal(why(local(14, 20) + 1), 'waits for 1 agent, goes on by 14:21 at the latest');
+  assert.equal(why(local(14, 20)), 'waits for 1 agent, or until 14:20');
+  assert.equal(why(local(14, 20) + 1), 'waits for 1 agent, or until 14:21');
 });
 
 test('a start that waits names the mode it waits for', () => {
