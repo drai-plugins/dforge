@@ -122,6 +122,12 @@ test('of the rules that hold the first says how a plan stands', () => {
   }
 });
 
+test('a plan is not called built while the heading of a phase cannot be read, and its run has no button (G3.442)', () => {
+  const { words, buttons, why } = statusWith({ plan: parsePlan(D3a.replace(/### Phase 2: ([^\n]*)/, '### Phase two - $1')), run: null });
+  assert.deepEqual([words, buttons], ['a phase is not read', []]);
+  assert.match(why, /^"### Phase two - /);
+});
+
 test('a plan that waits for its approval, for asks or for a report that can be read names the file or the line that goes on (G3.424)', () => {
   assert.match(statusWith({ plan: { ...parsePlan(D1u), approved: null } }).why, /^say it is approved once you have read docs\/dforge\/\S+\.md$/);
   assert.match(statusWith({ plan: parsePlan(D1), report: { error: 'No table' } }).say, /^Say: Continue \S+: its report cannot be read$/);

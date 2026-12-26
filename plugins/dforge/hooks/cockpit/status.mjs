@@ -4,7 +4,7 @@ import { billingLabel, modelName } from './account.mjs';
 import { asksLeft, asksLeftWords, gateDoubt, gateWhy, goOnPrompt } from './landing.mjs';
 import { agoText, kTokens, limitLabel, withoutControls } from './meter.mjs';
 import { buildingPhases, currentPhase, phaseWords, pieceName, stuckOf, stuckWords } from './model.mjs';
-import { choiceWords, clockWords, isLimitWait, limitWaitWords, retryWords, sessionWords, stopWords, waitWords } from './run.mjs';
+import { choiceWords, clockWords, cutText, isLimitWait, limitWaitWords, retryWords, sessionWords, stopWords, waitWords } from './run.mjs';
 
 const DIM = { dim: true };
 const tone = color => ({ color });
@@ -262,6 +262,8 @@ function atRest({ plan, path, note, run }) {
   const phases = plan.phases ?? [];
   const rest = { icon: 'wait', look: DIM, buttons: offered(run), isAtRest: true };
   const current = currentPhase(phases);
+  // Those that are read may all be built: the plan is not.
+  if (current === 'built' && plan.phasesUnread !== undefined) return { icon: 'need', words: 'a phase is not read', tiny: 'not read', look: loud('yellow'), why: `"${cutText(String(withoutControls(plan.phasesUnread[0])), 60)}"`, isAtRest: true };
   if (current === 'built') {
     const n = phases.filter(one => one.deferred !== undefined).length;
     return { ...rest, words: 'built, not verified yet', short: 'not verified yet', tiny: 'not verified', why: n === 0 ? null : `${counted(n, 'phase')} deferred` };

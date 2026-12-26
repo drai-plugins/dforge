@@ -128,7 +128,7 @@ export function cannotBuild(plan: Start): string | null
 export function refusalWords(why: string): string
 export function codexSays(line: string): string
 export function codexWords(line: string, isResume?: boolean): string
-export function cannotRun(plan: Start & { isTerminal: boolean; approved: string | null; hasReport: boolean; building: readonly number[]; waitsFor?: readonly string[] }): string | null
+export function cannotRun(plan: Start & { isTerminal: boolean; approved: string | null; hasReport: boolean; building: readonly number[]; waitsFor?: readonly string[]; phasesUnread?: readonly string[] }): string | null
 export function modeRefusal(mode: string | undefined): string | null
 export function holdsPlan(path: string, plan: string): boolean
 export function ownerFilesOf(changes: readonly { path: string }[] | undefined, plan: string): string[]
@@ -143,7 +143,7 @@ export function sessionWords(run: Run): string
 export function choiceWords(n: number): string
 export function statusText(run: Run, choices: number, now: number, retryAt?: number | null, then?: string | null, waits?: { what: string; by: number } | null): string
 /** What the checkout tells of the plan a start dialog names: `liveElsewhere` the title of a run live in another session here, `aside` whether the plan has a run here a pick goes on with, stopped or set aside, `folder` the other checkout that the dialog's path names. */
-export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; folder?: string | null; waitsFor?: readonly string[] }
+export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; folder?: string | null; waitsFor?: readonly string[] }
 export function questionPlan(input: unknown): string | null
 export function checkQuestion(input: unknown, facts: QuestionFacts, denials?: number): { deny: string } | null
 export function countDenials(counts: Readonly<Record<string, number>>, path: string, isDenied: boolean): Record<string, number>

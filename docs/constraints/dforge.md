@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 630 numbers, and whoever adds or
+  test means the line here. This list holds 632 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -182,7 +182,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **C3.01** [high] From the first decision of a talk on, the asks, the decisions and what is open stand in `design.md`, brought up to date after every round. — words in `plugins/dforge/skills/brainstorming/SKILL.md`: "from the first decision on, or at once"
 - **C3.04** [middle] A talk asks the owner only for decisions; what the code, the docs or the web can answer is looked up. — words in `plugins/dforge/skills/brainstorming/SKILL.md`: "Ask only for decisions"
 - **C3.05** [middle] Questions that do not hang on each other come together, numbered, each with a recommended answer, and a plain yes at the approval takes every recommendation. — words in `plugins/dforge/skills/brainstorming/SKILL.md`: "numbered, each with your recommended answer" and words in `plugins/dforge/skills/planning/SKILL.md`: "A plain yes takes every recommendation"
-- **C3.06** [high] No plan is built before the owner has approved that plan: the end of a talk is no permission, and the cockpit starts no run of a plan without its approval. — test `what cannot run, and the two modes that refuse it` and words in `plugins/dforge/skills/brainstorming/SKILL.md`: "not permission to build"
+- **C3.06** [high] No plan is built before the owner has approved that plan: the end of a talk is no permission, and the cockpit starts no run of a plan without its approval. — test `what cannot run, a plan with a phase that is not read among it, and the two modes that refuse it (G3.441)` and words in `plugins/dforge/skills/brainstorming/SKILL.md`: "not permission to build"
 - **C3.09** [middle] An acceptance line that is only one reading of an ask, where the owner's words leave two, is put to the owner as a question before the approval. — words in `plugins/dforge/skills/planning/plan-template.md`: "where the owner's words leave two, is a question"
 - **C3.12** [middle] A session looks for what earlier designs refused before it proposes a way, and a refused way stays refused until there is a new reason. — words in `plugins/dforge/skills/using-dforge/contract.md`: "stays refused until there is a new reason"
 - **C3.14** [middle] Work that an approved plan has taken is not planned again: a design's plan is looked for in every worktree, and a deferred item is off the list once such a plan takes it. — test `the list: an item is off it once an approved plan takes it, and on it again when that plan is given up` and words in `plugins/dforge/skills/planning/SKILL.md`: "in the same folder of the other worktrees"
@@ -535,6 +535,8 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **G3.430** [middle] A plan that the owner turns to says at once who builds it in its worktree, and a Refresh names Plans when only that has changed. — test `worktrees: a plan that the owner turns to says at once who builds it, and a Refresh names Plans when only that has changed (G3.430)`
 - **G3.431** [middle] Repo follows a branch that was switched outside as soon as Plans does. — test `Repo follows a branch that was switched outside as soon as Plans does, also where nothing else happens (G3.431)`
 - **G3.440** [middle] An item that is settled is off the count of deferred items within seconds, also in the middle of a turn and at a plan that is over. — test `deferred: an item that the session settles is off the count while its turn still goes on, at a plan that is over too (G3.440)`
+- **G3.441** [middle] No auto run starts on a plan that has a phase the cockpit cannot read: the refusal shows the heading and the form to write, since the run would leave that phase out. — test `what cannot run, a plan with a phase that is not read among it, and the two modes that refuse it (G3.441)`
+- **G3.442** [middle] No plan is called built while the heading of one of its phases cannot be read: its state says that instead, with the heading. — test `a plan is not called built while the heading of a phase cannot be read, and its run has no button (G3.442)`
 
 ## Screens
 

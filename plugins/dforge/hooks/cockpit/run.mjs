@@ -883,14 +883,16 @@ const waitsWords = parts => {
  * Why a first auto run cannot start on a plan, in the command's words; null
  * when it can. `building` is the phases marked so: a run would take the
  * half-built files for the owner's. `waitsFor`: the parts of its design that it
- * depends on and that have no report, by their names.
+ * depends on and that have no report, by their names. `phasesUnread`: the
+ * headings of phases that nobody reads, which would count as built.
  */
-export function cannotRun({ isTerminal, path, approved, isClosed, hasReport, building, stands, worktree, branch = null, blocker = null, waitsFor = [] }) {
+export function cannotRun({ isTerminal, path, approved, isClosed, hasReport, building, stands, worktree, branch = null, blocker = null, waitsFor = [], phasesUnread = [] }) {
   if (!isTerminal) return 'Only in the terminal.';
   const why = cannotBuild({ isClosed, stands, worktree, branch, path });
   if (why !== null) return why;
   if (approved === null) return 'Not approved.';
   if (hasReport) return 'It has a report.';
+  if (phasesUnread.length > 0) return `A phase of the plan is not read, so a run would leave it out: "${cutText(withoutControls(phasesUnread[0]), STATUS_REASON)}". Write "### Phase <n>: <name>" there.`;
   if (waitsFor.length > 0) return waitsWords(waitsFor);
   if (blocker !== null) return blockedWords(blocker);
   if (building.length === 0) return null;

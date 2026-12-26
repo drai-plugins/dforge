@@ -26,6 +26,8 @@ export type Plan = {
   takes: string | null
   /** The Run line of its auto run in Codex while that is on. */
   codexRun: string | null
+  /** The headings of its Phases that name one in a form nobody reads; left out when there is none. */
+  phasesUnread?: string[]
   gates: { name: string; isCi: boolean }[]
   /**
    * `building`: the commit the phase's work started from, or true when its mark names none.

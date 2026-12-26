@@ -573,7 +573,7 @@ test('a run in a repository with no commit names no head', () => {
   assert.doesNotMatch(text, /null/);
 });
 
-test('what cannot run, and the two modes that refuse it', () => {
+test('what cannot run, a plan with a phase that is not read among it, and the two modes that refuse it (G3.441)', () => {
   const fine = { isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [], stands: 'here', worktree: null };
   assert.equal(cannotRun(fine), null);
   assert.equal(cannotRun({ ...fine, isTerminal: false }), 'Only in the terminal.');
@@ -583,6 +583,8 @@ test('what cannot run, and the two modes that refuse it', () => {
   assert.equal(cannotRun({ ...fine, waitsFor: ['1 Kernels'] }), 'Part "1 Kernels" has no report yet, and this one depends on it.');
   assert.equal(cannotRun({ ...fine, waitsFor: ['1 Kernels', 'B\u0007 — Net'] }), 'Parts "1 Kernels" and "B — Net" have no report yet, and this one depends on them.');
   assert.equal(cannotRun({ ...fine, isClosed: true, hasReport: true }), 'It is closed, or finished with a clean report.');
+  assert.equal(cannotRun({ ...fine, phasesUnread: [] }), null);
+  assert.equal(cannotRun({ ...fine, phasesUnread: ['### Phase three - Writer', '### Phase 4.5: X'] }), 'A phase of the plan is not read, so a run would leave it out: "### Phase three - Writer". Write "### Phase <n>: <name>" there.');
   assert.equal(modeRefusal('plan'), 'Plan mode cannot build. Change it with shift+tab, then ask again.');
   assert.equal(modeRefusal('dontAsk'), 'dontAsk mode denies what needs a prompt. Change it with shift+tab, then ask again.');
   for (const mode of ['default', 'acceptEdits', 'auto', 'bypassPermissions', undefined]) assert.equal(modeRefusal(mode), null);

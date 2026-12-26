@@ -4052,7 +4052,7 @@ function autoRunOf(shownRun: CockpitShownRun | null, shown: CockpitShown, asides
   if (shown.plan === null || shown.error !== null || (shownRun !== null && shownRun.run.state !== 'finished')) return null
   const { plan, report } = shown
   // A plan in its way is named when it is asked for: a button that is not there says nothing.
-  return cannotRun({ ...placed({ ...shown, plan }), isTerminal, approved: plan.approved, isClosed: isClosed(plan, report), hasReport: report !== null, building: buildingPhases(plan.phases), blocker: null }) === null ? 'offer' : null
+  return cannotRun({ ...placed({ ...shown, plan }), isTerminal, approved: plan.approved, isClosed: isClosed(plan, report), hasReport: report !== null, building: buildingPhases(plan.phases), phasesUnread: plan.phasesUnread, blocker: null }) === null ? 'offer' : null
 }
 
 /**
@@ -5258,7 +5258,7 @@ async function refusalOf($: any, at: string, path: string, plan: PlanAt | null, 
   const run = isSetAside ? null : await readRun($, at)
   if (isLive(run)) return isHeld(run, at) ? `The auto run is on: ${sessionWords(run)}.` : ON_ELSEWHERE
   if (run?.state === 'stopped') return `The auto run of ${run.plan} is stopped: go on with it or dismiss it first.`
-  const facts = { ...placed(plan), isTerminal, approved: plan.plan.approved, isClosed: plan.isClosed, hasReport: plan.hasReport, blocker: await blockerAt($, at, plan), waitsFor: await partsAwaited($, at, plan) }
+  const facts = { ...placed(plan), isTerminal, phasesUnread: plan.plan.phasesUnread, approved: plan.plan.approved, isClosed: plan.isClosed, hasReport: plan.hasReport, blocker: await blockerAt($, at, plan), waitsFor: await partsAwaited($, at, plan) }
   // While Codex has the plan its phase in hand is not half built: the line is told ahead of that.
   return cannotRun({ ...facts, building: [] }) ?? codexRefusal(at, path, plan.plan) ?? cannotRun({ ...facts, building: buildingPhases(plan.plan.phases) })
 }
@@ -5315,6 +5315,7 @@ async function questionFacts($: any, path: string): Promise<QuestionFacts | null
     isClosed: plan.isClosed,
     hasReport: plan.hasReport,
     building: buildingPhases(plan.plan.phases),
+    phasesUnread: plan.plan.phasesUnread,
     blocker,
     liveElsewhere,
     // Its own stopped run, or one set aside: a pick goes on with it, half-built phases and all.
