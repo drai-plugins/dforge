@@ -64,6 +64,8 @@ function ownRun(run, { choices, waits, then, now }) {
   // It goes on by itself at the reset, so the one press that changes that comes first.
   if (isLimitWait(record)) return { ...stopped(record, now), buttons, card: 'Stop' };
   if (record.kind === 'owner') return { ...stopped(record, now), why: isTurnRunning ? 'this session still finishes its turn' : null, then, buttons };
+  // Its owner took it up again: nothing waits for them while the session works.
+  if (isTurnRunning) return { ...stopped(record, now), icon: 'wait', words: 'run stopped, session at work', tiny: 'at work', then, buttons };
   return { ...stopped(record, now), ...deedsOf(record, now), then, buttons };
 }
 

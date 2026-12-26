@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 598 numbers, and whoever adds or
+  test means the line here. This list holds 603 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -503,6 +503,11 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **G3.85** [middle] A list that is cut keeps what runs or is in hand among the rows shown, and counts the rest. — test `three of nine running agents, the longest first, and how many more; five of eight kinds, and the others` and `Plans in every state that has moved, as its picture: the name, how it stands, the phases, the note, the report, what stands beside it`
 - **G3.89** [middle] Control characters in a plan's title do not reach the model either. — test `control characters in a plan title never reach the model`
 - **G3.94** [middle] Once the owner goes on in a conversation, the cockpit neither clears it nor sends a landing into it: the branch waits for their press, and so does the plan kept to follow. — test `taken up: a conversation the owner goes on in while the landing waits is theirs: it is not cleared, nothing is sent into it, and the plan kept to follow waits with the landing (G3.94)` and `taken up: words typed as the plan that follows a run is about to start hold it: their conversation is not cleared (G3.94)`
+- **G3.380** [high] The pane shows the plan of the session's own work ahead of any other: a run's from its start until its owner turns to another, also once it is over with an ask open; else the one in the session's hands. — test `shown: a run that starts turns the pane to its plan, whatever stood there, and that plan stays when the run is over with an ask open (G3.380)`
+- **G3.381** [high] A live run keeps its row, its Stop and its phases in the pane while its phase tries things on another branch than the plan's. — test `shown: a live run keeps its row, its Stop and its phases while its phase tries things on another branch (G3.381)`
+- **G3.382** [middle] A session that plans sees the plan it writes, not another session's; with none of its own, one that is built in this checkout comes before one that is built elsewhere. — test `shown: a session sees the plan it writes, and no other that has a newer note (G3.382)`
+- **G3.383** [high] A run whose owner wrote into its session says that it waits for them, and names no time at which it would go on, whatever still runs. — test `waits: a run whose owner wrote into it waits for them, though a shell runs on, and names no time at which it goes on (G3.383)`
+- **G3.384** [middle] What Context says of a hand-off names the step the session is at: before the next phase once one has ended, and after this step in Verify, whichever way its skill was read. — test `dueWords: after the current phase, inside it past the second line, before Verify and in it, and on no plan`
 
 ## Screens
 

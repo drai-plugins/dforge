@@ -260,6 +260,8 @@ const DIRTY = repoFrom(SESSION_REPO, detect(), { changes: changes({ modified: 2,
 const repo = (width, reading = DIRTY, over = {}, ic = undefined) => repoCard({ ...reading, failed: false, now: NOW, ...over }, width, ic);
 const CLEAN = repoFrom(SESSION_REPO, detect({ branch: 'main' }), { changes: [], unpublished: 0 }, trackFrom('origin/main\t\n'), fetched(NOW - 4 * MINUTE));
 
+/** The plan of the pictures as it is while its third phase is built. */
+const D1b = D1.replace(/^(### Phase 3: .*)$/m, '$1 (building from a1b2c3d)');
 const due = (text, over = {}) => dueWords({ plan: text === null ? null : parsePlan(text), ...over });
 const hand = (words, hasButton = false) => ({ hand: { words, hasButton } });
 
@@ -301,10 +303,10 @@ test('past the budget a session on no plan is due a handoff', () => {
 
 test('Hand off stands once: at the end of its row, under 48 columns at the end of the next, beside what a note lacks alone, and not at the budget itself', () => {
   const rows = (tokens, outer, over) => context(tokens, outer - 4, { hand: { hasButton: true, ...over } }).rows.slice(1).map(text);
-  assert.deepEqual([47, 48].map(outer => rows(560_000, outer, { words: due(D1) }).length), [2, 1]);
+  assert.deepEqual([47, 48].map(outer => rows(560_000, outer, { words: due(D1b) }).length), [2, 1]);
   // The mod gives the words of a session past its budget at the same time.
   assert.deepEqual(rows(560_000, 56, { words: due(null), lacks: 'the right commit' }), [`▲ the note lacks: the right commit${' '.repeat(6)}[ Hand off ]`]);
-  assert.deepEqual(rows(500_000, 56, { words: due(D1) }), []);
+  assert.deepEqual(rows(500_000, 56, { words: due(D1b) }), []);
 });
 
 test('a 200k window, the budget set above compaction is held under it', () => {
@@ -416,7 +418,7 @@ test('usage limits running out: red, with ▲ before the figure and in the headl
 
 test('the context before, at and past the handoff budget', () => {
   assertState('B3', width => ({ cards: [240_000, 260_000, 380_000, 440_000].map(tokens => context(tokens, width)) }));
-  assertState('B4', width => ({ cards: [context(490_000, width), context(560_000, width, hand(due(D1)))] }));
+  assertState('B4', width => ({ cards: [context(490_000, width), context(560_000, width, hand(due(D1b)))] }));
 });
 
 test('the headline of a folded card warns', () => {
@@ -732,7 +734,7 @@ test('a run says what it is, for a surface that draws it as something else: the 
   const [running, , stack] = agents(counted(TYPES, RUNNING), 52).rows;
   assert.deepEqual(kinds(running), [['gap', undefined, undefined]]);
   assert.deepEqual(kinds(stack), [4, 2, 1].map(count => ['stack', count / 7, undefined]));
-  const [bar, press] = context(560_000, 52, hand(due(D1), true)).rows;
+  const [bar, press] = context(560_000, 52, hand(due(D1b), true)).rows;
   assert.deepEqual(kinds(bar), [['bar', 0.56, 0.5], ...Array(3).fill(['bar', undefined, undefined])]);
   assert.deepEqual(kinds(press), [['gap', undefined, undefined]]);
   assert.deepEqual(kinds(limitsAt(52, ['seven_day', 41, 4 * DAY]).rows[1]), [['bar', 0.41, undefined], ['bar', undefined, undefined]]);
@@ -1187,7 +1189,9 @@ test('leftWords: the phases still to build, Verify, and the sessions they take',
 });
 
 test('dueWords: after the current phase, inside it past the second line, before Verify and in it, and on no plan', () => {
-  assert.deepEqual([due(D1), due(D1, { isFar: true })], ['hand off after phase 3', 'hand off now, inside phase 3']);
+  assert.deepEqual([due(D1b), due(D1b, { isFar: true })], ['hand off after phase 3', 'hand off now, inside phase 3']);
+  // With none marked the last one has just ended.
+  assert.deepEqual([due(D1), due(D1, { isFar: true })], ['hand off now, before phase 3', 'hand off now, before phase 3']);
   assert.deepEqual([due(D1u), due(D1u, { isFar: true })], ['hand off after this phase', 'hand off now, inside this phase']);
   for (const isFar of [false, true]) {
     assert.deepEqual([due(D3a, { isFar }), due(D3a, { isFar, isVerifying: true }), due(null, { isFar })], ['hand off before Verify', 'hand off after this step', 'handoff due']);
@@ -1200,7 +1204,7 @@ test('Hand off at the end of its row, on the next in a narrow pane; the note bei
   const past = (words, width, tokens = 560_000) => context(tokens, width, hand(words, true));
   const lacks = (words, width, ic) => context(560_000, width, { hand: { lacks: words, hasButton: true } }, ic);
   const writing = { hand: { isWriting: true, hasButton: false } };
-  assertState('O1', width => ({ cards: [past(due(D1), width), past(due(D1, { isFar: true }), width, 610_000)] }));
+  assertState('O1', width => ({ cards: [past(due(D1b), width), past(due(D1b, { isFar: true }), width, 610_000)] }));
   assertState('O2', width => ({ cards: [past(due(D3a), width), past(due(D3a, { isVerifying: true }), width)] }));
   assertState('O4', width => ({ cards: [context(560_000, width, writing), context(240_000, width, writing)] }));
   assertState('O4b', width => ({ cards: [context(560_000, width, { ...writing, ...hit(95) })] }));
@@ -1230,9 +1234,9 @@ test('handKey: h presses with Context folded, says that a note is being written,
 });
 
 test('under the budget the words of a hand-off are not there; a note written by the command is, with no reading too', () => {
-  assert.equal(rowTexts(context(240_000, 52, hand(due(D1), true))).join().includes('hand off'), false);
+  assert.equal(rowTexts(context(240_000, 52, hand(due(D1b), true))).join().includes('hand off'), false);
   const unread = contextCard({ context: null, effective: 50, hand: { isWriting: true, hasButton: false } }, 52);
-  assert.deepEqual(rowTexts(unread), ['Shown after the first reply.', '⏳ the session writes its note']);
+  assert.deepEqual(rowTexts(unread), ['Shown after the next reply.', '⏳ the session writes its note']);
 });
 
 const rowTexts = card => card.rows.map(text);
@@ -1251,7 +1255,7 @@ test('the cache hit: never rounded up, green from 80%, none before a request was
   assert.deepEqual([4_050_000 / 42_000, 99.9, 80, 79.9, 0].map(cached => text(row({ input: 100, cached, output: 1 }))), ['🔥 96% cache hit', '🔥 99% cache hit', '🔥 80% cache hit', '🔥 79% cache hit', '🔥 0% cache hit']);
   assert.deepEqual([80, 79.9].map(cached => classOf(row({ input: 100, cached, output: 1 })[0])), ['green', 'yellow']);
   for (const spent of [null, undefined, { input: 0, cached: 0, output: 0 }, { input: 0, cached: 0, output: 5 }]) assert.equal(row(spent), undefined);
-  assert.deepEqual(rowTexts(contextCard({ context: { window: M }, effective: 50, ...hit(96) }, 52)), ['Shown after the first reply.', '🔥 96% cache hit']);
+  assert.deepEqual(rowTexts(contextCard({ context: { window: M }, effective: 50, ...hit(96) }, 52)), ['Shown after the next reply.', '🔥 96% cache hit']);
 });
 
 test('more gates than a row holds wrap, every dot and the count kept', () => {
@@ -1348,7 +1352,7 @@ test('at every width from 36 to 100, with each set of icons, a card has its head
       }
       assertFits(account(width, { account: accountFrom(null, 'D:/a/very/deep/folder/for/the/profile/of/an/api/key/.claude-api', HOME), limits: spent }, ic), width, 'Account with no login');
       const old = { context: { tokens: 1_990_000, window: 2 * M, compactAt: null, isStale: true }, effective: 90, ...hit(100) };
-      for (const [what, hand] of [['nothing to do', null], ['on no plan', { words: due(null), hasButton: true }], ['due', { words: due(D1, { isFar: true }), hasButton: true }], ['writing', { words: due(null), isWriting: true, hasButton: false }], ['lacks', { words: due(null), lacks: 'the right commit, plugins/dforge/hooks/cockpit/register.test.tsx, the plan, +2 more', hasButton: true }]]) {
+      for (const [what, hand] of [['nothing to do', null], ['on no plan', { words: due(null), hasButton: true }], ['due', { words: due(D1b, { isFar: true }), hasButton: true }], ['writing', { words: due(null), isWriting: true, hasButton: false }], ['lacks', { words: due(null), lacks: 'the right commit, plugins/dforge/hooks/cockpit/register.test.tsx, the plan, +2 more', hasButton: true }]]) {
         const card = context(0, width, { ...old, hand }, ic);
         assertFits(card, width, `Context, ${what}`);
         assert.equal(card.rows.flat().filter(one => one.button).length, hand?.hasButton ? 1 : 0, `Context, ${what}@${width}`);

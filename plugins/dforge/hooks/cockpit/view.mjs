@@ -7,7 +7,7 @@ import { pickKey } from './deferred.mjs';
 import { iconsOf } from './icons.mjs';
 import { asksLeft } from './landing.mjs';
 import { agoText, cellWidth, duration, kTokens, limitForecast, limitLabel, runsCut, runsWidth, stackedRuns, track, withoutControls } from './meter.mjs';
-import { currentPhase, currentPhases, folderKey, phaseWords, pieceName, reportSummary, settledPhases, stuckOf, withDrive } from './model.mjs';
+import { buildingPhases, currentPhase, currentPhases, folderKey, phaseWords, pieceName, reportSummary, settledPhases, stuckOf, withDrive } from './model.mjs';
 import { CHANGE_STATES, NAMED } from './repo.mjs';
 import { choiceWords, plannedSessions } from './run.mjs';
 import { LANDING_ORDER, deferredWords, otherPlan, statusOf } from './status.mjs';
@@ -320,6 +320,8 @@ export function dueWords({ plan, isFar = false, isVerifying = false }) {
   if (current === 'built') return isVerifying ? 'hand off after this step' : 'hand off before Verify';
   // Each phase is handed off at its end, a group `in parallel` too.
   const phase = current === null ? 'this phase' : phaseWords([current]);
+  // None is marked: the last one has ended, and the next is a fresh session's.
+  if (current !== null && buildingPhases(plan.phases).length === 0) return `hand off now, before ${phase}`;
   return isFar ? `hand off now, inside ${phase}` : `hand off after ${phase}`;
 }
 
@@ -386,7 +388,7 @@ export function contextCard({ context, effective, hand = null, spent = null }, w
     ...(isBare ? [spread(cache, [button('Hand off')], width)] : cache.length > 0 ? [cache] : []),
   ];
   const cardOf = (headline, first) => card('context', headline, [first, ...under], width, COLORS.context, ic('context'));
-  if (!isRead) return cardOf('no reading yet', [dim('Shown after the first reply.')]);
+  if (!isRead) return cardOf('no reading yet', [dim('Shown after the next reply.')]);
   const { tokens, window } = context;
   const heat = heatOf(tokens / line);
   const size = ` ${windowLabel(window)}`;

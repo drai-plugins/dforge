@@ -2314,7 +2314,6 @@ test('old run: then: a stop keeps the plan to follow, Go on keeps it, and Stop d
   await answered($, '')
   const plans = await paneOf($)
   await w.clock.advance(1000)
-  await plans.press({ key: 'plan-next' })
   expect(await cardText(plans, 'plans')).toContain(`then: ${CSV}`)
   await plans.unmount()
   const pane = await asked($, w)

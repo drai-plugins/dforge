@@ -164,6 +164,8 @@ test('the buttons of a run in each of its states, and the one that the card has'
 test('only a stop that waits for its owner says so; a full context goes on in a fresh session by itself', () => {
   assert.deepEqual(wordsOf(statusWith({ run: stopped({ kind: 'context', auto: true }) })), ['goes on in a fresh session', 'its context is full']);
   assert.deepEqual(wordsOf(statusWith({ run: stopped({ kind: 'context' }) })), ['stopped, needs you', 'its context is full']);
+  // Its owner had the session go on by hand: nothing waits for them.
+  assert.deepEqual(wordsOf(statusWith({ run: { ...stopped({ kind: 'context' }), isTurnRunning: true } })), ['run stopped, session at work', 'its context is full']);
   assert.deepEqual(wordsOf(statusWith({ run: stopped(RESET) })), ['stopped, needs you', '5-hour limit reached, resets in 2h10m']);
 });
 

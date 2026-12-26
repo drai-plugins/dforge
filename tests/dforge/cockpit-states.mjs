@@ -317,7 +317,7 @@ const BESIDE = {
   P5: at(41),
   C1: { context: null, limits: [], hasReply: false, repo: onBranch('main', 0, 0) },
   C2: { ...at(380), repo: onBranch('feat/export-csv', 3, 5) },
-  C3: { ...at(450, 40), ...due('hand off after phase 3') },
+  C3: { ...at(450, 40), ...due('hand off now, before phase 3') },
   C3m: { ...at(560), ...due('hand off after phase 3') },
   C3w: { shown: PLANS.C2, ...at(120, 75, 200_000) },
   C5: { shown: PLANS.C5[1] },

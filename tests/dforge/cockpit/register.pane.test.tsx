@@ -55,8 +55,13 @@ for (const surface of SURFACES) {
   })
 
   test(`C3b on ${surface}: past the budget, all built and no report`, async ($, on) => {
-    world(on, { files: { [D1]: BUILT(PLAN_TEXT) }, tokens: 560_000 })
-    await expectPast($, surface, 'C3b')
+    const w = world(on, { files: { [D1]: HALF_BUILT }, tokens: 560_000 })
+    await start($, surface)
+    await onPlan($)
+    put(w, D1, BUILT(PLAN_TEXT), NOW + 9)
+    await w.clock.advance(1000)
+    await turnEnd($, TURN)
+    await expectState($, surface, 'C3b')
   })
 
   test(`C3n on ${surface}: past the budget a session on no plan is due a handoff, whatever Plans shows`, async ($, on) => {
@@ -244,7 +249,7 @@ for (const surface of SURFACES) {
   })
 
   test(`B3, B4 on ${surface}: the context before, at and past the handoff budget`, async ($, on) => {
-    const w = world(on)
+    const w = world(on, { files: { [D1]: HALF_BUILT } })
     await start($, surface, false)
     await onPlan($)
     for (const [key, at, tokens] of [['B3', 0, 240_000], ['B3', 1, 260_000], ['B3', 2, 380_000], ['B3', 3, 440_000], ['B4', 0, 490_000], ['B4', 1, 560_000]] as const) {
@@ -1582,6 +1587,60 @@ test('an idle minute lists two folders and the open pieces, those with no plan t
   put(w, `${WORK}/2026-12-18-0900-new/plan.md`, OTHER('New'))
   await w.clock.advance(1000)
   expect(await place(pane)).toBe('1 of 7')
+})
+
+const OTHER_WITH_NOTE = { [SECOND]: { text: OTHER('Other plan'), mtimeMs: NOW + 5 }, [SECOND.replace('.md', '.handoff.md')]: { text: NOTE_TEXT, mtimeMs: NOW + 9 } }
+
+test("shown: a run that starts turns the pane to its plan, whatever stood there, and that plan stays when the run is over with an ask open (G3.380)", async ($, on) => {
+  const { w, pane } = await attended($, on, { plan: null, tokens: 40_000, files: { [D1]: UNMARKED, ...OTHER_WITH_NOTE } })
+  await pane.press({ key: 'plan-next' })
+  await pane.press({ key: 'plan-next' })
+  expect(await shownTitle(pane)).toBe('Other plan')
+  await picks($, w, 'Auto run')
+  await turn($, w, 'The cockpit starts it.')
+  await w.clock.advance(1000)
+  expect([record(w).state, await shownTitle(pane)]).toEqual(['running', 'Export orders to CSV'])
+  await turn($, w, 'Verified.', 'answer', () => put(w, REPORT, REPORT_TEXT, NOW + 199_999))
+  await w.clock.advance(1000)
+  expect([record(w).state, await shownTitle(pane)]).toEqual(['finished', 'Export orders to CSV'])
+  // The owner's own look round is theirs.
+  await pane.press({ key: 'plan-next' })
+  await w.clock.advance(1000)
+  expect(await shownTitle(pane)).toBe('Other plan')
+})
+
+test('shown: a live run keeps its row, its Stop and its phases while its phase tries things on another branch (G3.381)', async ($, on) => {
+  const { w, pane } = await attended($, on, { plan: null, tokens: 40_000, files: { [D1]: ON(HERE, UNMARKED) } })
+  await picks($, w, 'Auto run')
+  await turn($, w, 'The cockpit starts it.')
+  w.detect = detect({ branch: 'trial/export-csv' })
+  await w.clock.advance(1000)
+  await pane.press({ key: 'pane-refresh' })
+  const rows = await itemRowsOf(pane, 'plans-row-')
+  expect(rows.flat().flatMap(one => (Array.isArray(one) ? [] : [one.button]))).toContain('Stop')
+  expect((await rowText(pane, 'plans')).join('\n')).not.toContain('Its phases show where that branch is')
+})
+
+test('shown: a session sees the plan it writes, and no other that has a newer note (G3.382)', async ($, on) => {
+  const w = world(on, { shellAnswer: DONE, files: OTHER_WITH_NOTE })
+  const pane = await opened($)
+  expect(await shownTitle(pane)).toBe('Other plan')
+  await mainStep($)
+  w.onRun = () => put(w, PIECE_PLAN, STUDIO(UNMARKED), NOW + 1)
+  await $.tool.call({ tool: 'Write', tool_use_id: 'w1', file_path: `/repo/${PIECE_PLAN}`, content: 'x' })
+  await w.clock.advance(1000)
+  expect(await shownTitle(pane)).toBe('Search roadmap')
+})
+
+test('waits: a run whose owner wrote into it waits for them, though a shell runs on, and names no time at which it goes on (G3.383)', async ($, on) => {
+  const w = await started($, on)
+  await ownerTypes($, 'How far are you?')
+  await says($, w, 'busy')
+  await leaves($, w, [CI])
+  await says($, w, 'idle')
+  await w.clock.advance(SETTLE)
+  expect([record(w).state, record(w).waitingFor]).toEqual(['waiting', 'you'])
+  expect(w.line).toBe('dforge auto run waits: you are talking in its session · type go on, or press a in the cockpit')
 })
 
 // Typing never stops a run.

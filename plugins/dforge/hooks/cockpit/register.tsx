@@ -803,6 +803,19 @@ async function readFiles($: any, isForced = false, known?: CockpitRun | null): P
   }
 }
 
+/** The plan file this session wrote last: what it is at work on while it plans. */
+let wrotePlan: { root: string; path: string } | null = null
+
+/** The plan of this session's own work: its run's, also once that has ended, else the one in its hands, else the one it wrote; undefined for none. */
+async function ownPlan($: any, at: string, run: CockpitRun | null): Promise<string | undefined> {
+  if (isHeld(run, at)) return run!.plan
+  return (await handoffNow($)).plan ?? (wrotePlan?.root === at ? wrotePlan.path : undefined)
+}
+
+/** Where a plan stands for this checkout. The one that a live run of this session builds stands here on whatever branch its phase tries things. */
+const standsNow = async ($: any, at: string, run: CockpitRun | null, path: string, plan: Plan, branch: string | null | undefined): Promise<Stands> =>
+  isLive(run) && isHeld(run, at) && run.plan === path ? 'here' : standsAt($, at, plan, branch)
+
 async function readFolders($: any, no: number, isForced: boolean, known: CockpitRun | null | undefined): Promise<void> {
   const at = await currentRoot($)
   // A reading of a root the session has left since is dropped, and so is one that a later one overtook.
@@ -835,9 +848,10 @@ async function readFolders($: any, no: number, isForced: boolean, known: Cockpit
   const run = known === undefined ? await readRun($, at).catch(async () => (await read($, runAtom))?.run ?? null) : known
   let kept = run === null || run.state === 'finished' ? undefined : run.plan
   let branch = isBranchNamed ? await branchAt($, at) : undefined
-  const sign = JSON.stringify([listings, chosen, kept, String(branch), own?.mtimeMs])
+  const mine = await ownPlan($, at, run)
+  const sign = JSON.stringify([listings, chosen, mine, kept, String(branch), own?.mtimeMs])
   // The shown plan's worktree comes and goes without a word in these folders.
-  const isPlaceNew = before?.shown?.plan ? (await standsAt($, at, before.shown.plan, branch)) !== before.shown.stands : false
+  const isPlaceNew = before?.shown?.plan ? (await standsNow($, at, run, before.shown.path, before.shown.plan, branch)) !== before.shown.stands : false
   if (!isForced && sign === signature && before !== null && !before.isStale && !isPlaceNew) {
     if (root === at) filesKept = Math.max(filesKept, no)
     // The plans are as they were read: only the run may have come to its end since.
@@ -872,7 +886,16 @@ async function readFolders($: any, no: number, isForced: boolean, known: Cockpit
     shownFolders.add(placeOf(unread.path).folder)
   }
   const started = await cockpitAt($, at).then(({ plan }) => plan, () => before?.shown?.path)
-  const path = [chosen, started].find(one => one && plans.includes(one)) ?? plans[0]
+  // What the owner turned to, then this session's own work, then what the checkout showed last; else the first that is built here.
+  const firstHere = async () => {
+    for (const one of plans) {
+      const its = open.find(plan => plan.path === one)
+      // One that cannot be read now was here a moment ago.
+      if (its === undefined || (await standsNow($, at, run, one, its.plan, branch)) === 'here') return one
+    }
+    return plans[0]
+  }
+  const path = [chosen, mine, started].find(one => one && plans.includes(one)) ?? (await firstHere())
   if (path === undefined) {
     await keep(EMPTY(found.length > 0 ? 0 : await countOldPlans($, at), found.length > 0 ? 0 : await countUnread($, at), notes, designs), readAs)
     return
@@ -887,7 +910,7 @@ async function readFolders($: any, no: number, isForced: boolean, known: Cockpit
   const noteText = noteFile === null ? '' : await textOf($, `${at}/${noteFile.path}`, noteFile.mtimeMs).catch(() => null)
   const lastNote = before?.shown?.path === path ? before.shown.note : null
   const note = noteText === null ? lastNote : parseHandoff(noteText)
-  const shown: CockpitShown = { path, mtimeMs, plan, choices: choicesOf(text), error: null, note, ...(noteText === null ? { isNoteStale: true } : {}), report, reportPath, stands: await standsAt($, at, plan, branch) }
+  const shown: CockpitShown = { path, mtimeMs, plan, choices: choicesOf(text), error: null, note, ...(noteText === null ? { isNoteStale: true } : {}), report, reportPath, stands: await standsNow($, at, run, path, plan, branch) }
   await keep({ plans, shown, notes, designs, oldPlans: 0, unread: 0, isStale: noteText === null }, readAs)
 }
 
@@ -1440,7 +1463,7 @@ async function planInHand($: any): Promise<{ path: string; plan: Plan; title: st
   const run = held === null ? null : await readRun($, held.root)
   const path = isLive(run) ? run.plan : (await handoffNow($)).plan
   const plan = path === undefined ? null : await planAt($, await currentRoot($), path)
-  if (plan === null || plan.isClosed || plan.hasReport || plan.stands !== 'here') return null
+  if (plan === null || plan.isClosed || plan.hasReport || (plan.stands !== 'here' && !isLive(run))) return null
   return { path: plan.path, plan: plan.plan, title: String(withoutControls(plan.plan.title)), isVerify: currentPhase(plan.plan.phases) === 'built' }
 }
 
@@ -1659,7 +1682,9 @@ async function heardPrompt($: any, text: string): Promise<void> {
   const { phases, times } = await pieceNow($, at, piece)
   const hasPlan = times.split(' ')[0] !== '' && !isPlanning(text)
   const n = buildingPhases(phases).at(-1)
-  await setHandoff($, kept => ({ ...kept, piece, ...(hasPlan ? { plan: planIn(piece), ...(n === undefined ? {} : { phase: { n, from: null } }) } : {}) }))
+  // A session that begins with every phase built is the one that verifies, whichever way it reads the skill.
+  const verify = hasPlan && currentPhase(phases) === 'built' ? { verify: true as const } : {}
+  await setHandoff($, kept => ({ ...kept, piece, ...(hasPlan ? { plan: planIn(piece), ...verify, ...(n === undefined ? {} : { phase: { n, from: null } }) } : {}) }))
 }
 
 /** Whether a session of `claude agents` is in the middle of a turn, at a dialog too, and is none of this process. */
@@ -1835,6 +1860,7 @@ async function problemsAt($: any, file: string): Promise<string | null> {
   const path = /^(?:.*\/)?(docs\/dforge\/.+)$/.exec(whole)?.[1]
   const kind = path === undefined ? null : kindOf(path)
   if (kind === null) return null
+  if (kind === 'plan') wrotePlan = { root: whole.slice(0, whole.length - path!.length - 1), path: path! }
   const text = await $.fs.read(file)
   acted($, 'checkPlan')
   const beside = kind === 'verify' ? await $.fs.read(`${dirOf(whole)}/plan.md`).catch(() => null) : null
@@ -3909,7 +3935,9 @@ function heldBy(now: number): { what: string; by: number } | null {
 /** How long the run waits for what its turn left running; `isWhole`: the session ended with that turn, by its last line, and so it does with the report. */
 async function workWait($: any, isWhole: boolean): Promise<number> {
   if (left.length === 0) return 0
-  return leftWait(isWhole || (held !== null && (await planAt($, held.root, held.plan).catch(() => null))?.isReported === true))
+  const isLast = isWhole || (held !== null && (await planAt($, held.root, held.plan).catch(() => null))?.isReported === true)
+  // An owner who wrote into the run is waited for, and no work that runs on.
+  return hasOwnerTyped && !isLast ? 0 : leftWait(isLast)
 }
 const leftWait = (isLast: boolean): number => (left.length === 0 ? 0 : isLast ? OTHERS_MS : WORK_MS)
 
@@ -4117,6 +4145,8 @@ function letGo($: any): void {
 
 /** `stop`: what the run goes on from, null at its start and at a hand-off. */
 function follow($: any, at: string, owner: string, plan: string, stop: CockpitRun | null): void {
+  // The pane turns to the plan of a run that starts, whichever the owner looked at before.
+  if (held?.plan !== plan) later($, () => update($, planAtom, () => null))
   held = { root: at, owner, plan }
   leftBefore = stop?.leftFiles ?? []
   const of = `${at}\n${plan}`

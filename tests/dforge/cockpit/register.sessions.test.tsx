@@ -21,6 +21,7 @@ import {
   buildsPhase, tooBig, compacts, clearedTo, uncommitted, NAMES_FILE, commits, HAND_SAID, TALK, TALK_NOTE, PRESS, attended, handRow, handButtons, presses,
   notes, noteTurn, LACKS, WHERE_LINE, without, asks, told, lands, set_stepNo, setOptions, optionsSet, setRuns, pickedOf, setSizes, cachedBy, buttonsOf, NO_STEP,
   listedHandoffs, pressKey, pickItem, MAIN_COPY, ROADMAP,
+  HALF_BUILT,
 } from './register.fixture'
 
 
@@ -2969,7 +2970,7 @@ for (const [how, press, given] of [
 ] as [string, ($: any, pane: any) => Promise<any>, Given][]) {
   test(`hand off: one press, by ${how}`, async ($, on) => {
     const { w, pane } = await attended($, on, given)
-    if (how === 'its button') expect([await handRow(pane), await handButtons(pane), (await pane.find({ key: 'hand-off' })).props.hotkey]).toEqual([['▲ hand off after phase 3'], ['Hand off'], 'h'])
+    if (how === 'its button') expect([await handRow(pane), await handButtons(pane), (await pane.find({ key: 'hand-off' })).props.hotkey]).toEqual([['▲ hand off now, before phase 3'], ['Hand off'], 'h'])
     await press($, pane)
     await w.clock.advance(SETTLE)
     expect(w.prompts).toEqual([{ text: PRESS(D1), asUser: true }])
@@ -2985,18 +2986,18 @@ for (const [how, press, given] of [
 test('hand off: a session that has handed off by itself has nothing to do in Context, and Resume is the way on, until its owner writes', async ($, on) => {
   const { w, pane } = await attended($, on, { status: uncommitted() })
   const shown = async () => [await handRow(pane), await handButtons(pane), await buttonsOf(pane)]
-  expect(await shown()).toEqual([['▲ hand off after phase 3'], ['Hand off'], ['Auto run']])
+  expect(await shown()).toEqual([['▲ hand off now, before phase 3'], ['Hand off'], ['Auto run']])
   // A note that the answer does not name hands nothing off.
   w.usage = cachedBy(97)
   await noteTurn($, w, { answer: 'The note is on its way.' })
-  expect((await shown())[0]).toEqual(['▲ hand off after phase 3'])
+  expect((await shown())[0]).toEqual(['▲ hand off now, before phase 3'])
   await noteTurn($, w)
   expect(await shown()).toEqual([[], [], ['Auto run', 'Resume']])
   await pane.unmount()
   await expectState($, 'terminal', 'X13', cards => [cards[0]])
   await ownerTypes($, 'one more thing')
   await w.clock.advance(1000)
-  expect(await handRow(await paneOf($))).toEqual(['▲ hand off after phase 3'])
+  expect(await handRow(await paneOf($))).toEqual(['▲ hand off now, before phase 3'])
 })
 
 /** A turn that no owner asked for: the news of a task. */
@@ -3127,7 +3128,7 @@ test('hand off: lacks more than three: three are named and the session is told a
   expect((await handRow(pane))[0]).toContain('the note lacks')
   await ownerTypes($)
   await w.clock.advance(0)
-  expect(await handRow(pane)).toEqual(['▲ hand off after phase 3'])
+  expect(await handRow(pane)).toEqual(['▲ hand off now, before phase 3'])
 })
 for (const [name, why, run] of [
   ['a failed turn', 'the turn failed.', ($: any, w: World) => noteTurn($, w, { reason: 'error', answer: '' })],
@@ -3154,7 +3155,7 @@ for (const [name, why, run] of [
     await presses($, w)
     await run($, w)
     await w.clock.advance(10_000)
-    expect([w.clears, w.logs, prompts(w).length, await handRow(pane), await handButtons(pane)]).toEqual([0, [`not handed off: ${why}`], 1, ['▲ hand off after phase 3'], ['Hand off']])
+    expect([w.clears, w.logs, prompts(w).length, await handRow(pane), await handButtons(pane)]).toEqual([0, [`not handed off: ${why}`], 1, ['▲ hand off now, before phase 3'], ['Hand off']])
     // Nothing of that press is left: the next one goes through.
     Object.assign(w, { status: CLEAN, detect: detect() })
     expect(await presses($, w)).toBe(HAND_SAID)
@@ -3198,7 +3199,7 @@ for (const [name, why, act] of [
     await says($, w, 'idle')
     await act($, w)
     await w.clock.advance(SETTLE)
-    expect([w.clears, w.logs, claims(w), (await handRow(pane))[0]]).toEqual([0, [`not handed off: ${why}`], [], '▲ hand off after phase 3'])
+    expect([w.clears, w.logs, claims(w), (await handRow(pane))[0]]).toEqual([0, [`not handed off: ${why}`], [], '▲ hand off now, before phase 3'])
   })
 }
 
@@ -3287,10 +3288,11 @@ test('hand off: no budget word in the turn of the press, and the questions befor
 })
 
 for (const [name, key, at, given, act] of [
-  ['on a plan', 'O1', 0, {}],
-  ['past the second line', 'O1', 1, { tokens: 610_000 }],
-  ['before Verify', 'O2', 0, { files: { [D1]: BUILT(PLAN_TEXT) } }],
-  ['in Verify', 'O2', 1, { files: { [D1]: BUILT(PLAN_TEXT) } }, ($: any) => usesSkill($, 'dforge:verifying')],
+  ['on a plan', 'O1', 0, { files: { [D1]: HALF_BUILT } }],
+  ['past the second line', 'O1', 1, { files: { [D1]: HALF_BUILT }, tokens: 610_000 }],
+  ['before Verify', 'O2', 0, { files: { [D1]: HALF_BUILT } }, async (_: any, w: World) => put(w, D1, BUILT(PLAN_TEXT), NOW + 9)],
+  ['in Verify', 'O2', 1, { files: { [D1]: HALF_BUILT } }, ($: any, w: World) => usesSkill($, 'dforge:verifying').then(() => put(w, D1, BUILT(PLAN_TEXT), NOW + 9))],
+  ['in Verify, begun with every phase built and its skill only read (G3.384)', 'O2', 1, { files: { [D1]: BUILT(PLAN_TEXT) } }],
   ['on no plan', 'O3', 0, { plan: null }, async ($: any, w: World) => {
     w.usage = cachedBy(95)
     await mainStep($)

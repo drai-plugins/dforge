@@ -520,10 +520,11 @@ test('project: zeros in place of the file: told once, no size and no fetch goes 
   await w.clock.advance(MINUTE)
   expect([w.files[COCKPIT]!.text, w.logs]).toEqual([ZEROS, [UNREAD_PROJECT]])
   const pane = await paneOf($)
+  // From the plan it builds, the last of the three, to the first.
   await pressSlowly(pane, w, 'plan-next')
   // The press has answered; the file is tried a few times more before it is written anew.
   await w.clock.advance(5000)
-  expect([await shownTitle(pane), pickedOf(w)]).toEqual(['Other plan', { '/repo': SECOND }])
+  expect([await shownTitle(pane), pickedOf(w)]).toEqual(['Export orders to CSV', { '/repo': D1 }])
   expect(asides(w)).toEqual([[`${COCKPIT}.broken-<then>-s1`, ZEROS]])
   expect(w.logs.length).toBe(2)
 })

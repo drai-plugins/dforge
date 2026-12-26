@@ -2196,9 +2196,10 @@ test("stop: the Stop beside another session's landing leaves this one's own alon
   put(w, SECOND, LANDS('merge').replace('# Export orders to CSV', '# Other plan'))
   put(w, `${FOLDER}/${piece}.verify.md`, GREEN.replace(D1, SECOND))
   putLanding(w, { piece, path: SECOND, title: 'Other plan', landing: { ...LANDING_VIEW, at: w.clock.now() } })
-  setPicked(w, { '/repo': SECOND })
   await answered($, '')
   const pane = await paneOf($)
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, 'plan-next')
   await w.clock.advance(READ_AGAIN)
   await pressKey(pane, w, 'run-stop')
   expect([w.logs.at(-1), landingRecord(w, piece).landing.state, told(w).state]).toEqual(['The landing of "Other plan" in another session is stopped: it takes no further step.', 'not landed', 'waiting'])
@@ -2797,8 +2798,12 @@ test('landing in hand: in the minute after its turn failed, Resume and Plan them
 
 test('landing in hand: Start, pressed in a question that was drawn while the landing still waited, says there why nothing starts (F3.300)', async ($, on) => {
   const w = await endsRun($, on, { files: TWO_PLANS, act: w => claimsIt(w) })
-  expect(await answered($, 'run')).toBe('Cockpit opened.')
+  // The pane stands on the plan whose run is over: the next one is a step away.
+  await answered($, '')
   const pane = await paneOf($)
+  await w.clock.advance(1000)
+  await pressKey(pane, w, 'plan-next')
+  expect(await answered($, 'run')).toBe('Cockpit opened.')
   delete w.files[MERGE_CLAIM]
   await w.clock.advance(60_000)
   expect(closes(w)).toEqual([OWN_CLOSE()])

@@ -252,6 +252,16 @@ test('name: without a description, the program and its first words, with no fold
     ["echo \"it's done\" && npm publish --token s3cret", 'npm publish'],
     ['sleep 60; gh pr checks 103', 'gh pr checks'],
   ]) assert.equal(shellName({ command }), name, command);
+  // A command that does its work after some helpers has the work's name, not theirs.
+  for (const [command, name] of [
+    ['git status --short && timeout -k 10 45m bash docs/evidence/before_push.sh', 'bash before_push.sh'],
+    ['cat > "C:/x/hunt.py" <<\'E\'\nimport os\nrun = "npm test"\nE\ntimeout 580 python "C:/x/hunt.py" 14', 'python hunt.py'],
+    ["python - <<'E'\nprint(1); dotnet = 2\nE\ntools/check.sh --windows", 'check.sh --windows'],
+    ["sed -i 's/a/b/' src/a.cs; csharpier format .; tools/check.sh", 'check.sh'],
+    ['b(){ dotnet build "$@"; }; b src', 'dotnet build'],
+    ['git add -A && git commit -m x', 'git add'],
+    ['cat notes.txt', 'cat notes.txt'],
+  ]) assert.equal(shellName({ command }), name, command);
 });
 
 test('name: a command with no program in it is shown as it is, and none at all is a background command', () => {
