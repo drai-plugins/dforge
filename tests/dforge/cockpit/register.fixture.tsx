@@ -2138,7 +2138,7 @@ export const LATE: [string, string, ($: any, w: World) => unknown, Given?][] = [
 export const ODD_NOTE = `${WORK}/${PIECE}/phase-2.handoff.md`
 export const ODD_ROW = ROW.replace(NOTE, ODD_NOTE)
 export const UNLISTED: [string, string, Record<string, string>, string, string[]][] = [
-  ['its plan has a report', NOTE, { [REPORT]: REPORT_TEXT }, REFUSED('its plan has a report.'), []],
+  ['its plan has a clean report', NOTE, { [REPORT]: FINISHED_REPORT }, REFUSED('its plan has a report.'), []],
   ['its plan is closed', NOTE, { [D1]: CLOSED(PLAN_TEXT, '2026-12-15 — done') }, REFUSED('its plan is closed.'), []],
   ['its name is another', ODD_NOTE, {}, `Clearing, then: ${ODD_ROW}`, [ODD_ROW]],
 ]

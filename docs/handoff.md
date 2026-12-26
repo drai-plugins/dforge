@@ -19,8 +19,9 @@ ends with a note, `handoff.md` in the plan's folder, and the next one goes on fr
 - when a question to you stays open for 50 minutes, see
   [Long waits](cockpit.md#long-waits).
 
-It commits what is done first. A plan has at most one note, and none once its report is written. Git
-never sees a note, so it lies on this disk alone.
+It commits what is done first. A plan has at most one note, and the report takes its place. When the
+report is not clean and somebody still works on what it lacks, a note written after it is offered
+like any other. Git never sees a note, so it lies on this disk alone.
 
 While a question to you is open there is no line to go on with: a session asks or hands off, never
 both.
@@ -90,7 +91,7 @@ A line `dforge: not resumed:` or `dforge: not handed off:` says why. A press wai
 - while the input holds text you have not sent;
 - while an auto run is on in this checkout;
 - when the note has changed since it was drawn;
-- when its plan is closed or has a report;
+- when its plan is closed, or has a clean report or one written after the note;
 - when the note belongs to another folder or branch. For a folder the line to paste there comes with
   it.
 

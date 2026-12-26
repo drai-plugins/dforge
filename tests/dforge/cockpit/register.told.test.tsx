@@ -6,6 +6,7 @@ import {
   CLAIMS, D1, GREEN, HALF_BUILT, HOME, LANDS, LONG, MIDWAY, MINUTE, NOTE, NOTE_AT, NOW, NOTE_TEXT, ON, PLACES, PLAN_TEXT, READS, READY, REPORT, ROW, RUN, SETTLE, SHELL, START, TO_BUILD, TURN, UNMARKED, WHERE, WORKTREE, actsOf, answered, builds, cardText, changes, closedSession,
   closes, compacts, cutRun, cutTurn, described, edits, expectState, fullAt, headline, judges, landsHere, mainStep, makesWorktree, paneOf, passes, picks, picksWhere, pressKey, prompts, put, record, recordAt, runSession, runsFileOf, says, sessionStart, setOptions, setRuns, stands, started, startedThere, starts,
   stopsWith, turn, turnEnd, usesSkill, shellText, waitsFor, wakeUps, wakeWords, withChoices, withRun, world, claims, ownerWrites, owners, resumable, resumes, HOUR, always, IN_WORKTREE, buttonsOf, rowText, CLEAN,
+  PIECE_NOTE, PIECE_PLAN, PIECE_QUESTIONS, PIECE_ROW, STUDIO,
 } from './register.fixture'
 
 test("prompts: each session of a run is told where the skills of this version are, by their whole path (B3.24)", async ($, on) => {
@@ -256,6 +257,14 @@ test('another session: a handoff that its owner goes on with by its line is clai
   await turn($, w, 'Not yet.')
   await resumes($, w)
   expect([w.clears, w.logs.filter(line => line.startsWith('not resumed'))]).toEqual([1, []])
+})
+
+test("another session: the line of a questions note claims that note, and not the plan's handoff beside it (A3.13)", async ($, on) => {
+  const w = await closedSession($, on, { files: { [PIECE_PLAN]: STUDIO(PLAN_TEXT), [PIECE_NOTE]: NOTE_TEXT, [PIECE_QUESTIONS]: `${NOTE_TEXT}\nAsked.\n` } })
+  await ownerWrites($, PIECE_ROW.replace(PIECE_NOTE, PIECE_QUESTIONS))
+  await w.clock.advance(0)
+  const claimed = Object.keys(w.files).filter(path => path.startsWith(`${CLAIMS}/note-`)).map(path => path.split('/').at(-1))
+  expect(claimed).toEqual([claimName(`/repo/${PIECE_QUESTIONS}`, `${NOTE_TEXT}\nAsked.\n`)])
 })
 
 const TOOK = 'session bbbb2222 took this handoff'

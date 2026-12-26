@@ -662,12 +662,16 @@ function noteFile(name, names, isFlat) {
 /** Whether a design has gone on into plans, one part or all, is done or was dropped: what a note beside it led to is behind it. */
 export const isDesignOver = text => /^(?:(?:partly )?planned|done|built|dropped)\b/i.test(field(topOf(linesOf(text)), 'Status') ?? '');
 
+/** Whether what a note of a plan led to is behind it: the plan is over, or its report was written since. One written after a report that is not clean holds what is left to mend. */
+export const isBehind = ({ isOver, reportedAt = null }, mtimeMs) => isOver || (reportedAt !== null && mtimeMs <= reportedAt);
+
 /**
  * The handoff notes in these folders, the newest first: of a plan, of a folder
  * with none, and the questions ones; in work/, in plans/ and in a folder of
- * plans/. `plans` says of each plan that could be read, by path, its title and
- * whether it is over, closed or with a report: the notes of one that is are left
- * out. So is that of a design alone which `plans` says is over, for its parts are
+ * plans/. `plans` says of each plan that could be read, by path, its title,
+ * whether it is over, closed or with a clean report, and when a report beside it
+ * was written, null for none: the notes that isBehind tells are left out. So is
+ * that of a design alone which `plans` says is over, for its parts are
  * planned, when the design was written after it. `plan` is null where no plan's
  * file stands.
  */
@@ -680,7 +684,7 @@ export function notesIn(listings, plans) {
       if (note === null) return [];
       const plan = names.has(note.planFile) ? `${folder}/${note.planFile}` : null;
       const known = plan !== null && Object.hasOwn(plans, plan) ? plans[plan] : null;
-      if (known?.isOver) return [];
+      if (known !== null && isBehind(known, mtimeMs)) return [];
       const design = plan === null && !note.isQuestions ? files.find(one => one.name === 'design.md') : undefined;
       if (design !== undefined && design.mtimeMs > mtimeMs && Object.hasOwn(plans, `${folder}/design.md`) && plans[`${folder}/design.md`].isOver) return [];
       const piece = isFlat ? note.planFile.replace(/\.md$/, '') : folder.split('/').pop();

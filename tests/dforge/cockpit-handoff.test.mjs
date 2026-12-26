@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { awayText, leftoverText, wakeText } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
 import { checkWords } from '../../plugins/dforge/hooks/cockpit/check.mjs';
-import { ASKED_GAP, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksRows, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, phaseSizes, pieceOf, planIn, pressPrompt, promptWork, runLacks, secondWords, sizesFrom, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from '../../plugins/dforge/hooks/cockpit/handoff.mjs';
+import { ASKED_GAP, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksRows, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, phaseSizes, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesFrom, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from '../../plugins/dforge/hooks/cockpit/handoff.mjs';
 import { RUN_RULES, advance, decide, freshPrompt, goOn, newRun, rulesAgain, runFrom, stopRow, stopWords } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { handoffLines } from '../../plugins/dforge/hooks/cockpit/settings.mjs';
 import { decideStart, decideStop } from '../../plugins/dforge/hooks/codex/run.mjs';
@@ -466,6 +466,15 @@ test('work: the piece a prompt starts on: a note, a plan or a design of this che
   assert.equal(promptWork('`Continue 2026-05-01-a.b`.', ROOT), 'docs/dforge/plans/2026-05-01-a.b.md');
   for (const text of ['Continue the plan', 'Continue 2026-05-01', 'Continue 2026-05-01-a and look at the tests', 'Look at 2026-05-01-a', 'Plan 2026-05-01-a']) assert.equal(promptWork(text, ROOT), null, text);
   assert.deepEqual([planIn(FOLDER), pieceOf(PLAN), planIn('docs/dforge/plans/a.md'), pieceOf('docs/dforge/plans/a.md')], [PLAN, FOLDER, 'docs/dforge/plans/a.md', 'docs/dforge/plans/a.md']);
+});
+
+test('work: the note a prompt goes on from is the one it names, that with questions too', () => {
+  const questions = NOTE.replace('handoff.md', 'questions.handoff.md');
+  for (const note of [NOTE, questions, 'docs/dforge/plans/2026-05-01-a.handoff.md', 'docs/dforge/plans/2026-05-01-a/handoff.md', `${FOLDER}/phase-2.handoff.md`]) {
+    for (const text of [`Continue from ${ROOT}/${note}: phase 3, write it.`, `Continue from ${note}.`, `\`Continue from ${note} as an auto run (dforge:handoff).\``]) assert.equal(promptNote(text, ROOT), note, text);
+  }
+  assert.equal(promptNote(`Continue from D:/my work/shop/${NOTE}: phase 3.`, 'D:/my work/shop'), NOTE, 'a space in the folder');
+  for (const text of [`Continue from D:/work/other/${NOTE}: x.`, `Continue ${PLAN}: read ${NOTE}`, `Continue from ${PLAN}: x, as ${NOTE} says`, `Look at ${NOTE}`, 'Continue from there.']) assert.equal(promptNote(text, ROOT), null, text);
 });
 
 test('work: the marks a change made', () => {

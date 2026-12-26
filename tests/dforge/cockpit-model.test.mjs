@@ -954,6 +954,14 @@ test('notes: a design that went on into plans after the note leaves it behind; a
   assert.deepEqual(left({ 'design.md': 50, 'questions.handoff.md': 40 }, true), ['questions.handoff.md']);
 });
 
+test('notes: one written after a report that is not clean stands; an older one, and any beside a plan that is over, does not (B3.06)', () => {
+  const folder = 'docs/dforge/work/2026-12-20-1000-release';
+  const left = (mtimeMs, facts) => notesIn([{ folder, files: filesOf({ 'plan.md': 1, 'verify.md': 50, 'handoff.md': mtimeMs }) }], { [`${folder}/plan.md`]: { title: 'Release', isOver: false, ...facts } }).length;
+  assert.deepEqual([40, 50, 60].map(at => left(at, { reportedAt: 50 })), [0, 0, 1]);
+  assert.deepEqual([40, 60].map(at => left(at, { reportedAt: null })), [1, 1]);
+  assert.equal(left(60, { reportedAt: 50, isOver: true }), 0);
+});
+
 test('whereOf: each part of the line by its kind, a missing one not guessed', () => {
   const where = line => whereOf(`# X handoff 1 — 2026-12-20\n**Where:** ${line}\n**Resume:** with dforge:handoff.\n`);
   const none = { folder: null, branch: null, isDetached: false, commit: null };

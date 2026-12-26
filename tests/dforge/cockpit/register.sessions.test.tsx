@@ -21,7 +21,7 @@ import {
   buildsPhase, tooBig, compacts, clearedTo, uncommitted, NAMES_FILE, commits, HAND_SAID, TALK, TALK_NOTE, PRESS, attended, handRow, handButtons, presses,
   notes, noteTurn, LACKS, WHERE_LINE, without, asks, told, lands, set_stepNo, setOptions, optionsSet, setRuns, pickedOf, setSizes, cachedBy, buttonsOf, NO_STEP,
   listedHandoffs, pressKey, pickItem, MAIN_COPY, ROADMAP,
-  HALF_BUILT,
+  HALF_BUILT, ON_CI, PIECE_ROW,
 } from './register.fixture'
 
 
@@ -1239,10 +1239,11 @@ test('work: an auto run goes over three sessions to its report, its own files ne
   expect(doneIn(w)).toEqual([])
 })
 
-test('notes: those of open plans, of questions, of folders with no plan and in folders of plans/, the newest first; none of a plan that is closed or has a report', async ($, on) => {
+test('notes: those of open plans, of questions, of folders with no plan and in folders of plans/, the newest first; none of a plan that is closed, has a clean report, or has one that was written since', async ($, on) => {
   const QUESTIONS = PIECE_NOTE.replace('handoff.md', 'questions.handoff.md')
   const IDEA = `${WORK}/2026-12-13-0800-gallery-characters/handoff.md`
   const SUB = `${FOLDER}/2026-12-10-photo-sorting`
+  const MENDED = `${WORK}/2026-12-01-0902-mended`
   const at = (text: string, i: number): File => ({ text, mtimeMs: NOW - 60_000 * i })
   const w = world(on, {
     files: {
@@ -1252,20 +1253,22 @@ test('notes: those of open plans, of questions, of folders with no plan and in f
       [`${SUB}/plan.md`]: OTHER('Plant physics'), [`${SUB}/handoff.md`]: at('No heading here.\n', 5), [`${SUB}/2026-12-11-notes.md`]: 'x',
       [SECOND]: CLOSED(OTHER('Closed one').replace('2026-12-01', '2026-12-10'), '2026-12-11 — done'), [OTHER_NOTE]: at(NOTE_TEXT, 6),
       [`${WORK}/2026-12-01-0900-verified/plan.md`]: OTHER('Verified'), [`${WORK}/2026-12-01-0900-verified/verify.md`]: REPORT_TEXT, [`${WORK}/2026-12-01-0900-verified/handoff.md`]: at(NOTE_TEXT, 7),
+      [`${WORK}/2026-12-01-0901-clean/plan.md`]: `# Clean\n\n## Asked\n\n${[1, 2, 3, 4, 5, 6].map(n => `${n}. Thing`).join('\n')}\n`, [`${WORK}/2026-12-01-0901-clean/verify.md`]: at(FINISHED_REPORT, 9), [`${WORK}/2026-12-01-0901-clean/handoff.md`]: at(NOTE_TEXT, 8),
+      [`${MENDED}/plan.md`]: OTHER('Mended'), [`${MENDED}/verify.md`]: at(REPORT_TEXT, 9), [`${MENDED}/handoff.md`]: at(NOTE_TEXT, 8),
       // Nobody here wrote it.
       [ROOT_NOTE]: at(NOTE_TEXT, 0),
     },
   })
   await opened($)
   const SUB_ROW = [`${SUB}/handoff.md`, 'Plant physics', null, `${SUB}/plan.md`, false]
-  const rows = [[NOTE, CSV, 2, D1, false], [PIECE_NOTE, 'Search roadmap', 5, PIECE_PLAN, false], [QUESTIONS, 'Search roadmap', 2, PIECE_PLAN, true], [IDEA, 'gallery-characters', 2, null, false], SUB_ROW]
+  const rows = [[NOTE, CSV, 2, D1, false], [PIECE_NOTE, 'Search roadmap', 5, PIECE_PLAN, false], [QUESTIONS, 'Search roadmap', 2, PIECE_PLAN, true], [IDEA, 'gallery-characters', 2, null, false], SUB_ROW, [`${MENDED}/handoff.md`, 'Mended', 2, `${MENDED}/plan.md`, false]]
   expect(listedNotes(w)).toEqual(rows)
   expect(w.snapshot.notes[0]).toEqual({ path: NOTE, mtimeMs: NOW - 60_000, name: CSV, n: 2, date: '2026-12-12', step: 'Phase 3: write the streaming writer test', plan: D1, isQuestions: false })
   // The plan beside it is one of the cockpit's too, and nothing else of its folder is read.
   expect([w.snapshot.plans.includes(`${SUB}/plan.md`), w.calls.some(call => call.endsWith('2026-12-11-notes.md'))]).toEqual([true, false])
   put(w, `${SUB}/plan.md`, OTHER('Plant physics').replace('**Approved:** 2026-12-01', '**Approved:** 2026-12-01\n**Closed:** 2026-12-14 — done'), NOW + 1)
   await w.clock.advance(1000)
-  expect(listedNotes(w)).toEqual(rows.slice(0, -1))
+  expect(listedNotes(w)).toEqual(rows.filter(row => row !== SUB_ROW))
 })
 
 test('notes: a folder with a note is listed at every look; one that goes leaves, and with no open plan they are still there', async ($, on) => {
@@ -1566,6 +1569,18 @@ test("resume: a note in a folder of plans/ goes on, and not once the plan beside
   put(w, `${SUB}/plan.md`, PLAN_TEXT)
   await resumes($, w)
   expect(prompts(w)).toEqual([row])
+})
+
+test('resume: a note written after a report that is not clean goes on, and not once the report is written again (B3.06)', async ($, on) => {
+  const w = await handsOff($, on, { files: { [PIECE_PLAN]: BUILT(STUDIO(PLAN_TEXT)), [PIECE_REPORT]: { text: ON_CI, mtimeMs: NOW - MINUTE } }, status: CLEAN })
+  await writesNote($, w, PIECE_NOTE)
+  await turnSays($, READY)
+  w.doing = { status: 'idle' }
+  put(w, PIECE_REPORT, REPORT_TEXT, w.files[`/repo/${PIECE_NOTE}`]!.mtimeMs + 1)
+  expect([await resumes($, w), listedNotes(w)]).toEqual([REFUSED('its plan has a report.'), []])
+  put(w, PIECE_REPORT, REPORT_TEXT, NOW - MINUTE)
+  expect(await resumes($, w)).toBe(`Clearing, then: ${PIECE_ROW}`)
+  expect([w.clears, prompts(w), listedNotes(w).map(([path]: any) => path)]).toEqual([1, [PIECE_ROW], [PIECE_NOTE]])
 })
 
 test('resume: after a finish: the press clears and sends exactly the text in the backticks, with no claim', async ($, on) => {
@@ -2740,7 +2755,7 @@ test('budget: the plan is the one the first prompt named, from its note or by it
   expect((w.sets.at(-1)!.value as any).plan).toBe(PIECE_PLAN)
 })
 
-test('budget: a plan that is closed or has its report is no plan of the session any more', async ($, on) => {
+test('budget: a plan that is closed is no plan of the session any more', async ($, on) => {
   const w = await onPiece($, on, { window: 1_000_000 })
   await ownerTypes($, `Build ${PIECE_PLAN} (dforge:using-dforge).`)
   put(w, PIECE_PLAN, CLOSED(PIECE_TEXT.replace('2026-12-17', '2026-12-10'), '2026-12-18 — done'))
@@ -2836,6 +2851,17 @@ test('lines: Verify is told its own words', async ($, on) => {
   }
   expect(w.said()[1]).toBe(`${past('71k', '70k')} Finish the step of Verify in hand, commit its fixes, run dforge:handoff and stop. When only the report is left, write it now instead, and stop. ${NOTE_DUE}`)
   expect(w.said()[2]).toContain('Stop inside Verify now: commit its fixes, name in the note the gates and the findings')
+})
+
+test('lines: a report that is not clean leaves its plan in hand, a clean one does not (B3.06)', async ($, on) => {
+  const w = await onPiece($, on, { files: { [PIECE_PLAN]: BUILT(PIECE_TEXT), [PIECE_REPORT]: ON_CI } })
+  setOptions(w, { budget: 35 })
+  await ownerTypes($, `Continue ${PIECE_PLAN}: read the run.`)
+  await crossesAgainTo($, w, 71_000)
+  expect(w.said().at(-1)).toContain('Finish the step of Verify in hand')
+  put(w, PIECE_REPORT, FINISHED_REPORT, NOW + 1)
+  await crossesAgainTo($, w, 72_000)
+  expect(w.said().at(-1)).not.toContain('Verify')
 })
 
 test('size: a phase built over two sessions is kept with the sum of both, each from where it took it up', async ($, on) => {

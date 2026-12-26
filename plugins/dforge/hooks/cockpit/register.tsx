@@ -12,7 +12,7 @@ import type { Group, Item, Place } from './deferred.mjs'
 import { appMark, appRow, appRun, appWidget } from './desktop'
 import { CLAIMS_FOLDER, claimFrom, claimName, claimText, claimWords, isMergeStale, MERGE_STALE_MS, keyName, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, moreAgainWords, moreTurnWords, moreWords, closeWhereWords, landingHereWords, staleClaims } from './claims.mjs'
 import type { Claim } from './claims.mjs'
-import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
+import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
 import type { NoteGap, PlanSizes } from './handoff.mjs'
 import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseWhy, closeLookWords, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
 import type { CloseLooks, Landing } from './landing.mjs'
@@ -23,7 +23,7 @@ import type { IconSet } from './icons.mjs'
 import { kTokens, withoutControls } from './meter.mjs'
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows, titleRow } from './pages.mjs'
 import { APP, paint, paletteFor } from './palette.mjs'
-import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
+import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
 import type { GoodReport, Plan, Report, Stands } from './model.mjs'
 import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, committedArgs, committedFrom, fetchFrom, fetchHeadPaths, fetchWords, gitDirOf, ignoredIn, recordedFolder, repoFrom, statusFrom, trackFrom, unlandedFrom, unreadArgs } from './repo.mjs'
 import type { Fetch, FileStat, Track } from './repo.mjs'
@@ -640,10 +640,14 @@ const READ_IN_OWN = ['plan.md', 'verify.md', 'deferred.md']
 /** Whether a folder is one piece's own, in work/ or in plans/. */
 const isOwnFolder = (folder: string) => [WORK_FOLDER, PLANS_FOLDER].some(parent => folder.startsWith(`${parent}/`))
 
+/** When the report beside a plan was written, null for none. */
+const reportedAt = (listings: Listing[], { reportPath }: Found): number | null =>
+  reportPath === null ? null : (listings.find(one => one.folder === dirOf(reportPath))?.files.find(one => reportPath.endsWith(`/${one.name}`))?.mtimeMs ?? null)
+
 /**
  * The handoff notes that stand here, the newest first, with what each says of
- * itself: those of a plan that is closed or has a report, and of a design that
- * has gone on into plans since, are left out. `own`:
+ * itself: those of a plan that is over, those older than its report, and of a
+ * design that has gone on into plans since, are left out. `own`:
  * the root's HANDOFF.md, when this conversation wrote it. What cannot be read
  * joins `failed`.
  */
@@ -659,7 +663,7 @@ async function readNotes($: any, at: string, listings: Listing[], found: Found[]
     return design !== undefined && note !== undefined && plan === undefined && design.mtimeMs > note.mtimeMs ? [{ path: `${folder}/design.md`, mtimeMs: design.mtimeMs }] : []
   })
   const over = await Promise.all(designs.map(async one => [one.path, { title: '', isOver: isDesignOver((await textAt(one.path, one.mtimeMs)) ?? '') }] as const))
-  const plans = Object.fromEntries([...over, ...found.map(one => [one.path, { title: one.plan.title, isOver: one.isClosed || one.report !== null }] as const)])
+  const plans = Object.fromEntries([...over, ...found.map(one => [one.path, { title: one.plan.title, isOver: isOver(one.plan, one.report), reportedAt: reportedAt(listings, one) }] as const)])
   const root = own === null ? [] : [{ path: ROOT_NOTE, mtimeMs: own.mtimeMs, name: ROOT_NOTE, plan: null, isQuestions: false }]
   const notes = [...root, ...notesIn(listings, plans)].sort((a, b) => b.mtimeMs - a.mtimeMs)
   return Promise.all(
@@ -1463,7 +1467,7 @@ async function planInHand($: any): Promise<{ path: string; plan: Plan; title: st
   const run = held === null ? null : await readRun($, held.root)
   const path = isLive(run) ? run.plan : (await handoffNow($)).plan
   const plan = path === undefined ? null : await planAt($, await currentRoot($), path)
-  if (plan === null || plan.isClosed || plan.hasReport || (plan.stands !== 'here' && !isLive(run))) return null
+  if (plan === null || plan.isClosed || isOver(plan.plan, plan.report) || (plan.stands !== 'here' && !isLive(run))) return null
   return { path: plan.path, plan: plan.plan, title: String(withoutControls(plan.plan.title)), isVerify: currentPhase(plan.plan.phases) === 'built' }
 }
 
@@ -1659,15 +1663,11 @@ async function marked($: any, at: string, piece: string, begun: number | null, e
 /** Whether a prompt that names a piece of work only plans there, and goes on with no plan. */
 const isPlanning = (text: string): boolean => /^`?Plan /.test(text)
 
-/** Whether a prompt goes on from a handoff note: the line that a Resume sends, or the owner types. */
-const isGoingOn = (text: string): boolean => /^`?Continue from /.test(text)
-
 /** The note that this conversation goes on from, as it stands: its Resume would only begin again. */
 async function keepNote($: any, text: string): Promise<void> {
   const at = await currentRoot($)
-  const piece = isGoingOn(text) ? promptWork(text, at) : null
-  if (piece === null) return
-  const path = placeOf(planIn(piece)).note
+  const path = promptNote(text, at)
+  if (path === null) return
   const { mtimeMs } = await $.fs.stat(`${at}/${path}`)
   await setHandoff($, kept => ({ ...kept, took: { path, mtimeMs } }))
 }
@@ -1716,7 +1716,7 @@ async function elseOn($: any, text: string): Promise<string | null> {
   const n = buildingPhases(phases).at(-1)
   const { plan, phase } = await handoffNow($)
   if (n !== undefined && plan === planIn(piece) && phase?.n === n) return null
-  const taker = n === undefined ? await takerOf($, at, piece).catch(() => null) : null
+  const taker = n === undefined ? await takerOf($, at, promptNote(text, at) ?? placeOf(planIn(piece)).note).catch(() => null) : null
   if (n === undefined && taker === null) return null
   // The owner's prompt waits for this list: no longer than a hook of theirs may.
   const [list, own] = await Promise.all([within($, agentsListed($, 0), HOOK_LIST_MS), $.session.id()])
@@ -8573,7 +8573,7 @@ const START_DUE = 'a start is already on its way.'
 const dirOf = (path: string): string => path.replace(/\/[^/]*$/, '')
 
 /** The plan beside a note, read now: null for a note with none, undefined when it cannot be read. */
-async function planBeside($: any, at: string, note: string): Promise<{ plan: Plan; hasReport: boolean } | null | undefined> {
+async function planBeside($: any, at: string, note: string): Promise<PlanAlone | null | undefined> {
   const path = await pathBeside($, at, note)
   return typeof path === 'string' ? planAlone($, at, path) : path
 }
@@ -8585,16 +8585,25 @@ async function pathBeside($: any, at: string, note: string): Promise<string | nu
   return listing === undefined ? undefined : (notesIn([listing], {}).find(one => one.path === note)?.plan ?? null)
 }
 
-/** The plan at `path`, read now, and whether it has a report; undefined when it cannot be read. */
-async function planAlone($: any, at: string, path: string): Promise<{ plan: Plan; hasReport: boolean } | undefined> {
+/** A plan alone, whether its report is clean, and when a report was written, null for none. */
+type PlanAlone = { plan: Plan; isOver: boolean; reportedAt: number | null }
+
+/** The plan at `path`, read now, with what its report says; undefined when it cannot be read. */
+async function planAlone($: any, at: string, path: string): Promise<PlanAlone | undefined> {
   const [text, listing] = await Promise.all([$.fs.read(`${at}/${path}`).catch(() => undefined), listFolder($, at, dirOf(path)).catch(() => undefined)])
   if (text === undefined || listing === undefined) return undefined
-  const hasReport = placeOf(path).isOld ? (await planAt($, at, path))?.hasReport : listing.files.some(one => one.name === 'verify.md')
-  return hasReport === undefined ? undefined : { plan: parsePlan(text), hasReport }
+  const one = (await plansIn($, at, [listing])).found.find(plan => plan.path === path)
+  if (one === undefined) return undefined
+  const plan = parsePlan(text)
+  return { plan, isOver: isOver(plan, one.report), reportedAt: reportedAt([listing], one) }
 }
 
-const planRefusal = (beside: { plan: Plan; hasReport: boolean } | null | undefined): string | null =>
-  beside === undefined ? 'its plan cannot be read.' : beside === null ? null : beside.plan.closed !== null ? 'its plan is closed.' : beside.hasReport ? 'its plan has a report.' : null
+/** Why nothing goes on with a plan, by its step or by the note written at `notedAt`: it is over, or its report was written since the note. */
+function planRefusal(beside: PlanAlone | null | undefined, notedAt = Infinity): string | null {
+  if (beside === undefined) return 'its plan cannot be read.'
+  if (beside === null || !isBehind(beside, notedAt)) return null
+  return beside.plan.closed !== null ? 'its plan is closed.' : 'its plan has a report.'
+}
 
 /** How many worktrees the repository has, read from its .git, with no process. One that cannot be read counts as a second. */
 async function worktreesAt($: any, mainRoot: string): Promise<number> {
@@ -8622,7 +8631,7 @@ async function noteRefusal($: any, at: string, { root: drawnIn, path, text }: Re
   // What was drawn is what is sent.
   if (stat.mtimeMs !== drawnAt || handoffPrompt(file, step) !== text) return 'the note has changed: look again.'
   const beside = await planBeside($, drawnIn, path)
-  const over = planRefusal(beside)
+  const over = planRefusal(beside, stat.mtimeMs)
   if (over !== null) return over
   const profile = await profileOf($)
   // The session has moved to another checkout since it was drawn.
@@ -8691,15 +8700,15 @@ async function claimOf($: any, path: string): Promise<{ file: string; own: strin
 /** A handoff that its owner goes on with by its line is claimed as by a press, whoever had it: a Resume pressed in another session is told. Whether the one that had it is still at work here, elseOn says first. */
 async function claimTyped($: any, text: string): Promise<void> {
   const at = await currentRoot($)
-  const piece = isGoingOn(text) ? promptWork(text, at) : null
-  if (piece === null) return
-  const { file, own } = await claimOf($, `${at}/${placeOf(planIn(piece)).note}`)
+  const note = promptNote(text, at)
+  if (note === null) return
+  const { file, own } = await claimOf($, `${at}/${note}`)
   await $.fs.write(file, own)
 }
 
-/** The session of another process that took the piece's handoff at `at` as it stands, by a press or by its line. */
-async function takerOf($: any, at: string, piece: string): Promise<string | null> {
-  const { file } = await claimOf($, `${at}/${placeOf(planIn(piece)).note}`)
+/** The session of another process that took the handoff `note` at `at` as it stands, by a press or by its line. */
+async function takerOf($: any, at: string, note: string): Promise<string | null> {
+  const { file } = await claimOf($, `${at}/${note}`)
   const claim = claimFrom(await $.fs.read(file))
   return claim === null || ownSessions.has(claim.session) ? null : claim.session
 }
