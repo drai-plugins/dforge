@@ -889,7 +889,7 @@ async function readFolders($: any, no: number, isForced: boolean, known: Cockpit
     isBranchNamed = isNamed
     shownFolders = new Set([...open.map(one => placeOf(one.path).folder), ...[...notes, ...designs].map(one => dirOf(one.path))])
   }
-  const plans = planOrder(open.map(({ path, mtimeMs, note, report }) => ({ path, mtimeMs, ...(note === null ? {} : { noteMtimeMs: note.mtimeMs }), report })))
+  const plans = planOrder(open.map(({ path, plan, mtimeMs, note, report }) => ({ path, mtimeMs, ...(note === null ? {} : { noteMtimeMs: note.mtimeMs }), report, ...(plan.branch !== null && plan.branch === branch ? { isOwn: true } : {}) })))
   // The shown plan, listed but no longer readable, keeps its place: it is drawn stale.
   const unread = before?.shown && failed.has(before.shown.path) ? before.shown : null
   if (unread !== null) {
@@ -9238,6 +9238,8 @@ const handRefusal = async ($: any): Promise<string | null> => (await busyRefusal
 async function pressHand($: any): Promise<string | null> {
   if (!isTerminal) return ONLY_TERMINAL
   if (writing !== null) return WRITING
+  const [context, spent] = await Promise.all([read($, contextAtom), read($, tokensAtom)])
+  if (typeof context?.tokens !== 'number' && spent.input + spent.cached + spent.output === 0) return 'nothing has been said here yet.'
   const why = await handRefusal($)
   if (why !== null) return why
   // What began while all that was read.

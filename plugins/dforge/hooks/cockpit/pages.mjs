@@ -56,8 +56,8 @@ function settingRows({ options, figures, radios }, width, ic, isNarrow) {
     [heading('Cards shown')],
     ...Array.from({ length: Math.ceil(cards.length / perRow) }, (_, at) => cards.slice(at * perRow, (at + 1) * perRow).flatMap(one => [run('  '), one])),
     [],
-    ...row('Usage limits', [toggle('option-limits', options.limits, 'shown in Account')]),
-    ...row('Handoff budget', [named('budget-lower', 'lower'), run(` ${options.budget}% `, loud('yellow')), named('budget-raise', 'raise')]),
+    ...row('Usage limits', [toggle('option-limits', options.limits, `shown in Account${options.hidden.includes('account') ? ', which is hidden' : ''}`)]),
+    ...row('Handoff budget', [named('budget-lower', 'lower'), run(` ${figures === null ? options.budget : handoffLines(options.budget, figures.compact).first}% `, loud('yellow')), named('budget-raise', 'raise')]),
     ...(figures === null ? [] : wrap(budgetWords(options.budget, figures), width - runsWidth([lead])).map(text => [dim(`${lead.text}${text}`)])),
     ...(isNarrow ? [[heading('Open at start')], ...choices.map(one => [lead, one])] : row('Open at start', choices.flatMap((one, at) => (at === 0 ? [one] : [run('  '), one])))),
     ...row('Icons', [run(`${SET_NAMES[options.icons]}  ${isNarrow ? '' : SAMPLE.map(ic).join(' ')}`)], named('settings-icons', 'Change')),
@@ -65,10 +65,10 @@ function settingRows({ options, figures, radios }, width, ic, isNarrow) {
   ];
 }
 
-// The budget in tokens of this session's window, and the compaction that it is held under.
+// The budget in force in tokens of this session's window, and, where the compaction holds it down, what it was set to.
 function budgetWords(budget, { window, compact }) {
   const { first } = handoffLines(budget, compact);
-  const at = compact === null ? '' : `, ${first === budget ? '' : 'held under '}compaction at ${compact}%`;
+  const at = compact === null ? '' : first === budget ? `, compaction at ${compact}%` : ` · set to ${budget}%, held under compaction at ${compact}%`;
   return `${kTokens((first * window) / 100)} of ${windowLabel(window)}${at}`;
 }
 

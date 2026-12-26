@@ -111,7 +111,7 @@ for (const surface of SURFACES) {
     await turnEnd($, TURN)
     const pane = await $.ui.mount({ ...PANE(), surface })
     await pane.press({ key: 'pane-settings' })
-    expect(await budgetRows(pane)).toEqual(['35%', '200k of 1M, held under compaction at 28%'])
+    expect(await budgetRows(pane)).toEqual(['20%', '200k of 1M · set to 35%, held under compaction at 28%'])
     await inAutomatic(pane, () => expectSettings(pane, surface, 'S1d', WIDTHS[0]!))
   })
 
@@ -123,7 +123,7 @@ for (const surface of SURFACES) {
     const pane = await $.ui.mount({ ...PANE(), surface })
     await pane.press({ key: 'pane-settings' })
     await w.clock.advance(3_000)
-    expect(await budgetRows(pane)).toEqual(['35%', '250k of 1M, held under compaction at 37%'])
+    expect(await budgetRows(pane)).toEqual(['25%', '250k of 1M · set to 35%, held under compaction at 37%'])
     const counted = () => w.calls.filter(one => one === 'usage breakdown').length
     const before = counted()
     w.settings = { ...w.settings, autoCompactEnabled: false }
@@ -200,6 +200,9 @@ test('Usage limits takes the limit rows out of Account', async ($, on) => {
   await pane.press({ key: 'option-limits' })
   expect(optionsSet(w).limits).toBe(false)
   expect(await label(pane, 'option-limits')).toBe('○ shown in Account')
+  await pane.press({ key: 'card-account' })
+  expect(await label(pane, 'option-limits')).toBe('○ shown in Account, which is hidden')
+  await pane.press({ key: 'card-account' })
   await pane.press({ key: 'settings-back' })
   expect(await rowText(pane, 'account')).toEqual(['Opus 5.5   ⚡ high   📡 remote on'])
 })
@@ -263,7 +266,7 @@ test('a budget too near to compaction is held under it, and the settings say so'
   const w = world(on, { tokens: 120_000, window: 200_000, compactAt: 160_000 })
   setOptions(w, { budget: 90 })
   const pane = await inSettings($)
-  expect(await budgetRows(pane)).toEqual(['90%', '130k of 200k, held under compaction at 80%'])
+  expect(await budgetRows(pane)).toEqual(['65%', '130k of 200k · set to 90%, held under compaction at 80%'])
 })
 
 test('Reset options asks first; Keep them changes nothing, Reset restores every option and drops the old keys', async ($, on) => {

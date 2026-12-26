@@ -1465,11 +1465,11 @@ export function toRemove(worktrees, landed) {
 }
 
 /**
- * The switcher's order of the open plans: plans with a handoff note (newest note first),
+ * The switcher's order of the open plans: that of the branch which is checked out, then plans with a handoff note (newest note first),
  * then plans with no report (newest first), then the rest.
  */
 export function planOrder(plans) {
-  const rank = plan => (plan.noteMtimeMs !== undefined ? 0 : plan.report == null ? 1 : 2);
+  const rank = plan => (plan.isOwn === true ? -1 : plan.noteMtimeMs !== undefined ? 0 : plan.report == null ? 1 : 2);
   const time = plan => plan.noteMtimeMs ?? plan.mtimeMs;
   return [...plans].sort((a, b) => rank(a) - rank(b) || time(b) - time(a)).map(plan => plan.path);
 }

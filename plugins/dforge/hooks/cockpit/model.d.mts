@@ -66,7 +66,7 @@ export type GoodReport = { rows: ReportRow[]; unread: string[]; gates: { pass: n
 export type Review = { read: string | null; open: string | null }
 export type Report = GoodReport | { error: string }
 export type ReportSummary = { done: number; notVerified: number; gap: number; total: number; gatesPass: number; gatesOnCi: number; gatesTotal: number; finished: boolean }
-export type PlanEntry = { path: string; mtimeMs: number; noteMtimeMs?: number; report?: object | null }
+export type PlanEntry = { path: string; mtimeMs: number; noteMtimeMs?: number; report?: object | null; isOwn?: true }
 
 export function isPlan(name: string, head: string, isOwn?: boolean): boolean
 export function fieldAt(rows: readonly string[], name: string): { at: number; value: string } | null

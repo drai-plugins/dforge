@@ -544,7 +544,7 @@ test("parsePlan: a plan's own fields stand above its first section; the same wor
   assert.deepEqual([own.worktree, own.closed], ['.claude/worktrees/own', { date: '2026-12-13', why: 'given up' }]);
 });
 
-test('planOrder: plans with a note first (newest note first), then those with no report, then the rest', () => {
+test('planOrder: the plan of the branch that is checked out, then plans with a note first (newest note first), then those with no report, then the rest', () => {
   const order = planOrder([
     { path: 'a.md', mtimeMs: 50 },
     { path: 'b.md', mtimeMs: 10, noteMtimeMs: 20 },
@@ -554,6 +554,8 @@ test('planOrder: plans with a note first (newest note first), then those with no
     { path: 'f.md', mtimeMs: 99, report: {} },
   ]);
   assert.deepEqual(order, ['d.md', 'b.md', 'e.md', 'a.md', 'f.md', 'c.md']);
+  // In a worktree its own plan is the one that counts, also once it has its report.
+  assert.deepEqual(planOrder([{ path: 'a.md', mtimeMs: 50, noteMtimeMs: 60 }, { path: 'b.md', mtimeMs: 10, report: {}, isOwn: true }, { path: 'c.md', mtimeMs: 90 }]), ['b.md', 'a.md', 'c.md']);
 });
 
 test('isInFlight: approved, not closed, no report, and a phase marked or a handoff note', () => {

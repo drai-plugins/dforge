@@ -1632,6 +1632,16 @@ test('shown: a session sees the plan it writes, and no other that has a newer no
   expect(await shownTitle(pane)).toBe('Search roadmap')
 })
 
+test("shown: the plan of the branch that is checked out opens first, whatever note or report another has, and the owner's own turn comes before it (G3.420)", async ($, on) => {
+  const own = ON(HERE, STUDIO(UNMARKED))
+  const w = world(on, { files: { ...OTHER_WITH_NOTE, [PIECE_PLAN]: { text: own, mtimeMs: NOW - 99_000 } } })
+  const pane = await opened($)
+  expect(await shownTitle(pane)).toBe('Search roadmap')
+  await pane.press({ key: 'plan-next' })
+  await w.clock.advance(1000)
+  expect(await shownTitle(pane)).toBe('Other plan')
+})
+
 test('waits: a run whose owner wrote into it waits for them, though a shell runs on, and names no time at which it goes on (G3.383)', async ($, on) => {
   const w = await started($, on)
   await ownerTypes($, 'How far are you?')

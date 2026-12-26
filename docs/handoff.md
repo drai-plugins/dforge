@@ -71,7 +71,7 @@ checkout, a `dforge:` line says so, and the session asks you before it changes a
 
 *Claude Code's terminal, while no auto run is on.* Past the handoff budget Context and the card have a
 `Hand off` button. `h` and `/dforge:cockpit handoff` do the same, the command at any size of the
-context. One press:
+context, once something was said in the conversation. One press:
 
 1. The session writes its note. It commits what stands on its own when it builds a plan, stops what it
    left running or names it, and puts an open question into the note.

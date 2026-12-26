@@ -3266,6 +3266,16 @@ for (const [name, why, act] of [
   })
 }
 
+test('hand off: refused at the press, a conversation in which nothing was said, and none once something was (B3.420)', async ($, on) => {
+  const w = world(on, { files: {}, tokens: undefined, limits: [] })
+  await opened($)
+  expect(await presses($, w)).toBe('Not handed off: nothing has been said here yet.')
+  expect([w.prompts, w.clears]).toEqual([[], 0])
+  w.tokens = 40_000
+  await turnEnd($, TURN)
+  expect(await presses($, w)).toBe('The session writes its note, then goes on from it in a cleared conversation.')
+})
+
 test('hand off: refused, a claim of the note by another session', async ($, on) => {
   const { w } = await attended($, on)
   await presses($, w)

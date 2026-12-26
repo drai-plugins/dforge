@@ -97,8 +97,9 @@ They work with their section folded too. On the card only the key of its own but
 - **A section that cannot be drawn** says so with the reason, and the others stay.
 
 **Which plan is shown.** The one this session works on: its auto run's, also once that has ended, the
-one it builds, or the one it is writing. You can turn to another at any time. With several open plans `[` and `]` step through them, those with a handoff
-note first. A closed plan is no longer shown. For a plan built on another branch or in a worktree
+one it builds, or the one it is writing. Else the plan of the branch that is checked out, so in a
+worktree its own. You can turn to another at any time: with several open plans `[` and `]` step
+through them, those with a handoff note first. A closed plan is no longer shown. For a plan built on another branch or in a worktree
 Plans says where, and its phases show in the cockpit of that checkout. With no open plan the
 headline is `none`, and under it stands what you can go on with.
 
