@@ -568,11 +568,11 @@ function designRows({ designs, isBeside = false, said = null }, width, ic = icon
   const icon = run(`${ic('design')} `, tone('cyan'));
   const show = button('Show', DESIGNS_LIST);
   if (isBeside) return [spread([icon, run(`${counted(designs.length, 'design')} to plan`)], [show], width)];
-  const rows = designs.slice(0, DESIGNS_SHOWN).map(({ path, name, parts }) => {
+  const rows = designs.slice(0, DESIGNS_SHOWN).map(({ path, name, parts, open }) => {
     const plan = button('Plan', path);
     const room = width - runsWidth([icon, plan]) - 1;
     // The words go before the name does; a figure stays.
-    const tails = parts === null ? [`${SEPARATOR}not planned`, ''] : [`${SEPARATOR}${partsWords(parts)} to plan`, `${SEPARATOR}${partsWords(parts)}`];
+    const tails = open !== undefined ? [`${SEPARATOR}${plainText(open)} open`, `${SEPARATOR}asks open`] : parts === null ? [`${SEPARATOR}not planned`, ''] : [`${SEPARATOR}${partsWords(parts)} to plan`, `${SEPARATOR}${partsWords(parts)}`];
     const tail = tails.find(one => cellWidth(plainText(name)) + cellWidth(one) <= room) ?? tails[1];
     return spread([icon, run(cutText(plainText(name), room - cellWidth(tail))), dim(tail)], [plan], width);
   });
@@ -584,8 +584,8 @@ function designRows({ designs, isBeside = false, said = null }, width, ic = icon
 /** The list of them in the plan's place, five to a page: of a design in parts it names those that are left. */
 export function designsCard({ designs, page, now, said = null }, width, ic = iconsOf()) {
   const at = pageOf(designs, page, `${designs.length} to plan`, 'cyan');
-  const blocks = at.shown.map(({ path, name, mtimeMs, parts }) => {
-    const left = parts === null ? `not planned, ${agoText(now - mtimeMs)}` : `${parts.left.length} of ${counted(parts.all, 'part')} to plan: ${named(parts.left, LISTED)}`;
+  const blocks = at.shown.map(({ path, name, mtimeMs, parts, open }) => {
+    const left = open !== undefined ? `done but for ${plainText(open)}` : parts === null ? `not planned, ${agoText(now - mtimeMs)}` : `${parts.left.length} of ${counted(parts.all, 'part')} to plan: ${named(parts.left, LISTED)}`;
     return [spread([run(`${ic('design')} `, loud('cyan')), run(name, { bold: true })], [button('Plan', path)], width), ...wrapWhole(left, width).map(text => [dim(text)])];
   });
   const buttons = [button('Close list', DESIGNS_LIST), ...(at.isPaged ? [button('More', DESIGNS_LIST)] : [])];

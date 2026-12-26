@@ -1856,6 +1856,7 @@ test('the list of them, five to a page, and the parts that are left by their nam
   assertState('X17b', width => ({ cards: [designsCard({ designs: six, page: 1, now: NOW, said: 'Not planned: its design no longer waits for a plan.' }, width)] }));
   assert.deepEqual(buttonsOf(designsCard({ designs: six, page: 2, now: NOW }, 52)).slice(-2), [['Close list', 'designs'], ['More', 'designs']]);
   const many = { left: Array.from({ length: 12 }, (_, i) => `${i} x`), all: 12, next: '0' };
+  assert.match(cardText(designsCard({ designs: [{ ...GALLERY, open: 'asks 5, 8' }], page: 0, now: NOW }, 52)), /done but for asks 5, 8/);
   assert.match(cardText(designsCard({ designs: [aDesign('m', 'M', DAY, many)], page: 0, now: NOW }, 52)), /12 of 12 parts to plan: 0 x, 1 x, 2 x, 3 x, 4 x, and\s+7 more/);
 });
 

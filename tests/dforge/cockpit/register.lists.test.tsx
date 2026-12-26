@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
-  D1, IN_PIECE, NOTE, NOTE_TEXT, OTHER, PLAN_TEXT, ROADMAP, RUN, SECOND, SETTLE, TURN, WORKTREE, answered, buttonsOf, cardText, defers, headline, mainStep, place, placedAt, pressKey, prompts, put, rowText, says, setRuns, turnEnd,
+  CLOSED, D1, IN_PIECE, NOTE, NOTE_TEXT, OTHER, PLAN_TEXT, ROADMAP, RUN, SECOND, SETTLE, TURN, WORKTREE, answered, buttonsOf, cardText, defers, headline, mainStep, place, placedAt, pressKey, prompts, put, rowText, says, setRuns, turnEnd,
 } from './register.fixture'
 
 const design = (title: string, status: string, ...rows: string[]) =>
@@ -43,6 +43,14 @@ test('designs: what is settled and not planned shows unasked, by its Status line
   await turnEnd($, TURN)
   await w.clock.advance(30_000)
   expect([await designs(pane), (await buttonsOf(pane)).at(-1)]).toEqual([['📐 2 designs to plan'], 'Show'])
+})
+
+test('designs: one that is done but for some asks waits with them, a plan beside it or not, and Plan sends its line', async ($, on) => {
+  const { w, pane } = await defers($, on, { [GALLERY]: design('Gallery characters', 'done but for asks 5, 8'), [IN_PIECE(GALLERY_PIECE)]: CLOSED(PLAN_TEXT, '2026-12-15 — done') })
+  expect(await designs(pane)).toEqual(['📐 Gallery characters · asks 5, 8 open'])
+  await pane.press({ key: `plan-${GALLERY}` })
+  await w.clock.advance(SETTLE)
+  expect(prompts(w)).toEqual([PLAN_GALLERY])
 })
 
 test('designs: none where its plan stands beside it, and none in a linked worktree, where nothing is planned', async ($, on) => {

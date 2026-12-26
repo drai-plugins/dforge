@@ -659,8 +659,8 @@ function noteFile(name, names, isFlat) {
   return { planFile: `${asked ?? stem}.md`, isQuestions: asked !== undefined };
 }
 
-/** Whether a design has gone on into plans, one part or all, is done or was dropped: what a note beside it led to is behind it. */
-export const isDesignOver = text => /^(?:(?:partly )?planned|done|built|dropped)\b/i.test(field(topOf(linesOf(text)), 'Status') ?? '');
+/** Whether a design has gone on into plans, one part or all, is done with every ask or was dropped: what a note beside it led to is behind it. */
+export const isDesignOver = text => /^(?:(?:partly )?planned|done(?! but for\b)|built|dropped)\b/i.test(field(topOf(linesOf(text)), 'Status') ?? '');
 
 /** Whether what a note of a plan led to is behind it: the plan is over, or its report was written since. One written after a report that is not clean holds what is left to mend. */
 export const isBehind = ({ isOver, reportedAt = null }, mtimeMs) => isOver || (reportedAt !== null && mtimeMs <= reportedAt);
@@ -1217,7 +1217,8 @@ export function partsBefore(text, ids) {
 
 /**
  * What a design says of its planning: a plan is still to be made only where
- * its `**Status:**` begins so. Of a roadmap the parts whose Folder is empty
+ * its `**Status:**` begins so, or says that it is done but for some asks, which
+ * are `open` then. Of a roadmap the parts whose Folder is empty
  * are left, and `next` is the first of them that needs none that is left, else
  * the first. One with no number or label of its own goes by its place in the
  * table.
@@ -1225,7 +1226,10 @@ export function partsBefore(text, ids) {
 export function designOf(text) {
   const rows = linesOf(text);
   const name = rows.find(line => line.startsWith('# '))?.slice(2).trim() ?? '';
-  const isPlanned = !/^(?:not|partly) planned\b/i.test(field(topOf(rows), 'Status') ?? '');
+  const status = field(topOf(rows), 'Status') ?? '';
+  const open = /^done but for\s+(\S.*?)\.?$/i.exec(status)?.[1];
+  if (open !== undefined) return { name, isPlanned: false, parts: null, open };
+  const isPlanned = !/^(?:not|partly) planned\b/i.test(status);
   const all = partsIn(rows);
   if (all === null) return { name, isPlanned, parts: null };
   const left = all.filter(one => one.isLeft);

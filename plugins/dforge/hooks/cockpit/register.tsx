@@ -782,10 +782,10 @@ async function readDesigns($: any, at: string, listings: Listing[], failed: Set<
         failed.add(path)
         return ''
       })
-      const { name, isPlanned, parts } = designOf(text)
+      const { name, isPlanned, parts, open } = designOf(text)
       // The plan beside it is its own, though the line was not written anew.
-      if (isPlanned || (parts === null && files.some(one => one.name === 'plan.md'))) return []
-      return [{ path, mtimeMs: file.mtimeMs, name: name || pieceName(path), parts }]
+      if (isPlanned || (parts === null && open === undefined && files.some(one => one.name === 'plan.md'))) return []
+      return [{ path, mtimeMs: file.mtimeMs, name: name || pieceName(path), parts, ...(open === undefined ? {} : { open }) }]
     }),
   )
   return found.flat().sort((a, b) => b.mtimeMs - a.mtimeMs)

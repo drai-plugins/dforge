@@ -191,7 +191,7 @@ export type CockpitShown = {
 }
 
 /** A design with no plan yet, by its Status line: `parts` of its roadmap, those `left` to plan by name, and the `next` as a prompt names it. */
-export type CockpitDesign = { path: string; mtimeMs: number; name: string; parts: { left: string[]; all: number; next: string } | null }
+export type CockpitDesign = { path: string; mtimeMs: number; name: string; parts: { left: string[]; all: number; next: string } | null; open?: string }
 
 export type CockpitSnapshot = {
   /** The open plans in docs/dforge/work and docs/dforge/plans, in the switcher's order. */

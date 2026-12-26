@@ -1425,6 +1425,13 @@ test('designOf: only a Status that says not or partly planned asks for a plan', 
   ]) assert.deepEqual(designOf(design(status)), { name: 'Gallery characters', isPlanned, parts: null }, status);
 });
 
+test('designOf: one that is done but for some asks is still open, with those asks, its roadmap built or not', () => {
+  const status = '**Status:** done but for asks 5, 8.';
+  for (const table of ['', roadmap(['1 One', '-', '`docs/dforge/work/a`'])]) assert.deepEqual(designOf(design(status, table)), { name: 'Gallery characters', isPlanned: false, parts: null, open: 'asks 5, 8' }, table);
+  assert.equal(isDesignOver(design(status)), false);
+  assert.equal(isDesignOver(design('**Status:** done — 2026-12-20')), true);
+});
+
 test('designOf: of a roadmap the parts with no folder are left, and the next is the first whose needs have one', () => {
   const partly = (...rows) => designOf(design('**Status:** partly planned — 1 of 3 parts', roadmap(...rows)));
   const parts = (...rows) => partly(...rows).parts;
