@@ -16,7 +16,7 @@ import {
   oldRunSession, settles, runsOf, SPELLED, LIVE_THERE, claims, next, changes, starts, stopsWith, uncommitted, commits, presses, notes, without, asks,
   WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, WT_COPY, placedAt, LAND, MERGE_CLAIM, THEIRS, cardText, claimOf, closes,
   landing, pressKey, BUILT_OTHER, CHILD, RM_PIECE, RM_FOLDER, RM_BRANCH, RM_ASIDE, gits, gitSays, looseIn, removable, REMOVED, LANDED, PORCELAIN, told, lands, set_builtNo,
-  setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT,
+  setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy,
 } from './register.fixture'
 
 
@@ -321,7 +321,7 @@ test('background: Where and run <plan> — with CLAUDE_CONFIG_DIR set a start th
 
 for (const isBusy of [false, true]) {
   test(`background: Where and run <plan> — /dforge:cockpit run <plan> as a first prompt starts that plan's run with no model turn, the session ${isBusy ? 'idle only after it' : 'idle'}`, async ($, on) => {
-    const w = await runSession($, on)
+    const w = await runSession($, on, { env: { HOME, CLAUDE_CONFIG_DIR: '', CLAUDE_JOB_DIR: 'C:\\jobs\\1' } })
     if (isBusy) await says($, w, 'busy')
     expect(await answered($, `run ${D1}`)).toBe(`Auto run starting: ${D1}.`)
     await w.clock.advance(SETTLE)
@@ -369,7 +369,7 @@ test('background: Where and run <plan> — two sessions in two checkouts write t
     }
     return false
   }
-  expect(await answered($, `run ${D1}`)).toBe(`Auto run starting: ${D1}.`)
+  await runsBy($, w)
   await w.clock.advance(SETTLE)
   expect(isWritten).toBe(true)
   expect([recordAt(w, other)?.phasesDone, recordAt(w, other)?.owner, record(w)?.plan, record(w)?.state]).toEqual([3, 'other', D1, 'running'])
@@ -780,12 +780,18 @@ test('background: a refused clear leaves the dead run as it was, to be begun aga
 })
 
 for (const [files, asks] of [[[], false], [['src/half.ts'], true]] as [string[], boolean][])
-  test(`in the owner's own terminal a typed run asks whose the files are only where there are some: ${files.length}`, async ($, on) => {
+  test(`in the owner's own terminal a typed run asks before it goes on, and whose the files are only where there are some: ${files.length}`, async ($, on) => {
     const w = await runSession($, on, { status: files.length === 0 ? CLEAN : changed(...files) })
     setRuns(w, { '/repo': { ...DEAD, state: 'stopped', kind: 'closed', ownerFiles: [] } })
-    await answered($, `run ${D1}`)
+    expect(await answered($, `run ${D1}`)).toBe('Cockpit opened.')
     await w.clock.advance(SETTLE)
-    expect([w.clears, record(w).state]).toEqual(asks ? [0, 'stopped'] : [1, 'running'])
+    const pane = await paneOf($)
+    const isWhose = (await askText(pane)).join(' ').includes('src/half.ts')
+    expect([w.clears, record(w).state, isWhose]).toEqual([0, 'stopped', asks])
+    if (asks) return
+    await pane.press({ key: 'run-fresh' })
+    await w.clock.advance(SETTLE)
+    expect([w.clears, record(w).state]).toEqual([1, 'running'])
   })
 
 test('worktrees: after a New worktree pick the Stop moves this session in once and has it ask Build there; a failed move gives the line', async ($, on) => {

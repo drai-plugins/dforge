@@ -5,7 +5,7 @@ import type { World } from './register.fixture'
 import {
   D1, HALF_BUILT, HERE, HOME, MIDWAY, MINUTE, NOTE, NOTE_TEXT, NOW, OLD_RUN, ON, OTHER, PIECE_PLAN, PLAN_TEXT, REPORT_TEXT, ROW, SECOND, SETTLE, START, START_PROMPT, UNMARKED, VERIFIED, WORKTREE,
   answered, asked, attended, bgCall, buttonsOf, builds, cardText, claims, fullAt, inWorktree, next, noteTurn, oldRunSession, paneOf, passes, picks, presses, prompts, put,
-  record, resumes, runSession, sessionStart, setOptions, setRuns, settles, started, turn, world, WT_MAIN,
+  record, resumes, runSession, sessionStart, setOptions, setRuns, settles, started, turn, world, WT_MAIN, runsBy,
 } from './register.fixture'
 
 const SINCE = 'auto run in Codex since 2026-12-15 11:58'
@@ -52,7 +52,7 @@ test('codex: the command and a pick in the start question are refused as the pre
   const again = 'auto run in Codex since 2026-12-15 14:05'
   writesLine(w, again)
   expect(await answered($, `run ${D1}`)).toBe(NOT_STARTED(again))
-  expect(await answered($, `run ${D1}`)).toBe(`Auto run starting: ${D1}.`)
+  await runsBy($, w)
   await w.clock.advance(SETTLE)
   expect([record(w)?.state, w.clears]).toEqual(['running', 1])
 })

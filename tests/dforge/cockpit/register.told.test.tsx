@@ -6,7 +6,7 @@ import {
   CLAIMS, D1, GREEN, HALF_BUILT, HOME, LANDS, LONG, MIDWAY, MINUTE, NOTE, NOTE_AT, NOW, NOTE_TEXT, ON, PLACES, PLAN_TEXT, READS, READY, REPORT, ROW, RUN, SETTLE, SHELL, START, TO_BUILD, TURN, UNMARKED, WHERE, WORKTREE, actsOf, answered, builds, cardText, changes, closedSession,
   closes, compacts, cutRun, cutTurn, described, edits, expectState, fullAt, headline, judges, landsHere, mainStep, makesWorktree, paneOf, passes, picks, picksWhere, pressKey, prompts, put, record, recordAt, runSession, runsFileOf, says, sessionStart, setOptions, setRuns, stands, started, startedThere, starts,
   stopsWith, turn, turnEnd, usesSkill, shellText, waitsFor, wakeUps, wakeWords, withChoices, withRun, world, claims, ownerWrites, owners, resumable, resumes, HOUR, always, IN_WORKTREE, buttonsOf, rowText, CLEAN,
-  PIECE_NOTE, PIECE_PLAN, PIECE_QUESTIONS, PIECE_ROW, STUDIO,
+  PIECE_NOTE, PIECE_PLAN, PIECE_QUESTIONS, PIECE_ROW, STUDIO, runsBy,
 } from './register.fixture'
 
 test("prompts: each session of a run is told where the skills of this version are, by their whole path (B3.24)", async ($, on) => {
@@ -76,7 +76,7 @@ test('the owner writes in a run: its session is told to say that the run waits f
 test('the owner writes with no run on, or in one that they stopped: nothing goes in beside it (B3.74)', async ($, on) => {
   const w = await runSession($, on)
   expect(await beside($, 'how far are you?')).toEqual([])
-  await answered($, `run ${D1}`)
+  await runsBy($, w)
   await turn($, w, 'The cockpit starts it.')
   await answered($, 'stop')
   expect(await beside($, 'how far are you?')).toEqual([])
@@ -414,7 +414,7 @@ test('start: its first session says once how a run lands, which steps it may tak
 
 test('start: a run named in the first prompt of a session, with no turn before it, says the same (F3.32)', async ($, on) => {
   const w = await runSession($, on, TERMS)
-  await answered($, `run ${D1}`)
+  await runsBy($, w)
   await w.clock.advance(SETTLE)
   expect([prompts(w).length, w.terms]).toEqual([1, [STARTS]])
 })
@@ -422,7 +422,7 @@ test('start: a run named in the first prompt of a session, with no turn before i
 test('start: one that was stopped while the conversation was cleared says nothing of the kind (F3.32)', async ($, on) => {
   const w = await runSession($, on, TERMS)
   w.onClear = () => answered($, 'stop')
-  await answered($, `run ${D1}`)
+  await runsBy($, w)
   await w.clock.advance(SETTLE)
   expect([w.clears, record(w).state, prompts(w), w.terms]).toEqual([1, 'stopped', [], []])
 })

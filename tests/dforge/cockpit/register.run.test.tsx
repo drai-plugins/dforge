@@ -18,7 +18,7 @@ import {
   OLD_SAID, oldAsked, OLD_OPTIONS, ASIDE, oldRunSession, settles, WAY, EARLIER, UNHEARD, SESSION_DONE, GO_ON, bare, closedSession, stopRowsOf, HEX, WHERE_NOTE, next,
   OTHER_REPORT, CLOSED_OTHER, OVER, OVERS, changes, CI_WATCH, starts, reports, edits, DONE_TOO, PIECE_TEXT, sizesOf, onPiece, buildsPhase, tooBig,
   uncommitted, writesWhole, MEND, NAMES_FILE, cutTurn, cutRun, STARTS_INSIDE, NOT_KNOWN, commits, attended, notes, without, asks, closes, told, UNPLACED,
-  set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, runsOf, setPicked, setSizes, KEEPS_FETCH, DAY, eachSecond, optionsSet, NO_STEP, NEXT_START, cardText, pressKey,
+  set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, runsOf, setPicked, setSizes, KEEPS_FETCH, DAY, eachSecond, optionsSet, NO_STEP, NEXT_START, cardText, pressKey, runsBy,
 } from './register.fixture'
 
 
@@ -185,7 +185,7 @@ test("start: a plan begun on its own branch, whose copy here was committed befor
 test("start: a branch whose name only begins like the plan's is none of its own", async ($, on) => {
   const w = await closedSession($, on, { files: { [D1]: UNMARKED } })
   put(w, '/repo/.git/packed-refs', `# pack-refs\nabc refs/heads/${OWN_BRANCH}-2\n`)
-  expect(await answered($, `run ${D1}`)).toBe(`Auto run starting: ${D1}.`)
+  expect(await answered($, `run ${D1}`)).toBe('Cockpit opened.')
 })
 
 test('a repository read that never answers does not hold the Plans card', async ($, on) => {
@@ -791,18 +791,19 @@ test("run: /dforge:cockpit stop, held back while a session's turn runs, is heard
 })
 
 for (const [name, reason] of [['once that turn is over', 'answer'], ['also when you end that turn with Escape', 'aborted']] as const)
-  test(`run: /cockpit run <plan>, typed in the middle of a turn, starts that plan ${name}`, async ($, on) => {
+  test(`run: /cockpit run <plan>, typed in the middle of a turn, asks, and Start there begins that plan ${name}`, async ($, on) => {
     const w = await runSession($, on)
     await says($, w, 'busy')
     await mainStep($)
-    const said = `The auto run of ${D1} starts once this turn ends.`
-    expect(await answered($, `run ${D1}`, true)).toBe(said)
+    expect(await answered($, `run ${D1}`, true)).toBe('Cockpit opened.')
+    w.logs.length = 0
+    await (await paneOf($)).press({ key: 'run-start' })
     await w.clock.advance(5 * SETTLE)
     expect([w.clearCalls, record(w)]).toEqual([0, null])
     await turnEnd($, { ...TURN, answer: 'Done.', reason, isAborted: reason === 'aborted' })
     await says($, w, 'idle')
     await w.clock.advance(SETTLE)
-    expect([record(w).plan, record(w).state, w.clears, prompts(w), w.logs]).toEqual([D1, 'running', 1, [FIRST_PROMPT], [said]])
+    expect([record(w).plan, record(w).state, w.clears, prompts(w), w.logs]).toEqual([D1, 'running', 1, [FIRST_PROMPT], ['the auto run starts once this turn ends.']])
   })
 
 test('run: the retry of a run another session took up since sends nothing', async ($, on) => {
@@ -2619,9 +2620,10 @@ for (const [why, ends] of OVERS) {
 
   test(`record: with the pane closed the run goes before a start, ${why}: by the command, by a plan's path and by the dialog`, async ($, on) => {
     const w = await oldRunSession($, on)
+    let pane: any
     const starts: [string, () => Promise<unknown>][] = [
-      ['command', async () => (await asked($, w)).press({ key: 'run-start' })],
-      ['path', () => answered($, `run ${D1}`)],
+      ['command', async () => (pane = await asked($, w)).press({ key: 'run-start' })],
+      ['path', () => runsBy($, w, D1, pane)],
       ['dialog', async () => {
         await picks($, w, 'Auto run')
         await turn($, w, 'The cockpit starts it.')
@@ -3023,3 +3025,69 @@ for (const [what, over, says, key] of [
     expect(record(w)?.state ?? null).toBe(key === 'run-stop' ? 'stopped' : null)
   })
 }
+
+// ---- A run asked for by its plan's name, and a press on Start ----
+
+const TWO = { [D1]: UNMARKED, [SECOND]: OTHER('Other plan') }
+test('run <plan>: in the terminal of its owner that plan comes on show with the question, and nothing starts before Start there (G3.390)', async ($, on) => {
+  const w = await runSession($, on, { files: TWO })
+  const pane = await paneOf($)
+  for (const [path, title] of [[SECOND, 'Other plan'], [D1, CSV]] as [string, string][]) {
+    expect(await answered($, `run ${path}`)).toBe('Cockpit opened.')
+    await w.clock.advance(5 * SETTLE)
+    const rows = (await askText(pane)).join(' ')
+    expect([rows.includes(title), rows.includes('[Start]'), w.clears, record(w)]).toEqual([true, true, 0, null])
+    await pane.press({ key: 'run-cancel' })
+    expect((await rowText(pane, 'plans')).join(' ')).toContain(title)
+  }
+  await runsBy($, w, SECOND, pane)
+  await w.clock.advance(SETTLE)
+  expect([record(w).plan, record(w).state, w.clears]).toEqual([SECOND, 'running', 1])
+})
+
+test('a press on Start shows starting… until the run is there, and says what it waits for when that takes long (G3.391)', async ($, on) => {
+  const w = await runSession($, on)
+  await answered($, 'run')
+  const pane = await paneOf($)
+  // A command of the owner's own runs in the session: no turn, and no prompt goes in.
+  await says($, w, 'busy')
+  await pane.press({ key: 'run-start' })
+  await w.clock.advance(5000)
+  expect([(await rowText(pane, 'plans')).join(' ').includes('starting…'), await buttonsOf(pane), w.logs]).toEqual([true, [], []])
+  await w.clock.advance(6000)
+  expect([w.logs, record(w)]).toEqual([['the auto run has not started yet: this session is still at work. The run starts once that is over.'], null])
+  await says($, w, 'idle')
+  await w.clock.advance(SETTLE)
+  expect([record(w).state, (await rowText(pane, 'plans')).join(' ').includes('starting…')]).toEqual(['running', false])
+})
+
+test('a press on Start that is refused says so, and has its button back (G3.391)', async ($, on) => {
+  const w = await runSession($, on)
+  await answered($, 'run')
+  const pane = await paneOf($)
+  w.failClears = 2
+  await pane.press({ key: 'run-start' })
+  await w.clock.advance(5000)
+  expect([w.logs, record(w)]).toEqual([['Auto run not started: the conversation could not be cleared.'], null])
+  await pane.press({ key: 'run-cancel' })
+  expect(await buttonsOf(pane)).toContain('Auto run')
+})
+
+test('a press on Start that was lost as dforge was loaded anew is told once, and has its button back (G3.391)', async ($, on) => {
+  // What another process of the plugin left: the press itself was kept there alone.
+  let isLeft = true
+  on('state.get', { plugin: 'dforge', key: 'starting' }, async (_: unknown, e: any, next: any) => {
+    const kept = await next(e)
+    return isLeft ? { value: { ...kept.value, value: D1 } } : kept
+  })
+  on('state.set', { plugin: 'dforge', key: 'starting' }, (_: unknown, e: any, next: any) => {
+    isLeft = false
+    return next(e)
+  })
+  const w = await runSession($, on)
+  await w.clock.advance(SETTLE)
+  await sessionStart($, START)
+  await w.clock.advance(SETTLE)
+  const pane = await paneOf($)
+  expect([w.logs, record(w), (await buttonsOf(pane)).includes('Auto run')]).toEqual([['Auto run not started: dforge was loaded anew before it began. Start it once more.'], null, true])
+})

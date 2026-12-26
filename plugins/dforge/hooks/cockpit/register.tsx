@@ -157,6 +157,8 @@ const runAtom = atom({ plugin: 'dforge', key: 'run' } as const, null as CockpitS
 // A start that waits for a mode to end, and the session that works on the phase marked in this checkout: both for how the plan stands.
 const startsAtom = atom({ plugin: 'dforge', key: 'starts' } as const, null as { plan: string; mode: string } | null)
 const workerAtom = atom({ plugin: 'dforge', key: 'worker' } as const, null as { plan: string; id: string } | null)
+/** The plan whose run a press in the question begins, until it is there or was refused. */
+const startingAtom = atom({ plugin: 'dforge', key: 'starting' } as const, null as string | null)
 // The next step the last answer ended with, for Plans.
 const nextAtom = atom({ plugin: 'dforge', key: 'next' } as const, null as CockpitNext | null)
 // Whether the list of handoffs stands in Plans by the owner's word; null: they have not said.
@@ -4037,10 +4039,10 @@ function isLeftHalf(shownRun: CockpitShownRun | null, shown: CockpitShown, start
 }
 
 /** What of the cockpit's state says how the plan on show stands. */
-type PlanSeen = { shown: CockpitShown; shownRun: CockpitShownRun | null; asides: Record<string, CockpitRun>; startedAt: number | undefined; now: number; worktree: CockpitWorktree | null; sending: string | null; starts: { plan: string; mode: string } | null; worker: { plan: string; id: string } | null }
+type PlanSeen = { shown: CockpitShown; shownRun: CockpitShownRun | null; asides: Record<string, CockpitRun>; startedAt: number | undefined; now: number; worktree: CockpitWorktree | null; sending: string | null; begins: string | null; starts: { plan: string; mode: string } | null; worker: { plan: string; id: string } | null }
 
 /** The facts of the plan on show, for statusOf, Plans and the card above the input alike: put together here alone, so that no two of them say different things of it. */
-function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending, starts, worker }: PlanSeen): StatusFacts {
+function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending, begins, starts, worker }: PlanSeen): StatusFacts {
   const { path } = shown
   const run = autoRunOf(shownRun, shown, asides)
   const isOwnRun = shownRun !== null && shownRun.run.plan === path
@@ -4063,6 +4065,7 @@ function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending,
     landing: own?.landing ?? null,
     // After a reload no start waits, whatever the state still says.
     startsAfter: modeWait !== null && starts?.plan === path ? starts.mode : null,
+    isStarting: isStarting() && begins === path,
     waits: isOwnRun ? shownRun.waits : null,
     then: isOwnRun ? shownRun.then : null,
     worker: isLeft && worker?.plan === path ? worker.id : null,
@@ -4071,8 +4074,8 @@ function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending,
 
 /** The same, read now: for a key, and for whatever draws outside the pane; null with no plan on show. */
 async function factsNow($: any): Promise<StatusFacts | null> {
-  const [snapshot, shownRun, asides, context, now, worktree, pressed, starts, worker] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, asideAtom), read($, contextAtom), read($, minuteAtom), read($, worktreeAtom), read($, sendingAtom), read($, startsAtom), read($, workerAtom)])
-  return snapshot?.shown ? planFacts({ shown: snapshot.shown, shownRun, asides, startedAt: context?.startedAt, now, worktree, sending: pressing.has('send') ? pressed : null, starts, worker }) : null
+  const [snapshot, shownRun, asides, context, now, worktree, pressed, starts, worker, begins] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, asideAtom), read($, contextAtom), read($, minuteAtom), read($, worktreeAtom), read($, sendingAtom), read($, startsAtom), read($, workerAtom), read($, startingAtom)])
+  return snapshot?.shown ? planFacts({ shown: snapshot.shown, shownRun, asides, startedAt: context?.startedAt, now, worktree, sending: pressing.has('send') ? pressed : null, begins, starts, worker }) : null
 }
 
 /** Which other session works in this checkout while a phase of the plan on show is marked from before this one: nothing was left half built then. The list of sessions is a process, asked for in that case alone. */
@@ -4652,6 +4655,7 @@ async function act($: any): Promise<void> {
     for (const words of saidAfter.splice(0)) say($, words)
     if (!step.isOver) {
       acting = null
+      if (wish === null) await dropStarting($).catch(() => undefined)
       // What came in meanwhile is due now.
       if (wish !== null || ended !== null || writing?.isDue) wake($)
     }
@@ -5673,12 +5677,14 @@ async function askAbout($: any, at: string, path: string, plan: PlanAt | null, r
     lands: soFar.not,
     late: soFar.late,
     landsBy: plan?.plan.landsBy ?? null,
+    into: plan?.plan.from?.branch ?? copy?.defaultBranch ?? null,
   }
 }
 
 /**
- * `/dforge:cockpit run <plan>`: an Auto run pick of that plan, as a background session's first prompt gives
- * it. Granted once the session is idle, with the pick's own checks.
+ * `/dforge:cockpit run <plan>`: that plan on show, and the question of its auto run. The first prompt of a
+ * background session gives it too, with nobody there to answer: that one is a pick of Auto run, granted once
+ * the session is idle, with the pick's own checks.
  */
 async function runPlanned($: any, path: string): Promise<string> {
   const lands = landsHere()
@@ -5696,6 +5702,16 @@ async function runPlanned($: any, path: string): Promise<string> {
     why = codex === null || (await isBackground($)) ? cannot(facts!.building) : codex
   }
   if (why !== null) return NOT_STARTED_AS(why)
+  if (!(await isBackground($))) {
+    // The run of another plan here is asked about first, by the cockpit's own question.
+    const at = await currentRoot($)
+    await dropOverAt($, at)
+    const run = await readRun($, at)
+    if (run === null || run.plan === path || run.state === 'finished') {
+      await pickPlan($, path)
+      return askRun($, false, path)
+    }
+  }
   wish = { kind: 'start', plan: path, isPicked: true, isTyped: true }
   wake($)
   return isTurnLive ? `The auto run of ${path} starts once this turn ends.` : `Auto run starting: ${path}.`
@@ -8271,9 +8287,10 @@ async function removeNow($: any, one: CockpitRemoval, isForce: boolean): Promise
 }
 
 /** Auto run, Go on and `/dforge:cockpit run`: the question in the pane, or the words that say why there is none. */
-const askRun = ($: any, inWhole = false): Promise<string> => askForRun($, inWhole).catch((error: unknown) => NOT_STARTED_AS(whyNot(error)))
+const askRun = ($: any, inWhole = false, wanted?: string): Promise<string> => askForRun($, inWhole, wanted).catch((error: unknown) => NOT_STARTED_AS(whyNot(error)))
 
-async function askForRun($: any, inWhole: boolean): Promise<string> {
+/** `wanted`: the plan that the command names, else the one on show. */
+async function askForRun($: any, inWhole: boolean, wanted?: string): Promise<string> {
   const lands = landsHere()
   if (lands !== null) return NOT_STARTED_AS(lands)
   const here = await currentRoot($)
@@ -8313,7 +8330,7 @@ async function askForRun($: any, inWhole: boolean): Promise<string> {
   } else {
     await readFiles($, true)
     const snapshot = await read($, snapshotAtom)
-    const path = snapshot?.shown?.path
+    const path = wanted ?? snapshot?.shown?.path
     if (path === undefined) return 'No open plan in docs/dforge.'
     const plan = await planNow($, at, path)
     const why = await refusalOf($, at, path, plan)
@@ -8457,9 +8474,38 @@ async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doing
 /** A press in the question: the cards again, and the owner's word kept until the session is idle. */
 async function wishFor($: any, due: Wish): Promise<void> {
   wish = pressedWish = due
-  await showView($, 'cards')
-  if (isTurnLive) say($, 'the auto run starts once this turn ends.')
+  // Ahead of what is drawn, which may fail: the press holds all the same.
   wake($)
+  await update($, startingAtom, () => ('plan' in due ? (due.plan ?? null) : null))
+  await showView($, 'cards')
+  if (isTurnLive) return say($, 'the auto run starts once this turn ends.')
+  $.clock.after(SLOW_START_MS, () => void tellSlow($, due).catch(() => undefined))
+}
+
+/** How long a press may come to nothing before its owner hears why. */
+const SLOW_START_MS = 10_000
+/** A press that has begun nothing yet and waits for no turn: it is looked at once more, and what it waits for is said. */
+async function tellSlow($: any, due: Wish): Promise<void> {
+  if (wish !== due || isTurnLive) return
+  wake($)
+  const { state } = await $.session.info().catch(() => ({ state: undefined }))
+  const isAsking = (state ?? doing).status === 'waiting'
+  say($, `the auto run has not started yet: ${isAsking ? 'a dialog is open. Answer it, and the run starts.' : 'this session is still at work. The run starts once that is over.'}`)
+}
+
+let hasLookedForLost = false
+/** Only this process knows of a press that waits: one that was lost with it, as the plugin was loaded anew, is said once. */
+async function tellLost($: any): Promise<void> {
+  if (hasLookedForLost) return
+  hasLookedForLost = true
+  if (wish !== null || acting !== null || (await read($, startingAtom)) === null) return
+  await dropStarting($)
+  say($, 'Auto run not started: dforge was loaded anew before it began. Start it once more.')
+}
+
+/** The row says no longer that a run starts. */
+async function dropStarting($: any): Promise<void> {
+  if ((await read($, startingAtom)) !== null) await update($, startingAtom, () => null)
 }
 
 /** The wish a press in the pane's question made, while it waits to be granted: a refusal of it shows in the question. */
@@ -9226,6 +9272,7 @@ export const register: Register = on => {
     // Ahead of all that can fail or takes its time: the pane is drawn and kept whatever comes of the rest.
     timer?.cancel()
     timer = $.clock.every(POLL_MS, () => tick($).catch(() => undefined))
+    later($, () => tellLost($))
     isInteractive = e.isInteractive
     isTerminal = e.surface === 'terminal' && isInteractive
     hasAppJoined = isClosedByOwner = false
@@ -9930,7 +9977,7 @@ export const register: Register = on => {
     const elements = $.ui.resolve(e) as any
     const width = Math.max(10, columns - 4)
     // Asked for at once: each read is a trip to the engine.
-    const [view, snapshot, options, context, account, usage, repo, engine, remote, minute, beat, spent, theme, version, shownRun, agents, waiting, shells, asides, step, listOpen, page, picked, hand, worktree, linked, copied, removals, strays, landings, groups, picking, designing, pressed, starts, worker, handoff, handed, covered, home] = await Promise.all([
+    const [view, snapshot, options, context, account, usage, repo, engine, remote, minute, beat, spent, theme, version, shownRun, agents, waiting, shells, asides, step, listOpen, page, picked, hand, worktree, linked, copied, removals, strays, landings, groups, picking, designing, pressed, starts, worker, begins, handoff, handed, covered, home] = await Promise.all([
       read($, viewAtom),
       read($, snapshotAtom),
       read($, optionsAtom),
@@ -9967,6 +10014,7 @@ export const register: Register = on => {
       read($, sendingAtom),
       read($, startsAtom),
       read($, workerAtom),
+      read($, startingAtom),
       read($, handoffAtom),
       read($, handedAtom),
       read($, coveredAtom),
@@ -10036,7 +10084,7 @@ export const register: Register = on => {
               ? noPlansCard({ oldPlans: snapshot.oldPlans, unread: snapshot.unread, lostRun: lostRunOf(shownRun, snapshot), others, next, landings: landed, deferred, designs, notPlanned: designing.said }, width, ic)
               : plansCard(
                 {
-                  ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, starts, worker }),
+                  ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, begins, starts, worker }),
                   isNoteStale: shown.isNoteStale,
                   reportPath: shown.reportPath,
                   isCollapsed: isFolded('plans'),

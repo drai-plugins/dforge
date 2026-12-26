@@ -1238,8 +1238,12 @@ export function leftWords(plan) {
 }
 
 // What a start does, only as far as it holds: a landing where the plan's line asks for one and nothing known stands against it (that is told below), and changes where there are some.
-const startWords = ({ lands, landsBy, changes }) => [
-  `It builds phase by phase, hands off to fresh sessions, then verifies. None of them pushes or merges${lands || landsBy === null || landsBy === 'keep' ? '.' : ": after the report the branch lands as the plan's line says."}`,
+const LANDS_AS = {
+  merge: into => `the branch is merged into ${into} on this machine`,
+  'pull request': into => `the branch is pushed and a pull request to ${into} is opened`,
+};
+const startWords = ({ lands, landsBy, into, changes }) => [
+  `It builds phase by phase, hands off to fresh sessions, then verifies. None of them pushes or merges${lands || !LANDS_AS[landsBy] ? '.' : `: after the report ${LANDS_AS[landsBy](withoutControls(into ?? 'the default branch'))}.`}`,
   'Where a choice is yours it takes the recommended option and goes on; the report lists each one and what it affected.',
   ...(changes > 0 ? ['Your uncommitted changes are left alone.'] : []),
 ];

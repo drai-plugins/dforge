@@ -2436,6 +2436,12 @@ export async function landing($: any, on: any, at = '/repo', given: Given = {}) 
   await w.clock.advance(SETTLE)
   return { w, pane }
 }
+/** The owner starts the plan at `path` by the command: its question, and Start in it. */
+export async function runsBy($: any, w: World, path: string = D1, pane?: any) {
+  expect(await answered($, `run ${path}`)).toBe('Cockpit opened.')
+  await (pane ?? (await paneOf($))).press({ key: 'run-start' })
+}
+
 export async function pressKey(pane: any, w: World, key: string) {
   await pane.press({ key })
   await w.clock.advance(SETTLE)

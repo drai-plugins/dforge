@@ -8,7 +8,7 @@ import {
   SETTLE, says, turn, builds, started, answered, asked, SHELL, turnWith, clockOf, fullAt, failsWith, WAIT_LINE, askText, BUSY, always, TRIES,
   diskIsBack, MIDWAY, RUN, paneOf, ON, HERE, put, WAY, stopRowsOf, next, starts, stopsWith, writesWhole, MEND, LANDS, TO_BUILD, rm, told,
   LANDING_VIEW, endsRun, lands, putLanded, set_stepNo, SECOND, CSV, GREEN, MERGE_CLAIM, OWN_CLOSE, NOT_LANDED, TO_MEND, MERGED_SAID, claimOf, claimsIt, closes,
-  shell, branchIs, edits, uncommitted, pressKey, cardText,
+  shell, branchIs, edits, uncommitted, pressKey, cardText, runsBy,
 } from './register.fixture'
 
 /** What was done with the run, as its record has it: each with its kind and why, without its time. */
@@ -654,7 +654,7 @@ test("loaded anew: by the host's own command, once the owner has stopped a landi
   await turnEnd($, { ...TURN, answer: 'I landed nothing.' })
   await says($, w, 'idle')
   await reloads($, w)
-  expect(await answered($, `run ${SECOND}`)).toBe(`Auto run starting: ${SECOND}.`)
+  await runsBy($, w, SECOND)
   await w.clock.advance(SETTLE)
   expect([record(w).plan, record(w).state]).toEqual([SECOND, 'running'])
 })

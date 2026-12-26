@@ -276,7 +276,9 @@ function atRest({ plan, note, run }) {
 // ---- The answer ----
 
 const RULES = [unread, closed, autoRun, landingOf, reported, elsewhere, leftHalf, inHand, atRest];
-const NO_FACTS = { error: null, last: null, note: null, report: null, run: null, choices: [], now: 0, isLeft: false, stands: 'here', worktree: null, land: null, landing: null, deferred: null, startsAfter: null, waits: null, then: null, worker: null };
+const NO_FACTS = { error: null, last: null, note: null, report: null, run: null, choices: [], now: 0, isLeft: false, stands: 'here', worktree: null, land: null, landing: null, deferred: null, startsAfter: null, isStarting: false, waits: null, then: null, worker: null };
+// The buttons that a press on one of them begins a run by: while it is on its way they stand for nothing.
+const STARTS = ['Auto run', 'Go on'];
 // The card has one button, that of the pane which comes first; the others take more than one press, or are not for it.
 const ON_CARD = ['Stop', 'Go on', 'Auto run', 'Deferred'];
 
@@ -298,6 +300,7 @@ export function statusOf(facts) {
   const given = { ...NO_FACTS, ...facts };
   let said = null;
   for (const rule of RULES) said ??= rule(given);
+  if (given.isStarting && said.buttons?.some(one => STARTS.includes(one))) said = { ...said, buttons: [], busy: 'starting…', tiny: 'starting…', card: null };
   return withoutControls(whole(said));
 }
 

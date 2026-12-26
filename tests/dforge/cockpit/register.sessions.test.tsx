@@ -21,7 +21,7 @@ import {
   buildsPhase, tooBig, compacts, clearedTo, uncommitted, NAMES_FILE, commits, HAND_SAID, TALK, TALK_NOTE, PRESS, attended, handRow, handButtons, presses,
   notes, noteTurn, LACKS, WHERE_LINE, without, asks, told, lands, set_stepNo, setOptions, optionsSet, setRuns, pickedOf, setSizes, cachedBy, buttonsOf, NO_STEP,
   listedHandoffs, pressKey, pickItem, MAIN_COPY, ROADMAP,
-  HALF_BUILT, ON_CI, PIECE_ROW, buildAsked,
+  HALF_BUILT, ON_CI, PIECE_ROW, buildAsked, runsBy,
 } from './register.fixture'
 
 
@@ -1160,7 +1160,7 @@ test('run: a part of a design is not started before those it depends on have the
   await turn($, w, 'Asked again.')
   // Its report lies in the worktree that the main checkout's copy names.
   put(w, `${TREE}/${FIRST}/verify.md`, REPORT_TEXT)
-  expect(await answered($, `run ${PIECE_PLAN}`)).toBe(`Auto run starting: ${PIECE_PLAN}.`)
+  await runsBy($, w, PIECE_PLAN)
   await w.clock.advance(SETTLE)
   expect([w.logs, record(w)?.plan]).toEqual([[], PIECE_PLAN])
 })
@@ -1977,7 +1977,7 @@ test('path: a whole path keeps its folder: another checkout\'s plan is refused w
   }
   await w.clock.advance(SETTLE)
   expect([w.clears, runsOf(w)]).toEqual([0, {}])
-  expect(await answered($, `run /repo/${D1}`)).toBe(`Auto run starting: ${D1}.`)
+  await runsBy($, w, `/repo/${D1}`)
   await w.clock.advance(SETTLE)
   expect([w.clears, record(w)?.plan]).toEqual([1, D1])
 })
@@ -1985,7 +1985,7 @@ test('path: a whole path keeps its folder: another checkout\'s plan is refused w
 test('path: a folder that really is this checkout, by a link, is this one', async ($, on) => {
   const w = await runSession($, on, { real: { '/link': '/repo' } })
   w.dirs.add('/link')
-  expect(await answered($, `run /link/${D1}`)).toBe(`Auto run starting: ${D1}.`)
+  await runsBy($, w, `/link/${D1}`)
 })
 
 test("path: a start dialog that names another checkout's plan goes back, and a pick in it starts nothing here", async ($, on) => {

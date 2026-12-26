@@ -978,7 +978,7 @@ test('the choices stay in the card once the run is dismissed, for the report nam
   assert.ok(!rows({ run: 'offer' }).some(row => row.includes('choice')));
 });
 
-const ASK = { plan: PATH, title: 'Export orders to CSV', left: leftWords(parsePlan(D1)), branch: 'feat/export-csv', revision: 'a1b2c3d4e5f60718', changes: 4, mode: 'auto', refused: null, ways: null, kind: null, sessions: 0, choices: [], unlisted: null, folders: {} };
+const ASK = { plan: PATH, title: 'Export orders to CSV', left: leftWords(parsePlan(D1)), branch: 'feat/export-csv', revision: 'a1b2c3d4e5f60718', changes: 4, landsBy: 'merge', into: 'main', mode: 'auto', refused: null, ways: null, kind: null, sessions: 0, choices: [], unlisted: null, folders: {} };
 const GO_ON = { ...ASK, ways: { here: false, fresh: true }, kind: 'closed', sessions: 2, choices: chosen(2) };
 const LONG_PLAN = parsePlan(
   THIRTY.replace(/ \(done\)/g, '').replace(/Session 1: .*/, [...Array.from({ length: 11 }, (_, i) => `Session ${i + 1}: phases ${i * 3 + 1}-${Math.min(30, i * 3 + 3)}`), 'Session 12: Verify'].join(' · ')),
@@ -1163,7 +1163,7 @@ test('the question leaves out what the checkout or the host does not say', () =>
 
 test('the question before a run says only what holds: of the landing, of changes that there are, and the mode in words', () => {
   const said = over => askRows({ ...ASK, ...over }, 400).map(row => row.map(one => one.text).join('')).join('\n');
-  const [lands, leaves] = [/the branch lands as the plan's line says/, /left alone/];
+  const [lands, leaves] = [/after the report the branch is (?:merged into main on this machine|pushed and a pull request to main is opened)\./, /left alone/];
   assert.match(said(), lands);
   assert.match(said(), leaves);
   const held = said({ lands: 'its plan has no "Lands by" line' });
@@ -1174,7 +1174,9 @@ test('the question before a run says only what holds: of the landing, of changes
   assert.match(later, lands);
   assert.match(later, /▲ As things stand its landing waits: the main checkout is on fix\/tax, not main\./);
   for (const landsBy of ['keep', null]) assert.doesNotMatch(said({ landsBy }), lands);
-  for (const landsBy of ['merge', 'pull request']) assert.match(said({ landsBy }), lands);
+  assert.match(said({ landsBy: 'merge' }), /is merged into main on/);
+  assert.match(said({ landsBy: 'pull request' }), /a pull request to main is opened/);
+  assert.match(said({ into: null }), /merged into the default branch/);
   for (const changes of [0, null]) assert.doesNotMatch(said({ changes }), leaves);
   assert.match(said({ mode: 'bypassPermissions' }), /^bypass permissions mode$/m);
   assert.match(said({ mode: 'bypassPermissions' }), /In this mode no prompt stops a deletion, only a deny rule of your settings does\./);

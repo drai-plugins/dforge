@@ -185,6 +185,12 @@ test('a start that waits names the mode it waits for', () => {
   assert.deepEqual([words, short, buttons], ['starts once dontAsk mode is off', 'waits for dontAsk mode', ['Stop']]);
 });
 
+test('a run that a press began is told as starting in place of the button pressed, and other rows keep theirs (G3.391)', () => {
+  const at = facts => { const { buttons, busy, tiny, card } = statusWith({ ...facts, isStarting: true }); return [buttons, busy, tiny, card]; };
+  assert.deepEqual(at({}), [[], 'starting…', 'starting…', null]);
+  assert.deepEqual(at({ startsAfter: 'plan mode' }).slice(0, 2), [['Stop'], null]);
+});
+
 test("Codex's line keeps the date of another day, gives way to a run of its own, and ends with a report", () => {
   const plan = PLANS.X4.plan;
   const line = 'auto run in Codex since 2026-12-21 14:02';

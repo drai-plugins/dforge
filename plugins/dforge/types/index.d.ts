@@ -131,6 +131,8 @@ export type CockpitAsk = {
   late?: string | null
   /** How the plan's line says its branch lands, null for no such line. */
   landsBy?: 'merge' | 'pull request' | 'keep' | null
+  /** The branch it lands in, null for one that is not known. */
+  into?: string | null
   /** Why the last press in it started nothing, shown as its last row until the next press; absent when none. */
   notStarted?: string
 }
@@ -657,6 +659,7 @@ declare module 'claude-code' {
       run: Shaped<CockpitShownRun | null>
       /** A start that waits for `mode` to end. */
       starts: { plan: string; mode: string } | null
+      starting: string | null
       /** The other session that works on the phase marked in the plan on show, by its short id. */
       worker: { plan: string; id: string } | null
       aside: Record<string, CockpitRun>

@@ -9,7 +9,7 @@ import {
   keptIn, makesWorktree, WORKTREE, stands, linked, edits, buildsPhase, IN_WORKTREE, UNMARKED, PIECE_PLAN, PIECE_TEXT, DONE, closedSession, detect,
   BEHIND_MAIN, STATE, CLEAN, DEAD, FOLDER, LIVE_THERE, MIDWAY, OLD_RUN, READY, REPORT_TEXT, SETTLE, TURN, builds, oldRunSession, passes, picks,
   record, rowText, runSession, runsFileOf, runsOf, says, setRuns, settles, started, turn, turnEnd, asked, ASIDE, DAY, CLOSED_OTHER, OVER,
-  startedThere, recordAt, NOTE, NOTE_TEXT, MAIN_COPY, BG_SESSION, inWorktree, RUN, CLOSED, eachSecond, OWN_STORE, FORMER_STORE, budgetOf, inAutomatic, fetchSwitch,
+  startedThere, recordAt, NOTE, NOTE_TEXT, MAIN_COPY, BG_SESSION, inWorktree, RUN, CLOSED, eachSecond, OWN_STORE, FORMER_STORE, budgetOf, inAutomatic, fetchSwitch, runsBy,
 } from './register.fixture'
 
 /** The copies kept of files that could not be read, and what each holds. */
@@ -596,10 +596,12 @@ const inFile = (w: World, path = RUNS) => {
 const told = (w: World) => w.logs.map(one => one.replace(/-\d{8}-\d{6}-/g, '-<then>-'))
 const anew = (path: string, id = 's1') => `${path} could not be read and was written anew. What stood in it is kept as ${path}.broken-<then>-${id}.`
 const ON_ELSEWHERE = 'A run is on in another session.'
-/** The owner starts D1 as an auto run by the command. */
+let asking: { of: World; pane: any } | null = null
+/** The owner starts D1 as an auto run by the command, and says Start where it asks. */
 async function starts($: any, w: World, path = D1): Promise<string> {
   const said = answered($, `run ${path}`)
   await waited(w, said)
+  if ((await said) === 'Cockpit opened.') await pressSlowly((asking = asking?.of === w ? asking : { of: w, pane: await paneOf($) }).pane, w, 'run-start')
   await w.clock.advance(SETTLE)
   return said
 }
@@ -880,7 +882,9 @@ for (const folder of [STATE, `${STATE}/runs`]) {
   test(`runs: none starts where ${folder} is a link, and the refusal says so`, async ($, on) => {
     const w = await runSession($, on, { real: { [folder]: '/elsewhere/state' } })
     await starts($, w)
-    expect([w.logs, w.clears, w.calls.filter(call => call.startsWith('write ') && !call.startsWith(`write ${HOME}/`))]).toEqual([[`Auto run not started: ${folder} is a link, and the cockpit keeps nothing behind one.`], 0, []])
+    // The plan now on show could not be kept either.
+    const LINK = `${folder} is a link, and the cockpit keeps nothing behind one.`
+    expect([w.logs, w.clears, w.calls.filter(call => call.startsWith('write ') && !call.startsWith(`write ${HOME}/`))]).toEqual([[LINK, `Auto run not started: ${LINK}`], 0, []])
   })
 }
 
@@ -1333,7 +1337,7 @@ test('taking over: a wait that an older session carries on by itself, and a run 
 test('taking over: a store that breaks while a start is under way beside an older session\'s run holds nothing back, and is told of in the conversation that the run begins in', async ($, on) => {
   const w = await runSession($, on, { files: OTHERS, status: CLEAN })
   // The press finds nothing on. Then an older session starts its run, and the start's first look is the one that meets the zeros.
-  await answered($, `run ${D1}`)
+  await runsBy($, w)
   w.onMode = () => {
     w.stored.runs = { '/repo': { ...LIVE_THERE, stampedAt: w.clock.now() } }
     w.isStoreBroken = true

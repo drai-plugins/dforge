@@ -34,6 +34,7 @@ export type StatusFacts = {
   landing?: LandingView | null
   deferred?: DeferredCount | null
   startsAfter?: string | null
+  isStarting?: boolean
   waits?: { what: string; by: number } | null
   then?: string | null
   worker?: string | null

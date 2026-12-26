@@ -17,7 +17,7 @@ import {
   HEADED, GREEN, BRING_UP, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, OLD_RUN, LANDING_VIEW, branchIs, clock, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE,
   TO_MEND, KEPT_SAID, MERGED_SAID, PHONE, reportsThere, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS, IN_TREE, gitKeeps, KEPT_IMPORT, listRows,
   defers, pickItem, PLAN_THEM, STAND_IN, NOT_ALONE, IN_TREE_PROMPT, setOptions, setRuns, setPicked, DEAD, world, LANDINGS, LAND, BUILT_IN, NO_STEP, compacts, runsFileOf, SHELL,
-  GATE, taskEnds, wokenTurn,
+  GATE, taskEnds, wokenTurn, runsBy,
 } from './register.fixture'
 
 
@@ -932,7 +932,9 @@ for (const [name, text, copy, why] of [
     expect([rows.includes('[Start]'), rows.includes('will not land by itself')]).toEqual([true, why !== null])
     if (why !== null) expect(rows).toContain(WONT(why))
     // A landing is promised only where the plan's line asks for one.
-    expect(rows.includes("the branch lands as the plan's line says")).toBe(why === null && /\*\*Lands by:\*\* (?:merge|pull request)/.test(text))
+    const way = /\*\*Lands by:\*\* (merge|pull request)/.exec(text)?.[1]
+    const asIt = rows.includes('after the report the branch is merged into main') ? 'merge' : rows.includes('a pull request to main is opened') ? 'pull request' : undefined
+    expect(asIt).toBe(why === null ? way : undefined)
     await pane.press({ key: 'run-start' })
     await w.clock.advance(SETTLE)
     expect([record(w)?.state, WONT_START(w)]).toEqual(['running', [why]])
@@ -995,9 +997,10 @@ for (const [name, main, changes, why] of [
 ] as [string, Record<string, unknown>, string[], string | null][]) {
   test(`start: in a worktree whose main checkout ${name}: ${why === null ? 'nothing is said' : 'the question says so, and the transcript as the run starts'} (A3.210)`, async ($, on) => {
     const w = await standsThere($, on, main, changes)
-    const rows = (await askText(await asked($, w))).join(' ')
+    const pane = await asked($, w)
+    const rows = (await askText(pane)).join(' ')
     expect([rows.includes('[Start]'), rows.includes('will not land by itself'), rows.includes(why === null ? 'its landing waits' : `▲ As things stand its landing waits: ${why}.`)]).toEqual([true, false, why !== null])
-    expect(await answered($, `run ${WORKTREE}/${D1}`)).toContain('Auto run starting')
+    await runsBy($, w, `${WORKTREE}/${D1}`, pane)
     await w.clock.advance(2 * SETTLE)
     const line = why === null ? 'this run lands by a merge and may take ' : `this run lands by a merge, and waits with that as long as ${why}. It may take `
     expect([record(w)?.state ?? recordAt(w, WORKTREE)?.state, w.terms.filter(one => one.startsWith('this run ')).map(one => one.startsWith(line))]).toEqual(['running', [true]])
@@ -2770,7 +2773,8 @@ test('landing in hand: an auto run and a hand-off asked for while its gates run 
   await turnEnd($, { ...TURN, answer: 'Landed: def5678' })
   await says($, w, 'idle')
   await w.clock.advance(SETTLE)
-  expect([told(w).state, await answered($, `run ${SECOND}`)]).toEqual(['landed', `Auto run starting: ${SECOND}.`])
+  expect(told(w).state).toBe('landed')
+  await runsBy($, w, SECOND)
   await w.clock.advance(SETTLE)
   expect([record(w).plan, record(w).state, prompts(w).at(-1)]).toEqual([SECOND, 'running', expect.stringContaining(`Build ${SECOND}`)])
 })
@@ -2815,7 +2819,7 @@ test('landing in hand: Start, pressed in a question that was drawn while the lan
 
 test('landing in hand: a start asked for while the landing only waits goes, and the landing ends with its words (F3.300)', async ($, on) => {
   const w = await endsRun($, on, { files: TWO_PLANS, act: w => claimsIt(w) })
-  expect(await answered($, `run ${SECOND}`)).toBe(`Auto run starting: ${SECOND}.`)
+  await runsBy($, w, SECOND)
   await w.clock.advance(SETTLE)
   delete w.files[MERGE_CLAIM]
   await turn($, w, 'Phase 1 goes on.')

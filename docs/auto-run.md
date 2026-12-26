@@ -32,13 +32,14 @@ nobody at the prompt. This page is about Claude Code's terminal. In Codex a run 
 
 | To | Do this |
 |---|---|
-| Start | Pick `Auto run` in the question after your approval, press `Auto run` in Plans, or type `/dforge:cockpit run`. The last two ask first, and name the plan, the branch, the permission mode and your uncommitted changes. |
+| Start | Pick `Auto run` in the question after your approval, press `Auto run` in Plans, or type `/dforge:cockpit run`, with a plan's path for another plan than the one on show. The last two ask first, and name the plan, the branch, the permission mode, your uncommitted changes and how the branch lands. |
 | Stop after this turn | `Stop` (`x`), or `/cockpit stop` while it works. No further session starts, and the turn in hand ends by itself. |
 | Stop at once | Escape. |
 | Go on | `Go on` (`a`), or `/dforge:cockpit run`. In the same conversation when it is still open, else in a fresh one. |
 | Forget a stopped run | `Dismiss` (`d`), or `/dforge:cockpit stop` once more. What it built stays. |
 
-**It clears your current conversation first;** `/resume` brings that back.
+**It clears your current conversation first;** `/resume` brings that back. From `Start` until the run
+is there its row says `starting…`; when that takes more than ten seconds, a line says what it waits for.
 
 As a run starts, one line in the transcript says how its branch lands or what already keeps it from
 landing, which approved steps it may take, on which model it builds, and how much of the 7-day limit
