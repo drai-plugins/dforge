@@ -109,6 +109,7 @@ test('in a turn it waits only for a call open in the foreground for ten seconds,
 
 test('Shells names what runs beside the session, in a turn too, the longest first: the background without its agents, and a call in the foreground after ten seconds', () => {
   const runs = over => shellsOf({ work: [], open: [], ...over }, NOW);
+  assert.deepEqual(runs({ work: [{ kind: 'shell', name: 'cat limits.cs', since: NOW - 5, agentId: 'a1' }, { kind: 'shell', name: 'npm test', since: NOW - 4, agentId: null }] }).map(one => one.name), ['agent: cat limits.cs', 'npm test']);
   assert.deepEqual(runs({}), []);
   const work = [shell('npm run build', 45 * SEC), { kind: 'workflow', name: 'review', since: NOW - MIN, id: 'w1' }, { kind: 'subagent', name: 'Build 3', since: NOW - 5 * MIN }];
   assert.deepEqual(runs({ work }), [{ kind: 'workflow', name: 'review', since: NOW - MIN }, shell('npm run build', 45 * SEC)]);
