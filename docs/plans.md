@@ -100,6 +100,26 @@ second working folder of the same repository) or, with the cockpit, `Background`
 | `This session` | Builds here, with you. |
 | `New session` | Builds with you in a clean conversation. |
 
+## Which effort
+
+Plan at `xhigh`, build at `medium`. `/effort` sets it for the session, and an auto run builds at
+what is set when it starts. So once the plan is approved, close the question of how to build with
+Escape, type `/effort medium`, and press `Auto run` in Plans.
+
+This was measured on one real project with Opus 5.6, each case tried once, so take it as a
+hint and not as a law:
+
+| | medium | high | xhigh |
+|---|---|---|---|
+| **The same plan, written three times:** real faults it found in the code it builds on | 1 | 3 | 14 |
+| its cost at list price | $28 | $38 | $49 |
+| **The same phase, built three times from one plan:** planted faults caught by its tests, of 15 | 15 | 15 | 15 |
+| its cost at list price | $3.78 | $3.98 | $6.57 |
+
+The build was that even because the plan named each rule, case and fault. Where a plan leaves
+more open, or you build without one, a higher effort may well pay. The agents that review a
+plan and the finished work have an effort of their own, whatever you set.
+
 ## While it is built
 
 **Phases.** A phase's heading says `(building from <commit>)` while it is built and `(done)` after.
