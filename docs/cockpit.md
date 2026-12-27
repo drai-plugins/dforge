@@ -104,7 +104,8 @@ one it builds, or the one it is writing. Else the plan of the branch that is che
 worktree its own. You can turn to another at any time: with several open plans `[` and `]` step
 through them, those with a handoff note first. A closed plan is no longer shown. For a plan built on another branch or in a worktree
 Plans says where, and its phases show in the cockpit of that checkout. With no open plan the
-headline is `none`, and under it stands what you can go on with.
+headline is `none`, or `landing` or `waits to land` while a branch does, and under it stands what you
+can go on with.
 
 **Files it cannot read.** When a session writes a `plan.md`, a `design.md`, a `verify.md` or a
 `deferred.md`, it is told once which lines the cockpit does not read, each with its right form, and

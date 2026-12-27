@@ -1175,6 +1175,21 @@ test('with no open plan the head says that a landing is on or waits, and a landi
   assert.deepEqual(['Kept 1', 'Kept 2', 'Kept 3', 'Export orders to CSV', 'Stop', '+2 more'].map(one => many.includes(one)), [true, true, false, true, true, true]);
 });
 
+test('what a part waits for stands under its Auto run in three rows at most, in a wide pane and a narrow one (C3.455)', () => {
+  const drawn = (width, waitsFor) => {
+    const rows = rowTexts(plans(D1u, width, { run: 'offer', waitsFor })).map(row => row.trimEnd());
+    return rows.slice(1, rows.findIndex(row => row.startsWith('─'))).map(row => row.replace(/ {2,}\[/, ' ['));
+  };
+  const first = '⏳ not started [ Auto run ]';
+  const long = 'Rework the importer so that large uploads stream to the queue in batches';
+  const three = [`1 ${long}`, `2 ${long} again`, `3 ${long} once more`];
+  assert.deepEqual(drawn(52, ['1 Kernels']), [first, '   Part "1 Kernels" has no report yet, and this one', '   depends on it.']);
+  assert.deepEqual(drawn(36, ['1 Kernels']), [first, '   Part "1 Kernels" has no report', '   yet, and this one depends on it.']);
+  assert.deepEqual(drawn(52, three), [first, '   Parts "1 Rework the importer so that large', '   uploads stream to the queue in batches", "2', '   Rework the importer so that large uploads stream…']);
+  assert.deepEqual(drawn(36, three), [first, '   Parts "1 Rework the importer so', '   that large uploads stream to the', '   queue in batches", "2 Rework the…']);
+  assert.deepEqual(drawn(36, []), [first]);
+});
+
 test('the question leaves out what the checkout or the host does not say', () => {
   const rows = over => askRows({ ...ASK, ...over }, 56).map(row => row.map(one => one.text).join(''));
   assert.deepEqual(rows({ branch: null, revision: null, changes: null, mode: null, left: null }).slice(0, 4), ['', 'Export orders to CSV', '', 'It builds phase by phase, hands off to fresh sessions,']);
