@@ -17,7 +17,7 @@ export const LANDINGS_FOLDER: string
 export function landingName(mainRoot: string, piece: string): string
 export function landingFrom(kept: string | Record<string, unknown>): Landing | null
 /** `at` is counted from 0. */
-export function approvalLines(text: string): { at: number; n: number; text: string }[]
+export function approvalLines(text: string): { at: number; end: number; n: number; text: string }[]
 export function approvalsOf(text: string): (Approval & { at: number })[]
 export function stepKey(one: Approval): string
 export function answersTaken<T extends Landing>(before: T | null, text: string, facts: { root: string; piece: string; path: string; title: string }, was?: string | null): T
@@ -48,7 +48,7 @@ export function neverLands(plan: Plan): string | null
 export type CloseLooks = { branch?: string | null; into?: string | null; doubts?: readonly string[]; hasMoved?: boolean; others?: readonly string[]; isPart?: boolean; isAfterRun?: boolean; isLate?: boolean }
 export function closeLookWords(given: CloseLooks & { landing: 'merge' | 'pr' | 'pr-merged'; skills: string }): string
 export function isLandingStep(line: unknown): boolean
-export function addsPlaceOnly(diff: string | null | undefined): boolean
+export function addsPlaceOnly(diff: string | null | undefined, copy: string, live?: string | null): boolean
 export function isEvidence(report: string, path: string): boolean
 export function coversTip(head: string | null, tip: string | null, files: readonly string[] | null, folder: string): boolean
 export function requestInto(line: string | null | undefined): string | null

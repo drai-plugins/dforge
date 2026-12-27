@@ -108,7 +108,8 @@ What it waits out by itself:
 - **A 5-hour or 7-day usage limit.** It goes on at the reset, in a fresh session, unless you typed in
   its session meanwhile, went on with the plan in another session, or the plan's text has changed. Then
   it stays stopped and tells you. Claude Code's own "continue automatically" does not go on in the old
-  session, where the run's rules no longer hold; it says there that it did not run.
+  session, where the run's rules no longer hold, nor after you stopped or dismissed the run; it says
+  there that it did not run. Once you have typed in that session it is yours, and it does go on.
 - **Other API errors.** It tries again after 1, 5, 15 and 30 minutes and then once an hour. Nearly seven
   hours of nothing but errors stop it.
 - **A full context.** It goes on once in a fresh session. A second in a row stops it.

@@ -2722,8 +2722,9 @@ export const ON_CI_GATE = '\n## Gates\n\n- Unit: npm test\n- E2E: npm run e2e\n-
 export const PHONE = `# Deferred\n\n## 1. look at it on a phone\n\nKind: your check\nWhy: no phone here\nAffects: nothing\nClosing it takes: a look\nJudged: dforge:judge-opus\n`
 
 /** A run in the plan's worktree, whose session writes the files `wrote` and a clean report; the main checkout's copy has the same lines. */
-export async function reportsThere($: any, on: any, act: (w: World) => void = () => {}, { given = {}, wrote = [] }: { given?: Given; wrote?: string[] } = {}) {
-  const lines = (text: string) => text.replace('**Branch:** dforge/export-csv', '**Branch:** dforge/export-csv\n**From:** main at abc1234\n**Lands by:** merge')
+export async function reportsThere($: any, on: any, act: (w: World) => void = () => {}, { given = {}, wrote = [], approvals }: { given?: Given; wrote?: string[]; approvals?: string } = {}) {
+  const placed = (text: string) => text.replace('**Branch:** dforge/export-csv', '**Branch:** dforge/export-csv\n**From:** main at abc1234\n**Lands by:** merge')
+  const lines = (text: string) => (approvals === undefined ? placed(text) : ASKED_FOR(placed(text), approvals))
   const w = await runSession($, on, { tokens: 100_000, ...given })
   inWorktree(w)
   for (const at of ['/repo', WORKTREE]) w.files[`${at}/${D1}`] = { text: lines(WT_MAIN()), mtimeMs: NOW + 1 }

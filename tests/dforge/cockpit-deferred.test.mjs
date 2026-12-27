@@ -1369,18 +1369,35 @@ test('the step of a landing that its owner stopped is known in a line of any she
 test('a diff that only says where a plan is built is told from any other (E3.346)', () => {
   const diff = (...rows) => ['diff --git a/x/plan.md b/x/plan.md', 'index 1..2 100644', '--- a/x/plan.md', '+++ b/x/plan.md', '@@ -4,0 +5,2 @@ # Export', ...rows, ''].join('\r\n');
   const where = ['+**Pull request:** https://x/7', '+**Branch:** dforge/x', '+**From:** main at abc1234', '+**Worktree:** .claude/worktrees/x', '+**Landing:** as worktree.md says'];
-  assert.equal(addsPlaceOnly(diff(...where)), true);
-  for (const rows of [[...where, '+7. Leave out the test orders.'], [...where, '-- Out of scope: other formats'], [...where, '+'], ['-**Branch:** dforge/y', '+**Branch:** dforge/x'], []]) assert.equal(addsPlaceOnly(diff(...rows)), false, rows.at(-1));
-  for (const none of ['', null, undefined, 'Binary files a/x and b/x differ']) assert.equal(addsPlaceOnly(none), false);
+  assert.equal(addsPlaceOnly(diff(...where), ''), true);
+  for (const rows of [[...where, '+7. Leave out the test orders.'], [...where, '-- Out of scope: other formats'], [...where, '+'], ['-**Branch:** dforge/y', '+**Branch:** dforge/x'], []]) assert.equal(addsPlaceOnly(diff(...rows), ''), false, rows.at(-1));
+  for (const none of ['', null, undefined, 'Binary files a/x and b/x differ']) assert.equal(addsPlaceOnly(none, ''), false);
 });
 
 test("a diff that fills in what a plan was committed without, its owner's answers, is told from one that changes an answer (E3.470)", () => {
-  const diff = (...hunks) => ['diff --git a/x/plan.md b/x/plan.md', '--- a/x/plan.md', '+++ b/x/plan.md', ...hunks.flatMap(rows => ['@@ -3,2 +3,6 @@ # Export', ...rows]), ''].join('\n');
+  // The diff of these hunks, and the text it leads to: each stands behind the heading of its section, a row that did not change as ` …`.
+  const read = (hunks, live, heading = '## Approvals') => {
+    const copy = ['# Export'];
+    const parts = hunks.flatMap(rows => {
+      copy.push(rows.some(row => /^[+-](?:\d+\.|\s)/.test(row)) ? heading : '');
+      const kept = rows.filter(row => row.startsWith(' '));
+      copy.push(...kept.map(row => row.slice(1)));
+      const at = copy.length + 1;
+      copy.push(...rows.filter(row => row.startsWith('+')).map(row => row.slice(1)));
+      return [`@@ -3,2 +${at},6 @@ # Export`, ...rows.filter(row => !row.startsWith(' '))];
+    });
+    const text = copy.join('\n');
+    return addsPlaceOnly(['diff --git a/x/plan.md b/x/plan.md', '--- a/x/plan.md', '+++ b/x/plan.md', ...parts, ''].join('\n'), text, live === undefined ? null : live(text));
+  };
   const step = '1. `rm -rf old`, twice: the old exports; at most 3 files';
   const head = ['-**Panel:** -', '-**Approved:** -', '+**Panel:** all by judge-fable; 0 refuted', '+**Approved:** 2026-12-28, as recommended', '+**Branch:** dforge/x', '+**From:** main at abc1234'];
   const lands = ['-**Lands by:** -', '+**Lands by:** merge'];
   const steps = [`-${step}`, '-2. `npm run push`: the site', `+${step} — approved`, '+2. `npm run push`: the site — rejected'];
-  for (const hunks of [[lands], [head], [steps], [head, lands, steps]]) assert.equal(addsPlaceOnly(diff(...hunks)), true, hunks.join('\n'));
+  // Every form that the cockpit reads as an answer, on a step's last row too.
+  const why = [`-${step}`, `+${step} — rejected: too much`];
+  const dot = [`-${step}`, `+${step} — approved.`];
+  const wrapped = [` ${step}`, '-   of last year', '+   of last year — approved'];
+  for (const hunks of [[lands], [head], [steps], [head, lands, steps], [why], [dot], [wrapped]]) assert.equal(read(hunks), true, hunks.join('\n'));
   for (const rows of [
     ['-**Lands by:** pull request', '+**Lands by:** merge'],
     ['-**Lands by:** merge', '+**Lands by:** -'],
@@ -1396,7 +1413,15 @@ test("a diff that fills in what a plan was committed without, its owner's answer
     [`-${step} — approved`, `+${step}`],
     [`+${step} — approved`],
     [`-- Out of scope: other formats`, '+- Out of scope: other formats — approved'],
-  ]) assert.equal(addsPlaceOnly(diff(head, rows)), false, rows.join('\n'));
+    [` ${step}`, '-   of last year', '+   of this year — approved'],
+    [` ${step} — rejected: not`, '-   of last year', '+   of last year — approved'],
+  ]) assert.equal(read([head, rows]), false, rows.join('\n'));
+  // The same rows in another section are no step's.
+  for (const rows of [[`-${step}`, `+${step} — approved`], wrapped]) assert.equal(read([rows], undefined, '## Asked'), false, rows.join('\n'));
+  // Held against the plan as it is built elsewhere: an answer that this one lacks was given since.
+  assert.equal(read([head, lands, steps], text => `${text}\n**Pull request:** https://x/7`), true);
+  assert.equal(read([head, lands, steps], text => text.replace('**Lands by:** merge', '**Lands by:** keep')), false);
+  assert.equal(read([head, lands, steps], text => text.replace(`${step} — approved`, `${step} — rejected`)), false);
 });
 
 test("a landing's end is the last line of its message, one of four, and nothing else counts", () => {

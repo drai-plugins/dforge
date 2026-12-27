@@ -1213,6 +1213,28 @@ test("limit: with Carry on by itself off Claude Code's own continue starts no tu
   expect([record(w).state, w.clears, prompts(w).length]).toEqual(['stopped', 1, 1])
 })
 
+for (const [name, act] of [
+  ['stopped', $ => answered($, 'stop')],
+  ['dismissed', (_, pane) => pane.press({ key: 'run-dismiss' })],
+] as [string, ($: any, pane: any) => Promise<unknown>][]) {
+  test(`limit: a run ${name} by its owner while it waits: Claude Code's own continue starts no turn, until they type (F3.472)`, async ($, on) => {
+    const w = await started($, on)
+    const pane = await paneOf($)
+    fullAt(w, 'five_hour', 90_000)
+    await turn($, w, '', 'error', () => (builds(w), commits(w)))
+    await pane.press({ key: 'pane-refresh' })
+    await passes(w, 1000)
+    await act($, pane)
+    await passes(w, 91_000)
+    expect(record(w)?.kind).toBe(name === 'stopped' ? 'owner' : undefined)
+    expect((await engineContinues($)).drop).toContain('auto run')
+    await passes(w, 3 * MINUTE)
+    expect([w.clears, prompts(w).length]).toEqual([1, 1])
+    await ownerTypes($, 'what now?')
+    expect(await engineContinues($)).toEqual({ text: RESET_TEXT })
+  })
+}
+
 for (const [name, act, text] of [
   ['once the owner has typed in the session', ownerTypes, RESET_TEXT],
   ["that is another follow-up of the owner's", () => undefined, 'Continue with the plan you approved.'],

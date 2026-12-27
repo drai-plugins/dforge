@@ -3590,6 +3590,8 @@ let leftBefore: readonly string[] = []
 let isOwnClear = false
 /** The owner typed since the last turn was judged: a nudge before it no longer counts. */
 let hasOwnerTyped = false
+/** When the limit resets that stopped the run of this conversation; null for none. It outlasts the run's record, which a Stop makes another and a Dismiss takes away. */
+let limitReset: number | null = null
 /** The session's latest state, so overlapping reports of it end on the last one. */
 let doing: { status: string; waitingFor?: string } = { status: 'idle' }
 let isResetTold = false
@@ -4075,6 +4077,8 @@ let linesDrawn = 0
 async function showRun($: any, run: CockpitRun): Promise<string> {
   const no = (linesBegun += 1)
   isRunOn = isLive(run)
+  if (isRunOn) limitReset = null
+  else if (run.state === 'stopped' && run.kind === 'limit' && run.owner === held?.owner && typeof run.resetsAt === 'number') limitReset = run.resetsAt
   // Only these count the plan's choices; a run that has stopped is told without a look at the repository.
   const plan = held !== null && (run.state === 'running' || run.state === 'finished') ? await planAt($, held.root, run.plan) : null
   // A stopped run names the plan kept to follow it.
@@ -4535,14 +4539,14 @@ async function carryOn($: any): Promise<void> {
 const HOST_GOES_ON = 'Your claude.ai usage limit has reset'
 /**
  * Whether `text` is Claude Code's own go-on after the limit that stopped this
- * session's run. Its turn would go on in a conversation that the run has ended,
- * with none of the run's rules and nobody there. For the owner who typed since
- * the stop the session is theirs, and so is what goes on in it.
+ * conversation's run, whatever became of the run since: stopped or dismissed by
+ * its owner, or taken up elsewhere. Its turn would go on in a conversation that
+ * the run has ended, with none of the run's rules and nobody there. For the
+ * owner who typed since the stop the session is theirs, and so is what goes on
+ * in it.
  */
 async function isPastLimit($: any, text: string): Promise<boolean> {
-  if (held === null || hasOwnerTyped || !text.startsWith(HOST_GOES_ON)) return false
-  const run = await readRun($, held.root)
-  return run?.state === 'stopped' && run.kind === 'limit' && run.owner === held.owner && typeof run.resetsAt === 'number' && run.resetsAt <= (await $.clock.now())
+  return limitReset !== null && !hasOwnerTyped && text.startsWith(HOST_GOES_ON) && limitReset <= (await $.clock.now())
 }
 
 /** The owner typed in the session of a run that waits for a limit: from then on the stop is theirs, and its record says so, whatever becomes of this process. The conversation they talk in is not cleared at the reset. */
@@ -6954,7 +6958,7 @@ async function landFrom($: any, place: BuiltAt, plan: Plan | null, live: Plan | 
   const own = plan?.from ? plan : (live ?? plan)
   const based = landing === 'pr-merged' && own !== null ? await requested($, mainRoot, { ...own, pullRequest: own.pullRequest ?? live?.pullRequest ?? null }) : own
   const home = await landingHome($, place, based)
-  const why = (await refusedFor(path, () => closeRefusal($, home, based, mainRoot))) ?? (await mergeRefusal($, home, path)) ?? (await moreRefusal($, home, at, path, mainRoot))
+  const why = (await refusedFor(path, () => closeRefusal($, home, based, place, mainRoot))) ?? (await mergeRefusal($, home, path)) ?? (await moreRefusal($, home, at, path, mainRoot))
   if (why !== null) return why
   const left = await goHome($, home, mainRoot)
   if (left !== null) return left
@@ -7120,12 +7124,13 @@ const DESIGN_PATH = /^docs\/dforge\/work\/[\w.-]+\/design\.md$/
  * plan of `branch` from no landing, for dforge writes there and nobody commits
  * it on the owner's branch. In a plan, where it is built: lines that a
  * committed one gets as its worktree is made, and that of its pull request as
- * it is opened; and the owner's answers, where it was committed before them. In
- * a design, anything, for each part that is planned writes into its roadmap:
- * but not when the branch changes that design too, over which Git refuses the
- * merge.
+ * it is opened; and the owner's answers, where it was committed before them:
+ * of the plan that lands only those that stand in it as it is built, `live`,
+ * for another is one that they changed since. In a design, anything, for each
+ * part that is planned writes into its roadmap: but not when the branch changes
+ * that design too, over which Git refuses the merge.
  */
-async function isNotInWay($: any, mainRoot: string, path: string, branch: string | null): Promise<boolean> {
+async function isNotInWay($: any, mainRoot: string, path: string, branch: string | null, live: string | null): Promise<boolean> {
   if (DESIGN_PATH.test(path)) {
     if (branch === null) return false
     const ran = await gitAt($, mainRoot, ['--no-optional-locks', 'diff', '--name-only', `HEAD...refs/heads/${branch}`, '--', path])
@@ -7133,11 +7138,13 @@ async function isNotInWay($: any, mainRoot: string, path: string, branch: string
   }
   if (!PLAN_PATH.test(path)) return false
   const ran = await gitAt($, mainRoot, ['--no-optional-locks', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', 'HEAD', '--', path])
-  return ran.exitCode === 0 && addsPlaceOnly(ran.stdout)
+  if (ran.exitCode !== 0) return false
+  const textAt = (file: string): Promise<string> => $.fs.read(file).catch(() => '')
+  return addsPlaceOnly(ran.stdout, await textAt(`${mainRoot}/${path}`), live === null ? null : await textAt(live))
 }
 
-/** Close's step 2 for `plan`, read in the checkout it lands in, `home`: off the plan's base branch, a build in hand there, tracked files changed; null when none. */
-async function closeRefusal($: any, home: string, plan: Plan | null, mainRoot = home): Promise<string | null> {
+/** Close's step 2 for `plan`, built at `built`, read in the checkout it lands in, `home`: off the plan's base branch, a build in hand there, tracked files changed; null when none. */
+async function closeRefusal($: any, home: string, plan: Plan | null, built: { at: string; path: string }, mainRoot = home): Promise<string | null> {
   const place = placeWords(home, mainRoot)
   const copy = await $.vcs.detect({ path: home }).catch(() => null)
   const wanted = offDefault(copy, await withBase($, mainRoot, plan))
@@ -7147,7 +7154,7 @@ async function closeRefusal($: any, home: string, plan: Plan | null, mainRoot = 
   if (building !== null) return `${place} has a build in hand: "${cutText(building, BUILD_TITLE)}".`
   const status = await $.vcs.status({ path: home }).catch(() => null)
   const changed: string[] = Array.isArray(status?.changes) ? status.changes.filter((one: any) => one.state !== 'untracked').map((one: any) => String(one.path)) : []
-  const isFree = await Promise.all(changed.map(path => isNotInWay($, home, path, plan?.branch ?? null)))
+  const isFree = await Promise.all(changed.map(path => isNotInWay($, home, path, plan?.branch ?? null, path === built.path ? `${built.at}/${path}` : null)))
   const tracked = changed.filter((_, at) => !isFree[at])
   if (tracked.length === 0) return null
   return `${place} has ${tracked.length} uncommitted change${tracked.length === 1 ? '' : 's'}: ${firstOf(tracked)}.`
@@ -7770,8 +7777,8 @@ async function inItsWay($: any, { at, path, mainRoot }: Pick<OwnLanding, 'at' | 
 }
 
 /** What keeps the checkout that a plan lands in from taking in what a worktree built, for now: another branch out there, a build, uncommitted changes. The landing waits for it. Null for nothing. */
-async function homeBusy($: any, own: Pick<OwnLanding, 'at' | 'mainRoot' | 'home'>, plan: Plan): Promise<string | null> {
-  const why = isAtHome(own) ? null : await closeRefusal($, homeNow(own), plan, own.mainRoot)
+async function homeBusy($: any, own: Pick<OwnLanding, 'at' | 'path' | 'mainRoot' | 'home'>, plan: Plan): Promise<string | null> {
+  const why = isAtHome(own) ? null : await closeRefusal($, homeNow(own), plan, own, own.mainRoot)
   return why === null ? null : reasonOf(why)
 }
 
@@ -7803,7 +7810,7 @@ async function landsSoFar($: any, at: string, path: string, plan: Plan): Promise
   const on = (await readBranch($, at)) ?? null
   if (copy === null || plan.landsBy === 'keep' || (plan.landsBy === null && isOnOwners(plan, copy, on))) return NOTHING_AGAINST
   const not = neverLands(plan) ?? ((await isSwitchOn($, 'land')) ? await inItsWay($, { at, path, mainRoot }, plan, copy, on).catch(() => null) : LAND_OFF)
-  const busy = async () => homeBusy($, { at, mainRoot, home: await landingHome($, { at, path, mainRoot }, plan) }, plan)
+  const busy = async () => homeBusy($, { at, path, mainRoot, home: await landingHome($, { at, path, mainRoot }, plan) }, plan)
   return { not, late: not === null ? await busy().catch(() => null) : null }
 }
 const landsLateWords = (title: string, why: string): string => `"${titleOf(title)}" will wait with its landing after its report, as things stand: ${why}.`
@@ -10020,6 +10027,7 @@ export const register: Register = on => {
     mergeHeld = null
     runFiles = { of: '', files: new Set() }
     letGo($)
+    limitReset = null
     wish = endHeard = null
     isTurnLive = isFoundLive = isRunsTurn = hasOwnerTyped = false
     doing = { status: 'idle' }
@@ -10384,7 +10392,7 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     if (e.origin?.kind === 'auto-continuation' && (await isPastLimit($, e.text).catch(() => false))) {
       later($, () => carryOn($))
-      return { drop: 'dforge: this conversation was an auto run, and a run goes on in a fresh session.' }
+      return { drop: 'dforge: this conversation was an auto run, which goes on in a fresh session, or not at all once you stopped it.' }
     }
     if (e.origin?.kind !== 'plugin') actsHere()
     const beside: string[] = []
@@ -10402,7 +10410,10 @@ export const register: Register = on => {
       // "go on" is the word a run that waits for you waits for: its turn is the run's.
       hasOwnerTyped = !(isRunOn && /^go on\b/i.test(e.text.trim()))
       later($, () => keepKnown($))
-      if (hasOwnerTyped) later($, () => leaveWait($))
+      if (hasOwnerTyped) {
+        limitReset = null
+        later($, () => leaveWait($))
+      }
       if (hasOwnerTyped && isRunOn) beside.push(OWNER_WRITES)
       wakes = 0
       await setAway($, { askedAt: null, isTold: false }).catch(() => undefined)
