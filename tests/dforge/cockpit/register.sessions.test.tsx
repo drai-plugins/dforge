@@ -6,7 +6,7 @@ import { PALETTES, paint } from './palette.mjs'
 import { BACKGROUND_WHY, NUDGE, PLANNING_LINE } from './run.mjs'
 import type { File, World, Given } from './register.fixture'
 import {
-  lineAlone, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, FINISHED_REPORT, BUILT, CLOSED, UNMARKED, OTHER, OLDER, D1, NOTE, REPORT, SECOND, HOME, detect, status,
+  lineAlone, setPicked, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, FINISHED_REPORT, BUILT, CLOSED, UNMARKED, OTHER, OLDER, D1, NOTE, REPORT, SECOND, HOME, detect, status,
   CLEAN, world, START, TURN, STEP, stepTurn, clock, sessionStart, turnEnd, run, PANE, real, runsIn, words, itemRowsOf, rowsOf, rowText, headline, label, place,
   opened, expectState, start, HOUR, DAY, LONG, passes, spawns, ends, background, described, leaves, moved, shownTitle, inSettings, DUE, OFFER, past,
   remind, remindPlain, NOTE_DUE, remindOwn, stopInside, noted, HALF, CSV, stepNo, mainStep, crossesAgain, closedSession, shellText, taskEnds, MINUTE,
@@ -1163,6 +1163,23 @@ test('run: a part of a design is not started before those it depends on have the
   await runsBy($, w, PIECE_PLAN)
   await w.clock.advance(SETTLE)
   expect([w.logs, record(w)?.plan]).toEqual([[], PIECE_PLAN])
+})
+
+test('run: a part that waits for another says so under its Auto run before anybody presses, and no longer once the report is there (C3.455)', async ($, on) => {
+  const LIST = `${WORK}/2026-12-01-0900-remote/design.md`
+  const FIRST = `${WORK}/2026-12-01-0901-kernels`
+  const PARTS = `# Remote\n\n**Status:** partly planned — 2 of 2 parts\n\n## Asked\n\n1. a\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n| 1 Kernels | 1 | a | - | \`${FIRST}\` |\n| 2 Terminal | 1 | b | 1 | \`${WORK}/${PIECE}\` |\n`
+  const part = STUDIO(UNMARKED).replace('**Approved:**', `**Design:** ${LIST} · part 2 of 2\n**Approved:**`)
+  const w = await runSession($, on, { files: { [PIECE_PLAN]: part, [LIST]: PARTS, [`${FIRST}/plan.md`]: OTHER('Kernels') } })
+  setPicked(w, { '/repo': PIECE_PLAN })
+  await answered($, '')
+  const pane = await paneOf($)
+  await w.clock.advance(3000)
+  const seen = async () => [(await rowText(pane, 'plans')).join(' ').replace(/\s+/g, ' ').includes('Part "1 Kernels" has no report yet, and this one depends on it.'), (await pane.find({ key: 'run-ask' })) !== undefined]
+  expect(await seen()).toEqual([true, true])
+  put(w, `${FIRST}/verify.md`, REPORT_TEXT)
+  await w.clock.advance(6000)
+  expect([await seen(), w.clears, prompts(w)]).toEqual([[false, true], 0, []])
 })
 
 test("run: the question counts the steps that the plan's Approvals allow, and no line without the owner's word", async ($, on) => {

@@ -134,6 +134,24 @@ test('a plan that waits for its approval, for asks or for a report that can be r
   assert.match(statusWith({ plan: parsePlan(D1), report: parseReport(REPORT_TEXT.replace(/^\| 1 .*\n/m, '')) }).say, /^Continue docs\/dforge\/\S+\.md: /);
 });
 
+test('a part that waits for others says for which where its Auto run stands, and nowhere else (C3.455)', () => {
+  const offer = over => statusWith({ plan: parsePlan(D1u), note: null, run: 'offer', ...over });
+  const long = 'Rework the importer so that large uploads stream to the queue in batches';
+  const waits = [
+    [['1 Kernels'], 'Part "1 Kernels" has no report yet, and this one depends on it.'],
+    [['1 Kernels', '2 Hosts'], 'Parts "1 Kernels" and "2 Hosts" have no report yet, and this one depends on them.'],
+    [[long, long, '3 Net\u0007'], `Parts "${long}", "${long}" and "3 Net" have no report yet, and this one depends on them.`],
+    [[], null],
+    [undefined, null],
+  ];
+  for (const [waitsFor, why] of waits) {
+    const said = offer({ waitsFor });
+    assert.deepEqual([said.words, said.why, said.buttons, said.card], ['not started', why, ['Auto run'], 'Auto run']);
+  }
+  const waitsFor = ['1 Kernels'];
+  for (const over of [{ run: null }, { run: running() }, { isStarting: true }, { plan: { ...parsePlan(D1u), approved: null }, run: null }]) assert.doesNotMatch(offer({ waitsFor, ...over }).why ?? '', /Kernels/);
+});
+
 test('a plan that cannot be read keeps the buttons of its run, and says of a last reading only where there is one', () => {
   const lost = { plan: null, error: 'not found', last: null };
   assert.deepEqual(statusWith({ ...lost, run: running() }).buttons, ['Stop']);

@@ -12,7 +12,8 @@ export type Told = { icon: IconName; words: string; look: Look }
 
 /**
  * What Plans is given of a plan, and what only the line under the input knew:
- * `startsAfter`, the mode whose end a start of it waits for; `waits`, what holds
+ * `startsAfter`, the mode whose end a start of it waits for; `waitsFor`, the
+ * parts of its design without a report that it depends on; `waits`, what holds
  * the run's next step back and until when; `then`, the title of the plan that
  * follows; `worker`, the short id of a live session that works in this checkout
  * while a phase is marked as being built. `plan` is null only beside an `error`.
@@ -35,6 +36,7 @@ export type StatusFacts = {
   deferred?: DeferredCount | null
   startsAfter?: string | null
   isStarting?: boolean
+  waitsFor?: readonly string[]
   waits?: { what: string; by: number } | null
   then?: string | null
   worker?: string | null

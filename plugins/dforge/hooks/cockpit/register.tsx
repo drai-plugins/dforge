@@ -161,6 +161,8 @@ const runAtom = atom({ plugin: 'dforge', key: 'run' } as const, null as CockpitS
 const closingAtom = atom({ plugin: 'dforge', key: 'closing' } as const, null as CockpitClosing | null)
 const startsAtom = atom({ plugin: 'dforge', key: 'starts' } as const, null as { plan: string; mode: string } | null)
 const workerAtom = atom({ plugin: 'dforge', key: 'worker' } as const, null as { plan: string; id: string } | null)
+/** The parts that the plan on show waits for, read only while an auto run of it is offered. */
+const awaitedAtom = atom({ plugin: 'dforge', key: 'awaited' } as const, null as { path: string; parts: string[] } | null)
 /** The plan whose run a press in the question begins, until it is there or was refused. */
 const startingAtom = atom({ plugin: 'dforge', key: 'starting' } as const, null as string | null)
 /** What the owner picked in the start question, until it is carried out or taken back: a fresh load of the plugin before that turn's end forgets the rest, and starts it by this. */
@@ -2664,6 +2666,7 @@ async function tick($: any): Promise<void> {
     await readPlans($)
   }
   await readWorktree($).catch(() => undefined)
+  await readAwaited($).catch(() => undefined)
   await readWorker($).catch(() => undefined)
   await readCompaction($).catch(() => undefined)
   await readLandings($, isIdle ? IDLE_REPO_MS : REPO_MS).catch(() => undefined)
@@ -2681,7 +2684,7 @@ async function readings($: any): Promise<Record<CardKey, string>> {
     context: JSON.stringify(await read($, contextAtom)),
     shells: JSON.stringify(await read($, shellsAtom)),
     agents: JSON.stringify(await read($, agentsAtom)),
-    plans: JSON.stringify([snapshot?.plans, snapshot?.oldPlans, snapshot?.isStale, snapshot?.shown, snapshot?.notes, await read($, worktreeAtom), await read($, landingsAtom), await read($, deferredAtom)]),
+    plans: JSON.stringify([snapshot?.plans, snapshot?.oldPlans, snapshot?.isStale, snapshot?.shown, snapshot?.notes, await read($, worktreeAtom), await read($, awaitedAtom), await read($, landingsAtom), await read($, deferredAtom)]),
     repo: JSON.stringify([await read($, repoAtom), await read($, removalsAtom), await read($, straysAtom)]),
   }
 }
@@ -2691,7 +2694,7 @@ async function refreshNow($: any): Promise<string> {
   const before = await readings($)
   await readAll($)
   // From the plans just read: who builds elsewhere, what has not landed, what is left to the owner.
-  await Promise.all([readWorktree($, true), readLandings($, 0), readDeferred($, 0)].map(one => one.catch(() => undefined)))
+  await Promise.all([readWorktree($, true), readAwaited($, true), readLandings($, 0), readDeferred($, 0)].map(one => one.catch(() => undefined)))
   const after = await readings($)
   const changed = CARDS.filter(key => before[key] !== after[key]).map(key => TITLES[key])
   return changed.length === 0 ? 'Reread: no change' : `Reread: ${changed.join(', ')} changed`
@@ -4086,10 +4089,10 @@ function isLeftHalf(shownRun: CockpitShownRun | null, shown: CockpitShown, start
 }
 
 /** What of the cockpit's state says how the plan on show stands. */
-type PlanSeen = { shown: CockpitShown; shownRun: CockpitShownRun | null; asides: Record<string, CockpitRun>; startedAt: number | undefined; now: number; worktree: CockpitWorktree | null; sending: string | null; begins: string | null; closes: CockpitClosing | null; starts: { plan: string; mode: string } | null; worker: { plan: string; id: string } | null }
+type PlanSeen = { shown: CockpitShown; shownRun: CockpitShownRun | null; asides: Record<string, CockpitRun>; startedAt: number | undefined; now: number; worktree: CockpitWorktree | null; sending: string | null; begins: string | null; closes: CockpitClosing | null; starts: { plan: string; mode: string } | null; worker: { plan: string; id: string } | null; awaited: { path: string; parts: string[] } | null }
 
 /** The facts of the plan on show, for statusOf, Plans and the card above the input alike: put together here alone, so that no two of them say different things of it. */
-function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending, begins, closes, starts, worker }: PlanSeen): StatusFacts {
+function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending, begins, closes, starts, worker, awaited }: PlanSeen): StatusFacts {
   const { path } = shown
   const run = autoRunOf(shownRun, shown, asides)
   const isOwnRun = shownRun !== null && shownRun.run.plan === path
@@ -4114,6 +4117,7 @@ function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending,
     // After a reload no start waits, whatever the state still says.
     startsAfter: modeWait !== null && starts?.plan === path ? starts.mode : null,
     isStarting: isStarting() && begins === path,
+    waitsFor: awaited?.path === path ? awaited.parts : [],
     waits: isOwnRun ? shownRun.waits : null,
     then: isOwnRun ? shownRun.then : null,
     worker: isLeft && worker?.plan === path ? worker.id : null,
@@ -4122,8 +4126,8 @@ function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending,
 
 /** The same, read now: for a key, and for whatever draws outside the pane; null with no plan on show. */
 async function factsNow($: any): Promise<StatusFacts | null> {
-  const [snapshot, shownRun, asides, context, now, worktree, pressed, starts, worker, begins, closes] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, asideAtom), read($, contextAtom), read($, minuteAtom), read($, worktreeAtom), read($, sendingAtom), read($, startsAtom), read($, workerAtom), read($, startingAtom), read($, closingAtom)])
-  return snapshot?.shown ? planFacts({ shown: snapshot.shown, shownRun, asides, startedAt: context?.startedAt, now, worktree, sending: pressing.has('send') ? pressed : null, begins, closes, starts, worker }) : null
+  const [snapshot, shownRun, asides, context, now, worktree, pressed, starts, worker, begins, closes, awaited] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, asideAtom), read($, contextAtom), read($, minuteAtom), read($, worktreeAtom), read($, sendingAtom), read($, startsAtom), read($, workerAtom), read($, startingAtom), read($, closingAtom), read($, awaitedAtom)])
+  return snapshot?.shown ? planFacts({ shown: snapshot.shown, shownRun, asides, startedAt: context?.startedAt, now, worktree, sending: pressing.has('send') ? pressed : null, begins, closes, starts, worker, awaited }) : null
 }
 
 /** Which other session works in this checkout while a phase of the plan on show is marked from before this one: nothing was left half built then. The list of sessions is a process, asked for in that case alone. */
@@ -5290,6 +5294,22 @@ async function partsAwaited($: any, at: string, { plan, text }: PlanAt): Promise
     }),
   )
   return awaited.flat()
+}
+
+let awaitedReadAt = 0
+let awaitedReadOf: string | null = null
+/** What the part on show waits for, to stand beside its Auto run: at once for another plan, else each REPO_MS, for the report of the other part changes nothing in the folders that readFiles compares. */
+async function readAwaited($: any, isForced = false): Promise<void> {
+  const [snapshot, shownRun, asides, now] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, asideAtom), $.clock.now()])
+  const shown = snapshot?.shown ?? null
+  const path = shown?.plan?.isPart && autoRunOf(shownRun, shown, asides) === 'offer' ? shown.path : null
+  if (!isForced && path === awaitedReadOf && (path === null || now - awaitedReadAt < REPO_MS)) return
+  awaitedReadAt = now
+  awaitedReadOf = path
+  const at = await currentRoot($)
+  const plan = path === null ? null : await planNow($, at, path)
+  const value = path === null || plan === null ? null : { path, parts: await partsAwaited($, at, plan) }
+  if (awaitedReadOf === path && !same(await read($, awaitedAtom), value)) await update($, awaitedAtom, () => value)
 }
 
 /** Why no run can start on a plan here, the permission mode aside; null when one can. */
@@ -10198,7 +10218,7 @@ export const register: Register = on => {
     const elements = $.ui.resolve(e) as any
     const width = Math.max(10, columns - 4)
     // Asked for at once: each read is a trip to the engine.
-    const [view, snapshot, options, context, account, usage, repo, engine, remote, minute, beat, spent, theme, version, shownRun, agents, waiting, shells, asides, step, listOpen, page, picked, hand, worktree, linked, copied, removals, strays, landings, groups, picking, designing, pressed, starts, worker, begins, closes, handoff, handed, covered, notSent, home] = await Promise.all([
+    const [view, snapshot, options, context, account, usage, repo, engine, remote, minute, beat, spent, theme, version, shownRun, agents, waiting, shells, asides, step, listOpen, page, picked, hand, worktree, linked, copied, removals, strays, landings, groups, picking, designing, pressed, starts, worker, begins, closes, awaited, handoff, handed, covered, notSent, home] = await Promise.all([
       read($, viewAtom),
       read($, snapshotAtom),
       read($, optionsAtom),
@@ -10237,6 +10257,7 @@ export const register: Register = on => {
       read($, workerAtom),
       read($, startingAtom),
       read($, closingAtom),
+      read($, awaitedAtom),
       read($, handoffAtom),
       read($, handedAtom),
       read($, coveredAtom),
@@ -10312,7 +10333,7 @@ export const register: Register = on => {
               ? noPlansCard({ oldPlans: snapshot.oldPlans, unread: snapshot.unread, lostRun: lostRunOf(shownRun, snapshot), others, next, landings: landed, deferred, designs, notPlanned: designing.said, notResumed: isWhole ? null : notSent }, width, ic)
               : plansCard(
                 {
-                  ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, begins, closes, starts, worker }),
+                  ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, begins, closes, starts, worker, awaited }),
                   isNoteStale: shown.isNoteStale,
                   reportPath: shown.reportPath,
                   isCollapsed: isFolded('plans'),

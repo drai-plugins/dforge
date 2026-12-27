@@ -166,7 +166,8 @@ and its folder.
 
 - The reviewers and the judge read the whole design once, before its first part is planned.
 - A part is planned in your main checkout. It starts once every part it depends on has its report:
-  before that the cockpit starts no auto run of it, and names the part that is missing.
+  before that the cockpit starts no auto run of it, and names the part that is missing under the
+  plan's `Auto run`, before you press it.
 - A part that starts before its parent has landed is made from the parent's branch, and lands after
   it.
 - Before its report a part takes in the default branch, and is reviewed against it.

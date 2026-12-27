@@ -129,6 +129,7 @@ export function cannotBuild(plan: Start): string | null
 export function refusalWords(why: string): string
 export function codexSays(line: string): string
 export function codexWords(line: string, isResume?: boolean): string
+export function waitsWords(parts: readonly string[]): string
 export function cannotRun(plan: Start & { isTerminal: boolean; approved: string | null; hasReport: boolean; building: readonly number[]; waitsFor?: readonly string[]; phasesUnread?: readonly string[] }): string | null
 export function modeRefusal(mode: string | undefined): string | null
 export function holdsPlan(path: string, plan: string): boolean

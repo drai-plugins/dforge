@@ -678,6 +678,8 @@ declare module 'claude-code' {
       closing: CockpitClosing | null
       /** The other session that works on the phase marked in the plan on show, by its short id. */
       worker: { plan: string; id: string } | null
+      /** The parts without a report that the plan at `path` depends on. */
+      awaited: { path: string; parts: string[] } | null
       aside: Record<string, CockpitRun>
       known: Shaped<CockpitKnown | null>
       carried: Shaped<CockpitCarried | null>

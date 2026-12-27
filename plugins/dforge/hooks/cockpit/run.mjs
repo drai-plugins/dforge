@@ -900,7 +900,8 @@ export const refusalWords = why => (why.endsWith(BLOCKED) || why.startsWith("The
 /** Why no session can build a plan here, however it is started; null when one can. */
 export const cannotBuild = plan => (plan.isClosed ? 'It is closed, or finished with a clean report.' : (standsWords(plan) ?? blockedWords(plan.blocker ?? null)));
 
-const waitsWords = parts => {
+/** That a part waits for others of its design, by their names: for the refusal of a start, and beside the button of one. */
+export const waitsWords = parts => {
   const names = parts.map(one => `"${withoutControls(one)}"`);
   const last = names.pop();
   return names.length === 0 ? `Part ${last} has no report yet, and this one depends on it.` : `Parts ${names.join(', ')} and ${last} have no report yet, and this one depends on them.`;
