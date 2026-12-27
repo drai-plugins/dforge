@@ -88,7 +88,7 @@ pull request's last commit is the branch's.
 
 A plan built on `dforge/<piece>` without a worktree closes the same way in its
 checkout on its branch, its files committed, its lines kept till landed, a
-pull request too. Else `git switch` to that base branch (`**From:**` line,
-an older plan's Log, for a stacked part its parent's base); the merge, or
-`git pull`; the `**Landed:**` line for the Branch line; `git branch -d` of a
+pull request too. Else `git switch` to its base branch (an older plan's
+is in its Log; a stacked part's its parent's); the merge, or
+`git pull` where it went; the `**Landed:**` line for the Branch line; `git branch -d` of a
 `dforge/…` branch only.

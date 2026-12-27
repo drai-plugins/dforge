@@ -1221,9 +1221,8 @@ test("run: a part does not start behind one whose request went to another branch
   const w = await runSession($, on, { detect: detect({ branch: 'feat/y' }), files: { [PIECE_PLAN]: part, [LIST]: roadmap, [`${FIRST}/plan.md`]: first, [`${FIRST}/verify.md`]: REPORT_TEXT } })
   w.onProc = argv => (argv.includes('--is-ancestor') ? { exitCode: 1, stdout: '', stderr: '' } : undefined)
   expect(await answered($, `run ${PIECE_PLAN}`)).toContain('Part "1 Kernels" has landed in main, which this one is not built on')
-  // Landed in the base that both share, and this one's branch made from its parent's.
+  // This one's branch was made from its parent's, and so has the code wherever that landed.
   const piece = FIRST.slice(WORK.length + 1)
-  put(w, `${FIRST}/plan.md`, first.replace(' into main', ''), NOW + 9000)
   put(w, PIECE_PLAN, part.replace('**Approved:**', `**From:** dforge/${piece} at abc1234\n**Approved:**`), NOW + 9000)
   await runsBy($, w, PIECE_PLAN)
   await w.clock.advance(SETTLE)

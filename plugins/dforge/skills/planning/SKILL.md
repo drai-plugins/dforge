@@ -41,7 +41,7 @@ dforge:game-development-studio.
 
 **Where it stays.** In the checkout you stand in: a worktree of the owner's keeps the
 plans made there, also once they have landed. In one under `.claude/worktrees/`, which
-goes with its plan, plan nothing: end with `cd '<the checkout that plan was made in>';
+goes with its plan, plan only items of its kept branch, else end with `cd '<the checkout that plan was made in>';
 claude '<the owner's prompt>'`. A design that the
 worktree lacks, or has older with nothing changed here, is first copied there from the
 main checkout, in one line to the owner; when both changed, ask. Only the owner's word

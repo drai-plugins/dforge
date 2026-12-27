@@ -1310,6 +1310,19 @@ test("worktrees: a plan built on a new branch in the owner's own worktree lands 
   expect([w.sessionRoot, w.exits, prompts(w)]).toEqual([FEAT, [], [`Close ${FEAT}/${D1}: merge.`]])
 })
 
+test("worktrees: It is merged of a request to the default branch, for a plan built on a new branch in the owner's own worktree, is closed and heard in the main checkout (E3.463)", async ($, on) => {
+  const { w, pane } = await landingFeat($, on, FEAT, 'dforge/export-csv')
+  w.exitTo = FEAT
+  put(w, `${FEAT}/${D1}`, PR_OPEN(FROM_FEAT(BUILT(PLAN_TEXT))).replace('pull/7', 'pull/7 into main').replace(/\*\*Worktree:.*\n/, ''), NOW + 9000)
+  put(w, `${FEAT}/${REPORT}`, FINISHED_REPORT, NOW + 9000)
+  w.onProc = argv => (argv.slice(-3).join(' ') === 'worktree list --porcelain' ? { exitCode: 0, stdout: TREES('dforge/export-csv').replace(/worktree \/repo\/.claude[^]*$/, ''), stderr: '' } : undefined)
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, 'land-merged')
+  expect([w.sessionRoot, prompts(w)]).toEqual(['/repo', [`Close ${FEAT}/${D1}: pull request, merged.`]])
+  await mainStep($)
+  expect(w.said().some(one => one.startsWith(closeWhereWords('/repo')) && one.includes('--is-ancestor dforge/export-csv main'))).toBe(true)
+})
+
 /** A stacked part, whose branch was made from its parent's: that one lands in feat/x. */
 const STACKED = (text: string) => text.replace('**From:** feat/x at', '**From:** dforge/p1 at')
 test("worktrees: a part stacked on another's branch lands where that one does, and its owner is still asked (E3.468)", async ($, on) => {
@@ -1343,15 +1356,15 @@ for (const [name, line, onRemote, root] of [
   })
 }
 
-test("worktrees: an older copy in the main checkout does not hide where a plan is built: it lands in the owner's worktree (E3.464)", async ($, on) => {
-  const { w, pane } = await landingFeat($, on, '/repo')
+for (const [name, branch, root] of [["it lands in the owner's worktree", 'feat/x', FEAT], ['with its base out nowhere it is refused', 'fix/tax', '/repo']] as [string, string, string][]) test(`worktrees: an older copy in the main checkout does not hide where a plan is built: ${name} (E3.464)`, async ($, on) => {
+  const { w, pane } = await landingFeat($, on, '/repo', branch)
   put(w, D1, UNMARKED, NOW + 1)
   put(w, SECOND, ON('main', BUILT_OTHER), NOW + 9000)
   await w.clock.advance(2 * READ_AGAIN)
   delete w.files[`/repo/${SECOND}`]
   expect(landingRecord(w).worktree).toBe(BUILT_IN)
   await pressKey(pane, w, `land-merge-${CSV_PIECE}`)
-  expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [LAND('merge')]])
+  expect([w.sessionRoot, prompts(w)]).toEqual([root, root === FEAT ? [LAND('merge')] : []])
 })
 
 test("worktrees: New worktree picked in a worktree of the owner's moves the session into the new one (E3.464)", async ($, on) => {

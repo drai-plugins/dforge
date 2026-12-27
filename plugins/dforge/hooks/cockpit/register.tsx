@@ -632,7 +632,8 @@ async function listPieces($: any, at: string, isWhole: boolean): Promise<{ listi
   const isAll = isWhole || names !== listedNames
   const now = await $.clock.now()
   const isPlanlessDue = now - lastPlanlessAt >= PLANLESS_MS
-  if (isAll || isPlanlessDue) lastPlanlessAt = now
+  // The clock is this checkout's own: a look into another one leaves it.
+  if (root === at && (isAll || isPlanlessDue)) lastPlanlessAt = now
   const isKept = (last: Listing) => !isPlanlessDue || last.files.some(one => one.name === 'plan.md')
   const pieces = await Promise.all(
     folders.map(async folder => {
@@ -5309,8 +5310,11 @@ async function partsAwaited($: any, at: string, plan: PlanAt): Promise<CockpitAw
         const into = landed.from === null ? null : (requestInto(landed.pullRequest) ?? baseOf(await withBase($, main, landed), copy))
         const commit = /\b(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b|\b\d{7,40}\b/.exec(landed.landed ?? '')?.[0]
         if (into === null || base === null || into === base || commit === undefined) return []
-        const ran = await gitAt($, main, ['merge-base', '--is-ancestor', commit, `refs/heads/${base}`])
-        return ran.exitCode === 1 ? [{ label, landedIn: into }] : []
+        // Nor for one whose own branch was made from its parent's: that has the code already.
+        const { from, branch } = plan.plan
+        if (path !== null && from?.branch === `dforge/${pieceName(path)}`) return []
+        const lacks = async (one: string) => (await gitAt($, main, ['merge-base', '--is-ancestor', commit, `refs/heads/${one}`])).exitCode === 1
+        return (await lacks(base)) && (branch === null || (await lacks(branch))) ? [{ label, landedIn: into }] : []
       }
       if (copies.some(one => one.closed !== null)) return []
       const places = [...new Set([...roots, ...copies.flatMap(({ worktree }) => (worktree === null ? [] : [worktreeFolder({ worktree }, main)]))])]
@@ -6318,14 +6322,15 @@ async function landingHome($: any, { at, path, mainRoot }: BuiltAt, plan: Plan |
   return isOwnBranch && trees.length > 0 && out.length === 0 ? at : mainRoot
 }
 
-/** The copy of a plan built at `at` that stands where it lands, or, with none there, in whichever other worktree it was written; null for none. */
-async function copyThere($: any, place: BuiltAt, plan: Plan): Promise<Plan | null> {
+/** The copy of a plan built at `at` that stands where it lands, or, with none there, in whichever other worktree it was written; null for none. `old`: a checkout whose copy is from before the build, and says nothing of it. */
+async function copyThere($: any, place: BuiltAt, plan: Plan, old: string | null = null): Promise<Plan | null> {
   const home = await landingHome($, place, plan, LIST_MS)
   if (folderKey(home) === folderKey(place.at)) return null
-  const copy = await planText($, `${home}/${place.path}`)
+  const isOld = (folder: string) => old !== null && folderKey(folder) === folderKey(old)
+  const copy = isOld(home) ? null : await planText($, `${home}/${place.path}`)
   if (copy !== null || plan.worktree === null) return copy
   for (const { folder, isPrunable } of await treesOf($, place.mainRoot, LIST_MS)) {
-    const other = isPrunable || folderKey(folder) === folderKey(place.at) ? null : await planText($, `${slash(folder)}/${place.path}`)
+    const other = isPrunable || isOld(folder) || folderKey(folder) === folderKey(place.at) ? null : await planText($, `${slash(folder)}/${place.path}`)
     if (other !== null) return other
   }
   return null
@@ -6356,7 +6361,7 @@ async function withBase<P extends Plan | null>($: any, mainRoot: string, plan: P
     for (const at of [`${mainRoot}/.claude/worktrees/${piece}`, mainRoot, ...trees]) next ??= (await pieceAt($, at, piece))?.from?.branch ?? null
     from = next
   }
-  return from === null || from.startsWith('dforge/') ? plan : { ...plan, base: from }
+  return from === null || from === 'HEAD' || from.startsWith('dforge/') ? plan : { ...plan, base: from }
 }
 
 /** The same for one whose pull request is merged: it lands in the branch that the request went to, which is not always its base (E3.463). */
@@ -6602,7 +6607,7 @@ async function liveOf($: any, here: string, path: string, { at = null, worktree 
     const folder = main.plan.branch !== null || main.plan.from !== null ? null : (at ?? (worktree === null ? null : worktreeFolder({ worktree }, here)))
     const live = folder === null || folderKey(folder) === folderKey(here) ? null : await foundAt($, folder, path)
     if (live === null || live.plan.from === null) return own
-    const copy = await copyThere($, { at: folder!, path, mainRoot: here }, live.plan)
+    const copy = await copyThere($, { at: folder!, path, mainRoot: here }, live.plan, here)
     return copy === null ? live : copy.landed !== null ? { ...live, plan: copy } : withMain(copy, live)
   }
   return withMain(main.plan, (await foundAt($, worktreeFolder({ worktree: main.plan.worktree }, here), path)) ?? { ...own, report: null })
@@ -6897,7 +6902,8 @@ async function landShown($: any, path: string, plan: Plan, landing: 'merge' | 'p
   const folder = isInside && stands === 'here' ? here : worktreeFolder({ worktree: plan.worktree! }, mainRoot)
   const place = { at: folder, path, mainRoot }
   // On a new branch of this checkout: it lands here, as the main checkout's own do there.
-  if (isInside && plan.worktree === null && folderKey(await landingHome($, place, plan)) === folderKey(here)) return landHere($, here, path, plan.branch, landing)
+  const target = landing === 'pr-merged' ? await requested($, mainRoot, plan) : plan
+  if (isInside && plan.worktree === null && folderKey(await landingHome($, place, target)) === folderKey(here)) return landHere($, here, path, plan.branch, landing)
   const why = await refusedFor(path, () => leaveRefusal($, here))
   if (why !== null) return why
   if (isInside) {

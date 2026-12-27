@@ -15,9 +15,9 @@ goes along.
 A landing that broke off may have done a part of this: look before each step, and
 do what is left.
 
-`<branch>` is the plan's own; `<base>` the one its `**From:**` line names, but for
-another plan's `dforge/…`, with no such line, or for a request whose base the remote
-lacks, the default one (`git symbolic-ref --short refs/remotes/origin/HEAD` without
+`<branch>` is the plan's own; `<base>` the one its `**From:**` line names, for
+another plan's `dforge/…` that plan's base; with no such line, or for a request whose
+base the remote lacks, the default one (`git symbolic-ref --short refs/remotes/origin/HEAD` without
 `origin/`).
 
 ## 1. Where to stand
@@ -38,7 +38,7 @@ end: `Not landed: src/export.ts is changed and in the way`.
 With a remote `git fetch` first, with `GIT_TERMINAL_PROMPT=0` and
 `GCM_INTERACTIVE=never` set, here and at the push; one that fails ends the landing.
 Then ask `git merge-base --is-ancestor <one> <branch>`, in a call of its own, of each
-named below. Exit code 1, with nothing printed, says that `<branch>`
+named below. Exit code 1 says that `<branch>`
 lacks it:
 
 - `merge`: `<base>`, and `origin/<base>` where the remote has it.
