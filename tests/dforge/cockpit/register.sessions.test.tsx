@@ -22,6 +22,7 @@ import {
   notes, noteTurn, LACKS, WHERE_LINE, without, asks, told, lands, set_stepNo, setOptions, optionsSet, setRuns, pickedOf, setSizes, cachedBy, buttonsOf, NO_STEP,
   listedHandoffs, pressKey, pickItem, MAIN_COPY, ROADMAP,
   HALF_BUILT, ON_CI, PIECE_ROW, buildAsked, runsBy, norm, shownOf, FEAT, inFeat, placedFeat,
+  outputOf, startsWriting, writes,
 } from './register.fixture'
 
 
@@ -294,6 +295,39 @@ test('waiting: an ended task wakes nothing', LONG, async ($, on) => {
   const w = await waitsFor($, on, {}, [SERVER, background('b2', 'npm test')])
   await taskEnds($, 'b1', 'failed')
   await taskEnds($, 'b2', 'killed')
+  await w.clock.advance(12 * MINUTE)
+  expect(wakeUps(w)).toEqual([])
+})
+
+test('waiting: a shell stopped from the tasks dialog leaves within five seconds, by the last line of its output (G3.469)', async ($, on) => {
+  const w = world(on)
+  const pane = await opened($)
+  await mainStep($)
+  for (const id of ['b1', 'b2', 'b3']) await startsWriting($, w, { id })
+  await starts($, w, { id: 'b4' })
+  await leaves($, w, [background('b1', 'npm test'), background('b2', 'npm run dev'), background('b3', 'npm run build'), background('b4', 'npm run lint')])
+  await w.clock.advance(4000)
+  expect(await headline(pane, 'shells')).toBe('4 running')
+  // The first is stopped, the second writes on, the third ended as the engine tells by a turn; of the fourth nobody knows where it writes.
+  writes(w, 'b1', 'tick\n\n[killed]\n')
+  writes(w, 'b2', 'the old one was [killed]\n')
+  writes(w, 'b3', 'tick\n\n[exited with code 0]\n')
+  await w.clock.advance(5000)
+  expect((await shellText(pane)).map(text => text.replace(/ \d+s$/, ''))).toEqual(['● npm run dev', '● npm run build', '● npm run lint'])
+  expect(w.waitingSets.at(-1)?.value?.counts).toEqual([['shell', 3]])
+  // One whose file is gone runs on for all that is known.
+  delete w.files[outputOf('b2')]
+  await w.clock.advance(5000)
+  expect((await shellText(pane)).length).toBe(3)
+})
+
+test('waiting: a shell stopped from the tasks dialog wakes nothing, with the cockpit closed too (G3.469)', LONG, async ($, on) => {
+  const w = await closedSession($, on, { ttl: '1h', life: 15 })
+  await mainStep($)
+  await startsWriting($, w, { id: 'b1' })
+  await leaves($, w, [SERVER])
+  await w.clock.advance(MINUTE)
+  writes(w, 'b1', 'tick\n\n[killed]\n')
   await w.clock.advance(12 * MINUTE)
   expect(wakeUps(w)).toEqual([])
 })

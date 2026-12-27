@@ -1559,6 +1559,12 @@ function fit(named, path) {
   return isSame(named.folder, folder) ? 'whole' : null;
 }
 
+// The last line that the engine writes into the output of a command that was stopped.
+const KILLED = /(?:^|\n)\[killed\]\s*$/;
+
+/** Whether a background command was stopped, by the end of its output. One that ended by itself has its exit code there. */
+export const isKilled = tail => KILLED.test(tail);
+
 /** Whether a text names the note at `path` by all that tells it from others. */
 export const namesNote = (text, path) => noteNames(text).some(one => fit(one, path) === 'whole');
 

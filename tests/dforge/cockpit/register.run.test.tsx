@@ -19,6 +19,7 @@ import {
   OTHER_REPORT, CLOSED_OTHER, OVER, OVERS, changes, CI_WATCH, starts, reports, edits, DONE_TOO, PIECE_TEXT, sizesOf, onPiece, buildsPhase, tooBig,
   uncommitted, writesWhole, MEND, NAMES_FILE, cutTurn, cutRun, STARTS_INSIDE, NOT_KNOWN, commits, attended, notes, without, asks, closes, told, UNPLACED,
   set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, runsOf, setPicked, setSizes, KEEPS_FETCH, DAY, eachSecond, optionsSet, NO_STEP, NEXT_START, cardText, pressKey, runsBy, shownOf,
+  startsWriting, writes,
 } from './register.fixture'
 
 
@@ -905,6 +906,19 @@ test("run: a plan is named by its folder's name too, with its date or without, a
   await opened($)
   for (const name of [D1, CSV_PIECE, 'export-csv', `"${CSV_PIECE}"`]) expect(await answered($, `run ${name}`)).toBe('Auto run not started: Not approved.')
   expect(await answered($, 'run export')).toBe('Auto run not started: no plan here is named "export". /dforge:cockpit run <plan> takes its path or its folder\'s name.')
+})
+
+test('run: goes on once the shell it waits for was stopped from the tasks dialog, for no turn comes of that (G3.469)', async ($, on) => {
+  const w = await started($, on)
+  await says($, w, 'busy')
+  await mainStep($)
+  await startsWriting($, w, SHELL)
+  await turnWith($, w, [SHELL], 'The tests run.')
+  await w.clock.advance(MINUTE)
+  expect([w.prompts.length, w.line?.includes('waits for 1 shell')]).toEqual([1, true])
+  writes(w, 'b1', 'tick\n\n[killed]\n')
+  await w.clock.advance(5000 + SETTLE)
+  expect([w.prompts.length, prompts(w).at(-1)]).toEqual([2, NUDGE])
 })
 
 test('run: says what it waits for, and until when, in place of its session; then goes on by then', async ($, on) => {

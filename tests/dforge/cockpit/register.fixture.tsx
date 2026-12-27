@@ -789,7 +789,7 @@ export function world(on: any, given: Given = {}): World {
     if (w.failRead.has(path)) throw new Error('EACCES')
     const { text } = file
     await w.holdRead?.(path)
-    return { value: text }
+    return { value: e.offset === undefined && e.length === undefined ? text : text.slice(e.offset ?? 0, (e.offset ?? 0) + (e.length ?? text.length)) }
   })
   const once = (name: 'onCopy' | 'onWrite' | 'onWritten') => {
     const act = w[name]
@@ -2237,6 +2237,17 @@ export async function starts($: any, w: World, task: { id: string }, agentId?: s
   const answer = w.shellAnswer
   w.shellAnswer = null
   await $.tool.call({ tool: 'Bash', tool_use_id: `c${(stepNo += 1)}`, command: task.id, run_in_background: true, ...(agentId === undefined ? {} : { agentId }) })
+  w.shellAnswer = answer
+}
+/** Where the engine writes what the command `id` says, and a command that has written `text` there by now. */
+export const outputOf = (id: string) => `/tmp/tasks/${id}.output`
+export const writes = (w: World, id: string, text: string) => void (w.files[outputOf(id)] = { text, mtimeMs: w.clock.now() })
+/** As `starts`, with the engine's word of where the command writes. */
+export async function startsWriting($: any, w: World, task: { id: string }) {
+  writes(w, task.id, 'tick\n')
+  const answer = w.shellAnswer
+  w.shellAnswer = { result: { backgroundTaskId: task.id, backgroundOutputPath: outputOf(task.id) } }
+  await $.tool.call({ tool: 'Bash', tool_use_id: `c${(stepNo += 1)}`, command: task.id, run_in_background: true })
   w.shellAnswer = answer
 }
 /** The end of a main turn as the engine asks for it: what the mod holds it with, undefined when it lets it end. */

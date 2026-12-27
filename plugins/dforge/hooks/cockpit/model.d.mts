@@ -158,6 +158,7 @@ export type Choice = { n: number; name: string }
 export function choicesOf(text: string): Choice[]
 export type NoteName = { folder: string | null; name: string; isEnd: boolean }
 export function noteNames(text: string): NoteName[]
+export function isKilled(tail: string): boolean
 export function namesNote(text: string, path: string): boolean
 export function namedNote<T extends { path: string; mtimeMs: number }>(fresh: readonly T[], names: readonly NoteName[]): T | null
 /** A handoff note as the folders show it: `name` its plan's title, else its piece's name. */

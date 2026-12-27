@@ -17,6 +17,7 @@ import {
   inTheWay,
   isClosed,
   isInFlight,
+  isKilled,
   isPlan,
   namedNote,
   nextPrompt,
@@ -1497,4 +1498,9 @@ test('designOf: no text freezes it', () => {
     quick(shape, () => designOf(`# ${cell}\n\n**Status:** not planned ${text}\n\n${text}\n\n## Roadmap\n\n${roadmap([cell, cell, ''], ['2', cell, ''])}\n`));
   }
   quick('many parts', () => designOf(design('**Status:** not planned', roadmap(...Array.from({ length: 20_000 }, (_, i) => [`${i + 1} x`, `${i}`, ''])))));
+});
+
+test("a stopped shell's output ends in the engine's own line, and nothing else counts as that (G3.469)", () => {
+  for (const tail of ['tick\n\n[killed]\n', 'tick\r\n\n[killed]\n', '[killed]\n', '\n[killed]']) assert.equal(isKilled(tail), true, JSON.stringify(tail));
+  for (const tail of ['', '\n', 'the job was [killed]\n', '[killed] by hand\n', '[killed]\ntick\n', 'tick\n\n[exited with code 0]\n', 'tick\n\n[exited with code 137]\n']) assert.equal(isKilled(tail), false, JSON.stringify(tail));
 });

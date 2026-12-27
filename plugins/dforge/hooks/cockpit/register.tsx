@@ -23,7 +23,7 @@ import type { IconSet } from './icons.mjs'
 import { kTokens, windowLabel, withoutControls } from './meter.mjs'
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows, titleRow } from './pages.mjs'
 import { APP, paint, paletteFor } from './palette.mjs'
-import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, partOf, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
+import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isKilled, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, partOf, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
 import type { LandsBy, GoodReport, Plan, Report, Stands } from './model.mjs'
 import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, committedArgs, committedFrom, fetchFrom, fetchHeadPaths, fetchWords, gitDirOf, ignoredIn, recordedFolder, repoFrom, statusFrom, trackFrom, unlandedFrom, unreadArgs } from './repo.mjs'
 import type { Fetch, FileStat, Track } from './repo.mjs'
@@ -2084,7 +2084,14 @@ async function showDue($: any): Promise<void> {
 
 /** The main turn's calls that run in the foreground now, by the call's id. */
 const openCalls = new Map<string, Work>()
-type Running = Work & { id: string; /** Whether a call of this conversation, or of its run, started it, and the agent that made it. */ isOwn: boolean; agentId: string | null }
+type Running = Work & {
+  id: string
+  /** Whether a call of this conversation, or of its run, started it, and the agent that made it. */
+  isOwn: boolean
+  agentId: string | null
+  /** The file that the engine writes its output to; null where nobody said. In memory alone. */
+  output: string | null
+}
 /** What runs in the background as far as it was heard, by the engine's id for it: from the call that started it, else from the main turn's end that first listed it. */
 const atWork = new Map<string, Running>()
 /** The work the last main turn left running in the background, agents included, by the engine's id: until its end is heard, or the next main turn's first request. */
@@ -2109,6 +2116,11 @@ let newReport: string | null = null
 let restsUntil = 0
 /** How long after its command was stopped an agent may take to work again. */
 const WOKEN_MS = 5000
+/** How long an output must rest before its end is read, and how much of it. */
+const RESTED_MS = 2000
+const TAIL_BYTES = 64
+/** How long the output of each command in the background was as its end was last read, by the task's id. */
+const tailsRead = new Map<string, number>()
 /** How the engine's notification row says a task ended. */
 const ENDED = ['completed', 'failed', 'killed']
 // A person is at this session, in a terminal or on the desktop.
@@ -2162,7 +2174,7 @@ async function heardRun<T extends object>($: any, kind: string, e: ToolRun, run:
   const call = e.tool_use_id ?? ''
   if (e.agentId === undefined) openCalls.set(call, { kind, name: nameOfCall, since })
   try {
-    const ran: { result?: { backgroundTaskId?: unknown; taskId?: unknown }; context?: string[] } & T = await run()
+    const ran: { result?: { backgroundTaskId?: unknown; taskId?: unknown; backgroundOutputPath?: unknown }; context?: string[] } & T = await run()
     const id = kind === 'monitor' ? ran.result?.taskId : ran.result?.backgroundTaskId
     if (typeof id !== 'string') return ran
     // Inside the call: once the judge has answered, its command's end would wake it and the session again.
@@ -2170,7 +2182,8 @@ async function heardRun<T extends object>($: any, kind: string, e: ToolRun, run:
       acted($, 'judgeReads')
       return { ...ran, context: [...(ran.context ?? []), JUDGE_STOPPED] }
     }
-    atWork.set(id, { id, kind, name: nameOfCall, since, isOwn: true, agentId: e.agentId ?? null })
+    const output = ran.result?.backgroundOutputPath
+    atWork.set(id, { id, kind, name: nameOfCall, since, isOwn: true, agentId: e.agentId ?? null, output: typeof output === 'string' ? output : null })
     return ran
   } finally {
     openCalls.delete(call)
@@ -2187,6 +2200,49 @@ async function stopTask($: any, id: string): Promise<boolean> {
   // It ends with no row.
   if (isStopped) atWork.delete(id)
   return isStopped
+}
+
+/** A background task ended: it leaves what the session waits for. `startsTurn`: a turn of the session's may come of it. */
+function taskEnded($: any, id: string, startsTurn = true): void {
+  atWork.delete(id)
+  if (ending !== null && staying.has(id)) ending = { ...ending, mayWake: false }
+  if (![...left, ...watches].some(one => one.id === id)) return
+  left = left.filter(one => one.id !== id)
+  watches = watches.filter(one => one.id !== id)
+  // An ending waits for nothing more: the run goes on now, whether a turn comes of it or not. So does one that no turn comes to.
+  if (left.length === 0 && ended?.reason === 'answer' && (ended.isWhole || !startsTurn)) {
+    ended = { ...ended, dueAt: 0 }
+    wake($)
+  }
+  later($, async () => {
+    await showWaiting($)
+    await showLive($).catch(() => undefined)
+    if (doing.status === 'idle') await showDue($)
+  })
+}
+
+/**
+ * Between two turns: takes out each command that was stopped from the tasks
+ * dialog. The engine tells no mod of that and starts no turn, but its output
+ * ends in a line that says so. An output is read once it rests, and again only
+ * when it is another length.
+ */
+async function dropKilled($: any): Promise<void> {
+  if (isTurnLive) return
+  const work = new Map([...left, ...atWork.values()].map(one => [one.id, one] as const))
+  for (const id of tailsRead.keys()) if (!work.has(id)) tailsRead.delete(id)
+  const now = await $.clock.now()
+  await Promise.all(
+    [...work.values()].map(async ({ id, output }) => {
+      if (output === null) return
+      const file = await $.fs.stat(output).catch(() => null)
+      if (file === null || file.size === tailsRead.get(id) || now - file.mtimeMs < RESTED_MS) return
+      const tail = await $.fs.read(output, { offset: Math.max(0, file.size - TAIL_BYTES), length: TAIL_BYTES }).catch(() => null)
+      if (tail === null) return
+      tailsRead.set(id, file.size)
+      if (isKilled(tail)) taskEnded($, id, false)
+    }),
+  )
 }
 
 /** A background task's name; the engine describes a command with no description by the command itself. */
@@ -2383,6 +2439,7 @@ function lookIn($: any, ms: number): void {
 async function keepCache($: any): Promise<void> {
   if (!isInteractive || isTurnLive) return
   await dropEnded($).catch(() => undefined)
+  await dropKilled($).catch(() => undefined)
   const agents = agentTotals(await agentsNow($)).running.map(one => ({ kind: 'agent', name: one.type, since: one.startedAt }))
   const work: Work[] = [...agents, ...otherWork()]
   const { hasSkill, askedAt, isTold } = await awayNow($)
@@ -2654,6 +2711,7 @@ async function readRuns($: any, at: string): Promise<{ run: CockpitRun | null; a
 async function tick($: any): Promise<void> {
   // The file of a run that is on here is looked after each second, drawn or not.
   if (held !== null && isRunOn) await runsKeptAt($, held.root).catch(() => undefined)
+  await dropKilled($).catch(() => undefined)
   const isUp = await isShown($)
   if (!isUp) {
     wasPlaced = false
@@ -4238,7 +4296,9 @@ function follow($: any, at: string, owner: string, plan: string, stop: CockpitRu
 /** Has the host hold what only this process knows of the run it follows, as it stands. */
 async function keepKnown($: any): Promise<void> {
   if (held === null) return
-  const known: CockpitKnown = { root: held.root, owner: held.owner, ended: endHeard ?? ended, left, retryAt, hasOwnerTyped, isRunsTurn, files: [...runFiles.files], isTakenUp }
+  // Where a command writes is kept by nobody else.
+  const work = left.map(({ output: _, ...one }) => one)
+  const known: CockpitKnown = { root: held.root, owner: held.owner, ended: endHeard ?? ended, left: work, retryAt, hasOwnerTyped, isRunsTurn, files: [...runFiles.files], isTakenUp }
   if (!same(await read($, knownAtom), known)) await update($, knownAtom, () => known)
 }
 
@@ -4287,7 +4347,8 @@ async function followAgain($: any, tries = 3): Promise<void> {
   isRunsTurn = doing.status !== 'idle' && (isLive(run) || (isKnown && known!.isRunsTurn) || landingTurn() !== null)
   idleSince = now
   if (isKnown) {
-    ;({ left, hasOwnerTyped, isTakenUp } = known!)
+    ;({ hasOwnerTyped, isTakenUp } = known!)
+    left = known!.left.map(one => ({ ...one, output: null }))
     // The last turn of a finished run has been judged.
     ended = run.state === 'finished' ? null : known!.ended
     for (const path of known!.files) runFiles.files.add(path)
@@ -10211,8 +10272,8 @@ export const register: Register = on => {
     const running = (e.background_tasks ?? []).filter(one => !ENDED.includes(one.status))
     for (const id of staying) if (!running.some(one => one.id === id)) staying.delete(id)
     const tasks = running.filter(one => !isWatch(one)).map((one): Running => {
-      const { since, isOwn, agentId } = atWork.get(one.id) ?? { since: now, isOwn: false, agentId: null }
-      return { id: one.id, kind: one.type, name: taskName(one), since, isOwn, agentId }
+      const { since, isOwn, agentId, output } = atWork.get(one.id) ?? { since: now, isOwn: false, agentId: null, output: null }
+      return { id: one.id, kind: one.type, name: taskName(one), since, isOwn, agentId, output }
     })
     atWork.clear()
     for (const one of tasks) atWork.set(one.id, one)
@@ -10256,23 +10317,7 @@ export const register: Register = on => {
   // The engine's row of a task that ended: it leaves what the session waits for. Between turns, the due row may come with it.
   on('ui.render', { component: 'UserMessage', plugin: '*' }, async ($, e, next) => {
     const task = (e.props as { task?: { id?: string; status?: string } }).task
-    const hasEnded = task?.id !== undefined && ENDED.includes(task.status ?? '')
-    if (hasEnded) atWork.delete(task.id!)
-    if (hasEnded && ending !== null && staying.has(task.id!)) ending = { ...ending, mayWake: false }
-    if (hasEnded && [...left, ...watches].some(one => one.id === task.id)) {
-      left = left.filter(one => one.id !== task.id)
-      watches = watches.filter(one => one.id !== task.id)
-      // An ending waits for nothing more: the run goes on now, whether a turn comes of it or not.
-      if (left.length === 0 && ended?.isWhole === true && ended.reason === 'answer') {
-        ended = { ...ended, dueAt: 0 }
-        wake($)
-      }
-      later($, async () => {
-        await showWaiting($)
-        await showLive($).catch(() => undefined)
-        if (doing.status === 'idle') await showDue($)
-      })
-    }
+    if (task?.id !== undefined && ENDED.includes(task.status ?? '')) taskEnded($, task.id)
     return next(e)
   })
 

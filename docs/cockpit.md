@@ -92,7 +92,8 @@ They work with their section folded too. On the card only the key of its own but
 | Repo | The branch and how far it stands from its upstream, the checkout's folder with `[ Copy ]` for its whole path, the changes, and when the last fetch was. In the main checkout also the [landed worktrees to remove](worktrees.md#removing-a-worktree) and the `dforge/` branches that have not landed. It is read in a trusted workspace only. |
 
 - **What the session waits for** shows with every section folded: Shells then names the command that
-  has run longest. So Shells cannot be hidden.
+  has run longest. So Shells cannot be hidden. One that you stop from the tasks dialog
+  leaves within five seconds, and an auto run that waited for it goes on.
 - **Colours.** The bar of a usage limit or of the context is green, yellow from 50%, orange from 75%
   and red from 90%, with ▲ before the figure. Every state has its own sign or word as well.
 - **The header** names the version of dforge that is loaded. After an update the new one shows once
