@@ -6322,15 +6322,18 @@ async function landingHome($: any, { at, path, mainRoot }: BuiltAt, plan: Plan |
   return isOwnBranch && trees.length > 0 && out.length === 0 ? at : mainRoot
 }
 
-/** The copy of a plan built at `at` that stands where it lands, or, with none there, in whichever other worktree it was written; null for none. `old`: a checkout whose copy is from before the build, and says nothing of it. */
-async function copyThere($: any, place: BuiltAt, plan: Plan, old: string | null = null): Promise<Plan | null> {
+/** The copy of a plan built at `at` that stands where it lands, or, with none there, in whichever other worktree it was written; null for none. A copy from before the build, which Git brings into any checkout made since, says nothing of it and is passed over. */
+async function copyThere($: any, place: BuiltAt, plan: Plan): Promise<Plan | null> {
   const home = await landingHome($, place, plan, LIST_MS)
   if (folderKey(home) === folderKey(place.at)) return null
-  const isOld = (folder: string) => old !== null && folderKey(folder) === folderKey(old)
-  const copy = isOld(home) ? null : await planText($, `${home}/${place.path}`)
+  const told = async (folder: string) => {
+    const copy = await planText($, `${folder}/${place.path}`)
+    return (copy?.landed ?? copy?.worktree ?? copy?.branch ?? copy?.from ?? null) === null ? null : copy
+  }
+  const copy = await told(home)
   if (copy !== null || plan.worktree === null) return copy
   for (const { folder, isPrunable } of await treesOf($, place.mainRoot, LIST_MS)) {
-    const other = isPrunable || isOld(folder) || folderKey(folder) === folderKey(place.at) ? null : await planText($, `${slash(folder)}/${place.path}`)
+    const other = isPrunable || folderKey(folder) === folderKey(place.at) ? null : await told(slash(folder))
     if (other !== null) return other
   }
   return null
@@ -6607,7 +6610,7 @@ async function liveOf($: any, here: string, path: string, { at = null, worktree 
     const folder = main.plan.branch !== null || main.plan.from !== null ? null : (at ?? (worktree === null ? null : worktreeFolder({ worktree }, here)))
     const live = folder === null || folderKey(folder) === folderKey(here) ? null : await foundAt($, folder, path)
     if (live === null || live.plan.from === null) return own
-    const copy = await copyThere($, { at: folder!, path, mainRoot: here }, live.plan, here)
+    const copy = await copyThere($, { at: folder!, path, mainRoot: here }, live.plan)
     return copy === null ? live : copy.landed !== null ? { ...live, plan: copy } : withMain(copy, live)
   }
   return withMain(main.plan, (await foundAt($, worktreeFolder({ worktree: main.plan.worktree }, here), path)) ?? { ...own, report: null })

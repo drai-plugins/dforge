@@ -31,12 +31,12 @@ dforge:planning's parts.md`. No session in a worktree writes to the main checkou
 A part that needs what an earlier one teaches is planned once that one is built. A
 part starts only once every part it `Depends on` has its report, whatever the
 dependency is for. Its report is its `verify.md` in its live folder: the worktree its
-`**Worktree:**` line names, else where it was planned. One that landed in another
-base than yours does not count.
+`**Worktree:**` line names, else where it was planned. Landed in another
+base it counts only if your branch has it.
 
 ## Stacked parts
 
-Whether a part is stacked is decided when its branch is made, never at planning.
+A part is stacked when its branch is made, never at planning.
 work-folder.md's "Its branch" and worktree.md's "Make it" step 1 make it from its
 parent's `dforge/…` branch when the parent has a report and no `**Landed:**` line,
 and write `**Stacked on:** dforge/<piece>; lands after it, into its parent's base;
@@ -45,16 +45,16 @@ the base branch, with no such line, when the parent has landed. `<base>` is the
 branch the first part was made from (`**From:**`).
 
 While its parent has not landed, a stacked part merges the parent's branch, never
-`<base>`. Once the parent has landed, the part's first step, before
+`<base>`. Once the parent has landed there, the part's first step, before
 Verify and any merge of `<base>`, drops the parent's commits:
 `git -C <worktree> rebase --onto <base> <the commit the parent's **Landed:**
 line names after "from">`. Then write its `**From:**` line anew: `<base>`
-and its commit. Never after a merge of `<base>`. Whether the
+and its commit. Never after a merge of `<base>`, nor when the parent landed elsewhere. Whether the
 parent has landed is read where it was planned: a worktree's copy does not say.
 
 ## Before its Verify
 
-A stacked part whose parent has landed drops its commits first ("Stacked parts").
+A stacked part first drops its parent's commits ("Stacked parts").
 Then it merges `<base>` in: `git fetch` and `origin/<base>` where
 the remote has it, else the local one. On a conflict, `git merge --abort`, then stop
 and name the files. The review diffs against `<base>` (`git diff

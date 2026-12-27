@@ -1212,6 +1212,22 @@ test("run: a part whose parent has landed in another branch than its own waits, 
   expect(record(w)?.plan).toBe(PIECE_PLAN)
 })
 
+test("run: a part whose own branch has the commit of its parent, which its base lacks, does not wait (C3.467)", async ($, on) => {
+  const LIST = `${WORK}/2026-12-01-0900-remote/design.md`
+  const FIRST = `${WORK}/2026-12-01-0901-kernels`
+  const roadmap = `# Remote\n\n**Status:** partly planned — 2 of 2 parts\n\n## Asked\n\n1. a\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n| 1 Kernels | 1 | a | - | \`${FIRST}\` |\n| 2 Terminal | 1 | b | 1 | \`${WORK}/${PIECE}\` |\n`
+  const part = STUDIO(UNMARKED).replace('**Approved:**', `**Design:** ${LIST} · part 2 of 2\n**Branch:** dforge/terminal\n**From:** feat/y at abc1234\n**Approved:**`)
+  const first = OTHER('Kernels').replace('**Approved:** 2026-12-01', '**Approved:** 2026-12-01\n**From:** feat/x at abc1234\n**Landed:** 2026-12-02 def5678, from aaa1111')
+  const w = await runSession($, on, { detect: detect({ branch: 'dforge/terminal' }), files: { [PIECE_PLAN]: part, [LIST]: roadmap, [`${FIRST}/plan.md`]: first, [`${FIRST}/verify.md`]: REPORT_TEXT } })
+  const holds = new Set<string>()
+  w.onProc = argv => (argv.includes('--is-ancestor') ? { exitCode: holds.has(argv.at(-1)!) ? 0 : 1, stdout: '', stderr: '' } : undefined)
+  expect(await answered($, `run ${PIECE_PLAN}`)).toContain('Part "1 Kernels" has landed in feat/x, which this one is not built on')
+  holds.add('refs/heads/dforge/terminal')
+  await runsBy($, w, PIECE_PLAN)
+  await w.clock.advance(SETTLE)
+  expect(record(w)?.plan).toBe(PIECE_PLAN)
+})
+
 test("run: a part does not start behind one whose request went to another branch than its base, but does behind one that it is stacked on (C3.467, E3.468)", async ($, on) => {
   const LIST = `${WORK}/2026-12-01-0900-remote/design.md`
   const FIRST = `${WORK}/2026-12-01-0901-kernels`

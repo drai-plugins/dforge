@@ -1359,8 +1359,17 @@ for (const [name, line, onRemote, root] of [
 for (const [name, branch, root] of [["it lands in the owner's worktree", 'feat/x', FEAT], ['with its base out nowhere it is refused', 'fix/tax', '/repo']] as [string, string, string][]) test(`worktrees: an older copy in the main checkout does not hide where a plan is built: ${name} (E3.464)`, async ($, on) => {
   const { w, pane } = await landingFeat($, on, '/repo', branch)
   put(w, D1, UNMARKED, NOW + 1)
+  // A worktree of another piece, made from there since, has the older copy too, and git names it first.
+  const OTHERS = '/repo/.claude/worktrees/prices'
+  put(w, `${OTHERS}/${D1}`, UNMARKED, NOW + 1)
+  const trees = w.onProc
+  w.onProc = (argv, ...rest) => {
+    const ran: any = trees?.(argv, ...rest)
+    return argv.slice(-3).join(' ') === 'worktree list --porcelain' && ran ? { ...ran, stdout: ran.stdout.replace('worktree /feat', `worktree ${OTHERS}\nHEAD ${'c'.repeat(40)}\nbranch refs/heads/dforge/prices\n\nworktree /feat`) } : ran
+  }
   put(w, SECOND, ON('main', BUILT_OTHER), NOW + 9000)
-  await w.clock.advance(2 * READ_AGAIN)
+  // Past the half minute that Git's list of the worktrees is kept.
+  await w.clock.advance(8 * READ_AGAIN)
   delete w.files[`/repo/${SECOND}`]
   expect(landingRecord(w).worktree).toBe(BUILT_IN)
   await pressKey(pane, w, `land-merge-${CSV_PIECE}`)
