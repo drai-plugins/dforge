@@ -628,8 +628,8 @@ function toy() {
   fs.mkdirSync(path.join(dir, 'data'));
   return { dir, data: path.join(dir, 'data'), plan: path.join(folder, 'plan.md'), folder };
 }
-function hook(t, event, payload) {
-  const out = spawnSync(process.execPath, [path.join(CODEX, 'hook.mjs'), event], { input: JSON.stringify(payload), env: { ...process.env, PLUGIN_DATA: t.data }, encoding: 'utf8', timeout: 20000 });
+function hook(t, event, payload, options = []) {
+  const out = spawnSync(process.execPath, [...options, path.join(CODEX, 'hook.mjs'), event], { input: JSON.stringify(payload), env: { ...process.env, PLUGIN_DATA: t.data }, encoding: 'utf8', timeout: 20000 });
   assert.equal(out.status, 0, out.stderr);
   return out.stdout === '' ? null : JSON.parse(out.stdout);
 }
@@ -751,7 +751,7 @@ function holds(toyDir, id = 'S1') {
   fs.writeFileSync(sessionFile(toyDir, id), JSON.stringify(bound({ session: id, plan, note, report, transcript: 'r.jsonl', counted: 3, done: 1 })));
 }
 const event = (toyDir, id, over) => ({ session_id: id, turn_id: 'T1', transcript_path: 'r.jsonl', cwd: toyDir.dir, ...over });
-const ends = (toyDir, id = 'S1') => hook(toyDir, 'Stop', event(toyDir, id, { hook_event_name: 'Stop', last_assistant_message: 'Phase 2 is under way.' }));
+const ends = (toyDir, id = 'S1', options = []) => hook(toyDir, 'Stop', event(toyDir, id, { hook_event_name: 'Stop', last_assistant_message: 'Phase 2 is under way.' }), options);
 const writes = (toyDir, prompt, id = 'S1') => ctx(hook(toyDir, 'UserPromptSubmit', event(toyDir, id, { hook_event_name: 'UserPromptSubmit', prompt })));
 const startsRun = (toyDir, id) => writes(toyDir, `Auto run ${toyDir.plan} (dforge:handoff).`, id);
 const recordOf = (toyDir, id) => JSON.parse(fs.readFileSync(sessionFile(toyDir, id), 'utf8'));
@@ -869,8 +869,23 @@ test('hook.mjs: a plan that another program has for itself for a moment is read 
   const toyDir = toy();
   t.after(() => fs.rmSync(toyDir.dir, { recursive: true, force: true }));
   holds(toyDir);
-  const { isOver } = await locks(toyDir.plan, 400);
-  assert.match(ends(toyDir)?.reason ?? '', /2 phases left/);
+  // The hook's first refused read of the plan leaves a file, and the lock goes at that sign, not after a fixed time: a slow machine held it past the hook's last try.
+  const [refused, notes] = ['refused', 'notes.cjs'].map(name => path.join(toyDir.dir, name));
+  fs.writeFileSync(notes, `const fs = require('node:fs'); const read = fs.readFileSync;
+    const isPlan = file => typeof file === 'string' && require('node:path').resolve(file) === ${JSON.stringify(path.resolve(toyDir.plan))};
+    fs.readFileSync = (file, ...rest) => {
+      try { return read(file, ...rest); } catch (error) { if (isPlan(file)) fs.writeFileSync(${JSON.stringify(refused)}, error.code); throw error; }
+    };
+    require('node:module').syncBuiltinESMExports();`);
+  // 0x10000000 is libuv's UV_FS_O_EXLOCK: nobody else may open the file. It lets go after ten seconds in any case.
+  const holds10s = `const fs = require('node:fs'); const [file, sign] = process.argv.slice(1);
+    const open = fs.openSync(file, fs.constants.O_RDWR | 0x10000000); console.log('locked');
+    for (let i = 0; i < 1000 && !fs.existsSync(sign); i += 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    fs.closeSync(open);`;
+  const { isOver } = await holder(process.execPath, ['-e', holds10s, toyDir.plan, refused]);
+  const reason = ends(toyDir, 'S1', ['--require', notes])?.reason ?? '';
+  assert.ok(fs.existsSync(refused), `the hook was never refused the plan; its log: ${runsLog(toyDir) || 'empty'}`);
+  assert.match(reason, /2 phases left/, `the hook said "${reason}"; its log: ${runsLog(toyDir) || 'empty'}`);
   await isOver;
 });
 
