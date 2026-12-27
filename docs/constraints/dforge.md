@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 644 numbers, and whoever adds or
+  test means the line here. This list holds 645 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -370,6 +370,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **E3.390** [middle] A branch that its plan's line keeps can be landed later without typing: its row offers Merge and Pull request. — test `landing: a branch that its own line keeps can be merged or go out as a pull request from its row (E3.390)` and `the buttons a landing has`
 - **E3.400** [middle] The report of a branch that is kept is held to the same form as one that lands, and its session is told as it writes: a Merge pressed later is not held up by words that nobody can explain any more. — test `a pass lets a branch land with counts behind it that say all passed; what says more is told as the report is written` and `check: a report that names no commit, for a plan that lands`
 - **E3.456** [high] A plan written and built in a worktree of the owner's, of which the main checkout has no copy, is offered its landing in the pane like any other. — test `worktrees: a plan written and built in a worktree of the owner's, which the main checkout has no copy of, is landed by a press too (E3.456)`
+- **E3.457** [middle] The landing row of a plan that stands in a worktree of the owner's alone follows that plan there, as when its pull request opens, and its press names it there. — test `landing: the row of a plan that stands in a worktree of the owner's alone follows it there, and its press names it there (E3.457)`
 
 ## Review
 

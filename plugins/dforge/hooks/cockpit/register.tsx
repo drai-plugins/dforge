@@ -6379,17 +6379,21 @@ function withMain(main: Plan, { plan, report, items }: Live): Live {
 }
 
 /** A plan of this main checkout as it lies on the disk, a worktree's with its live copy; null when it is not there. */
-async function liveOf($: any, here: string, path: string): Promise<Live | null> {
+async function liveOf($: any, here: string, path: string, at: string | null = null): Promise<Live | null> {
   const { folder } = placeOf(path)
   const listing = listed.get(folder) ?? (await listFolder($, here, folder).catch(() => null))
   const main = listing === null ? undefined : (await plansIn($, here, [listing])).found.find(one => one.path === path)
-  if (main === undefined) return null
+  if (main === undefined) return at === null ? null : foundAt($, at, path)
   const own = { plan: main.plan, report: main.report, items: main.items ?? [] }
   if (main.plan.worktree === null || main.plan.landed !== null) return own
-  const at = worktreeFolder({ worktree: main.plan.worktree }, here)
-  const there = await listFolder($, at, folder).catch(() => null)
+  return withMain(main.plan, (await foundAt($, worktreeFolder({ worktree: main.plan.worktree }, here), path)) ?? { ...own, report: null })
+}
+
+/** The plan at `path` with its report as the checkout at `at` has them; null for none. */
+async function foundAt($: any, at: string, path: string): Promise<Live | null> {
+  const there = await listFolder($, at, placeOf(path).folder).catch(() => null)
   const live = there === null ? undefined : (await plansIn($, at, [there])).found.find(one => one.path === path)
-  return withMain(main.plan, live === undefined ? { ...own, report: null } : { plan: live.plan, report: live.report, items: live.items ?? [] })
+  return live === undefined ? null : { plan: live.plan, report: live.report, items: live.items ?? [] }
 }
 
 /** The files as last read, by their path, each while its time holds. */
@@ -6428,7 +6432,7 @@ async function readLandings($: any, everyMs = 0): Promise<void> {
       await $.fs.remove(file).catch(() => undefined)
       continue
     }
-    const live = await liveOf($, here, record.path).catch(() => null)
+    const live = await liveOf($, here, record.path, record.at ?? null).catch(() => null)
     const seen = (one: Landing) => (live === null ? one : seenNow(one, live.plan, live.report, live.items, now))
     records.push(seen(record) === record ? record : ((await changeLanding($, file, one => (one === null ? undefined : seen(one))).catch(() => null)) ?? record))
   }
@@ -6613,14 +6617,19 @@ async function pressLand($: any, label: string, piece?: string): Promise<void> {
 async function pressOther($: any, landing: 'merge' | 'pr' | 'pr-merged', piece: string): Promise<void> {
   const mainRoot = await mainAt($, await currentRoot($))
   const record = await readLanding($, await landingFile($, mainRoot, piece)).catch(() => null)
-  const why = record === null ? whyNot(null) : await (record.worktree ? landWorktrees($, mainRoot, record.worktree, record.path, landing) : landHere($, mainRoot, record.path, record.branch ?? null, landing)).catch(whyNot)
+  // One of a worktree of the owner's has no Worktree line: its file says the folder.
+  const own = record?.at && !record.worktree && (await $.fs.exists(`${record.at}/${record.path}`).catch(() => false)) ? record.at : null
+  const folder = record?.worktree ? worktreeFolder({ worktree: record.worktree }, mainRoot) : own
+  const why = record === null ? whyNot(null) : await (folder !== null ? landWorktrees($, mainRoot, folder, record.path, landing) : landHere($, mainRoot, record.path, record.branch ?? null, landing)).catch(whyNot)
   await update($, landingsAtom, list => list.map(one => (one.piece === piece ? { ...one, refusal: why } : one)))
 }
 
+/** The folder of a plan that stands in a worktree of the owner's alone, whose Worktree line nobody wrote: from the main checkout only its file can say it. */
+const ownPlace = (plan: Plan, at: string, mainRoot: string): { at?: string } => (plan.worktree === null && folderKey(at) !== folderKey(mainRoot) ? { at: slash(at) } : {})
+
 /** Lands a plan that a worktree built, from the main checkout. */
-async function landWorktrees($: any, mainRoot: string, worktree: string, path: string, landing: 'merge' | 'pr' | 'pr-merged'): Promise<string | null> {
-  const folder = worktreeFolder({ worktree }, mainRoot)
-  const plan = await planText($, `${mainRoot}/${path}`)
+async function landWorktrees($: any, mainRoot: string, folder: string, path: string, landing: 'merge' | 'pr' | 'pr-merged'): Promise<string | null> {
+  const plan = (await planText($, `${mainRoot}/${path}`)) ?? (await planText($, `${folder}/${path}`))
   const why = (await refusedFor(path, () => leaveRefusal($, mainRoot))) ?? (await refusedFor(path, () => closeRefusal($, mainRoot, plan))) ?? (await mergeRefusal($, mainRoot, path)) ?? (await moreRefusal($, mainRoot, folder, path))
   return why ?? sendClose($, landingPrompt(`${folder}/${path}`, landing))
 }
@@ -6645,6 +6654,8 @@ async function landShown($: any, path: string, plan: Plan, landing: 'merge' | 'p
   const why = (await refusedFor(path, () => leaveRefusal($, here))) ?? (await refusedFor(path, () => closeRefusal($, mainRoot, plan))) ?? (await mergeRefusal($, mainRoot, path)) ?? (await moreRefusal($, mainRoot, folder, path))
   if (why !== null) return why
   if (isInside) {
+    const place = ownPlace(plan, folder, mainRoot)
+    await changeLanding($, await landingFile($, mainRoot, pieceName(path)), one => (one === null ? undefined : { ...one, ...place })).catch(() => null)
     const left = await leaveWorktree($, mainRoot)
     if (left !== null) return left
     void readRepo($, true).catch(() => undefined)
@@ -7144,7 +7155,7 @@ async function landAfter($: any, at: string, run: CockpitRun, end: typeof runEnd
   const file = await landingFile($, place.mainRoot, pieceName(run.plan))
   const now = await $.clock.now()
   const theirs = theirFiles(run)
-  const record = await changeLanding($, file, one => (one === null ? undefined : { ...seenNow(one, plan, report, items, now), ...(theirs.length === 0 ? {} : { theirs }) }))
+  const record = await changeLanding($, file, one => (one === null ? undefined : { ...seenNow(one, plan, report, items, now), ...ownPlace(plan, at, place.mainRoot), ...(theirs.length === 0 ? {} : { theirs }) }))
   const isOpen = plan.landed === null && plan.closed === null && plan.pullRequest === null
   if (end.isTheirs || !isOpen) return NOTHING_AFTER
   if (!isToLand(plan)) {

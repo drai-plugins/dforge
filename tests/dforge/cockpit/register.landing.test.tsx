@@ -17,7 +17,7 @@ import {
   HEADED, GREEN, BRING_UP, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, OLD_RUN, LANDING_VIEW, branchIs, clock, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE,
   TO_MEND, KEPT_SAID, MERGED_SAID, PHONE, reportsThere, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS, IN_TREE, gitKeeps, KEPT_IMPORT, listRows,
   defers, pickItem, PLAN_THEM, STAND_IN, NOT_ALONE, IN_TREE_PROMPT, setOptions, setRuns, setPicked, DEAD, world, LANDINGS, LAND, BUILT_IN, NO_STEP, compacts, runsFileOf, SHELL,
-  GATE, taskEnds, wokenTurn, runsBy,
+  GATE, taskEnds, wokenTurn, runsBy, linked,
 } from './register.fixture'
 
 
@@ -329,6 +329,24 @@ test("landing: a kept plan's row stands beside the next one's, on another branch
   await pressKey(pane, w, `run-dismiss-${CSV_PIECE}`)
   expect(await hasKeptRow(pane)).toBe(false)
   expect(landingRecord(w).landing.isDismissed).toBe(true)
+})
+
+test("landing: the row of a plan that stands in a worktree of the owner's alone follows it there, and its press names it there (E3.457)", async ($, on) => {
+  const { w, pane } = await landsHere($, on, {})
+  placedAt(w, '/repo')
+  linked(w, WORKTREE)
+  for (const dir of ['', '/docs', '/docs/dforge', `/${FOLDER}`]) w.dirs.add(`${WORKTREE}${dir}`)
+  put(w, `${WORKTREE}/${D1}`, LANDS('pull request'))
+  put(w, `${WORKTREE}/${REPORT}`, FINISHED_REPORT)
+  putLanding(w, { at: WORKTREE, landsBy: 'pull request', landing: { state: 'not landed', why: 'one commit of main would go along', at: NOW } })
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, `land-pr-${CSV_PIECE}`)
+  expect(prompts(w)).toEqual([LAND('pull request, before the push')])
+  put(w, `${WORKTREE}/${D1}`, PR_OPEN(LANDS('pull request')), NOW + 5)
+  await turn($, w, 'The pull request is open.')
+  await w.clock.advance(READ_AGAIN)
+  expect(landingRecord(w).landing.state).toBe('pull request')
+  expect(await cardText(pane, 'plans')).toContain(`🔀 ${CSV} · pull request open`)
 })
 
 test("landing: a press on another plan's row says so in that row alone, and a press on any other meanwhile does nothing (G3.46)", async ($, on) => {

@@ -16,7 +16,7 @@ import {
   oldRunSession, settles, runsOf, SPELLED, LIVE_THERE, claims, next, changes, starts, stopsWith, uncommitted, commits, presses, notes, without, asks,
   WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, WT_COPY, placedAt, LAND, MERGE_CLAIM, THEIRS, cardText, claimOf, closes,
   landing, pressKey, BUILT_OTHER, CHILD, RM_PIECE, RM_FOLDER, RM_BRANCH, RM_ASIDE, gits, gitSays, looseIn, removable, REMOVED, LANDED, PORCELAIN, told, lands, set_builtNo,
-  setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy,
+  setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding,
 } from './register.fixture'
 
 
@@ -1170,12 +1170,15 @@ test('worktrees: Merge in the worktree leaves it first, by ExitWorktree or after
 
 test("worktrees: a plan written and built in a worktree of the owner's, which the main checkout has no copy of, is landed by a press too (E3.456)", async ($, on) => {
   const { w, pane } = await landing($, on, WORKTREE)
+  putLanding(w)
   delete w.files[`/repo/${D1}`]
   put(w, `${WORKTREE}/${D1}`, WT_MAIN().replace(/\*\*Worktree:.*\n/, '**From:** main at abc1234\n**Lands by:** pull request\n'), NOW + 5000)
   await w.clock.advance(READ_AGAIN)
   expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
   await pressKey(pane, w, 'land-pr')
   expect([w.sessionRoot, prompts(w)]).toEqual(['/repo', [LAND('pull request, before the push')]])
+  // From the main checkout its file alone says where it stands (E3.457).
+  expect(landingRecord(w).at).toBe(WORKTREE)
 })
 
 test('worktrees: Merge in a worktree this session entered leaves it by ExitWorktree alone', async ($, on) => {

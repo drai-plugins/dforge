@@ -26,7 +26,7 @@ export function landingFrom(kept) {
     const record = typeof kept === 'string' ? JSON.parse(kept) : kept;
     if (!(isText(record.root) && isText(record.piece) && isText(record.path) && Array.isArray(record.approvals) && record.approvals.every(isApproval))) return null;
     const read = { ...record };
-    for (const name of ['branch', 'worktree', 'asks']) if (read[name] !== undefined && !isText(read[name])) read[name] = null;
+    for (const name of ['branch', 'worktree', 'at', 'asks']) if (read[name] !== undefined && !isText(read[name])) read[name] = null;
     if (read.landing !== undefined && !isLanding(read.landing)) read.landing = null;
     if (!Array.isArray(read.theirs) || !read.theirs.every(isGroup)) delete read.theirs;
     return read;
