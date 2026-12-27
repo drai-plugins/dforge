@@ -148,6 +148,9 @@ export function statusText(run: Run, choices: number, now: number, retryAt?: num
 export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; needsPlace?: boolean; canPush?: boolean; folder?: string | null; waitsFor?: readonly string[] }
 export function questionPlan(input: unknown): string | null
 export function checkQuestion(input: unknown, facts: QuestionFacts, denials?: number): { deny: string } | null
+/** The dialog with what the cockpit knows itself put right; null for one that is right, and for one that goes back. */
+export function mendQuestion<T>(input: T, facts: QuestionFacts): T | null
+export function mendedWords(input: unknown): string
 /** The plan whose place and landing a dialog's answers settle; null for Not now, a question without its answer and any other dialog. */
 export function placedPick(input: unknown, result: unknown): string | null
 export function countDenials(counts: Readonly<Record<string, number>>, path: string, isDenied: boolean): Record<string, number>

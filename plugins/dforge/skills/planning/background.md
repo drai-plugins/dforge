@@ -8,7 +8,7 @@ answer to `Where` starts one: an owner who typed "in the background" is asked it
 with `Background` first.
 
 In the dialog `Background` has the description that the cockpit's line under
-dforge:planning gives, word for word: any other is sent back.
+dforge:planning gives, word for word.
 
 1. **A part waits for its parents.** A design's part starts only when every part it
    `Depends on` has its report. Its report is its `verify.md` in its live folder:

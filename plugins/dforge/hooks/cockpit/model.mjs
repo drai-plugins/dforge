@@ -1187,6 +1187,13 @@ export function partOf(text) {
   return { design, ids: ids.split(/\W+/).filter(one => one !== '' && one !== 'and') };
 }
 
+// The folder that a cell of a roadmap names: its path, or its name alone, which begins with its date; null for none.
+function folderIn(cell) {
+  const path = /docs\/dforge\/work\/[\w.-]*\w/.exec(cell)?.[0];
+  const name = path === undefined ? /(?<![\w./-])\d{4}-\d\d-\d\d-[\w.-]*\w/.exec(cell)?.[0] : undefined;
+  return path ?? (name === undefined ? null : `docs/dforge/work/${name}`);
+}
+
 // The parts of a design's roadmap, each by its number or label, what it needs, and whether it still has to be planned; null for a table that does not say it.
 function partsIn(rows) {
   const body = section(rows, 'Roadmap') ?? [];
@@ -1206,7 +1213,7 @@ function partsIn(rows) {
       id: (isEach || !MAYBE.test(label) ? PART.exec(label)?.[1] : null) ?? String(index + 1),
       isDropped,
       isLeft: isPlaceholder(plain(cells[folder])) && !isDropped,
-      folder: /docs\/dforge\/work\/[\w.-]*\w/.exec(cells[folder] ?? '')?.[0] ?? null,
+      folder: folderIn(cells[folder] ?? ''),
       needs: (cells[needs] ?? '').replace(/\([^()]*\)/g, ' ').split(/\W+/),
     };
   });

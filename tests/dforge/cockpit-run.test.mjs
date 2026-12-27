@@ -26,6 +26,7 @@ import {
   asideRuns,
   cannotBuild,
   checkQuestion,
+  mendQuestion,
   codexWords,
   countDenials,
   cannotRun,
@@ -983,6 +984,54 @@ test('place: a dialog that leaves out the landing, a place or a way to land goes
   const way = { ...NEEDS, blocker: 'Old work' };
   assert.equal(checkQuestion({ questions: [{ header: 'Where', question: `"Old work" is being built in this checkout. ${WHERE_Q}`, options: ['Background', 'New worktree', 'Not now'].map(label => placeOption(label)) }, landing()] }, way), null);
   assert.ok(back(placeAsk(PLACES4, landing()), way).includes('"Old work" is being built in this checkout.'));
+});
+
+// What the cockpit knows itself it puts right, so that the owner reads no refusal (D3.458).
+const said = asked => asked?.questions.map(one => one.options.map(option => option.label));
+const OFFERED = '"Old work" is being built in this checkout.';
+test('mend: a way to land, a place or an order that the model left out is put right, not sent back (D3.458)', () => {
+  const linked = { ...NEEDS, isLinked: true };
+  const asked = placeAsk(['This checkout (Recommended)', 'New branch', 'New worktree'], landing(['merge (Recommended)', 'keep']));
+  const mended = mendQuestion(asked, linked);
+  assert.deepEqual(said(mended), [['This checkout (Recommended)', 'New branch', 'New worktree'], ['merge (Recommended)', 'keep', 'pull request']]);
+  assert.equal(mended.questions[1].options[0].description, 'x', "the model's own words stay");
+  assert.match(mended.questions[1].options[2].description, /^Pushed, with a pull request/);
+  assert.equal(checkQuestion(mended, linked), null);
+  // Background in other words, places left out, one too many, a label in capitals, no remote.
+  const other = { questions: [{ header: 'Where', question: WHERE_Q, options: [placeOption('This checkout (Recommended)'), placeOption('Background', 'A session builds it.'), placeOption('Not now')] }, landing(['Keep (Recommended)', 'Merge', 'Pull request'])] };
+  const whole = mendQuestion(other, { ...NEEDS, canPush: false });
+  assert.deepEqual(said(whole), [['This checkout (Recommended)', 'Background', 'New branch', 'New worktree'], ['keep (Recommended)', 'merge']]);
+  assert.equal(whole.questions[0].options[1].description, BACKGROUND_WHY);
+  // A design's part, or another plan in the way: Background first, and alone recommended.
+  assert.deepEqual(said(mendQuestion(placeAsk(['This checkout (Recommended)', 'New branch', 'New worktree', 'Background'], landing()), { ...NEEDS, isPart: true }))[0], ['Background (Recommended)', 'This checkout', 'New branch', 'New worktree']);
+  const way = mendQuestion(placeAsk(PLACES4, landing()), { ...NEEDS, blocker: 'Old work' });
+  assert.deepEqual([said(way)[0], way.questions[0].question], [['Background (Recommended)', 'New worktree', 'Not now'], `${OFFERED} ${WHERE_Q}`]);
+  // Where alone, once the landing is settled.
+  assert.deepEqual(said(mendQuestion(whereAlone(['This checkout', 'New worktree']), FACTS)), [['This checkout', 'New worktree', 'Background']]);
+});
+
+test('mend: Auto run that cannot start is left out, and This session says why (D3.458)', () => {
+  const facts = { ...FACTS, waitsFor: ['1 Shapes'] };
+  const mended = mendQuestion(dialog({ labels: ['Auto run (Recommended)', 'This session', 'New session'], where: null }), facts);
+  assert.deepEqual(said(mended), [['This session', 'New session']]);
+  assert.match(mended.questions[0].options[0].description, /^x No Auto run: Part "1 Shapes" has no report yet/);
+  assert.equal(checkQuestion(mended, facts), null);
+});
+
+test('mend: a dialog that is right stays as it is, and what only the model or the owner can settle is sent back (D3.458)', () => {
+  assert.equal(mendQuestion(placeAsk(PLACES4, landing()), NEEDS), null);
+  assert.equal(mendQuestion({ questions: [{ header: 'Deploy', question: 'Ship?', options: [] }] }, NEEDS), null);
+  for (const [why, input, facts] of [
+    ['not approved', placeAsk(PLACES4, landing(['keep', 'merge'])), { ...NEEDS, approved: null }],
+    ['closed', placeAsk(PLACES4, landing(['keep', 'merge'])), { ...NEEDS, isClosed: true }],
+    ['a question left out', placeAsk(PLACES4), NEEDS],
+    ['Build ahead of Where', dialog({ where: null }), NEEDS],
+    ['a place nobody knows', placeAsk(['This checkout', 'In the cloud'], landing()), NEEDS],
+    ['a landing nobody knows', placeAsk(PLACES4, landing(['keep', 'squash'])), NEEDS],
+  ]) {
+    assert.equal(mendQuestion(input, facts), null, why);
+    assert.ok(checkQuestion(input, facts), why);
+  }
 });
 
 test('place: New branch is a place in this checkout: it moves no session and is read beside Build (D3.454)', () => {

@@ -21,7 +21,7 @@ import {
   buildsPhase, tooBig, compacts, clearedTo, uncommitted, NAMES_FILE, commits, HAND_SAID, TALK, TALK_NOTE, PRESS, attended, handRow, handButtons, presses,
   notes, noteTurn, LACKS, WHERE_LINE, without, asks, told, lands, set_stepNo, setOptions, optionsSet, setRuns, pickedOf, setSizes, cachedBy, buttonsOf, NO_STEP,
   listedHandoffs, pressKey, pickItem, MAIN_COPY, ROADMAP,
-  HALF_BUILT, ON_CI, PIECE_ROW, buildAsked, runsBy, norm,
+  HALF_BUILT, ON_CI, PIECE_ROW, buildAsked, runsBy, norm, shownOf,
 } from './register.fixture'
 
 
@@ -1154,8 +1154,9 @@ test('run: a part of a design is not started before those it depends on have the
   const w = await runSession($, on, { files: { [PIECE_PLAN]: part(UNMARKED), [LIST]: PARTS, [`${FIRST}/plan.md`]: first(`\n**Branch:** dforge/2026-12-01-0901-kernels\n**Worktree:** ${TREE}`) } })
   const WAITS = 'Part "1 Kernels" has no report yet, and this one depends on it.'
   expect(await answered($, `run ${PIECE_PLAN}`)).toContain(WAITS)
-  const sent = await sends($, w, [buildAsked(PIECE_PLAN)])
-  expect(sent.deny).toContain(`Auto run cannot start: ${WAITS}`)
+  const sent = await sends($, w, [buildAsked(PIECE_PLAN)], 'This session')
+  expect([sent.deny, shownOf(w).labels]).toEqual([undefined, [['This session', 'New session']]])
+  expect(shownOf(w, 'This session').says).toContain(`No Auto run: ${WAITS}`)
   expect([w.clears, prompts(w)]).toEqual([0, []])
   await turn($, w, 'Asked again.')
   // Its report lies in the worktree that the main checkout's copy names.

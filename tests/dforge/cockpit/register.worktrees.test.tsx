@@ -16,7 +16,7 @@ import {
   oldRunSession, settles, runsOf, SPELLED, LIVE_THERE, claims, next, changes, starts, stopsWith, uncommitted, commits, presses, notes, without, asks,
   WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, WT_COPY, placedAt, LAND, MERGE_CLAIM, THEIRS, cardText, claimOf, closes,
   landing, pressKey, BUILT_OTHER, CHILD, RM_PIECE, RM_FOLDER, RM_BRANCH, RM_ASIDE, gits, gitSays, looseIn, removable, REMOVED, LANDED, PORCELAIN, told, lands, set_builtNo,
-  setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding,
+  setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding, shownOf,
 } from './register.fixture'
 
 
@@ -273,6 +273,17 @@ test('place: a plan of today is asked where it is built and how it lands before 
   expect([w.clears, record(w).state]).toEqual([1, 'running'])
 })
 
+test('place: a dialog that left out a way to land reaches the owner whole, with no refusal, and its answer counts (D3.458)', async ($, on) => {
+  const w = await runSession($, on, { files: { [D1]: UNMARKED.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Lands by:** -') } })
+  const landing = 'How should its branch land after the report?'
+  const questions = [{ question: WHERE, header: 'Where', multiSelect: false, options: ['This checkout', 'New branch', 'New worktree'].map(optionOf) }, { question: landing, header: 'Landing', multiSelect: false, options: ['merge (Recommended)', 'keep'].map(optionOf) }]
+  w.dialog = { questions, answers: { [WHERE]: 'This checkout', [landing]: 'pull request' } }
+  await says($, w, 'busy')
+  const called = (await $.tool.call({ tool: 'AskUserQuestion', questions } as any)) as any
+  expect([called.deny, called.context?.[0]?.includes('"pull request"'), called.context?.at(-1)]).toEqual([undefined, true, PLACED_LINE])
+  expect(shownOf(w).labels).toEqual([['This checkout', 'New branch', 'New worktree', 'Background'], ['merge (Recommended)', 'keep', 'pull request']])
+})
+
 test('worktree: Where first: New session picked in a session opened in the worktree builds there', async ($, on) => {
   const w = await runSession($, on)
   makesWorktree(w)
@@ -302,24 +313,24 @@ test('background: Where and run <plan> — a Background pick sets no wish and ha
   expect([typeof calls[0].deny, calls[2].deny, (calls[2].context ?? []).map(undriven)[0]?.startsWith(BG_HEAD)]).toEqual(['string', undefined, true])
   await turn($, w, 'The line.')
   expect([w.clears, runsOf(w)]).toEqual([0, {}])
-  // A Where without Background, or with other words for it, goes back with the cockpit's.
+  // A Where without Background, or with other words for it, reaches the owner with the cockpit's (D3.458).
   for (const options of [['This checkout', 'New worktree'].map(optionOf), BG_PLACES.map(label => ({ label, description: 'x' }))]) {
     w.dialog = { questions: [{ ...WHERE_ASKED, options }], answers: { [WHERE]: 'This checkout' } }
     await says($, w, 'busy')
-    const sent = await $.tool.call({ tool: 'AskUserQuestion', questions: [{ ...WHERE_ASKED, options }] })
-    expect(isSentBack(sent, `"Background" with the description "${BACKGROUND_WHY}", word for word.`)).toBe(true)
+    const sent = (await $.tool.call({ tool: 'AskUserQuestion', questions: [{ ...WHERE_ASKED, options }] })) as any
+    expect([sent.deny, shownOf(w, 'Background').says]).toEqual([undefined, BACKGROUND_WHY])
     await turn($, w, 'Asked again.')
   }
 })
 
-test('background: Where and run <plan> — a design\'s part has Background first: another order goes back, Background first passes', async ($, on) => {
+test('background: Where and run <plan> — a design\'s part has Background first: another order is put right, Background first passes', async ($, on) => {
   const w = await runSession($, on)
   w.files[`/repo/${D1}`] = { text: PLAN_TEXT.replace('**Approved:** 2026-12-10', '**Design:** docs/dforge/work/2026-12-09-orders/design.md · part 1 of 2\n**Approved:** 2026-12-10'), mtimeMs: NOW + 1 }
   const plain = ['This checkout (Recommended)', 'New worktree', 'Background']
   w.dialog = { questions: [{ ...WHERE_ASKED, options: plain.map(optionOf) }], answers: { [WHERE]: 'This checkout (Recommended)' } }
   await says($, w, 'busy')
-  const sent = await $.tool.call({ tool: 'AskUserQuestion', questions: [{ ...WHERE_ASKED, options: plain.map(optionOf) }] })
-  expect(isSentBack(sent, 'For a design\'s part "Background" comes first, the recommended one.')).toBe(true)
+  const sent = (await $.tool.call({ tool: 'AskUserQuestion', questions: [{ ...WHERE_ASKED, options: plain.map(optionOf) }] })) as any
+  expect([sent.deny, shownOf(w).labels]).toEqual([undefined, [['Background (Recommended)', 'This checkout', 'New worktree']]])
   await turn($, w, 'Asked again.')
   const called = await picks($, w, 'Background (Recommended)', {}, 'Where', WHERE, BG_PLACES)
   expect([called.deny, called.context ?? []]).toEqual([undefined, [BG_CONTEXT]])

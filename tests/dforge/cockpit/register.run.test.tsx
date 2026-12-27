@@ -18,7 +18,7 @@ import {
   OLD_SAID, oldAsked, OLD_OPTIONS, ASIDE, oldRunSession, settles, WAY, EARLIER, UNHEARD, SESSION_DONE, GO_ON, bare, closedSession, stopRowsOf, HEX, WHERE_NOTE, next,
   OTHER_REPORT, CLOSED_OTHER, OVER, OVERS, changes, CI_WATCH, starts, reports, edits, DONE_TOO, PIECE_TEXT, sizesOf, onPiece, buildsPhase, tooBig,
   uncommitted, writesWhole, MEND, NAMES_FILE, cutTurn, cutRun, STARTS_INSIDE, NOT_KNOWN, commits, attended, notes, without, asks, closes, told, UNPLACED,
-  set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, runsOf, setPicked, setSizes, KEEPS_FETCH, DAY, eachSecond, optionsSet, NO_STEP, NEXT_START, cardText, pressKey, runsBy,
+  set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, runsOf, setPicked, setSizes, KEEPS_FETCH, DAY, eachSecond, optionsSet, NO_STEP, NEXT_START, cardText, pressKey, runsBy, shownOf,
 } from './register.fixture'
 
 
@@ -2220,13 +2220,13 @@ test('start question: context: only a pick the cockpit carries out tells the mod
   expect((await sends($, w, [buildAsked(D1)], 'New session')).context).toEqual([PICKED_AUTO.replace('this auto run', 'the new session')])
 })
 
-test('start question: sent back for what cannot be carried out: unapproved, half built, a report, closed, built elsewhere, in the way, live elsewhere', async ($, on) => {
+test('start question: sent back for what cannot be carried out: unapproved, closed, built elsewhere, in the way, live elsewhere; half built and with a report it is asked without Auto run', async ($, on) => {
   const second = `${WORK}/2026-12-18-0900-second/plan.md`
   const cases: [string, () => void, string, string][] = [
     ['unapproved', () => put(w, D1, UNMARKED.replace(/\*\*Approved:\*\* [^\n]*\n/, '')), D1, `${D1} is not approved, or its **Approved:** line does not begin with the date. With the owner's yes`],
-    ['half built', () => put(w, D1, UNMARKED.replace('### Phase 3: Streaming writer', '### Phase 3: Streaming writer (building from 1a2b3c4)')), D1, 'Auto run cannot start: Phase 3 is half built'],
-    ['a phase that is not read', () => put(w, D1, UNMARKED.replace('### Phase 3: Streaming writer', '### Phase three - Streaming writer')), D1, 'Auto run cannot start: A phase of the plan is not read'],
-    ['a report', () => (put(w, D1, BUILT(PLAN_TEXT)), put(w, REPORT, REPORT_TEXT)), D1, 'Auto run cannot start: It has a report.'],
+    ['half built', () => put(w, D1, UNMARKED.replace('### Phase 3: Streaming writer', '### Phase 3: Streaming writer (building from 1a2b3c4)')), D1, 'No Auto run: Phase 3 is half built'],
+    ['a phase that is not read', () => put(w, D1, UNMARKED.replace('### Phase 3: Streaming writer', '### Phase three - Streaming writer')), D1, 'No Auto run: A phase of the plan is not read'],
+    ['a report', () => (put(w, D1, BUILT(PLAN_TEXT)), put(w, REPORT, REPORT_TEXT)), D1, 'No Auto run: It has a report.'],
     ['closed', () => put(w, D1, CLOSED(UNMARKED, '2026-12-18 — given up')), D1, 'No session can build it here: It is closed, or finished with a clean report.'],
     ['built elsewhere', () => put(w, PIECE_PLAN, STUDIO(ON('feat/order-search', UNMARKED))), PIECE_PLAN, 'No session can build it here: Built on feat/order-search: start it there.'],
     ['in the way', () => (put(w, D1, ON(HERE, PLAN_TEXT)), put(w, second, OTHER('Second piece').replace(' (done)', ''))), second, `"${CSV}" is being built in this checkout.`],
@@ -2237,8 +2237,9 @@ test('start question: sent back for what cannot be carried out: unapproved, half
     for (const key of Object.keys(w.files)) if (key.startsWith('/repo/docs/')) delete w.files[key]
     setRuns(w, {})
     given()
-    const sent = await sends($, w, [buildAsked(path)])
-    expect([what, typeof sent.deny === 'string' && sent.deny.includes(said)]).toEqual([what, true])
+    const sent = await sends($, w, [buildAsked(path)], 'This session')
+    const isMended = said.startsWith('No Auto run')
+    expect([what, isMended ? sent.deny === undefined && shownOf(w, 'This session').says.includes(said) : typeof sent.deny === 'string' && sent.deny.includes(said)]).toEqual([what, true])
     await turn($, w, 'Asked again.')
     expect([what, w.clears]).toEqual([what, 0])
   }

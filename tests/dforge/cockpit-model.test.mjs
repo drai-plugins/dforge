@@ -1475,6 +1475,9 @@ test('partOf and partsBefore: the parts a plan takes of its design, and those th
   const before = (ids, ...rows) => partsBefore(design('**Status:** partly planned — 1 of 3 parts', roadmap(...rows)), ids);
   const rows = [['1 Kernels', '-', '`docs/dforge/work/k/`'], ['2 Terminal', '1', '`docs/dforge/work/t`'], ['3 Forwarding', '1 (landed; 4 shares it), 2', '`docs/dforge/work/t`'], ['~~4 Telnet~~', '-', ''], ['5 Sample', '2, 4, 6', ''], ['6 Net', '-', '-']];
   assert.deepEqual(before(['3'], ...rows), [{ label: '1 Kernels', folder: 'docs/dforge/work/k' }, { label: '2 Terminal', folder: 'docs/dforge/work/t' }]);
+  // A folder by its name alone is one of work/ (C3.459); a word that is none stays unread.
+  assert.deepEqual(before(['2'], ['1 Shapes', '-', '`2026-12-26-1429-dlender-shapes`'], ['2 Rig', '1', '']), [{ label: '1 Shapes', folder: 'docs/dforge/work/2026-12-26-1429-dlender-shapes' }]);
+  assert.deepEqual(before(['2'], ['1 Shapes', '-', 'later'], ['2 Rig', '1', '']), [{ label: '1 Shapes', folder: null }]);
   // Two parts of one plan do not wait for each other, nor any for one that was dropped.
   assert.deepEqual(before(['2', '3'], ...rows), [{ label: '1 Kernels', folder: 'docs/dforge/work/k' }]);
   assert.deepEqual(before(['5'], ...rows), [{ label: '2 Terminal', folder: 'docs/dforge/work/t' }, { label: '6 Net', folder: null }]);

@@ -30,7 +30,7 @@ import type { Fetch, FileStat, Track } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
-import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, backgroundWords, cannotBuild, cannotRun, checkQuestion, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
+import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, backgroundWords, cannotBuild, cannotRun, checkQuestion, mendQuestion, mendedWords, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
 import type { QuestionFacts, Stop } from './run.mjs'
 import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, budgetFrom, differWords, escapeStep, givenOptions, handoffLines, isShare, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
 import type { CardKey, Safety, Switch } from './settings.mjs'
@@ -5329,17 +5329,18 @@ async function refusalOf($: any, at: string, path: string, plan: PlanAt | null, 
   return cannotRun({ ...facts, building: [] }) ?? codexRefusal(at, path, plan.plan) ?? cannotRun({ ...facts, building: buildingPhases(plan.plan.phases) })
 }
 
-/** The deny that sends a start dialog back, counted for its plan; null when it goes to the owner. */
-async function sendBack($: any, e: unknown): Promise<{ deny: string } | null> {
+/** What a start dialog takes before its owner sees it: the deny that sends it back, counted for its plan, or the dialog put right; null when it goes to them as it is. */
+async function sendBack($: any, e: unknown): Promise<{ deny: string } | { mended: any } | null> {
   const path = questionPlan(e)
   if (path === null) return null
   const folder = await otherFolder($, e)
   // A plan of another checkout is not looked for here, where one of the same name may stand.
   const facts = folder === null ? await questionFacts($, path) : { ...NOT_HERE, folder }
   if (facts === null) return null
-  const sent = checkQuestion(e, facts, denials[path] ?? 0)
+  const mended = mendQuestion(e, facts)
+  const sent = mended === null ? checkQuestion(e, facts, denials[path] ?? 0) : null
   denials = countDenials(denials, path, sent !== null)
-  return sent
+  return mended === null ? sent : { mended }
 }
 
 const NOT_HERE: QuestionFacts = { path: '', stands: 'here', worktree: null, branch: null, approved: '', isClosed: false, hasReport: false, building: [], blocker: null, liveElsewhere: null, aside: false, isLinked: false }
@@ -9968,7 +9969,8 @@ export const register: Register = on => {
   // The start question: the pick is read from the dialog's own result. One that the owner leaves open is closed before the prompt cache expires. A start dialog that offers what
   // cannot be carried out goes back to the model first, with the words to ask in. One of a run's own turn is not opened at all: it would stand there till the morning. By what this
   // process knows alone, for a record that cannot be read must not let it through.
-  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
+  on('tool.call', { tool: 'AskUserQuestion' }, async ($, asked, next) => {
+    let e = asked
     if (e.agentId === undefined && next.origin?.plugin === 'engine' && isRunsTurn && !hasOwnerTyped) {
       const isLanding = landingTurn() !== null
       if (isLanding || isRunOn || held === null) {
@@ -9979,12 +9981,14 @@ export const register: Register = on => {
     const isMain = isTerminal && e.agentId === undefined && next.origin?.plugin === 'engine'
     if (isMain) {
       const sent = await sendBack($, e).catch(() => null)
-      if (sent !== null) {
+      if (sent !== null && 'deny' in sent) {
         acted($, 'noQuestions')
         return sent
       }
+      if (sent !== null) e = sent.mended
     }
-    const called = await askOwner($, e, next)
+    const answered = await askOwner($, e, next)
+    const called = e === asked || answered.deny !== undefined ? answered : { ...answered, context: [...(answered.context ?? []), mendedWords(e)] }
     if (isMain && called.deny === undefined && !called.isError) {
       const settled = placedPick(e, called.result)
       if (settled !== null) await update($, placedAtom, now => [...now.filter(one => one !== settled), settled]).catch(() => undefined)

@@ -14,7 +14,7 @@ import {
   turn, builds, picks, isSentBack, started, answered, asked, AWAY_LINE, CI, changed, askText, named, REASON, withChoices, MIDWAY, RUN, paneOf,
   withRun, START_THERE, GONE, makesWorktree, stands, losesWorktree, WHERE, WHERE_ASKED, WORK, PIECE_PLAN, STUDIO, ON, HERE, put, listsOf, buttonsOf,
   manyPieces, sends, HEX, WHERE_NOTE, next, changes, starts, attended, asks, closes, told, setOptions, optionsSet, setRuns, setPicked,
-  pickedOf, KEEPS_FETCH, eachSecond, cachedBy, handRow, handButtons, NEXT_START, pageTitle, LANDS,
+  pickedOf, KEEPS_FETCH, eachSecond, cachedBy, handRow, handButtons, NEXT_START, pageTitle, LANDS, shownOf,
 } from './register.fixture'
 
 
@@ -1329,7 +1329,9 @@ test('a plan with a phase marked building gets no first run, from the pane, the 
   const why = 'Phase 3 is half built: finish it, or say Continue 2026-12-10-export-csv.'
   const w = await runSession($, on, { files: { [D1]: HALF_BUILT } })
   expect(await answered($, 'run')).toBe(why)
-  expect(isSentBack(await picks($, w, 'Auto run'), `Auto run cannot start: ${why}`)).toBe(true)
+  // The owner is not offered it, and reads why.
+  expect((await picks($, w, 'This session')).deny).toBe(undefined)
+  expect([shownOf(w).labels, shownOf(w, 'This session').says]).toEqual([[['This session', 'New session']], `x No Auto run: ${why}`])
   await turn($, w, 'Asked again.')
   expect([w.toasts, w.clears, record(w)]).toEqual([[], 0, null])
   // An attended session may take it up.
@@ -1710,7 +1712,8 @@ test("reader: a design's part is one by its Design line in any form: its Where h
   put(w, D1, PLAN_TEXT.replace('**Approved:**', '**Design**: docs/dforge/work/2026-12-09-orders/design.md · part 1 of 2\n**Approved:**'))
   w.dialog = { questions: [WHERE_ASKED], answers: { [WHERE]: 'This checkout' } }
   await says($, w, 'busy')
-  expect(isSentBack(await $.tool.call({ tool: 'AskUserQuestion', questions: [WHERE_ASKED] }), 'For a design\'s part "Background" comes first, the recommended one.')).toBe(true)
+  await $.tool.call({ tool: 'AskUserQuestion', questions: [WHERE_ASKED] })
+  expect(shownOf(w).labels[0][0]).toBe('Background (Recommended)')
 })
 
 test('the handoff skill is told where this conversation\'s transcript is, with nobody at the prompt too', async ($, on) => {

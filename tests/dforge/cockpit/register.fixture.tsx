@@ -223,6 +223,8 @@ export type World = {
   /** The test's engine, for the events the kit does not raise by itself. */
   engine: any
   /** The cockpit's own questions ($.ui.ask), and what the owner answers them: a label, null to dismiss, 'hold' to leave one open. */
+  /** The questions of the dialog that last reached the owner. */
+  shown: any[]
   asks: { question: string; options: string[]; header?: string }[]
   cockpitSays: string | null
   /** What the mod put on a clipboard and on which surface, and what the engine answers it. */
@@ -555,6 +557,7 @@ export function world(on: any, given: Given = {}): World {
     // The version that the pictures show.
     manifest: JSON.stringify({ name: 'dforge', version: '1.12.0' }),
     engine: null,
+    shown: [],
     asks: [],
     cockpitSays: null,
     copies: [],
@@ -968,6 +971,7 @@ export function world(on: any, given: Given = {}): World {
       if (w.cockpitSays === 'hold') return new Promise(() => undefined)
       return w.cockpitSays === null ? { deny: 'dismissed' } : { result: { questions: e.questions, answers: { [one.question]: w.cockpitSays } } }
     }
+    w.shown = e.questions
     return w.isDialogHeld ? new Promise(resolve => (w.answer = (result = { answers: {} }, over = {}) => resolve({ result, ...over }))) : { result: w.dialog }
   })
   on('ui.log', (_: unknown, e: any) => {
@@ -1783,6 +1787,9 @@ async function placesIt($: any, w: World, { deny }: { deny: string }) {
 
 /** An option of a start dialog: Background with the cockpit's own words for it. */
 export const optionOf = (label: string) => ({ label, description: label.replace(/\s*\(Recommended\)$/, '') === 'Background' ? BACKGROUND_WHY : 'x' })
+
+/** The options of the dialog that last reached the owner, by question, each as its label, and what `label` says there. */
+export const shownOf = (w: World, label = '') => ({ labels: w.shown.map((one: any) => one.options.map((option: any) => option.label)), says: String(w.shown.flatMap((one: any) => one.options).find((option: any) => option.label.replace(' (Recommended)', '') === label)?.description) })
 
 /** Whether a call was sent back with words that hold `why`. */
 export const isSentBack = (called: any, why: string) => typeof called?.deny === 'string' && called.deny.startsWith('dforge sent this question back: ') && called.deny.includes(why)
