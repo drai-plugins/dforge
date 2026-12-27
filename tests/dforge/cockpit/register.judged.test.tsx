@@ -8,7 +8,7 @@ import {
   SETTLE, says, turn, builds, started, answered, asked, SHELL, turnWith, clockOf, fullAt, failsWith, WAIT_LINE, askText, BUSY, always, TRIES,
   diskIsBack, MIDWAY, RUN, paneOf, ON, HERE, put, WAY, stopRowsOf, next, starts, stopsWith, writesWhole, MEND, LANDS, TO_BUILD, rm, told,
   LANDING_VIEW, endsRun, lands, putLanded, set_stepNo, SECOND, CSV, GREEN, MERGE_CLAIM, OWN_CLOSE, NOT_LANDED, TO_MEND, MERGED_SAID, claimOf, claimsIt, closes,
-  shell, branchIs, edits, uncommitted, pressKey, cardText, runsBy,
+  shell, branchIs, edits, uncommitted, pressKey, cardText, runsBy, runSession, picks, makesWorktree, WHERE, PLACES, WORKTREE,
 } from './register.fixture'
 
 /** What was done with the run, as its record has it: each with its kind and why, without its time. */
@@ -1157,4 +1157,41 @@ test('agents: nothing is told of a run that waits for its owner, for its own com
     await passes(w, minutes * MINUTE)
   }
   expect([record(w).state, w.notices]).toEqual(['running', []])
+})
+
+// ---- A fresh load between a pick in the start question and the turn's end (B3.454) ----
+
+test('loaded anew: between a pick of Auto run and the end of that turn, the run starts all the same, and once (B3.454)', async ($, on) => {
+  const w = await runSession($, on)
+  await picks($, w, 'Auto run')
+  await loadsAnew($, w)
+  expect([w.clears, record(w)]).toEqual([0, null])
+  await turn($, w, 'The cockpit starts it.')
+  expect([w.clears, record(w).state]).toEqual([1, 'running'])
+  await loadsAnew($, w)
+  await w.clock.advance(SETTLE)
+  expect([w.clears, record(w).sessions.length]).toEqual([1, 1])
+})
+
+test('loaded anew: a pick that its owner took back, by Escape or a stop, starts nothing later (B3.454)', async ($, on) => {
+  const w = await runSession($, on)
+  await picks($, w, 'Auto run')
+  await turn($, w, '', 'aborted')
+  await loadsAnew($, w)
+  await turn($, w, 'Something else.')
+  await picks($, w, 'Auto run')
+  await answered($, 'stop')
+  await loadsAnew($, w)
+  await turn($, w, 'Something else.')
+  expect([w.clears, record(w)]).toEqual([0, null])
+})
+
+test('loaded anew: between a pick of New worktree and the end of that turn, the session still moves in (B3.454)', async ($, on) => {
+  const w = await runSession($, on)
+  await picks($, w, 'New worktree', {}, 'Where', WHERE, PLACES)
+  await loadsAnew($, w)
+  makesWorktree(w)
+  await stopsWith($, [], 'Made.')
+  await stopsWith($, [], 'Asked.')
+  expect(w.enters).toEqual([WORKTREE])
 })

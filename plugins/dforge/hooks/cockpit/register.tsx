@@ -163,6 +163,8 @@ const startsAtom = atom({ plugin: 'dforge', key: 'starts' } as const, null as { 
 const workerAtom = atom({ plugin: 'dforge', key: 'worker' } as const, null as { plan: string; id: string } | null)
 /** The plan whose run a press in the question begins, until it is there or was refused. */
 const startingAtom = atom({ plugin: 'dforge', key: 'starting' } as const, null as string | null)
+/** What the owner picked in the start question, until it is carried out or taken back: a fresh load of the plugin before that turn's end forgets the rest, and starts it by this. */
+const pickedAtom = atom({ plugin: 'dforge', key: 'picked' } as const, null as Picked | null)
 // The next step the last answer ended with, for Plans.
 const nextAtom = atom({ plugin: 'dforge', key: 'next' } as const, null as CockpitNext | null)
 // Whether the list of handoffs stands in Plans by the owner's word; null: they have not said.
@@ -4672,6 +4674,7 @@ async function act($: any): Promise<void> {
     if (wish !== null) {
       const due = wish
       wish = null
+      await keepPick($, null).catch(() => undefined)
       const isPressed = due === pressedWish
       pressedWish = null
       refusedNow = null
@@ -5662,6 +5665,7 @@ async function waitForMode($: any, due: StartWish, mode: string): Promise<void> 
   const plan = await planNow($, await currentRoot($), due.plan)
   modeWait?.look.cancel()
   modeWait = { due, title: plan === null ? due.plan : titleOf(plan.plan.title), look: $.clock.every(MODE_MS, () => void modeChanged($).catch(() => undefined)) }
+  await keepPick($, { kind: 'start', plan: due.plan }).catch(() => undefined)
   await tellMode($, due.plan, mode)
   say($, `the auto run of "${modeWait.title}" starts once ${MODE_NAMES[mode] ?? `${mode} mode`} is off; a prompt you type cancels it.`)
 }
@@ -5693,6 +5697,7 @@ function endModeWait($: any): void {
   setLine($, undefined)
   later($, async () => {
     await update($, startsAtom, now => (modeWait === null ? null : now))
+    if (modeWait === null && wish === null) await keepPick($, null)
     const run = held === null ? null : await readRun($, held.root)
     if (run !== null && held !== null && isHeld(run, held.root)) await showRun($, run)
   })
@@ -5797,6 +5802,17 @@ async function runPlanned($: any, path: string): Promise<string> {
 }
 
 // ---- A plan in a worktree: its background session, this session moved in ----
+
+type Picked = { kind: 'start' | 'new' | 'background' | 'move'; plan: string }
+async function keepPick($: any, pick: Picked | null): Promise<void> {
+  if (!same(await read($, pickedAtom), pick)) await update($, pickedAtom, () => pick)
+}
+/** Takes up the pick of Auto run or New session that a fresh load of the plugin forgot. */
+async function takePick($: any): Promise<void> {
+  const pick = await read($, pickedAtom)
+  if (wish !== null || modeWait !== null || pick === null || (pick.kind !== 'start' && pick.kind !== 'new')) return
+  wish = { kind: pick.kind, plan: pick.plan, isPicked: true }
+}
 
 /** What a Background or New worktree pick leaves for its turn's Stop. */
 let pendingStart: { kind: 'background' | 'move'; plan: string } | null = null
@@ -8545,7 +8561,10 @@ async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doing
   // It has ended since it was drawn, and the finished run is no landing.
   if (landing !== null && over === '') return NONE_ON
   const andRun = (said: string): string => (over === '' ? said : `${over} ${said}`)
-  if (landing === null) wish = null
+  if (landing === null) {
+    wish = null
+    await keepPick($, null).catch(() => undefined)
+  }
   // A start that waits for the mode is stopped as well; a Dismiss is of the record alone.
   const hadWait = only !== 'dismiss' && modeWait !== null
   if (hadWait) dropModeWait($, 'you stopped it')
@@ -9438,6 +9457,10 @@ export const register: Register = on => {
     timer?.cancel()
     timer = $.clock.every(POLL_MS, () => tick($).catch(() => undefined))
     later($, () => tellLost($))
+    later($, async () => {
+      await takePick($)
+      if (wish !== null) wake($)
+    })
     later($, () => hideClosing($))
     isInteractive = e.isInteractive
     isTerminal = e.surface === 'terminal' && isInteractive
@@ -9521,6 +9544,8 @@ export const register: Register = on => {
       if (writing?.isSent) heardPress($, writing, e.reason, said)
       else if (lacking !== null) later($, () => lookAgain($))
       if (said.isAnswer && said.isNew) later($, () => readNext($, said.answer))
+      if (e.reason === 'aborted') await keepPick($, null).catch(() => undefined)
+      else await takePick($).catch(() => undefined)
       if (e.reason === 'aborted' && wish !== null && 'isPicked' in wish && wish.isPicked && wish.isTyped !== true) wish = null
       if (e.reason === 'aborted') dropModeWait($, 'its turn was interrupted')
       const unbegun = e.reason === 'aborted' ? dropStart('you interrupted the turn that makes its worktree') : null
@@ -9736,8 +9761,10 @@ export const register: Register = on => {
     // A `Stays:` line counts at the end of any turn, but in a live run: what the line names may be the gate that its session waits for, and it says so again where the run hands off.
     if (!isRunOn && ending?.isSettled !== false) letStay(settleLeftover(otherWork(), '', answer).kept)
     // A Background or New worktree pick of this turn: once, whatever it says.
-    const start = pendingStart
+    const kept = await read($, pickedAtom).catch(() => null)
+    const start = pendingStart ?? (kept?.kind === 'background' || kept?.kind === 'move' ? { kind: kept.kind, plan: kept.plan } : null)
     pendingStart = null
+    if (start !== null) await keepPick($, null).catch(() => undefined)
     madeTrees = []
     const said = start === null ? null : await startAtStop($, start).catch(() => null)
     return said === null ? stopped : { ...stopped, block: said }
@@ -9802,6 +9829,8 @@ export const register: Register = on => {
   })
 
   on('session.end', async ($, e, next) => {
+    // What was picked in a conversation goes with it.
+    if (e.reason === 'clear' || e.reason === 'resume') await keepPick($, null).catch(() => undefined)
     if (!isOwnClear) await leaveLanding($, e.reason === 'clear' || e.reason === 'resume' ? 'its conversation was left' : 'its session was closed').catch(() => undefined)
     closing = null
     await giveMerge($).catch(() => undefined)
@@ -9900,6 +9929,7 @@ export const register: Register = on => {
       pendingStart = background !== null ? { kind: 'background', plan: background } : isElsewhere ? { kind: 'move', plan: found?.plan ?? moved! } : null
       const picked = isElsewhere ? null : found
       if (picked !== null) wish = { kind: picked.pick === 'auto' ? 'start' : 'new', plan: picked.plan, isPicked: true }
+      await keepPick($, picked !== null ? { kind: picked.pick === 'auto' ? 'start' : 'new', plan: picked.plan } : pendingStart).catch(() => undefined)
       const missed = missedPick(e, called.result)
       if (missed !== null) say($, MISSED[missed])
       // A pick in plan mode or dontAsk waits for the mode first, whatever the checkout holds.
