@@ -1168,6 +1168,16 @@ test('worktrees: Merge in the worktree leaves it first, by ExitWorktree or after
   expect([...w.logs, ...w.toasts].filter(text => /EnterWorktree/.test(text))).toEqual([])
 })
 
+test("worktrees: a plan written and built in a worktree of the owner's, which the main checkout has no copy of, is landed by a press too (E3.456)", async ($, on) => {
+  const { w, pane } = await landing($, on, WORKTREE)
+  delete w.files[`/repo/${D1}`]
+  put(w, `${WORKTREE}/${D1}`, WT_MAIN().replace(/\*\*Worktree:.*\n/, '**From:** main at abc1234\n**Lands by:** pull request\n'), NOW + 5000)
+  await w.clock.advance(READ_AGAIN)
+  expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
+  await pressKey(pane, w, 'land-pr')
+  expect([w.sessionRoot, prompts(w)]).toEqual(['/repo', [LAND('pull request, before the push')]])
+})
+
 test('worktrees: Merge in a worktree this session entered leaves it by ExitWorktree alone', async ($, on) => {
   const { w, pane } = await landing($, on, WORKTREE)
   w.exitAnswer = { result: { restoredCwd: '/repo' } }

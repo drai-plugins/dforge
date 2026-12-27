@@ -6142,7 +6142,9 @@ async function readWorktree($: any, isForced = false): Promise<void> {
   } else if (shown !== null && plan !== null && here !== null && mainRoot !== null && shown.stands === 'here' && folderKey(here) !== folderKey(mainRoot)) {
     // The worktree's own cockpit: the main checkout's copy says whether it is landed.
     const main = await planText($, `${mainRoot}/${shown.path}`)
-    const landed = main === null || !isReadable(shown.report) ? NO_LANDING : await landOf($, mainRoot, main, { plan, report: shown.report as Report, items: await itemsAt($, here, shown.path) }, before, shown.path)
+    // One that was written in a worktree of the owner's has none: its own lines say it.
+    const isKnown = main !== null || plan.worktree === null
+    const landed = !isKnown || !isReadable(shown.report) ? NO_LANDING : await landOf($, mainRoot, main, { plan, report: shown.report as Report, items: await itemsAt($, here, shown.path) }, before, shown.path)
     value = landed.land === null && landed.landing === null ? null : { path: shown.path, view: null, said: null, ...landed }
   } else if (shown !== null && plan !== null && plan.worktree === null && here !== null && mainRoot !== null && folderKey(here) === folderKey(mainRoot)) {
     // One the main checkout built itself, on this branch or while another is out.
