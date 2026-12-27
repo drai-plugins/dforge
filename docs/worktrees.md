@@ -25,7 +25,8 @@ of your own too. It recommends another folder when you have uncommitted changes,
 Your uncommitted changes stay behind.
 
 **With the cockpit** this session then moves into the worktree and asks there how to build the plan.
-You open nothing. **Without it** you get the line to start there:
+You open nothing. The same goes for `Auto run` and `New session` on a plan that only a worktree has: the
+session moves in first, then starts. **Without it** you get the line to start there:
 
 ```text
 cd '<the worktree>'; claude 'Ask how <the plan> is built (dforge:planning §5).'

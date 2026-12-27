@@ -842,6 +842,47 @@ test('worktrees: after a New worktree pick the Stop moves this session in once a
   expect(w.bgCalls).toEqual([])
 })
 
+/** A session of the main checkout whose shell alone went into the worktree, where the plan stands and nowhere else. */
+const madeThere = (w: World, others: string[] = []) => {
+  makesWorktree(w)
+  delete w.files[`/repo/${D1}`]
+  const listed = ['/repo', ...others, WORKTREE].map(at => `worktree ${at}\nHEAD a1\nbranch refs/heads/${at === '/repo' ? 'main' : 'x'}\n`).join('\n')
+  w.onProc = argv => (argv.join(' ').includes('worktree list --porcelain') ? { exitCode: 0, stdout: listed, stderr: '' } : undefined)
+}
+
+for (const [label, prompt] of [['Auto run', 'as an auto run'], ['New session', D1]] as const)
+  test(`worktrees: ${label} picked in a main checkout for a plan that stands in a worktree alone moves this session in and starts there (D3.460)`, async ($, on) => {
+    const w = await runSession($, on)
+    madeThere(w)
+    w.onEnter = () => stands(w, WORKTREE)
+    await picks($, w, label)
+    expect(await stopsWith($, [], 'Starts.')).toBe(undefined)
+    await turn($, w, 'Starts.')
+    expect(w.logs.filter(line => line.includes('not started'))).toEqual([])
+    expect([w.enters, w.clears]).toEqual([[WORKTREE], 1])
+    expect(prompts(w)[0]).toContain(prompt)
+  })
+
+test('worktrees: a pick whose plan stands in a worktree that the host does not let this session enter starts nothing here, and gives the line (D3.460)', async ($, on) => {
+  const w = await runSession($, on)
+  madeThere(w)
+  w.enterAnswer = { isError: true, result: 'Not in a git repository' }
+  await picks($, w, 'Auto run')
+  expect(undriven(await stopsWith($, [], 'Starts.'))).toContain(`cd '${WORKTREE}'; claude `)
+  await turn($, w, 'The line.')
+  expect([w.clears, w.logs.filter(line => line.includes('not started'))]).toEqual([0, []])
+})
+
+test('worktrees: of two that hold the plan the one that its Worktree line names is taken (D3.460)', async ($, on) => {
+  const w = await runSession($, on)
+  madeThere(w, ['/owner'])
+  w.files[`/owner/${D1}`] = { ...w.files[`${WORKTREE}/${D1}`]! }
+  w.onEnter = () => stands(w, WORKTREE)
+  await picks($, w, 'Auto run')
+  await stopsWith($, [], 'Starts.')
+  expect(w.enters).toEqual([WORKTREE])
+})
+
 test('worktrees: a New worktree pick in Where asked alone, as planning §5 asks it, moves this session in at the Stop', async ($, on) => {
   const w = await runSession($, on)
   expect((await picks($, w, 'New worktree', {}, 'Where', WHERE, PLACES)).context).toEqual([ELSEWHERE_SAID])

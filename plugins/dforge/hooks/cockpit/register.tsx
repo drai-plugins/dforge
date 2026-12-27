@@ -5876,10 +5876,25 @@ async function worktreeOf($: any, plan: string): Promise<{ mainRoot: string; wor
   const here = await currentRoot($)
   const mainRoot = await mainRootOf($, here)
   const main = await $.fs.read(`${mainRoot}/${plan}`).then((text: string) => parsePlan(text)).catch(() => null)
-  if (main === null || main.worktree === null) return null
+  if (main === null) return aloneIn($, mainRoot, plan)
+  if (main.worktree === null) return null
   const worktree = worktreeFolder({ worktree: main.worktree }, mainRoot)
   const isLive = await $.fs.read(`${worktree}/${plan}`).then(() => true).catch(() => false)
   return isLive ? { mainRoot, worktree } : null
+}
+
+/** The worktree of a plan that the main checkout has no copy of, as one made there: that its Worktree line names, else the only one that has it. */
+async function aloneIn($: any, mainRoot: string, path: string): Promise<{ mainRoot: string; worktree: string } | null> {
+  const ran = await gitAt($, mainRoot, ['worktree', 'list', '--porcelain']).catch(() => null)
+  if (ran?.exitCode !== 0) return null
+  const having: { folder: string; isNamed: boolean }[] = []
+  for (const one of worktreesFrom(ran.stdout)) {
+    if (one.isPrunable || folderKey(one.folder) === folderKey(mainRoot)) continue
+    const plan = await $.fs.read(`${slash(one.folder)}/${path}`).then((text: string) => parsePlan(text)).catch(() => null)
+    if (plan !== null) having.push({ folder: slash(one.folder), isNamed: plan.worktree !== null && folderKey(worktreeFolder({ worktree: plan.worktree }, mainRoot)) === folderKey(one.folder) })
+  }
+  const found = having.find(one => one.isNamed) ?? (having.length === 1 ? having[0]! : null)
+  return found === null ? null : { mainRoot, worktree: found.folder }
 }
 
 /** The last list asked for, from then on: whoever wants it meanwhile waits for that one, and a failure holds as long as a list, for a slow machine would else be asked without a rest. */
@@ -6057,6 +6072,27 @@ async function moveIn($: any, worktree: string, plan: string): Promise<string> {
   return [`dforge: this session could not move into ${worktree} (${why}). End your message with ${endingWith(lines)}:`, ...lines].join('\n')
 }
 
+/**
+ * An Auto run or New session picked for a plan that stands in a worktree and
+ * not here: this session moves in before the turn is over, and the start then
+ * finds the plan. A shell's `cd` moves no session, so one that worked there by
+ * its shell alone stands here still. What the model says instead when the host
+ * does not let it in; null for every other pick.
+ */
+async function moveForPick($: any): Promise<string | null> {
+  const picked = wish
+  if (picked === null || (picked.kind !== 'start' && picked.kind !== 'new') || picked.isPicked !== true) return null
+  const here = await currentRoot($)
+  if (await $.fs.exists(`${here}/${picked.plan}`).catch(() => true)) return null
+  const place = await worktreeOf($, picked.plan)
+  if (place === null || folderKey(place.worktree) === folderKey(here)) return null
+  const said = await moveIn($, place.worktree, picked.plan)
+  if (movedInto?.plan === picked.plan && folderKey(movedInto.worktree) === folderKey(place.worktree)) return null
+  if (wish === picked) wish = null
+  await keepPick($, null).catch(() => undefined)
+  return said
+}
+
 /** `/dforge:cockpit run <plan>` in a main checkout for a plan one of its worktrees builds: its background session starts; null for any other plan. */
 async function backgroundRun($: any, written: string): Promise<string | null> {
   const here = await currentRoot($)
@@ -6064,6 +6100,8 @@ async function backgroundRun($: any, written: string): Promise<string | null> {
   const found = planPathAt(written, here)
   if (found === null || folderKey(here) !== folderKey(mainRoot)) return null
   const place = await worktreeOf($, found.plan)
+  // A background session is for a worktree of dforge's own; one of the owner's is theirs.
+  if (place !== null && !folderKey(place.worktree).startsWith(folderKey(`${mainRoot}/.claude/worktrees/`))) return null
   if (place === null || (found.folder !== null && folderKey(found.folder) !== folderKey(place.worktree))) return null
   const started = await startOnce($, found.plan, place.worktree)
   await readWorktree($, true).catch(() => undefined)
@@ -9839,7 +9877,7 @@ export const register: Register = on => {
     pendingStart = null
     if (start !== null) await keepPick($, null).catch(() => undefined)
     madeTrees = []
-    const said = start === null ? null : await startAtStop($, start).catch(() => null)
+    const said = await (start === null ? moveForPick($) : startAtStop($, start)).catch(() => null)
     return said === null ? stopped : { ...stopped, block: said }
   }).catch(($, e, next) => next(e))
 

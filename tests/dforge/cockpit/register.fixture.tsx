@@ -66,6 +66,8 @@ export type World = {
   bgAnswer: { exitCode: number; stdout: string; stderr: string } | { deny: string }
   enters: string[]
   enterAnswer: unknown
+  /** What entering a worktree changes, as the host moves the session's root. */
+  onEnter: (() => void) | null
   /** Each ExitWorktree and each /cd the mod ran, what ExitWorktree answers, and what /cd answers when it leaves the session where it is (null: it moves). Either that moves takes the session to /repo. */
   exits: unknown[]
   exitAnswer: { isError?: boolean; result?: unknown }
@@ -462,6 +464,7 @@ export function world(on: any, given: Given = {}): World {
     bgAnswer: { exitCode: 0, stdout: 'backgrounded · 5f3a9c1e · 2026-12-10-export-csv\n  claude attach 5f3a9c1e', stderr: 'Starting background service…' },
     enters: [],
     enterAnswer: { result: 'Entered the worktree' },
+    onEnter: null,
     exits: [],
     exitAnswer: { isError: true, result: '<tool_use_error>No-op: there is no active EnterWorktree session to exit</tool_use_error>' },
     cds: [],
@@ -872,6 +875,7 @@ export function world(on: any, given: Given = {}): World {
   }
   on('tool.run', { tool: 'EnterWorktree' }, (_: unknown, e: any) => {
     w.enters.push(norm(e.path))
+    w.onEnter?.()
     return w.enterAnswer
   })
   on('tool.run', { tool: 'ExitWorktree' }, (_: unknown, e: any) => {
