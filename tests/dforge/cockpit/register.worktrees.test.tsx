@@ -2405,6 +2405,48 @@ test("worktrees: a branch that origin's default branch alone holds goes, whateve
   expect(await goes(pane)).toContain('▲ Its branch stays: its commits are not in trunk: not merged, or squashed into one new commit')
 })
 
+/** The owner's worktree, by Git's record of it, with its own copy of a plan. */
+const ownersCopy = (w: World, text: string) => {
+  linked(w, FEAT)
+  put(w, '/repo/.git/worktrees/feat/gitdir', `${FEAT}/.git\n`, NOW)
+  for (const dir of ['', '/docs', '/docs/dforge', `/${FOLDER}`]) w.dirs.add(`${FEAT}${dir}`)
+  put(w, `${FEAT}/${D1}`, text, NOW)
+}
+const FROM_X = LANDED(UNMARKED).replace('**Landed:**', '**From:** feat/x at abc1234\n**Landed:**')
+for (const [name, mains] of [['has no copy of its plan', null], ['has an older copy, not landed', UNMARKED]] as [string, string | null][]) {
+  test(`worktrees: one that landed in a worktree of the owner's is offered for removal, compared with that one, and its branch goes once its base has it; the main checkout ${name} (E3.173)`, async ($, on) => {
+    const { w, pane } = await removable($, on, { 'for-each-ref --contains=': { exitCode: 0, stdout: 'refs/heads/feat/x\n' } }, undefined, { files: mains === null ? {} : { [D1]: mains } })
+    expect(await cardText(pane, 'repo')).not.toContain(RM_PIECE)
+    // Its report has not come over: the owner's worktree is asked for it, not the main checkout.
+    put(w, `${RM_FOLDER}/${D1}`, FROM_X, NOW)
+    put(w, `${RM_FOLDER}/${REPORT}`, FINISHED_REPORT, NOW)
+    for (const dir of ['/docs', '/docs/dforge', `/${FOLDER}`]) w.dirs.add(`${RM_FOLDER}${dir}`)
+    ownersCopy(w, FROM_X)
+    gitSays(w, { 'status ': { exitCode: 0, stdout: '!! docs/dforge/\0!! node_modules/\0' }, 'for-each-ref --contains=': { exitCode: 0, stdout: 'refs/heads/feat/x\n' } })
+    await w.clock.advance(31_000)
+    await pressKey(pane, w, LOOK)
+    const said = await goes(pane)
+    expect(said).toContain(`${FEAT} lacks, or has older: ${REPORT.replace('docs/dforge/', '')}`)
+    expect(said).not.toContain('the main checkout lacks')
+    expect(said).toContain(`🌿 its branch ${RM_BRANCH}`)
+    expect(w.procs.filter(one => one.argv[1] === 'for-each-ref' && one.argv[2]!.startsWith('--contains')).map(one => one.argv.slice(4))).toEqual([['refs/heads/feat/x', 'refs/remotes/origin/feat/x', 'refs/heads/main', 'refs/remotes/origin/main']])
+    await pressKey(pane, w, 'remove')
+    expect(gits(w).at(-1)).toBe(`branch -D ${RM_BRANCH}`)
+  })
+}
+
+test("worktrees: a plan that waits in the owner's worktree offers no removal, and a branch that its base lacks stays, by the names of both (E3.173)", async ($, on) => {
+  const { w, pane } = await removable($, on, {}, undefined, { files: {} })
+  ownersCopy(w, FROM_X.replace(/\n\*\*Landed:\*\* .*/, ''))
+  await w.clock.advance(31_000)
+  expect(await cardText(pane, 'repo')).not.toContain(RM_PIECE)
+  ownersCopy(w, FROM_X)
+  gitSays(w, { 'for-each-ref --contains=': { exitCode: 0, stdout: '' } })
+  await w.clock.advance(31_000)
+  await pressKey(pane, w, LOOK)
+  expect(await goes(pane)).toContain('▲ Its branch stays: its commits are not in feat/x, origin/feat/x, main or origin/main: not merged, or squashed into one new commit')
+})
+
 test('worktrees: a commit that a stopped session made at the last moment keeps the branch', async ($, on) => {
   const { w, pane } = await removable($, on)
   await pressKey(pane, w, LOOK)

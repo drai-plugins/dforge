@@ -541,14 +541,16 @@ export type CockpitSeen = {
   made: CockpitSeenEntry[]
   /** How many ignored entries are not named, by the first folder they stand in, '' for the top. */
   more: { folder: string; count: number }[]
-  /** The files of dforge's that the main checkout lacks, or has in an older form. */
+  /** The files of dforge's that the checkout it landed in lacks, or has in an older form. */
   missing: string[]
+  /** That checkout, where it is not the main one. */
+  home?: string
   /** The checkouts inside it: git asks for no force over one that it ignores. */
   inner: CockpitInner[]
   /** The background sessions there, which are stopped; null when the sessions could not be listed. */
   sessions: string[] | null
   branch: string
-  /** Why its branch stays; null when a default branch holds its commits. */
+  /** Why its branch stays; null when its base branch or the default one holds its commits. */
   stays: string | null
   isUnseen?: boolean
   /** Its folder is not there any more: Git's record of it goes, and its branch. */

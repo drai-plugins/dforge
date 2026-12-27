@@ -488,6 +488,8 @@ test("goesWith: the plan's files that the main checkout lacks, sessions that cou
   const kept = goesWith({ ...SEEN, stays }, 120);
   assert.deepEqual([text(kept.rows).at(-1), kept.button], [`▲ Its branch stays: ${stays}`, 'Force remove'], 'a branch that stays asks for no force: the untracked files do');
   assert.equal(staysWords({ base: 'main', hasRemote: false, isAsked: true }), 'its commits are not in main: not merged, or squashed into one new commit');
+  assert.equal(staysWords({ base: 'feat/x', also: ['main'], hasRemote: true, isAsked: true }), 'its commits are not in feat/x, origin/feat/x, main or origin/main: not merged, or squashed into one new commit');
+  assert.equal(staysWords({ base: 'feat/x', also: ['main'], hasRemote: false, isAsked: true }), 'its commits are not in feat/x or main: not merged, or squashed into one new commit');
   assert.equal(staysWords({ base: 'trunk', hasRemote: true, isAsked: false }), 'whether trunk has its commits could not be asked');
   assert.equal(staysWords({ base: null, hasRemote: true, isAsked: false }), 'the default branch is not known here');
 });

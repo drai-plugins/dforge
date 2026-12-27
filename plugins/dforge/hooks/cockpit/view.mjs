@@ -1042,11 +1042,12 @@ function madeWords(made) {
   return `a build makes again: ${made.map(one => one.name).join(', ')}, ${isOver ? 'over ' : ''}${sizeText(made.reduce((sum, one) => sum + (one.bytes ?? 0), 0))}`;
 }
 
-/** Why the branch of a removed worktree stays: no default branch holds its commits, as far as git here knows, or nobody could say. */
-export function staysWords({ base, hasRemote, isAsked }) {
+/** Why the branch of a removed worktree stays: neither its base branch nor any of `also` holds its commits, as far as git here knows, or nobody could say. */
+export function staysWords({ base, also = [], hasRemote, isAsked }) {
   if (base === null) return 'the default branch is not known here';
   if (!isAsked) return `whether ${base} has its commits could not be asked`;
-  return `its commits are not in ${base}${hasRemote ? ` or origin/${base}` : ''}: not merged, or squashed into one new commit`;
+  const names = [base, ...also].flatMap(name => (hasRemote ? [name, `origin/${name}`] : [name]));
+  return `its commits are not in ${[names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' or ')}: not merged, or squashed into one new commit`;
 }
 
 /** Whether what goes with a worktree has the owner press Force remove: its untracked and changed files, and a checkout inside it, which git takes along with no word. */
@@ -1056,7 +1057,7 @@ const innerWords = one => `${one.name} is a ${one.kind === 'repository' ? 'Git r
 /**
  * What goes with a worktree that Remove takes away, what nobody can bring back
  * first: its untracked files with their sizes and its changed ones, twenty of
- * each named; dforge's files that the main checkout lacks; the checkouts inside
+ * each named; dforge's files that the checkout it landed in lacks; the checkouts inside
  * it, a row for each; its ignored entries,
  * then those that a build makes again; its background sessions, null when they
  * could not be listed; and its branch. One that stays is no part of the list: it
@@ -1065,13 +1066,13 @@ const innerWords = one => `${one.name} is a ${one.kind === 'repository' ? 'Git r
  * terminal standing in the folder is not seen. `isGone`: somebody has deleted the
  * folder, and only what Git keeps of it is left to go.
  */
-export function goesWith({ status, ignored, made = [], more = [], missing = [], inner = [], sessions, branch, stays = null, isUnseen = false, isGone = false }, width, ic = iconsOf()) {
+export function goesWith({ status, ignored, made = [], more = [], missing = [], home, inner = [], sessions, branch, stays = null, isUnseen = false, isGone = false }, width, ic = iconsOf()) {
   const [untracked, changed] = [untrackedOf(status), changedOf(status)];
   const rows = [];
   const add = (mark, look, text) => rows.push(...itemRows(mark, look, text, width));
   if (untracked.length > 0) add('? ', loud('yellow'), `${untracked.length} untracked: ${named(status.filter(one => one.state === 'untracked').map(one => entryWords({ ...one, name: one.path })), NAMED)}`);
   if (changed.length > 0) add('● ', loud('yellow'), `${changed.length} changed: ${named(changed, NAMED)}`);
-  if (missing.length > 0) add('▲ ', loud('yellow'), `the main checkout lacks, or has older: ${named(missing, NAMED)}`);
+  if (missing.length > 0) add('▲ ', loud('yellow'), `${home ?? 'the main checkout'} lacks, or has older: ${named(missing, NAMED)}`);
   for (const one of inner) add('▲ ', loud('yellow'), innerWords(one));
   if (ignored.length > 0) add('◌ ', { dim: true }, `ignored: ${ignored.map(entryWords).join(', ')}${countWords(more)}`);
   if (made.length > 0) add('◌ ', { dim: true }, madeWords(made));
@@ -1089,7 +1090,7 @@ export function goesWith({ status, ignored, made = [], more = [], missing = [], 
 
 const sizesOf = entries => (entries ?? []).map(one => `${one.name} ${one.isOver ? 'over' : one.bytes}`).sort();
 // Not the sizes of the untracked files: a session that the press will stop may write in one until then.
-const sameSeen = ({ status, ignored, made, more = [], missing = [], inner = [], sessions, branch, stays = null, isGone = false }) => JSON.stringify([status.map(one => `${one.state} ${one.path}`).sort(), sizesOf(ignored), sizesOf(made), more, missing, inner, sessions && [...sessions].sort(), branch, stays, isGone]);
+const sameSeen = ({ status, ignored, made, more = [], missing = [], home, inner = [], sessions, branch, stays = null, isGone = false }) => JSON.stringify([status.map(one => `${one.state} ${one.path}`).sort(), sizesOf(ignored), sizesOf(made), more, missing, home, inner, sessions && [...sessions].sort(), branch, stays, isGone]);
 
 /** What came between the two readings of a Remove: words, or null when nothing changed. */
 export function changedSince(before, now) {

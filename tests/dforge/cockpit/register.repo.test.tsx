@@ -604,6 +604,28 @@ test("Repo: the branch of a plan that was kept or given up stands there until a 
   expect(await strays(pane)).toBe(null)
 })
 
+test("Repo: the branch of a plan that only a worktree of the owner's has is not listed while that is open or has landed there; given up it is, until its own base has it (E3.178)", async ($, on) => {
+  const [mine, other] = ['2026-12-06-1400-mine', '2026-12-07-1500-other']
+  const ofFeat = (piece: string, line: string) => DONE_PLAN('Mine', `**Branch:** dforge/${piece}\n**From:** feat/x at abc1234\n${line}`)
+  const { w, pane, git } = await defers($, on, {
+    '/feat/.git': 'gitdir: /repo/.git/worktrees/feat\n',
+    '/repo/.git/worktrees/feat/commondir': '../..\n',
+    '/repo/.git/worktrees/feat/gitdir': '/feat/.git\n',
+    [`/feat/${IN_PIECE(mine)}`]: ofFeat(mine, '**Lands by:** merge'),
+    [`/feat/${IN_PIECE(other)}`]: ofFeat(other, '**Closed:** 2026-12-07 — given up'),
+  }, { [`dforge/${mine}`]: {}, [`dforge/${other}`]: {} })
+  const listed = ['🌿 not in main or origin/main:', `  dforge/${other}`]
+  expect(await strays(pane)).toEqual(listed)
+  put(w, `/feat/${IN_PIECE(mine)}`, DONE_PLAN('Mine', '**Landed:** 2026-12-08 def5678, from aaa1111'), w.clock.now())
+  await w.clock.advance(35_000)
+  expect(await strays(pane)).toEqual(listed)
+  const answers = w.onProc!
+  w.onProc = argv => (argv[2] === '--merged=refs/heads/feat/x' ? { exitCode: 0, stdout: `dforge/${other}\n`, stderr: '' } : answers(argv))
+  put(w, '/repo/.git/refs/heads/feat/x', 'x\n', w.clock.now())
+  await w.clock.advance(35_000)
+  expect([await strays(pane), git.asked.length > 0]).toEqual([null, true])
+})
+
 test('Repo: the row on these branches names what git was asked of; where no default branch is known, or git gives no answer, there is none (E3.178)', async ($, on) => {
   const { w, pane } = await defers($, on, { [IN_PIECE(SQUASHED)]: FOUR_PLANS[IN_PIECE(STILL_OPEN)]!.replaceAll(STILL_OPEN, SQUASHED) }, { [`dforge/${KEPT}`]: {} })
   const answers = w.onProc!

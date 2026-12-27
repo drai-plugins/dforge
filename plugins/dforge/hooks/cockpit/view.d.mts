@@ -146,7 +146,7 @@ export type Strays = { base: string; isHere: boolean; isFetched: boolean; branch
 export type Copied = { path: string; refusal: string | null }
 export function repoCard(input: { repo: RepoReading | null; failed: boolean; state: RepoState; isWhole?: boolean; now?: number; worktree?: { piece: string; refusal?: string | null } | null; removals?: readonly { piece: string; branch: string; step: RemovalStep }[]; strays?: Strays | null; copied?: Copied | null; home?: string }, width: number, ic?: IconsOfSet): Card
 export function sizeText(bytes: number): string
-export function staysWords(of: { base: string | null; hasRemote: boolean; isAsked: boolean }): string
+export function staysWords(of: { base: string | null; also?: readonly string[]; hasRemote: boolean; isAsked: boolean }): string
 export function needsForce(seen: Pick<Seen, 'status' | 'inner'>): boolean
 export function goesWith(seen: Seen, width: number, ic?: IconsOfSet): { rows: Run[][]; button: 'Remove' | 'Force remove' }
 export function escapeKeeps(of: { hidden: readonly string[]; collapsed: readonly string[]; removals: readonly { piece: string; step: { kind: string } }[] }): string | null
