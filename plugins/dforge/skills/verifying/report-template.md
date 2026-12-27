@@ -1,7 +1,7 @@
 # Verification: <plan title>
 
 **Plan:** <path> · **Branch:** <branch> · **Head:** <sha7 the gates' results hold for, never words; the report's own commit comes after it> · **Date:** <date>
-**Took:** <hours since the time in the folder's name> · <n> sessions · <what they waited for longest>
+**Took:** <hours since phase 1's first commit> · <n> sessions · <what they waited for longest>
 
 ## Choices made for the owner
 
