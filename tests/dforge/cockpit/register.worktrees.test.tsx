@@ -267,7 +267,7 @@ test('place: a plan of today is asked where it is built and how it lands before 
   const landing = 'How should its branch land after the report?'
   const both = [{ question: WHERE, header: 'Where', multiSelect: false, options: ['This checkout', 'New branch', 'New worktree', 'Background'].map(optionOf) }, { question: landing, header: 'Landing', multiSelect: false, options: ['keep', 'merge', 'pull request'].filter(one => back.deny.includes(`"${one}"`)).map(optionOf) }]
   // A session that read the pages without the skill never heard what the cockpit carries out.
-  expect((await asks(both, { [WHERE]: 'This checkout', [landing]: 'keep' })).context).toEqual([PLACED_LINE])
+  expect((await asks(both, { [WHERE]: 'This checkout', [landing]: 'keep' })).context).toEqual([expect.stringContaining('"merge" says: Merged on this machine; nothing is pushed. `This checkout`: into `main`;'), PLACED_LINE])
   expect((await asks(build, { [QUESTION]: 'Auto run' })).deny).toBe(undefined)
   await turn($, w, 'Done.')
   expect([w.clears, record(w).state]).toEqual([1, 'running'])
@@ -283,6 +283,27 @@ test('place: a dialog that left out a way to land reaches the owner whole, with 
   expect([called.deny, called.context?.[0]?.includes('"pull request"'), called.context?.at(-1)]).toEqual([undefined, true, PLACED_LINE])
   expect(shownOf(w).labels).toEqual([['This checkout', 'New branch', 'New worktree', 'Background'], ['merge (Recommended)', 'keep', 'pull request']])
 })
+
+for (const [name, copy, onRemote, merge, request] of [
+  ['on the default branch', { branch: 'main' }, [], /^Merged into `main` on this machine; nothing is pushed\. With `This checkout` nothing is left to land\.$/, /^Pushed, with a pull request into `main` that/],
+  ["on a branch of the owner's that the remote lacks", {}, [], /`This checkout`: into `main`; `New branch`, `New worktree`, `Background`: into `feat\/export-csv`\.$/, /^Pushed, with a pull request into `main` that/],
+  ["on a branch of the owner's that the remote has", {}, ['refs/remotes/origin/feat/export-csv'], /into `feat\/export-csv`\.$/, /`This checkout`: into `main`; .*: into `feat\/export-csv`\.$/],
+  ["on another plan's branch", { branch: 'dforge/other' }, [], /^Merged into `main` on this machine/, /into `main` that/],
+  ['with no remote, on a branch of the owner\'s', { defaultBranch: null, remote: null }, ['main'], /`This checkout`: into `main`; .*: into `feat\/export-csv`\.$/, null],
+] as [string, Record<string, unknown>, string[], RegExp, RegExp | null][]) {
+  test(`place: ${name}: merge and pull request name the branch they go to, though the model wrote another (E3.462)`, async ($, on) => {
+    const w = await runSession($, on, { files: { [D1]: UNMARKED.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Lands by:** -') }, detect: detect(copy) })
+    w.onProc = argv => (argv[1] === 'for-each-ref' ? { exitCode: 0, stdout: onRemote.map(one => `${one}\n`).join(''), stderr: '' } : undefined)
+    const landing = 'How should its branch land after the report?'
+    const ways = ['keep', 'merge', ...(request === null ? [] : ['pull request'])]
+    const questions = [{ question: WHERE, header: 'Where', multiSelect: false, options: ['This checkout', 'New branch', 'New worktree', 'Background'].map(optionOf) }, { question: landing, header: 'Landing', multiSelect: false, options: ways.map(label => ({ label, description: 'Merged into `trunk`.' })) }]
+    w.dialog = { questions, answers: { [WHERE]: 'New branch', [landing]: 'merge' } }
+    await says($, w, 'busy')
+    expect(((await $.tool.call({ tool: 'AskUserQuestion', questions } as any)) as any).deny).toBe(undefined)
+    expect(shownOf(w, 'merge').says).toMatch(merge)
+    if (request !== null) expect(shownOf(w, 'pull request').says).toMatch(request)
+  })
+}
 
 test('worktree: Where first: New session picked in a session opened in the worktree builds there', async ($, on) => {
   const w = await runSession($, on)

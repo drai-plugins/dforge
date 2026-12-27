@@ -14,7 +14,7 @@ import { CLAIMS_FOLDER, claimFrom, claimName, claimText, claimWords, isMergeStal
 import type { Claim } from './claims.mjs'
 import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
 import type { NoteGap, PlanSizes } from './handoff.mjs'
-import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseWhy, closeLookWords, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
+import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseOf, baseWhy, closeLookWords, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
 import type { CloseLooks, Landing } from './landing.mjs'
 import { actedFrom, checkoutName, cockpitFile, cockpitFrom, cockpitUnreadWords, copyFile, goneWords, isInUse, isOnlyStamped, joinRuns, lostWords, olderCockpit, olderUnreadWords, runsFile, runsUnreadWords, splitRuns, standIn, staysThere, withOlderCockpit } from './kept.mjs'
 import type { Joined, Origin } from './kept.mjs'
@@ -24,14 +24,14 @@ import { kTokens, windowLabel, withoutControls } from './meter.mjs'
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows, titleRow } from './pages.mjs'
 import { APP, paint, paletteFor } from './palette.mjs'
 import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, partOf, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
-import type { GoodReport, Plan, Report, Stands } from './model.mjs'
+import type { LandsBy, GoodReport, Plan, Report, Stands } from './model.mjs'
 import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, committedArgs, committedFrom, fetchFrom, fetchHeadPaths, fetchWords, gitDirOf, ignoredIn, recordedFolder, repoFrom, statusFrom, trackFrom, unlandedFrom, unreadArgs } from './repo.mjs'
 import type { Fetch, FileStat, Track } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
 import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, backgroundWords, cannotBuild, cannotRun, checkQuestion, mendQuestion, mendedWords, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
-import type { QuestionFacts, Stop } from './run.mjs'
+import type { Bases, QuestionFacts, Stop } from './run.mjs'
 import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, budgetFrom, differWords, escapeStep, givenOptions, handoffLines, isShare, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
 import type { CardKey, Safety, Switch } from './settings.mjs'
 import { Refused, WRITE_TRIES, changeKept, errnoOf, homeOf, lastKept, lookKept, putKept, readKept, readyState, settingsPath, slash, versionOf, writeOver } from './storage'
@@ -5279,17 +5279,13 @@ async function codexAt($: any, at: string, path: string, isResume = false): Prom
  * whose owner closed it, or that landed, is waited for no more, and a design
  * that cannot be read holds nothing up.
  */
-async function partsAwaited($: any, at: string, { plan, text }: PlanAt): Promise<string[]> {
-  const own = plan.isPart && settledPhases(plan.phases).length === 0 ? partOf(text) : null
-  if (own === null || own.ids.length === 0) return []
+async function partsAwaited($: any, at: string, plan: PlanAt): Promise<string[]> {
+  if (settledPhases(plan.plan.phases).length > 0) return []
   const main = await mainRootOf($, at)
-  const design = await $.fs.read(`${main}/${own.design}`).catch(() => $.fs.read(`${at}/${own.design}`)).catch(() => '')
+  const roots = [...new Set([main, at])]
   const awaited = await Promise.all(
-    partsBefore(design, own.ids).map(async ({ label, folder }) => {
-      if (folder === null) return [label]
-      const path = `${folder}/plan.md`
-      const roots = [...new Set([main, at])]
-      const copies = (await Promise.all(roots.map(root => $.fs.read(`${root}/${path}`).then(parsePlan, () => null)))).filter(copy => copy !== null)
+    (await parentsOf($, at, plan)).map(async ({ label, path, copies }) => {
+      if (path === null) return [label]
       if (copies.some(copy => copy.closed !== null || copy.landed !== null)) return []
       const places = [...new Set([...roots, ...copies.flatMap(({ worktree }) => (worktree === null ? [] : [worktreeFolder({ worktree }, main)]))])]
       const has = await Promise.all(places.map(place => $.fs.exists(`${place}/${placeOf(path).report}`).catch(() => true)))
@@ -5297,6 +5293,22 @@ async function partsAwaited($: any, at: string, { plan, text }: PlanAt): Promise
     }),
   )
   return awaited.flat()
+}
+
+/** The parts of its design that a plan depends on, each with the plan it has in the main checkout and in the one at `at`; none for a plan that is no part. */
+async function parentsOf($: any, at: string, { plan, text }: Pick<PlanAt, 'plan' | 'text'>): Promise<{ label: string; path: string | null; copies: Plan[] }[]> {
+  const own = plan.isPart ? partOf(text) : null
+  if (own === null || own.ids.length === 0) return []
+  const main = await mainRootOf($, at)
+  const design = await $.fs.read(`${main}/${own.design}`).catch(() => $.fs.read(`${at}/${own.design}`)).catch(() => '')
+  return Promise.all(
+    partsBefore(design, own.ids).map(async ({ label, folder }) => {
+      if (folder === null) return { label, path: null, copies: [] }
+      const path = `${folder}/plan.md`
+      const copies = await Promise.all([...new Set([main, at])].map(root => $.fs.read(`${root}/${path}`).then(parsePlan, () => null)))
+      return { label, path, copies: copies.filter((copy): copy is Plan => copy !== null) }
+    }),
+  )
 }
 
 let awaitedReadAt = 0
@@ -5337,10 +5349,56 @@ async function sendBack($: any, e: unknown): Promise<{ deny: string } | { mended
   // A plan of another checkout is not looked for here, where one of the same name may stand.
   const facts = folder === null ? await questionFacts($, path) : { ...NOT_HERE, folder }
   if (facts === null) return null
+  if (folder === null && (e as any).questions.some((one: any) => one.header === 'Landing')) facts.bases = await basesOf($, path)
   const mended = mendQuestion(e, facts)
   const sent = mended === null ? checkQuestion(e, facts, denials[path] ?? 0) : null
   denials = countDenials(denials, path, sent !== null)
   return mended === null ? sent : { mended }
+}
+
+/** The default branch as an option names it: the engine's, else the one of main and master that is here; undefined for none and for both. */
+async function defaultNamed($: any, at: string, copy: any): Promise<string | undefined> {
+  if (copy.defaultBranch) return copy.defaultBranch
+  if (isOnDefault(copy)) return copy.branch
+  const ran = await gitAt($, at, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/main', 'refs/heads/master'])
+  const names = ran.exitCode === 0 ? String(ran.stdout).split(/\r?\n/).filter(Boolean) : []
+  return names.length === 1 ? names[0] : undefined
+}
+
+/** Whether the remote has a branch of this name, as last fetched. */
+async function isOnRemote($: any, at: string, branch: string): Promise<boolean> {
+  const ref = `refs/remotes/origin/${branch}`
+  const ran = await gitAt($, at, ['for-each-ref', '--format=%(refname)', ref])
+  return ran.exitCode === 0 && String(ran.stdout).split(/\r?\n/).includes(ref)
+}
+
+/** The branch a pull request goes to: the plan's `base` where the remote has it, else the default one. */
+const requestTo = async ($: any, at: string, base: string, copy: any): Promise<string> =>
+  !copy?.defaultBranch || base === copy.defaultBranch || (await isOnRemote($, at, base)) ? base : copy.defaultBranch
+
+/** The branch a plan's own one lands in, by a merge or a pull request; null where it is not known. */
+async function landsIn($: any, at: string, plan: Plan | null, copy: any, by: LandsBy | null, on: string | null = null): Promise<string | null> {
+  const base = baseOf(plan, copy, on)
+  return base === null || by !== 'pull request' ? base : requestTo($, at, base, copy)
+}
+
+/** The branches that a start dialog's landings go to, for the plan at `path`, by where it is built. */
+async function basesOf($: any, path: string): Promise<Bases | undefined> {
+  const at = await currentRoot($)
+  const [copy, plan] = await Promise.all([$.vcs.detect({ path: at }).catch(() => null), planNow($, at, path)])
+  if (copy === null || plan === null) return undefined
+  const usual = await defaultNamed($, at, copy)
+  const on: string | null = copy.branch ?? null
+  // Stacked on a part that is built and has not landed, it goes where that one does.
+  const parents = (await parentsOf($, at, plan)).flatMap(({ copies }) => (copies.some(copy => copy.landed !== null) ? [] : copies.flatMap(copy => copy.from?.branch ?? [])))
+  const stacked = parents.find(branch => !branch.startsWith('dforge/'))
+  const made = stacked ?? (on === null || on.startsWith('dforge/') ? usual : on)
+  return {
+    here: usual !== undefined && on === usual ? null : usual,
+    made,
+    hereOnRemote: usual !== undefined && on === usual ? null : usual,
+    madeOnRemote: made === undefined ? undefined : await requestTo($, at, made, copy),
+  }
 }
 
 const NOT_HERE: QuestionFacts = { path: '', stands: 'here', worktree: null, branch: null, approved: '', isClosed: false, hasReport: false, building: [], blocker: null, liveElsewhere: null, aside: false, isLinked: false }
@@ -5790,7 +5848,7 @@ async function askAbout($: any, at: string, path: string, plan: PlanAt | null, r
     lands: soFar.not,
     late: soFar.late,
     landsBy: plan?.plan.landsBy ?? null,
-    into: plan?.plan.from?.branch ?? copy?.defaultBranch ?? null,
+    into: await landsIn($, at, plan?.plan ?? null, copy, plan?.plan.landsBy ?? null, copy?.branch ?? null),
   }
 }
 
@@ -6814,10 +6872,10 @@ const LISTED = 3
 /** The first three of these names, and how many more there are. */
 const firstOf = (names: readonly string[]): string => String(withoutControls(`${names.slice(0, LISTED).join(', ')}${names.length > LISTED ? `, and ${names.length - LISTED} more` : ''}`))
 
-/** The default branch that a checkout is not on, null while it is; where the engine names none, as with no remote, the one the plan's was made from is it (a part's parent never is), else main or master. */
+/** The base branch of a plan that a checkout is not on, null while it is; where none is known, as with no remote for a part's parent, main or master. */
 function offDefault(copy: any, plan: Plan | null): string | null {
   if (!copy) return null
-  const wanted = copy.defaultBranch || (plan?.from?.branch.startsWith('dforge/') ? null : plan?.from?.branch)
+  const wanted = baseOf(plan, copy)
   if (wanted) return copy.branch === wanted ? null : wanted
   return isOnDefault(copy) ? null : 'main or master'
 }
@@ -6844,7 +6902,7 @@ async function isNotInWay($: any, mainRoot: string, path: string, branch: string
   return ran.exitCode === 0 && addsPlaceOnly(ran.stdout)
 }
 
-/** Close's step 2 for `plan`, read in the main checkout: off its default branch, a build in hand there, tracked files changed; null when none. */
+/** Close's step 2 for `plan`, read in the main checkout: off the plan's base branch, a build in hand there, tracked files changed; null when none. */
 async function closeRefusal($: any, mainRoot: string, plan: Plan | null): Promise<string | null> {
   const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
   const wanted = offDefault(copy, plan)
@@ -6936,7 +6994,9 @@ async function showClosing($: any): Promise<void> {
   const now = closing
   if (now === null || ownLanding !== null) return
   const plan = await planText($, now.main)
-  const into = plan?.from?.branch ?? (await $.vcs.detect({ path: now.mainRoot }).catch(() => null))?.defaultBranch ?? 'the default branch'
+  // A plan that names its base is told at once, whatever the engine is slow at.
+  const named = now.landing === 'merge' ? baseOf(plan, {}) : null
+  const into = named ?? (await landsIn($, now.mainRoot, plan, await $.vcs.detect({ path: now.mainRoot }).catch(() => null), now.landing === 'merge' ? 'merge' : 'pull request')) ?? 'the default branch'
   const piece = pieceName(now.path)
   if (closing?.path !== now.path) return
   if (plan !== null) closing.known = { title: plan.title || piece, into }
@@ -7065,10 +7125,11 @@ async function closeLooks($: any, { at, path, mainRoot, landing }: Closing): Pro
   if (live === null) return {}
   const { plan } = live
   const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
-  const into = copy?.defaultBranch || plan.from?.branch || null
+  const by = landing === 'merge' ? 'merge' : 'pull request'
+  const [base, into] = [baseOf(plan, copy), await landsIn($, mainRoot, plan, copy, by)]
   const known = { branch: plan.branch, into, isPart: plan.isPart }
   if (landing === 'pr-merged' || plan.branch === null || into === null) return known
-  const place = { at, path, mainRoot, into, by: landing === 'merge' ? 'merge' : 'pull request', known: [] } as const
+  const place = { at, path, mainRoot, into, by, known: [] } as const
   // Where another branch is out nothing that lies here is of that plan's build.
   const [tip, loose, waits] = [await tipOf($, place, plan), here === null ? null : await looseAt($, place), await builtNext($, at, path, plan.branch)]
   const swept = tip === null || !record?.theirs ? null : await sweptUp($, { ...place, theirs: record.theirs }, tip)
@@ -7077,10 +7138,10 @@ async function closeLooks($: any, { at, path, mainRoot, landing }: Closing): Pro
   const report = tip !== null && isReadable(live.report) ? (live.report as GoodReport) : null
   const doubts = [
     report === null ? null : ((await uncovered($, place, live, tip!)) ?? (report.review.read === null ? null : await unreviewed($, place, report, tip!))),
-    plan.from === null || plan.from.branch === into ? null : baseWhy(plan, copy, null),
+    plan.from === null || plan.from.branch === base ? null : baseWhy(plan, copy, null),
     waits === null ? null : waitsWords(waits),
-    // Made from another branch, what lies before it is not the default one's, and the line above has said so.
-    landing === 'pr' && plan.from?.branch === into ? await alongWhy($, mainRoot, plan, copy) : null,
+    // Made from another plan's branch, what lies before it is not its base's, and the line above has said so.
+    landing === 'pr' && plan.from?.branch === base ? await alongWhy($, mainRoot, plan, copy) : null,
     loose === null || loose.missing.length === 0 ? null : missingWords(loose.missing),
     swept === null || swept.length === 0 || told === sweptWords(swept) ? null : `its commits hold ${firstOf(swept)}, which the owner had changed and not committed`,
   ].filter((one): one is string => one !== null && one !== told)
@@ -7216,7 +7277,8 @@ async function landAfter($: any, at: string, run: CockpitRun, end: typeof runEnd
     return { isOn: false, kept: landingWords(plan.title, notLanded(against), namedPath(place)) }
   }
   const by = plan.landsBy as OwnLanding['by']
-  const into = plan.from!.branch
+  const copy = await $.vcs.detect({ path: place.mainRoot }).catch(() => null)
+  const into = (await landsIn($, place.mainRoot, plan, copy, by)) ?? plan.from!.branch
   // What the set-up of its new worktree wrote is no owner's: one that a session changed since is looked for as any other of the work.
   const known = [...run.ownerFiles.filter(path => !isPathIn(path, run.setUp ?? [])), ...theirs.flatMap(one => one.files)]
   const own: OwnLanding = { ...place, title: titleOf(plan.title), owner: run.owner, then: dueThen(run), theirs, known, loose: [], by, into, view: { state: 'landing', by, into }, isSent: false, hasPrompt: false, ended: null, isAsked: false, isBeaten: false, isTaken: false, isMending: false, prompted: null, moves: 0, waitsSince: null, quiet: 0, stepSince: null }
@@ -7467,11 +7529,12 @@ async function mainBusy($: any, { at, mainRoot }: Pick<OwnLanding, 'at' | 'mainR
   return why === null ? null : reasonOf(why)
 }
 
-/** What a push of the plan's branch would take out beside it (F3.302): the commits of the default branch that the remote lacks, up to the one the branch was made from, or will be. Null for none. */
+/** What a push of the plan's branch would take out beside it (F3.302): the commits of its base that the branch the request goes to lacks on the remote, up to the one the branch was made from, or will be. Null for none. */
 async function alongWhy($: any, mainRoot: string, plan: Plan, copy: any): Promise<string | null> {
-  const into = copy?.defaultBranch || plan.from?.branch
-  const ran = await gitAt($, mainRoot, ['log', '--format=%h %s', `refs/remotes/origin/${into}..${plan.from?.commit ?? `refs/heads/${into}`}`, '--'])
-  return alongWords(into, ran.exitCode === 0 ? String(ran.stdout).split(/\r?\n/).filter(Boolean) : null)
+  const base = baseOf(plan, copy) ?? plan.from!.branch
+  const into = await requestTo($, mainRoot, base, copy)
+  const ran = await gitAt($, mainRoot, ['log', '--format=%h %s', `refs/remotes/origin/${into}..${plan.from?.commit ?? `refs/heads/${base}`}`, '--'])
+  return alongWords(base, ran.exitCode === 0 ? String(ran.stdout).split(/\r?\n/).filter(Boolean) : null, into)
 }
 
 /** The title of another plan, approved and not begun, whose Branch line names `branch` in the checkout at `at`; null for none. One in hand there is a build, which keeps the checkout by itself. */
@@ -7537,7 +7600,7 @@ async function hereRefusal($: any, own: OwnLanding, plan: Plan): Promise<string 
   return buildRefusal($, own.mainRoot)
 }
 
-/** Whether the default branch has something the plan's lacks, as far as git here knows: for a pull request the remote's alone counts. */
+/** Whether the branch it lands in has something the plan's lacks, as far as git here knows: for a pull request the remote's alone counts. */
 async function hasMoved($: any, own: Pick<OwnLanding, 'mainRoot' | 'by' | 'into'>, plan: Plan): Promise<boolean> {
   const refs = [...(own.by === 'merge' ? [`refs/heads/${own.into}`] : []), `refs/remotes/origin/${own.into}`]
   const ran = await Promise.all(refs.map(ref => gitAt($, own.mainRoot, ['merge-base', '--is-ancestor', ref, `refs/heads/${plan.branch}`])))

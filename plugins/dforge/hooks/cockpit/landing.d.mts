@@ -38,10 +38,11 @@ export function outcomeOf(plan: Plan, report: Report | null, items: readonly Ite
 export function cutTo(text: string, most: number): string
 export function ranElsewhere(plan: Plan, report: GoodReport): GateRow[]
 type Copy = { defaultBranch?: string | null; remote?: string | null }
+export function baseOf(plan: Plan | null, copy: Copy | null, on?: string | null): string | null
 export function isOnOwners(plan: Plan, copy: Copy | null, on: string | null): boolean
 export const NO_REMOTE: string
 export function baseWhy(plan: Plan, copy: Copy | null, on: string | null): string | null
-export function alongWords(into: string, commits: readonly string[] | null): string | null
+export function alongWords(base: string, commits: readonly string[] | null, into?: string): string | null
 export function neverLands(plan: Plan): string | null
 /** What the cockpit sees of a branch as a Close begins. */
 export type CloseLooks = { branch?: string | null; into?: string | null; doubts?: readonly string[]; hasMoved?: boolean; others?: readonly string[]; isPart?: boolean; isAfterRun?: boolean; isLate?: boolean }

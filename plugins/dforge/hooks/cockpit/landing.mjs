@@ -501,14 +501,26 @@ export function coversTip(head, tip, files, folder) {
   return tip.startsWith(head) || (files !== null && files.every(file => file.startsWith(`${folder}/`)));
 }
 
-// The default branch of the main checkout, `copy` as the engine reads it; null where it is not known. With no remote nothing names one: that which the plan's branch was made from is it, as landing.md says, but for another plan's, whose work would land along; else the one that is out, `on`.
 const isPlans = branch => isText(branch) && branch.startsWith('dforge/');
-const defaultOf = (plan, copy, on) => copy?.defaultBranch || (copy === null || copy.remote || isPlans(plan.from?.branch) ? null : (plan.from?.branch ?? on));
+/**
+ * The base branch of a plan, which it lands in: the one its branch was made
+ * from, by its From line. Another plan's is never it, whose work would land
+ * along: then, and with no such line, the default branch, `copy` as the engine
+ * reads the main checkout. With no remote nothing names that one: for a plan
+ * without the line the branch that is out, `on`, is it. Null where it is not
+ * known, and with no Git to ask.
+ */
+export function baseOf(plan, copy, on = null) {
+  if (!copy) return null;
+  const from = plan?.from?.branch ?? null;
+  if (from !== null && !isPlans(from)) return from;
+  return copy.defaultBranch || (copy.remote || from !== null ? null : on);
+}
 
 /** Whether a plan is built on a branch of the owner's, of which nothing lands: one with no branch yet is, where such a one is out, and else gets its own (dforge:using-dforge's work-folder.md, "Start a build"). */
 export function isOnOwners(plan, copy, on) {
   const built = plan.from === null ? (plan.branch ?? on) : null;
-  return built !== null && built !== defaultOf(plan, copy, on) && !isPlans(built);
+  return built !== null && built !== baseOf(plan, copy, on) && !isPlans(built);
 }
 
 const NO_FROM = 'its plan has no "**From:** <branch> at <commit>" line, so the branch to land on is not known';
@@ -517,7 +529,7 @@ export const NO_REMOTE = 'there is no remote to push its branch to';
 /** Why a plan's branch does not land by itself for what it was made from, or will be; null for nothing. */
 export function baseWhy(plan, copy, on) {
   if (plan.from === null && isPlans(plan.branch)) return NO_FROM;
-  const wanted = defaultOf(plan, copy, on);
+  const wanted = baseOf(plan, copy, on);
   if (copy !== null && !wanted && isPlans(plan.from?.branch)) return `its branch was made from ${withoutControls(plan.from.branch)}, the branch of another plan`;
   if (!wanted) return 'the default branch is not known here';
   if (plan.landsBy === 'pull request' && !copy.remote) return NO_REMOTE;
@@ -526,10 +538,10 @@ export function baseWhy(plan, copy, on) {
   return plan.branch === null || plan.branch === wanted ? null : NO_FROM;
 }
 
-/** What a pull request would take along of the default branch `into`, by its `commits` that the remote lacks, each its number and its subject; null for none. `commits` null: git could not say. */
-export function alongWords(into, commits) {
-  const branch = withoutControls(into);
-  if (commits === null) return `git does not know ${branch} of the remote here, so what else would be pushed with it cannot be told`;
+/** What a pull request to `into` would take along of the plan's `base`, by the `commits` that the remote lacks, each its number and its subject; null for none. `commits` null: git could not say. */
+export function alongWords(base, commits, into = base) {
+  const branch = withoutControls(base);
+  if (commits === null) return `git does not know ${withoutControls(into)} of the remote here, so what else would be pushed with it cannot be told`;
   if (commits.length === 0) return null;
   const named = commits.slice(0, 3).map(one => withoutControls(cutTo(one, SAID))).join(', ');
   return `${commits.length} ${commits.length === 1 ? 'commit' : 'commits'} of ${branch} that the remote does not have would be pushed with it: ${named}${commits.length > 3 ? `, and ${commits.length - 3} more` : ''}`;
@@ -585,7 +597,7 @@ const FILES = 20;
  * What a closing session is told beside where it stands, empty for nothing: the
  * rules it lands by, under `skills`, for a session that was cleared for one line
  * has read none; what speaks against the landing and the owner has not read on
- * the card, `doubts`; that the default branch, `into`, `hasMoved`; the `others`
+ * the card, `doubts`; that the branch it lands in, `into`, `hasMoved`; the `others`
  * that lie uncommitted where the plan was built. `isLate`: the look took too
  * long, so the session looks itself. The landing after a run has asked all but
  * the last itself, and its prompt names its own rules.
@@ -600,7 +612,7 @@ export function closeLookWords({ landing, skills, branch = null, into = null, do
         `Read \`${skills}/planning/worktree.md\`, "Close it", first, and look before each step: a Close that broke off may have done a part.`,
         ...(landing === 'pr' ? [`Its pull request is the step of that name in §3 of \`${skills}/verifying/landing.md\`: push, open it, write its line into the plan.`] : []),
         ...(landing === 'pr-merged' ? [`Write its Landed line only when, after the pull, ${isIn}\`gh pr view${branch === null ? '' : ` ${branch}`}\` says that it is merged; else write nothing and say so.`] : []),
-        ...(isLate && landing !== 'pr-merged' ? [`The cockpit could not look at the branch in time: look yourself. When code was committed after the commits that the report's Head and Reviewed lines name, say so and ask the owner before you land anything. When the default branch has commits that the branch lacks, ${bringUp}`] : []),
+        ...(isLate && landing !== 'pr-merged' ? [`The cockpit could not look at the branch in time: look yourself. When code was committed after the commits that the report's Head and Reviewed lines name, say so and ask the owner before you land anything. When its base branch, that of the plan's From line, has commits that the branch lacks, ${bringUp}`] : []),
         ...(doubts.length === 0 ? [] : [`The cockpit sees what the owner may not know: ${doubts.join('; ')}. Say so and ask them before you land anything.`]),
         ...(hasMoved ? [`${into} has commits that the branch lacks: ${bringUp}`] : []),
         ...loose,
@@ -623,6 +635,9 @@ const TO_OPEN = /\/(?:pulls?|merge_requests|pull-requests)\/new(?![\w-])|\/compa
 /** Whether a plan's Pull request line says that one is open: it has the link of one. Else the branch is pushed, and its owner opens it. */
 export const isOpened = line => isText(line) && /https?:\/\/\S/i.test(line) && !TO_OPEN.test(line);
 
+/** The branch that a Pull request line says its request goes to, which it says where that is not the plan's base; null else. */
+const requestInto = line => /\binto `?([^\s`]+)`?\.?$/.exec(line ?? '')?.[1] ?? null;
+
 /**
  * What Plans tells of a plan's landing, from the plan and its report as they
  * lie on the disk; null for nothing. `before` is what was told last: it stands
@@ -633,7 +648,7 @@ export const isOpened = line => isText(line) && /https?:\/\/\S/i.test(line) && !
  */
 export function landingNow(plan, report, items, before = null, answered = plan.landsBy) {
   if (plan.landed !== null && before?.falseLine === plan.landed) return before;
-  if (plan.landed !== null) return { state: 'landed', by: plan.pullRequest === null ? 'merge' : 'pull request', into: plan.from?.branch ?? 'the default branch' };
+  if (plan.landed !== null) return { state: 'landed', by: plan.pullRequest === null ? 'merge' : 'pull request', into: requestInto(plan.pullRequest) ?? plan.from?.branch ?? 'the default branch' };
   if (plan.closed !== null) return null;
   if (plan.pullRequest !== null) return { state: 'pull request', ...(isOpened(plan.pullRequest) ? {} : { isUnopened: true }) };
   const outcome = outcomeOf(plan, report, items);

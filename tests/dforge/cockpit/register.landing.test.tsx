@@ -1124,7 +1124,7 @@ for (const [name, given, why, isMendable = false] of [
   ['code was committed after its review', { refs: { unread: ['cccc000', 'dddd000'] } }, 'its review did not read cccc000, dddd000', true],
   ['much code was committed after its review', { refs: { unread: ['a1', 'b2', 'c3', 'd4', 'e5'] } }, 'its review did not read a1, b2, c3, and 2 more', true],
   ['git does not know the commit its review names', { refs: { unread: null } }, 'git cannot say what came after b0b1b2b3, which its review names', true],
-  ["the branch was made from another of the owner's", { act: (w: World) => put(w, D1, LANDS('merge').replace('**From:** main', '**From:** feat/base'), NOW + 1001) }, 'its branch was made from feat/base, not from main'],
+  ["the branch was made from another plan's", { act: (w: World) => put(w, D1, LANDS('merge').replace('**From:** main', '**From:** dforge/base'), NOW + 1001) }, 'its branch was made from dforge/base, not from main'],
   ['the checkout is on another branch', { act: (w: World) => (w.detect = detect({ branch: 'main' })) }, `this checkout is on main, not on ${HERE}`],
   ['another plan that is approved is still to be built on its branch', { act: (w: World) => put(w, SECOND, ON(HERE, PLAN_TEXT.replace('# Export orders to CSV', '# Other plan').replace(/ \(done\)/g, '')), NOW + 5) }, '"Other plan" is approved and still to be built on its branch'],
   ['another build is in hand here', { act: (w: World) => put(w, SECOND, ON(HERE, BUILT_OTHER), NOW + 5) }, 'this checkout has a build in hand: "Other plan"'],
@@ -1141,6 +1141,12 @@ for (const [name, given, why, isMendable = false] of [
   })
 }
 
+test("landing by itself: a branch made from another of the owner's lands there, and git is asked about that one (E3.461)", async ($, on) => {
+  const w = await endsRun($, on, { act: w => put(w, D1, LANDS('merge').replace('**From:** main', '**From:** feat/base'), NOW + 1001) })
+  expect([closes(w), told(w)]).toEqual([[OWN_CLOSE()], { ...LANDING_VIEW, into: 'feat/base' }])
+  expect(w.branch.asked).toEqual(['refs/heads/feat/base', 'refs/remotes/origin/feat/base'])
+})
+
 test('landing by itself: git is asked for the code after the review up to the last commit, less what the default branch and the plans bring (E3.04)', async ($, on) => {
   const w = await endsRun($, on)
   expect(closes(w)).toEqual([OWN_CLOSE()])
@@ -1155,18 +1161,19 @@ const WONT = (why: string) => `▲ As things stand its branch will not land by i
 const WONT_LOG = (why: string) => `"${CSV}" will not land by itself after its report, as things stand: ${why}.`
 /** What the line at a run's start says against its landing. */
 const WONT_START = (w: World) => w.terms.map(one => /^this run lands nothing by itself as things stand: (.*)\. It may take /.exec(one)?.[1] ?? null)
-for (const [name, text, copy, why] of [
+for (const [name, text, copy, why, into = 'main'] of [
   ['a merge beside a gate on CI', `${LANDS('merge', UNMARKED)}${ON_CI_GATE}`, {}, 'the gate "Lint" runs on CI, and a merge waits for none'],
-  ["a branch made from another of the owner's", LANDS('merge', UNMARKED).replace('**From:** main', '**From:** feat/base'), {}, 'its branch was made from feat/base, not from main'],
+  ["a branch made from another plan's", LANDS('merge', UNMARKED).replace('**From:** main', '**From:** dforge/base'), {}, 'its branch was made from dforge/base, not from main'],
+  ["a branch made from another of the owner's, which it lands in (E3.461)", LANDS('merge', UNMARKED).replace('**From:** main', '**From:** feat/base'), {}, null, 'feat/base'],
   ['no landing line', LANDS(null, UNMARKED), {}, 'its plan has no "Lands by" line'],
   ["a merge on a branch of the owner's", LANDS_BY(UNMARKED), {}, `it is built on ${HERE}, a branch of yours`],
-  ['no default branch that is known', LANDS('merge', UNMARKED), { defaultBranch: null }, 'the default branch is not known here'],
+  ['no default branch that is known, and none made yet', LANDS_BY(UNMARKED), { defaultBranch: null, branch: 'main' }, 'the default branch is not known here'],
   ['a branch made from the default one', LANDS('merge', UNMARKED), {}, null],
   ['no branch yet, on the default one', LANDS_BY(UNMARKED), { branch: 'main' }, null],
   ['a pull request beside a gate on CI', `${LANDS('pull request', UNMARKED)}${ON_CI_GATE}`, {}, null],
   ["a branch to be kept, the owner's own", LANDS_BY(UNMARKED, 'keep'), {}, null],
   ["no landing line, on a branch of the owner's, where none is asked for", UNMARKED, {}, null],
-] as [string, string, Record<string, unknown>, string | null][]) {
+] as [string, string, Record<string, unknown>, string | null, string?][]) {
   test(`start: ${name}: the question and the transcript ${why === null ? 'say nothing of the landing' : 'say that it will not land by itself, and why'} (A3.210)`, async ($, on) => {
     const w = await runSession($, on, { files: { [D1]: text }, tokens: 100_000, detect: detect(copy) })
     const pane = await asked($, w)
@@ -1175,7 +1182,7 @@ for (const [name, text, copy, why] of [
     if (why !== null) expect(rows).toContain(WONT(why))
     // A landing is promised only where the plan's line asks for one.
     const way = /\*\*Lands by:\*\* (merge|pull request)/.exec(text)?.[1]
-    const asIt = rows.includes('after the report the branch is merged into main') ? 'merge' : rows.includes('a pull request to main is opened') ? 'pull request' : undefined
+    const asIt = rows.includes(`after the report the branch is merged into ${into}`) ? 'merge' : rows.includes('a pull request to main is opened') ? 'pull request' : undefined
     expect(asIt).toBe(why === null ? way : undefined)
     await pane.press({ key: 'run-start' })
     await w.clock.advance(SETTLE)
@@ -1492,7 +1499,8 @@ for (const [name, given, want] of [
   ["its push would take commits of the owner's along, and no card said so (F3.302)", { by: 'pull request', key: 'land-pr', refs: { along: OWNERS } }, ASK_FIRST(ALONG).replace(RULES, `${RULES} ${PR_STEP}`)],
   ["its branch was made from another plan's, for a pull request: what lies before it is not called the default branch's (F3.302)", { by: 'pull request', key: 'land-pr', files: { [D1]: LANDS('pull request').replace('**From:** main', '**From:** dforge/base') }, refs: { along: OWNERS } }, ASK_FIRST('its branch was made from dforge/base, not from main').replace(RULES, `${RULES} ${PR_STEP}`)],
   ['commits of the default branch are here alone, for a merge (F3.302)', { refs: { along: OWNERS } }, RULES],
-  ['its branch was made from another one (E3.166)', { files: { [D1]: LANDS('merge').replace('**From:** main', '**From:** feat/base') } }, ASK_FIRST('its branch was made from feat/base, not from main')],
+  ["its branch was made from another one of the owner's, for a pull request that the remote has no such branch for: what goes along is told, against the default one (E3.463)", { by: 'pull request', key: 'land-pr', files: { [D1]: LANDS('pull request').replace('**From:** main', '**From:** feat/base') }, refs: { along: OWNERS } }, ASK_FIRST(ALONG.replaceAll('of main', 'of feat/base')).replace(RULES, `${RULES} ${PR_STEP}`)],
+  ["its branch was made from another plan's (E3.461)", { files: { [D1]: LANDS('merge').replace('**From:** main', '**From:** dforge/base') } }, ASK_FIRST('its branch was made from dforge/base, not from main')],
   ['another approved plan still needs the branch', { typed: CLOSE_HERE('merge'), files: { [SECOND]: ON(HERE, PLAN_TEXT.replace('# Export orders to CSV', '# Other plan').replace(/ \(done\)/g, '')) } }, ASK_FIRST('"Other plan" is approved and still to be built on its branch')],
   ['a file that its report rests on is in no commit (E3.105)', { files: { [REPORT]: GREEN.replace('| done and checked | a |', '| done and checked | `tests/a.test.ts` passes |') }, act: (w: World) => (w.status = uncommitted('tests/a.test.ts', 'notes.md')) }, `${ASK_FIRST('tests/a.test.ts is not committed where it was built')} Not committed where it was built, and so not in the branch: notes.md. Name that in your message and leave it as it is; it holds nothing up.`],
   ["its commits hold a file that was the owner's (B3.92, F3.56)", { refs: { files: ['src/a.ts', 'config/key.ts'] }, act: (w: World) => putLanding(w, BESIDE_THEIRS) }, ASK_FIRST(SWEPT_NOTE)],
@@ -1521,7 +1529,7 @@ test('close: a look that takes longer than five seconds is given up, and the ses
   await w.clock.advance(5000)
   await step
   const said = w.said().filter(one => one.startsWith(closeWhereWords('/repo'))).map(one => one.replace(/`[^`]*\/skills\//g, '`…/'))
-  expect(said).toEqual([`${closeWhereWords('/repo')} ${RULES} The cockpit could not look at the branch in time: look yourself. When code was committed after the commits that the report's Head and Reviewed lines name, say so and ask the owner before you land anything. When the default branch has commits that the branch lacks, ${UP_FIRST.replace('main has commits that the branch lacks: ', '')}`])
+  expect(said).toEqual([`${closeWhereWords('/repo')} ${RULES} The cockpit could not look at the branch in time: look yourself. When code was committed after the commits that the report's Head and Reviewed lines name, say so and ask the owner before you land anything. When its base branch, that of the plan's From line, has commits that the branch lacks, ${UP_FIRST.replace('main has commits that the branch lacks: ', '')}`])
 })
 
 test("close: after a run that kept its branch for another reason, a press still tells of the owner's file in it (B3.92, F3.56)", async ($, on) => {
@@ -2011,7 +2019,7 @@ test("landing by itself: the prompt that goes on names a worktree's plan by its 
 
 for (const [name, copy, sent, why] of [
   ['with no remote the branch it was made from is the default one', { defaultBranch: null, remote: null }, 1, undefined],
-  ['a remote whose default branch is not known here keeps the branch', { defaultBranch: null }, 0, 'the default branch is not known here'],
+  ['a remote whose default branch is not known here: the plan names its base (E3.461)', { defaultBranch: null }, 1, undefined],
 ] as [string, Record<string, unknown>, number, string | undefined][]) {
   test(`landing by itself: ${name}`, async ($, on) => {
     const w = await endsRun($, on, { act: w => (w.detect = detect(copy)) })

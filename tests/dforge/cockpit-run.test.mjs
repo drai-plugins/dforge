@@ -27,6 +27,7 @@ import {
   cannotBuild,
   checkQuestion,
   mendQuestion,
+  mendedWords,
   codexWords,
   countDenials,
   cannotRun,
@@ -1008,6 +1009,34 @@ test('mend: a way to land, a place or an order that the model left out is put ri
   assert.deepEqual([said(way)[0], way.questions[0].question], [['Background (Recommended)', 'New worktree', 'Not now'], `${OFFERED} ${WHERE_Q}`]);
   // Where alone, once the landing is settled.
   assert.deepEqual(said(mendQuestion(whereAlone(['This checkout', 'New worktree']), FACTS)), [['This checkout', 'New worktree', 'Background']]);
+});
+
+// The branch that a merge goes into is Git's to say, not the model's (E3.462).
+test("mend: merge and pull request name the branch they go to, whatever the model wrote (E3.462)", () => {
+  const of = (bases, labels = ['keep', 'merge', 'pull request']) => mendQuestion(placeAsk(PLACES4, landing(labels)), { ...NEEDS, bases });
+  const words = asked => asked.questions[1].options.slice(1).map(one => one.description);
+  const ONE = { here: 'main', made: 'main', hereOnRemote: 'main', madeOnRemote: 'main' };
+  assert.deepEqual(words(of(ONE)), ['Merged into `main` on this machine; nothing is pushed.', 'Pushed, with a pull request into `main` that you merge.']);
+  // Where it is built changes where it lands.
+  assert.deepEqual(words(of({ ...ONE, made: 'feat/x' })), [
+    'Merged on this machine; nothing is pushed. `This checkout`: into `main`; `New branch`, `New worktree`, `Background`: into `feat/x`.',
+    'Pushed, with a pull request into `main` that you merge.',
+  ]);
+  // The commits go straight onto the base: nothing is left to land.
+  assert.equal(words(of({ ...ONE, here: null, hereOnRemote: null }))[0], 'Merged into `main` on this machine; nothing is pushed. With `This checkout` nothing is left to land.');
+  assert.equal(words(of({ ...ONE, here: undefined, made: undefined, hereOnRemote: undefined, madeOnRemote: undefined }))[0], 'Merged into the default branch on this machine; nothing is pushed.');
+  // Only the places on offer are named.
+  const linked = mendQuestion(placeAsk(PLACES4.slice(0, 3), landing()), { ...NEEDS, isLinked: true, bases: { ...ONE, made: 'feat/x' } });
+  assert.match(words(linked)[0], /; `New branch`, `New worktree`: into `feat\/x`\.$/);
+  const way = mendQuestion(placeAsk(PLACES4, landing()), { ...NEEDS, blocker: 'Old work', bases: { ...ONE, made: 'feat/x' } });
+  assert.equal(words(way)[0], 'Merged into `feat/x` on this machine; nothing is pushed.');
+  // The rest of a dialog that is right stays as the model wrote it, and one that says it already is right.
+  const mended = of(ONE);
+  assert.deepEqual([mended.questions[0], mended.questions[1].options[0]], [placeAsk(PLACES4).questions[0], landing().options[0]]);
+  assert.equal(mendQuestion(mended, { ...NEEDS, bases: ONE }), null);
+  // Put right beside something else, and told to the model.
+  assert.match(words(of(ONE, ['keep', 'merge']))[0], /^Merged into `main`/);
+  assert.match(mendedWords(mended), /"merge" says: Merged into `main` on this machine/);
 });
 
 test('mend: Auto run that cannot start is left out, and This session says why (D3.458)', () => {

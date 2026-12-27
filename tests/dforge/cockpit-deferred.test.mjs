@@ -12,6 +12,8 @@ import {
   answersTaken,
   approvalsLeft,
   approvalsOf,
+  alongWords,
+  baseOf,
   baseWhy,
   coversTip,
   endOfLanding,
@@ -1235,14 +1237,14 @@ test('the buttons a landing has', () => {
 
 // ---- What is known against a landing before there is a report ----
 
-test('what a branch was made from, or will be, lets it land or not: only one from the default branch does (A3.210)', () => {
+test('what a branch was made from, or will be, lets it land or not: one from a branch of the owner\'s lands there, one from another plan\'s does not (A3.210, E3.461)', () => {
   const plan = (top, by = 'merge') => parsePlan(planOf({ top: `${top}${by === null ? '' : `**Lands by:** ${by}\n`}` }));
   const copy = (over = {}) => ({ defaultBranch: 'main', remote: 'https://x/y.git', ...over });
   const NONE = copy({ defaultBranch: null, remote: null });
   const why = (top, of = {}) => baseWhy(plan(top, of.by), of.copy === undefined ? copy() : of.copy, of.on ?? 'main');
   for (const [name, said, want] of [
     ['made from the default branch', why(MINE), null],
-    ["made from another of the owner's", why(MINE.replace('main at', 'feat/base at')), 'its branch was made from feat/base, not from main'],
+    ["made from another of the owner's: it lands there", why(MINE.replace('main at', 'feat/base at')), null],
     ['no branch yet, on the default one', why(''), null],
     ["no branch yet, on another piece's: a build begins from the default one", why('', { on: 'dforge/other' }), null],
     ["no branch yet, on one of the owner's: it is built there", why('', { on: 'feat/x' }), 'it is built on feat/x, a branch of yours'],
@@ -1250,7 +1252,8 @@ test('what a branch was made from, or will be, lets it land or not: only one fro
     ['built on the default branch itself', why('**Branch:** main\n'), null],
     ["a branch of dforge's that names no base", why('**Branch:** dforge/csv\n', { on: 'dforge/csv' }), 'its plan has no "**From:** <branch> at <commit>" line, so the branch to land on is not known'],
     ['the same with no remote, where the branch that is out is its own', why('**Branch:** dforge/csv\n', { copy: NONE, on: 'dforge/csv' }), 'its plan has no "**From:** <branch> at <commit>" line, so the branch to land on is not known'],
-    ['a default branch that is not known', why(MINE, { copy: copy({ defaultBranch: null }) }), 'the default branch is not known here'],
+    ['a default branch that is not known: the plan names its base', why(MINE, { copy: copy({ defaultBranch: null }) }), null],
+    ['the same with no branch yet', why('', { copy: copy({ defaultBranch: null }) }), 'the default branch is not known here'],
     ['no Git to ask', why(MINE, { copy: null }), 'the default branch is not known here'],
     ['with no remote the branch it was made from is the default one', why(MINE.replace('main at', 'trunk at'), { copy: NONE }), null],
     ['with no remote and no branch yet the one that is out', why('', { copy: NONE, on: 'trunk' }), null],
@@ -1263,6 +1266,28 @@ test('what a branch was made from, or will be, lets it land or not: only one fro
   const theirs = (top, on, of = copy()) => isOnOwners(plan(top, null), of, on);
   assert.deepEqual([theirs('', 'feat/x'), theirs('**Branch:** feat/x\n', 'main')], [true, true]);
   for (const [top, on, of] of [['', 'main'], ['', 'dforge/other'], ['', null], [MINE, 'feat/x'], ['**Branch:** dforge/csv\n', 'feat/x'], ['', 'trunk', NONE]]) assert.equal(theirs(top, on, of), false, `${top}${on}`);
+});
+
+test('the base of a plan: the branch it was made from, and the default one for a branch of dforge\'s or none (E3.461)', () => {
+  const base = (from, copy = {}, on = 'feat/x') => baseOf(parsePlan(planOf({ top: from === null ? '' : MINE.replace('main at', `${from} at`) })), copy === null ? null : { defaultBranch: 'main', remote: 'https://x/y.git', ...copy }, on);
+  const NONE = { defaultBranch: null, remote: null };
+  for (const [name, said, want] of [
+    ['the default branch', base('main'), 'main'],
+    ["another one of the owner's", base('feat/base'), 'feat/base'],
+    ['the same, where the default one is not known', base('feat/base', { defaultBranch: null }), 'feat/base'],
+    ["another plan's: the default one", base('dforge/base'), 'main'],
+    ["another plan's, with no remote to name a default one", base('dforge/base', NONE), null],
+    ['no From line', base(null), 'main'],
+    ['no From line and no remote: the one that is out', base(null, NONE), 'feat/x'],
+    ['no From line, and a remote that names no default', base(null, { defaultBranch: null }), null],
+    ['no Git to ask', base('main', null), null],
+  ]) assert.equal(said, want, name);
+  assert.equal(baseOf(null, { defaultBranch: 'main' }), 'main', 'no plan');
+});
+
+test("what a pull request takes along is named by the plan's base, whichever branch it goes to (F3.302)", () => {
+  assert.equal(alongWords('feat/x', ['1a2b3c4 a'], 'main'), '1 commit of feat/x that the remote does not have would be pushed with it: 1a2b3c4 a');
+  assert.match(alongWords('feat/x', null, 'main'), /^git does not know main of the remote here/);
 });
 
 test("the plan's own lines that never land it: none on how, or a merge beside a gate on CI, which the check tells the owner as the plan is written (A3.210)", () => {

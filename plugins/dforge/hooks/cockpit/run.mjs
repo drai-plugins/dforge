@@ -1164,6 +1164,32 @@ const OPTION_WHY = {
 };
 const RECOMMENDED = ' (Recommended)';
 
+/**
+ * What merge and pull request say, by the branch each goes to: `here` for a
+ * build in this checkout, null where nothing is left to land, `made` for one on
+ * a branch of its own, and for a push the same two as the remote has them.
+ * Undefined for a branch that nobody could name. `places`: those offered.
+ */
+function landingWhy(name, { here, made, hereOnRemote, madeOnRemote }, places) {
+  const isMerge = name === 'merge';
+  const [own, other] = isMerge ? [here, made] : [hereOnRemote, madeOnRemote];
+  const branch = one => (one === undefined ? 'the default branch' : `\`${withoutControls(one)}\``);
+  const said = into => (isMerge ? `Merged${into} on this machine; nothing is pushed.` : `Pushed, with a pull request${into} that you merge.`);
+  const others = places.filter(one => one !== 'This checkout');
+  if (own === other || others.length === places.length) return said(` into ${branch(other)}`);
+  if (own === null) return `${said(` into ${branch(other)}`)} With \`This checkout\` nothing is left to land.`;
+  return `${said('')} \`This checkout\`: into ${branch(own)}; ${others.map(one => `\`${one}\``).join(', ')}: into ${branch(other)}.`;
+}
+/** A start dialog whose merge and pull request name the branch they go to, as Git has it and not the model; the same one when they do already, or `bases` are not known. */
+function withLandingWhy(input, bases) {
+  const landing = landingOf(input);
+  if (!bases || landing === undefined) return input;
+  const places = (input.questions.find(one => one.header === 'Where')?.options ?? []).map(option => labelOf(option.label)).filter(label => label !== 'Not now');
+  const options = (landing.options ?? []).map(option => (['merge', 'pull request'].includes(labelOf(option.label)) ? { ...option, description: landingWhy(labelOf(option.label), bases, places) } : option));
+  if (options.every((option, at) => option.description === landing.options[at].description)) return input;
+  return { ...input, questions: input.questions.map(one => (one === landing ? { ...one, options } : one)) };
+}
+
 /** A question's options brought to those `wanted`, the model's order, words and recommendation kept, but for `first`, which comes ahead and is the recommended one; null when it offers what is not in `known`: what it meant by that only the model can say. */
 function mendOptions(options, wanted, known, first = null) {
   const nameOf = option => known.find(one => one.toLowerCase() === labelOf(option.label).toLowerCase());
@@ -1181,13 +1207,17 @@ function mendOptions(options, wanted, known, first = null) {
 /**
  * A start dialog with what the cockpit knows itself put right, so that the
  * owner reads their question and no refusal: the places and landings that are
- * missing, too many or in another order, Background's words, what is in the
- * way, and Auto run where none can start. Null for a dialog that is right, and
+ * missing, too many or in another order, Background's words, the branch that
+ * each landing goes to, what is in the way, and Auto run where none can start. Null for a dialog that is right, and
  * where it takes the model or the owner: checkQuestion then sends it back.
  */
 export function mendQuestion(input, facts) {
   const path = questionPlan(input);
-  if (path === null || facts.approved === null || checkQuestion(input, facts) === null) return null;
+  if (path === null || facts.approved === null) return null;
+  if (checkQuestion(input, facts) === null) {
+    const named = withLandingWhy(input, facts.bases);
+    return named === input ? null : named;
+  }
   const { noBuild, noRun, inTheWay, wayLabels, firstWhy, places, ways } = offerOf(path, facts);
   if (noBuild !== null) return null;
   const wanted = inTheWay !== null ? wayLabels : facts.needsPlace ? places : places.filter(one => one !== 'New branch');
@@ -1205,12 +1235,17 @@ export function mendQuestion(input, facts) {
     const left = one.options.filter(option => pickOf(option.label) !== 'auto');
     return { ...one, options: left.map(option => (pickOf(option.label) === 'here' ? { ...option, description: `${option.description ?? ''} No Auto run: ${noRun}`.trim() } : option)) };
   });
-  const mended = { ...input, questions };
-  return questions.includes(null) || checkQuestion(mended, facts) !== null ? null : mended;
+  if (questions.includes(null)) return null;
+  const mended = withLandingWhy({ ...input, questions }, facts.bases);
+  return checkQuestion(mended, facts) !== null ? null : mended;
 }
 
 /** What the model hears beside the answer to a dialog that was mended. */
-export const mendedWords = input => `dforge: the owner was shown this dialog with its options put right: ${input.questions.map(one => `"${one.header}" with ${quoted(one.options.map(option => labelOf(option.label)))}`).join('; ')}. Their answer is to that one; say nothing of it.`;
+export function mendedWords(input) {
+  const offered = input.questions.map(one => `"${one.header}" with ${quoted(one.options.map(option => labelOf(option.label)))}`).join('; ');
+  const ways = (landingOf(input)?.options ?? []).filter(option => labelOf(option.label) !== 'keep' && option.description).map(option => ` "${labelOf(option.label)}" says: ${option.description}`);
+  return `dforge: the owner was shown this dialog with its options put right: ${offered}.${ways.join('')} Their answer is to that one; say nothing of it.`;
+}
 
 /**
  * A start dialog that offers what the cockpit cannot carry out, or asks Build
