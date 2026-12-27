@@ -2471,17 +2471,28 @@ async function closeAt($: any, now: number): Promise<number | null> {
 
 // What a reply says before a tool call, the dialog's too, Claude Code shows its reader in two lines or so. So a message that asks ends its own reply, whole, and the dialog
 // comes in the next one: the turn's end is held for it, once until the owner has answered one.
-const ASK_NOW = 'dforge: that message now stands whole on the owner\'s screen. Open the host\'s question dialog for what it asks, as your next step and with no word before it, for what stands before a dialog in one reply is shown only in short: at most four questions, the weightiest, each with two to four ready answers, the recommended one first and marked so; the approval of a plan is one, `Yes, as recommended` first. Put nothing into a question that only the message says. Asks it nothing that has ready answers, or have you no such dialog, write only: The question stands above.'
+/** `into`: the branch that one made here lands in; null where it is not known, as outside Git. */
+const askNow = (into: string | null): string => `dforge: that message now stands whole on the owner's screen. Open the host's question dialog for what it asks, as your next step and with no word before it, for what stands before a dialog in one reply is shown only in short: at most four questions, the weightiest, each with two to four ready answers, the recommended one first and marked so; the approval of a plan is one, \`Yes, as recommended\` first.${into === null ? '' : ` When it is where a plan is built or how its branch lands, ask both in one dialog: header \`Where\` with \`This checkout\`, \`New branch\` and \`New worktree\`, header \`Landing\` with \`keep\`, \`merge\` and \`pull request\`; a branch made here lands in \`${withoutControls(into)}\`, so name that one.`} Put nothing into a question that only the message says. Asks it nothing that has ready answers, or have you no such dialog, write only: The question stands above.`
 /** The message that this turn's end was held for; null once the owner has answered a dialog. */
 let askedBy: string | null = null
+
+/** Whether the project works with dforge: its checkout or the main one has the folder of its plans. */
+async function hasPlans($: any): Promise<boolean> {
+  const here = await currentRoot($)
+  const has = (at: string) => $.fs.exists(`${at}/docs/dforge`).catch(() => false)
+  return (await has(here)) || has(await mainRootOf($, here))
+}
 
 /** What holds the end of a turn whose message asks its owner something; null where it may end. Nobody answers in a run's own turn, a landing or a turn of the cockpit's. */
 async function askInDialog($: any, answer: string): Promise<string | null> {
   if (!isInteractive || askedBy !== null || !asksOwner(answer) || isEnding(answer) || (isRunsTurn && !hasOwnerTyped) || landingTurn() !== null) return null
-  if (ownTurn === 'wake' || ownTurn === 'handoff' || writing !== null || !(await awayNow($)).hasSkill || !(await isSwitchOn($, 'askDialog'))) return null
+  if (ownTurn === 'wake' || ownTurn === 'handoff' || writing !== null || !(await isSwitchOn($, 'askDialog'))) return null
+  if (!(await awayNow($)).hasSkill && !(await hasPlans($))) return null
+  const copy = await $.vcs.detect({ path: await currentRoot($) }).catch(() => null)
+  const on: string | null = copy?.branch ?? null
   askedBy = answer
   acted($, 'askDialog')
-  return ASK_NOW
+  return askNow(copy === null ? null : on === null || on.startsWith('dforge/') ? copy.defaultBranch || null : on)
 }
 
 /**

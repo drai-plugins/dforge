@@ -522,7 +522,7 @@ test('wake-up: no budget reminder in its turn, and the reminder in the next one'
   expect(w.said()).toEqual([remind('560k', '500k', `"${CSV}"`)])
 })
 
-const ASK_NOW = 'dforge: that message now stands whole on the owner\'s screen. Open the host\'s question dialog for what it asks, as your next step and with no word before it, for what stands before a dialog in one reply is shown only in short: at most four questions, the weightiest, each with two to four ready answers, the recommended one first and marked so; the approval of a plan is one, `Yes, as recommended` first. Put nothing into a question that only the message says. Asks it nothing that has ready answers, or have you no such dialog, write only: The question stands above.'
+const ASK_NOW = 'dforge: that message now stands whole on the owner\'s screen. Open the host\'s question dialog for what it asks, as your next step and with no word before it, for what stands before a dialog in one reply is shown only in short: at most four questions, the weightiest, each with two to four ready answers, the recommended one first and marked so; the approval of a plan is one, `Yes, as recommended` first. When it is where a plan is built or how its branch lands, ask both in one dialog: header `Where` with `This checkout`, `New branch` and `New worktree`, header `Landing` with `keep`, `merge` and `pull request`; a branch made here lands in `feat/export-csv`, so name that one. Put nothing into a question that only the message says. Asks it nothing that has ready answers, or have you no such dialog, write only: The question stands above.'
 
 test('ask: a message that asks its owner ends whole, and is held once to open the dialog; an answer frees the next round (B3.369)', async ($, on) => {
   const w = await working($, on)
@@ -548,7 +548,8 @@ test('ask: where the dialog does not come, the message that asked is the answer:
 })
 
 for (const [name, given, isInteractive] of [
-  ['no dforge skill was used', { skill: null }, true],
+  ['no dforge skill was used and the project has no docs/dforge', { skill: null, files: {} }, true],
+  ['the switch is off, no dforge skill used', { skill: null, files: { [D1]: PLAN_TEXT }, options: { askDialog: false } }, true],
   ['the switch is off', { options: { askDialog: false } }, true],
   ['nobody is at the prompt', {}, false],
 ] as const) {
@@ -560,6 +561,30 @@ for (const [name, given, isInteractive] of [
     expect(await stopsWith($, [], 'Shall I build it?')).toBe(undefined)
   })
 }
+
+for (const [name, given] of [
+  ['here', { files: { [D1]: PLAN_TEXT } }],
+  ["in the main checkout alone", { files: { [`/main/${D1}`]: PLAN_TEXT }, detect: detect({ mainRoot: '/main' }) }],
+] as const) {
+  test(`ask: with no dforge skill used a question opens in the dialog too, where the project's docs/dforge stands ${name} (B3.369)`, async ($, on) => {
+    world(on, { ttl: '1h', ...given } as any)
+    await start($, 'terminal', true)
+    await mainStep($)
+    expect(await stopsWith($, [], 'Shall I build it here?')).toBe(ASK_NOW)
+    expect(await stopsWith($, [], 'Shall I build it here?')).toBe(undefined)
+  })
+}
+
+test("ask: the dialog's words name the branch that a new one lands in: the default one from another piece's branch, none outside Git (B3.369)", async ($, on) => {
+  const w = await working($, on)
+  w.detect = detect({ branch: 'dforge/other', defaultBranch: 'trunk' })
+  expect(await stopsWith($, [], 'Shall I build it?')).toBe(ASK_NOW.replace('feat/export-csv', 'trunk'))
+  await opens($, w)
+  w.answer({ answers: { x: 'Yes' } })
+  await w.clock.advance(0)
+  w.detect = null as any
+  expect(await stopsWith($, [], 'And now?')).toBe(ASK_NOW.replace(/ When it is where.*?name that one\./, ''))
+})
 
 test('away, dialog: closed ten minutes before the cache expires, with the words the skill knows', async ($, on) => {
   const w = await working($, on)
