@@ -30,7 +30,7 @@ import type { Fetch, FileStat, Track } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
-import { EARLIER, NUDGE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, backgroundWords, cannotBuild, cannotRun, checkQuestion, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
+import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, backgroundWords, cannotBuild, cannotRun, checkQuestion, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
 import type { QuestionFacts, Stop } from './run.mjs'
 import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, budgetFrom, differWords, escapeStep, givenOptions, handoffLines, isShare, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
 import type { CardKey, Safety, Switch } from './settings.mjs'
@@ -165,6 +165,8 @@ const workerAtom = atom({ plugin: 'dforge', key: 'worker' } as const, null as { 
 const startingAtom = atom({ plugin: 'dforge', key: 'starting' } as const, null as string | null)
 /** What the owner picked in the start question, until it is carried out or taken back: a fresh load of the plugin before that turn's end forgets the rest, and starts it by this. */
 const pickedAtom = atom({ plugin: 'dforge', key: 'picked' } as const, null as Picked | null)
+/** The plans whose owner said in this conversation where they are built and how they land. */
+const placedAtom = atom({ plugin: 'dforge', key: 'placed' } as const, [] as string[])
 // The next step the last answer ended with, for Plans.
 const nextAtom = atom({ plugin: 'dforge', key: 'next' } as const, null as CockpitNext | null)
 // Whether the list of handoffs stands in Plans by the owner's word; null: they have not said.
@@ -5364,6 +5366,9 @@ async function questionFacts($: any, path: string): Promise<QuestionFacts | null
     isLinked,
     // A design's part: its Where has Background first.
     isPart: plan.plan.isPart,
+    // Asked of every plan in Git, but one that is begun or stands in the worktree made for it.
+    needsPlace: copy !== null && plan.plan.hasLandsBy === true && !plan.plan.marked && plan.plan.worktree === null && !(await read($, placedAtom)).includes(path),
+    canPush: Boolean(copy?.remote),
     waitsFor,
   }
 }
@@ -9914,6 +9919,8 @@ export const register: Register = on => {
     }
     const called = await askOwner($, e, next)
     if (isMain && called.deny === undefined && !called.isError) {
+      const settled = placedPick(e, called.result)
+      if (settled !== null) await update($, placedAtom, now => [...now.filter(one => one !== settled), settled]).catch(() => undefined)
       const found = startPick(e, called.result)
       const background = backgroundPick(e, called.result)
       // New worktree in Where asked alone, as dforge:planning §5 asks it.
@@ -9938,6 +9945,7 @@ export const register: Register = on => {
       // Background starts nothing in this session: the cockpit starts it at the turn's end.
       const said = background !== null ? BACKGROUND_CONTEXT : isElsewhere ? ELSEWHERE_CONTEXT : picked !== null ? (waits ?? ((await holdsOld($, picked).catch(() => false)) ? OLD_CONTEXT : PICKED[picked.pick])) : missed !== null ? MISSED_CONTEXT : null
       if (said !== null) return { ...called, context: [...(called.context ?? []), said] }
+      if (settled !== null) return { ...called, context: [...(called.context ?? []), PLACED_LINE] }
     }
     return called
   })

@@ -12,9 +12,9 @@ plan in one and your checkout stays yours, or build several plans side by side.
 
 ## Build a plan in a worktree
 
-Once a plan is approved the session asks where to build it. It recommends `New worktree` when you
-have uncommitted changes, and offers only a worktree or `Not now` when another plan is being built
-here. On `New worktree` the session
+Once a plan is approved the session asks [where to build it and how it lands](plans.md), in a worktree
+of your own too. It recommends another folder when you have uncommitted changes, and offers only that or
+`Not now` when another plan is being built here. On `New worktree` the session
 
 1. makes `.claude/worktrees/<the folder's name>` on the branch `dforge/<the folder's name>`;
 2. copies the plan there. That copy is the live one from then on, and the one in your main checkout

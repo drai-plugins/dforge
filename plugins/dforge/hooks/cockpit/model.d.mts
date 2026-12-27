@@ -33,6 +33,8 @@ export type Plan = {
   /** What dforge made its branch from; null for a build on a branch of the owner's. */
   from: { branch: string; commit: string } | null
   landsBy: LandsBy | null
+  /** Whether the plan has the line at all: one of an older form has none. */
+  hasLandsBy?: true
   /** The link of its open pull request. */
   pullRequest: string | null
   /** Its Takes line's words: takesOf reads them (deferred.mjs). */

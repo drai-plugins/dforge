@@ -90,9 +90,26 @@ delete:
   else the count is an instruction to the agent. Keep your host's permission prompts on where a
   mistake would hurt.
 
-**Where and how.** After your yes the agent asks where to build: `This checkout`, `New worktree` (a
-second working folder of the same repository) or, with the cockpit, `Background`; see
-[Worktrees](worktrees.md). Then it asks how:
+**Where, how it lands, and who builds it.** After your yes the agent asks three things, each time and in
+every checkout, whatever the plan recommends. The first two come in one dialog:
+
+| Where | What it does |
+|---|---|
+| `This checkout` | Builds on the branch you are on. |
+| `New branch` | Makes `dforge/<the plan's folder>` here, from the present commit. |
+| `New worktree` | The same branch in a second working folder; this one stays free. See [Worktrees](worktrees.md). |
+| `Background` | With the cockpit, from the main checkout: a background session builds it in a worktree. |
+
+| Landing | What happens after the report |
+|---|---|
+| `keep` | Nothing is merged or pushed. |
+| `merge` | The branch is merged into your default branch on this machine; nothing is pushed. |
+| `pull request` | The branch is pushed and a pull request opened. You merge it. |
+
+On a branch of your own, `merge` and `pull request` take all of its commits along, also those from
+before the plan; the dialog says how many. Your own branch is never deleted.
+
+Then it asks who builds it:
 
 | Choice | What it does |
 |---|---|

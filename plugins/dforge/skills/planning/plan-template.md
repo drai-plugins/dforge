@@ -35,7 +35,7 @@
 2. <question, also one on a public name or a stored format: once out, nobody takes it back> — recommended: <answer>, because <reason>.
 3. Needed from you before the build, if anything is: <a key, a login, a device, an install>, for phase <n>; tried with `<a command that only reads>`
 
-<the first is asked of every plan in Git. After an auto run the cockpit lands the branch by it, unasked, once every ask is done and every gate passed. The answer stands on `**Lands by:**` as that word alone, and `**Approved:**` begins with the date: `2026-05-02, as recommended`>
+<the first is asked of every plan in Git, by start.md. After an auto run the cockpit lands the branch by it, once every ask is done and every gate passed. The answer stands on `**Lands by:**` as that word alone, and `**Approved:**` begins with the date: `2026-05-02, as recommended`>
 
 ## Approvals
 

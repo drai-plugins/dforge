@@ -690,7 +690,7 @@ export const newSessionPrompt = plan => `Build ${plan} (dforge:using-dforge).`;
 const PICKS = { 'Auto run': 'auto', 'This session': 'here', 'New session': 'new' };
 // Where another plan is being built in the checkout, Not now stands in the place of This checkout.
 // Background is a new worktree too, built there by a background session.
-const PLACES = { 'This checkout': false, 'New worktree': true, Background: true, 'Not now': null };
+const PLACES = { 'This checkout': false, 'New branch': false, 'New worktree': true, Background: true, 'Not now': null };
 
 /** Background's description, which the cockpit holds and a main checkout's Where gives word for word. */
 export const BACKGROUND_WHY =
@@ -698,6 +698,9 @@ export const BACKGROUND_WHY =
 
 /** The cockpit's line under dforge:planning: what it carries out, and the one description a dialog is sent back for. */
 export const PLANNING_LINE = `The dforge cockpit is on in this session: it carries out \`Auto run\` and \`New session\`, and when the turn that made a worktree ends it starts \`Background\`'s session there or moves this session into a \`New worktree\`. In a main checkout \`Where\` also offers \`Background\`, with this description, word for word: "${BACKGROUND_WHY}"`;
+
+/** Beside the answer to where a plan is built and how it lands: also for a session that read the pages without the skill, and so had no line of the cockpit's. */
+export const PLACED_LINE = 'dforge: write both answers into the plan as dforge:planning\'s start.md says, then ask "Build". The dforge cockpit is on in this session: it carries out `Auto run` and `New session`, so offer them.';
 
 const isBackground = option => labelOf(option?.label ?? '') === 'Background' && String(option?.description ?? '').replace(/\s+/g, ' ').trim() === BACKGROUND_WHY;
 // A model adds "(Recommended)" to the option it puts first, as its tool tells it to.
@@ -770,6 +773,18 @@ export function worktreePick(input, result) {
   const where = input?.questions?.find(one => one.header === 'Where');
   if (where === undefined || !isAnswered(result) || labelOf(result.answers[where.question] ?? '') !== 'New worktree') return null;
   return questionPlan(input);
+}
+
+const LANDING_WAYS = ['keep', 'merge', 'pull request'];
+const LANDING_ASK = 'How should its branch land after the report?';
+const landingOf = input => input?.questions?.find(one => one.header === 'Landing');
+
+/** The plan whose place and landing a dialog's answers settle; null for Not now, a question without its answer and any other dialog. */
+export function placedPick(input, result) {
+  const [where, landing] = [input?.questions?.find(one => one.header === 'Where'), landingOf(input)];
+  if (where === undefined || landing === undefined || !isAnswered(result)) return null;
+  const [place, way] = [result.answers[where.question], result.answers[landing.question]].map(answer => labelOf(answer ?? ''));
+  return place === '' || way === '' || PLACES[place] === null ? null : questionPlan(input);
 }
 
 // The modes a background session's line takes as they are; any other, or none, is manual: never wider than this session's.
@@ -1139,7 +1154,9 @@ export function checkQuestion(input, facts, denials = 0) {
   const inTheWay = noBuild !== null ? null : facts.blocker !== null ? `"${withoutControls(facts.blocker)}" is being built in this checkout.` : facts.liveElsewhere !== null ? `An auto run of "${withoutControls(facts.liveElsewhere)}" is on in another session in this checkout.` : null;
   const startsAny = offers('Auto run') || offers('New session');
   const where = input.questions.find(one => one.header === 'Where');
-  const hasBuild = input.questions.some(one => one !== where);
+  const { needsPlace = false, canPush = true } = facts;
+  const landing = landingOf(input);
+  const hasBuild = input.questions.some(one => one !== where && one !== landing);
   const whereLabels = new Set((where?.options ?? []).map(option => labelOf(option.label)));
   // A main checkout's Where offers Background too, in the cockpit's words.
   const isMain = !facts.isLinked;
@@ -1150,7 +1167,7 @@ export function checkQuestion(input, facts, denials = 0) {
   const firstWhy = !isMain ? null : inTheWay !== null ? BACKGROUND_FIRST_WAY : facts.isPart ? BACKGROUND_FIRST_PART : null;
   const isFirst = labelOf(where?.options?.[0]?.label ?? '') === 'Background';
   const described = `"Background" with the description "${BACKGROUND_WHY}", word for word.`;
-  const placesWords = firstWhy !== null ? `"Background" first, the recommended one; ${described}` : `the recommended one first, as dforge:planning §5 says: "Background" with uncommitted changes; ${described}`;
+  const placesWords = firstWhy !== null ? `"Background" first, the recommended one; ${described}` : `the recommended one first, as dforge:planning's start.md says: "Background" with uncommitted changes; ${described}`;
   // Where is asked first and alone, in a main checkout or with another plan in the way; Build only after This checkout.
   const whereRow =
     inTheWay !== null
@@ -1159,6 +1176,20 @@ export function checkQuestion(input, facts, denials = 0) {
         ? `- Header "Where", the question "Where should ${path} be built?", the options ${quoted(firstWhy !== null ? ['Background', 'This checkout', 'New worktree'] : ['This checkout', 'New worktree', 'Background'])}, ${placesWords}`
         : null;
   const isUnreadable = where === undefined && startsAny && !isReadable(input);
+  // Where and Landing stand in one dialog, ahead of Build: in every checkout, for a plan whose owner has not said yet.
+  const places = isMain ? (firstWhy !== null ? ['Background', 'This checkout', 'New branch', 'New worktree'] : ['This checkout', 'New branch', 'New worktree', 'Background']) : ['This checkout', 'New branch', 'New worktree'];
+  const ways = canPush ? LANDING_WAYS : LANDING_WAYS.slice(0, 2);
+  const placeRows = [
+    inTheWay !== null ? whereRow : `- Header "Where", the question "Where should ${path} be built?", the options ${quoted(places)}, ${isMain ? placesWords : 'the recommended one first, as dforge:planning\'s start.md says.'}`,
+    `- Header "Landing", the question "${LANDING_ASK}", the options ${quoted(ways)}, the recommended one first, each with its description from dforge:planning's start.md.`,
+  ];
+  const landingLabels = new Set((landing?.options ?? []).map(option => labelOf(option.label)));
+  const isWholePlace =
+    where !== undefined && !hasBuild && landingLabels.size === ways.length && ways.every(label => landingLabels.has(label)) && (inTheWay !== null ? isWayOut : hasBackground && whereLabels.size === places.length && places.every(label => whereLabels.has(label))) && (firstWhy === null || isFirst);
+  if (needsPlace && noBuild === null && (where !== undefined || startsAny)) {
+    if (isWholePlace) return null;
+    return sentBack(`${inTheWay === null ? '' : `${inTheWay} `}${where === undefined ? 'the owner has not said yet where it is built and how its branch lands: that is asked first, whatever the plan\'s lines say.' : 'where it is built and how its branch lands are asked in one dialog, in the words below.'} Ask it at once, with no word of this to the owner. Write their answers as start.md says, then ask "Build".\n${placeRows.join('\n')}`);
+  }
   const whys = [];
   let asksWhere = false;
   if (noBuild !== null) {
@@ -1182,7 +1213,7 @@ export function checkQuestion(input, facts, denials = 0) {
   const picks = noBuild !== null ? ['This session', 'Not now'] : noRun !== null ? ['This session', 'New session'] : LABELS_OF_BUILD;
   const rows = asksWhere
     ? [whereRow]
-    : [`- Header "Build", the question "How should ${path} be built?", the options ${quoted(picks)}${picks === LABELS_OF_BUILD ? ' with their descriptions from dforge:planning §5, the recommended one first.' : `; the description of "This session" says why there is no "Auto run": ${noRun}`}`];
+    : [`- Header "Build", the question "How should ${path} be built?", the options ${quoted(picks)}${picks === LABELS_OF_BUILD ? " with their descriptions from dforge:planning's start.md, the recommended one first." : `; the description of "This session" says why there is no "Auto run": ${noRun}`}`];
   if (isUnreadable && !asksWhere) rows.push(`A reason of yours goes in the "Auto run" option's description, never in the question.`);
   return sentBack(`${whys.join(' ')} Ask it again at once as below, with no word of it to the owner.\n${rows.join('\n')}`);
 }

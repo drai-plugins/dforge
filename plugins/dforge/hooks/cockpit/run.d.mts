@@ -110,6 +110,7 @@ export function missedPick(input: unknown, result: unknown): 'auto' | 'new' | nu
 export const BACKGROUND_WHY: string
 /** The cockpit's line under dforge:planning. */
 export const PLANNING_LINE: string
+export const PLACED_LINE: string
 export function backgroundPick(input: unknown, result: unknown): string | null
 export function worktreePick(input: unknown, result: unknown): string | null
 export function backgroundWords(given: { mainRoot: string; plan: string; mode: string | undefined; profile: string | null }, said?: string): string
@@ -142,10 +143,12 @@ export function retryWords(retryAt: number, now: number): string
 export function sessionWords(run: Run): string
 export function choiceWords(n: number): string
 export function statusText(run: Run, choices: number, now: number, retryAt?: number | null, then?: string | null, waits?: { what: string; by: number } | null): string
-/** What the checkout tells of the plan a start dialog names: `liveElsewhere` the title of a run live in another session here, `aside` whether the plan has a run here a pick goes on with, stopped or set aside, `folder` the other checkout that the dialog's path names. */
-export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; folder?: string | null; waitsFor?: readonly string[] }
+/** What the checkout tells of the plan a start dialog names: `needsPlace` whether its owner has still to say where it is built and how it lands, `canPush` whether there is a remote, `liveElsewhere` the title of a run live in another session here, `aside` whether the plan has a run here a pick goes on with, stopped or set aside, `folder` the other checkout that the dialog's path names. */
+export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; needsPlace?: boolean; canPush?: boolean; folder?: string | null; waitsFor?: readonly string[] }
 export function questionPlan(input: unknown): string | null
 export function checkQuestion(input: unknown, facts: QuestionFacts, denials?: number): { deny: string } | null
+/** The plan whose place and landing a dialog's answers settle; null for Not now, a question without its answer and any other dialog. */
+export function placedPick(input: unknown, result: unknown): string | null
 export function countDenials(counts: Readonly<Record<string, number>>, path: string, isDenied: boolean): Record<string, number>
 export function oldRunAsk(run: Run, oldTitle: string | null, newTitle: string, now: number, files?: number): { question: string; options: string[] }
 export function withThen(run: Run, plan: string): Run

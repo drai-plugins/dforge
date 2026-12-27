@@ -11,7 +11,7 @@ them. With a report already: [after-report.md](after-report.md).
 ## 1. Review
 
 Write the diff to a file: `git diff --output=<file> <base>..HEAD -- ':!docs/dforge'`
-(base: the `**From:**` line or the Log). A plan with a `**Design:** … · part` line
+(base: the Log's `Built from`, else its `**From:**` line). A plan with a `**Design:** … · part` line
 takes [parts.md](../planning/parts.md)'s "Before its Verify" first: it merges the
 default branch in and names the base. One reviewer reads up to about 3,000 changed
 lines; more are split by area among several, sent in one message.
@@ -22,8 +22,8 @@ The reviewer is `dforge:judge-opus-xhigh`. Where it cannot run:
 Each reviewer gets [reviewer.md](reviewer.md), the plan's path, the diff file and
 its part. Then one judge (`dforge:judge-opus`) rules on the findings, by "The judge"
 there. Until each has answered, change no file of the checkout but in `evidence/`,
-not through a shell either. Fix each confirmed Blocker, High and Medium finding,
-commit, and send the fix's diff to the judge once, a red gate's with it: to the same
+nor by a shell. Fix each confirmed Blocker, High and Medium finding,
+commit, send the fix's diff to the judge once, a red gate's with it: to the same
 one within five minutes of its answer, else to a fresh one with the finding too. List
 each confirmed Low finding in the report and leave it.
 

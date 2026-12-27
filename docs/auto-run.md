@@ -158,7 +158,7 @@ A `design.md` that no plan was made of yet shows in Plans as well, with a `Plan`
 
 ## After the report
 
-The plan's `**Lands by:**` line has the answer you gave when you approved it. After the report the cockpit
+The plan's `**Lands by:**` line has the answer you gave to `Landing` before the build. After the report the cockpit
 sends the prompt that does it, before you have read the report:
 
 | Answer | What happens |

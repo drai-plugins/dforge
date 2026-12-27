@@ -288,8 +288,9 @@ test('each judge knows the file of its instructions itself', () => {
 // ---- Worktrees ----
 
 test('planning asks where to build in the words the cockpit hears, and links the steps', () => {
-  const skill = flatText('skills/planning/SKILL.md');
-  for (const part of ['header `Where`', "`Where should <the plan's path> be built?`", '`This checkout`', '`New worktree`', '[worktree.md](worktree.md)']) assert.ok(skill.includes(part), part);
+  assert.ok(flatText('skills/planning/SKILL.md').split('## 5. ')[1].includes('[start.md](start.md)'));
+  const start = flatText('skills/planning/start.md');
+  for (const part of ['Header `Where`', "`Where should <the plan's path> be built?`", '`This checkout`', '`New branch`', '`New worktree`', '[worktree.md](worktree.md)', 'Header `Landing`', '`How should its branch land after the report?`', '`keep`', '`merge`', '`pull request`']) assert.ok(start.includes(part), part);
 });
 
 // `diff` is another command in PowerShell: with `-r` it opened no file and said the same of equal folders as of others, and the worktree's files went over what was newer here.
@@ -315,7 +316,7 @@ test('the prompt that closes a worktree\'s plan is one that the cockpit reads, f
 test('Background is offered with the description that the cockpit gives', async () => {
   const { BACKGROUND_WHY } = await import('../../plugins/dforge/hooks/cockpit/run.mjs');
   assert.match(BACKGROUND_WHY, /with no more questions/);
-  assert.ok(flatText('skills/planning/SKILL.md').includes('`Background`'));
+  assert.ok(flatText('skills/planning/start.md').includes('`Background`'));
 });
 
 // A plan stops for the owner to try it.
@@ -334,12 +335,12 @@ test('Try it: the phase has the same heading and steps in the template as in its
 // ---- The auto run ----
 
 test('an approved plan asks once how to build it, in the words the cockpit hears', () => {
-  const skill = flatText('skills/planning/SKILL.md');
+  const skill = flatText('skills/planning/start.md');
   for (const part of ['header `Build`', '`Auto run`', '`This session`', '`New session`', "the plan's path"]) assert.ok(skill.includes(part), part);
 });
 
 test('a Build dialog that the cockpit sends back is asked again in its words, and the answer ends the turn on its note', () => {
-  assert.ok(flatText('skills/planning/SKILL.md').includes("`How should <the plan's path> be built?`"));
+  assert.ok(flatText('skills/planning/start.md').includes("`How should <the plan's path> be built?`"));
   assert.match(read('hooks/cockpit/run.mjs'), /Ask it again at once as below, with no word of it to the owner\./);
   const mod = read('hooks/cockpit/register.tsx');
   for (const pick of ['starts this auto run once your turn ends', 'starts the new session once your turn ends']) assert.match(mod.slice(mod.indexOf(pick)).split('\n')[0], /End the turn now, in one line/, pick);

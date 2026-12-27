@@ -66,46 +66,17 @@ by <seats>; judge <seat>; <n> confirmed and fixed, <m> refuted`.
 ## 4. One approval
 
 Give the owner the plan's path and, in short, the asks, the main decisions and the
-fixes, with each line of the Approvals whole. Ask the questions there too, how the
-branch lands too, and end it with the question "Do you approve the plan?" A
+fixes, with each line of the Approvals whole. Ask the questions there too, but how
+the branch lands, which has its own dialog (§5), and end it with the question "Do you approve the plan?" A
 plain yes takes every recommendation and approves every line but those they name:
-write it on `**Approved:**`, `**Lands by:**` and at the end of each line. A rejected
+write it on `**Approved:**` and at the end of each line. A rejected
 step changes the plan before the build. What they add or reshape the judge reads
 first. Never fill in an answer they did not give.
 
-## 5. How to build it
+## 5. Where, how it lands, who builds it
 
-Once approved, ask in the host's dialog. In a main checkout in Git ask first,
-alone, header `Where`, the question `Where should <the plan's path> be built?` and
-no other word: `This checkout`, or `New worktree`, recommended when the checkout has
-uncommitted changes. When another plan is in the way (work-folder.md), say which and
-offer `New worktree` and `Not now` alone, in a linked worktree too; on `Not now` start
-nothing. With the cockpit's line a main checkout's `Where` also offers `Background`,
-first for a design's part, with uncommitted changes or another plan in the way; on it
-take [background.md](background.md). On `New worktree` take
-[worktree.md](worktree.md)'s "Make it", and ask nothing more.
-
-On `This checkout`, in a linked worktree and outside Git, ask header `Build`,
-the question `How should <the plan's path> be built?` and no other word, and
-these options, each with the whole text below as description:
-
-- `Auto run`: fresh sessions to the verification report, with no
-  more questions; then the branch lands as the plan says. They push or
-  merge only what is approved, take the recommended option on a choice of the
-  owner's and report it, and defer what only the owner can settle. It waits at
-  each permission prompt, and under `bypassPermissions` only its
-  rules stop a deletion. It clears this conversation. Leave this
-  checkout alone meanwhile.
-- `This session`: with the owner.
-- `New session`: with the owner, a clean one.
-
-With a phase half built offer `Auto run` only if its run stopped.
-
-Recommended first: `Auto run` for a plan of several sessions,
-else `This session`.
-
-The cockpit carries out `Auto run` and `New session`, as its line here says. Without
-the cockpit's line, leave `Auto run` out and say so, but in Codex: there
-[codex-run.md](../handoff/codex-run.md) gives its description and what follows. On
-`New session` give the owner `Build <the plan's path> (dforge:using-dforge).` On
-`This session`, and where nothing can be asked, build under dforge:using-dforge.
+Once approved, read [start.md](start.md) now and ask what it asks, in its words: one
+dialog for where the plan is built and how its branch lands, then one for who builds
+it. The owner is asked each time, in a linked worktree too, whatever their yes, your
+recommendation or a line of the plan already says: a branch that is merged or pushed
+on an answer they never gave is work they have to undo. Start nothing before.

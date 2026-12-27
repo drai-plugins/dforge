@@ -46,6 +46,8 @@ import {
   isEnding,
   isTurnElsewhere,
   missedPick,
+  placedPick,
+  worktreePick,
   modeRefusal,
   newRun,
   newSessionPrompt,
@@ -887,7 +889,7 @@ test('another plan in the way, or a run live in another session: Where offers Ne
 
 // Where is asked first and alone, and a worktree pick starts nothing here.
 const whereAlone = (labels = PLACES3, question = WHERE_Q, why = BACKGROUND_WHY) => ({ questions: [{ header: 'Where', question, options: labels.map(label => placeOption(label, why)) }] });
-const ROW_PLACES = `the recommended one first, as dforge:planning §5 says: "Background" with uncommitted changes; "Background" with the description "${BACKGROUND_WHY}", word for word.`;
+const ROW_PLACES = `the recommended one first, as dforge:planning's start.md says: "Background" with uncommitted changes; "Background" with the description "${BACKGROUND_WHY}", word for word.`;
 // A design's part, or another plan in the way, has Background first and recommended, which the cockpit checks.
 const FIRST_PLACES = `"Background" first, the recommended one; "Background" with the description "${BACKGROUND_WHY}", word for word.`;
 const WHERE_ROW = `- Header "Where", the question "${WHERE_Q}", the options "This checkout", "New worktree" and "Background", ${ROW_PLACES}`;
@@ -947,6 +949,48 @@ test('worktree: Where first: a linked worktree asks Build alone; a Build pick of
   assert.deepEqual(startPick(dialog(), answers('This checkout')), { pick: 'auto', plan: PLAN, isWorktree: false });
   assert.equal(startPick(whereAlone(), { answers: { [WHERE_Q]: 'New worktree' } }), null, 'Where alone picks no start');
   assert.equal(missedPick(whereAlone(), { answers: { [WHERE_Q]: 'New worktree' } }), null);
+});
+
+// Where it is built and how it lands, asked of every plan of today's form in Git (D3.454).
+const LANDING_Q = 'How should its branch land after the report?';
+const landing = (labels = ['keep', 'merge', 'pull request']) => ({ header: 'Landing', question: LANDING_Q, options: labels.map(label => ({ label, description: 'x' })) });
+const PLACES4 = ['This checkout', 'New branch', 'New worktree', 'Background'];
+const placeAsk = (where, ...more) => ({ questions: [{ header: 'Where', question: WHERE_Q, options: where.map(label => placeOption(label)) }, ...more] });
+const NEEDS = { ...FACTS, needsPlace: true, canPush: true };
+
+test('place: no build is asked about before the owner said where it is built and how it lands, in a linked worktree too (D3.454)', () => {
+  for (const [facts, places] of [[NEEDS, PLACES4], [{ ...NEEDS, isLinked: true }, PLACES4.slice(0, 3)]]) {
+    const sent = checkQuestion(dialog({ where: null }), facts);
+    assert.ok(sent.deny.includes(`- Header "Where", the question "${WHERE_Q}", the options ${places.map(one => `"${one}"`).join(', ').replace(/, ("[^"]+")$/, ' and $1')}`), sent.deny);
+    assert.ok(sent.deny.includes(`- Header "Landing", the question "${LANDING_Q}", the options "keep", "merge" and "pull request"`), sent.deny);
+    assert.ok(!sent.deny.includes('- Header "Build"'));
+    assert.equal(checkQuestion(placeAsk(places, landing()), facts), null);
+    assert.equal(checkQuestion(placeAsk(places.map((one, n) => (n === 0 ? `${one} (Recommended)` : one)), landing(['pull request (Recommended)', 'keep', 'merge'])), facts), null);
+  }
+  assert.equal(checkQuestion(dialog({ where: null }), { ...NEEDS, needsPlace: false }), null, 'answered: Build alone');
+  assert.equal(checkQuestion(dialog({ where: null }), { ...NEEDS, needsPlace: false, isLinked: true }), null);
+});
+
+test('place: a dialog that leaves out the landing, a place or a way to land goes back with both questions whole (D3.454)', () => {
+  const back = (input, facts = NEEDS) => checkQuestion(input, facts)?.deny ?? '';
+  for (const input of [placeAsk(PLACES4), placeAsk(['This checkout', 'New worktree', 'Background'], landing()), placeAsk(PLACES4, landing(['merge', 'pull request'])), placeAsk(PLACES4, landing(['keep', 'merge'])), placeAsk(PLACES4, landing(['keep', 'merge', 'pull request', 'squash']))]) {
+    assert.ok(back(input).includes('- Header "Landing"') && back(input).includes('"New branch"'), JSON.stringify(input.questions.map(one => one.options.map(option => option.label))));
+  }
+  // Without a remote nothing can be pushed.
+  assert.equal(checkQuestion(placeAsk(PLACES4, landing(['keep', 'merge'])), { ...NEEDS, canPush: false }), null);
+  assert.ok(back(placeAsk(PLACES4, landing()), { ...NEEDS, canPush: false }).includes('the options "keep" and "merge"'));
+  // With another plan in the way only another folder is offered, and the landing beside it.
+  const way = { ...NEEDS, blocker: 'Old work' };
+  assert.equal(checkQuestion({ questions: [{ header: 'Where', question: `"Old work" is being built in this checkout. ${WHERE_Q}`, options: ['Background', 'New worktree', 'Not now'].map(label => placeOption(label)) }, landing()] }, way), null);
+  assert.ok(back(placeAsk(PLACES4, landing()), way).includes('"Old work" is being built in this checkout.'));
+});
+
+test('place: New branch is a place in this checkout: it moves no session and is read beside Build (D3.454)', () => {
+  assert.equal(worktreePick(placeAsk(PLACES4, landing()), { answers: { [WHERE_Q]: 'New branch', [LANDING_Q]: 'keep' } }), null);
+  assert.equal(worktreePick(placeAsk(PLACES4, landing()), { answers: { [WHERE_Q]: 'New worktree', [LANDING_Q]: 'keep' } }), PLAN);
+  assert.equal(missedPick(placeAsk(PLACES4, landing()), { answers: { [WHERE_Q]: 'New branch', [LANDING_Q]: 'merge' } }), null);
+  assert.equal(placedPick(placeAsk(PLACES4, landing()), { answers: { [WHERE_Q]: 'New branch', [LANDING_Q]: 'merge' } }), PLAN);
+  for (const answers of [{ [WHERE_Q]: 'New branch' }, { [WHERE_Q]: 'Not now', [LANDING_Q]: 'merge' }, { [LANDING_Q]: 'merge' }]) assert.equal(placedPick(placeAsk(PLACES4, landing()), { answers }), null);
 });
 
 // Background, a third answer to Where, its line and run <plan>.

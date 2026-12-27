@@ -541,6 +541,8 @@ export function readPlan(text) {
     landed: parseLanded(fieldOf('Landed')),
     from: parseFrom(fieldOf('From')),
     landsBy: parseLandsBy(fieldOf('Lands by')),
+    // The line stands in every plan of today's form, answered or not.
+    ...(fields.has('Lands by') ? { hasLandsBy: true } : {}),
     pullRequest: parseWords(fieldOf('Pull request')),
     takes: parseWords(fieldOf('Takes')),
     codexRun: parseCodexRun(fieldOf('Run')),

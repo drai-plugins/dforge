@@ -1764,9 +1764,21 @@ export async function picks($: any, w: World, label: string, over: Record<string
   const questions = [{ question, header, multiSelect: false, options: labels.map(optionOf) }]
   w.dialog = { questions, answers: { [question]: label }, ...over }
   await says($, w, 'busy')
-  const called = await $.tool.call({ tool: 'AskUserQuestion', questions })
+  let called = await $.tool.call({ tool: 'AskUserQuestion', questions })
+  if (header === 'Build' && isAskedPlace(called)) {
+    await placesIt($, w, called)
+    w.dialog = { questions, answers: { [question]: label }, ...over }
+    called = await $.tool.call({ tool: 'AskUserQuestion', questions })
+  }
   await w.clock.advance(0)
   return called
+}
+const isAskedPlace = (called: any) => typeof called?.deny === 'string' && called.deny.includes('- Header "Landing"') && called.deny.includes('"This checkout"')
+/** The owner's answer to the dialog that a Build question was sent back for: on in this checkout, the landing as the plan has it. */
+async function placesIt($: any, w: World, { deny }: { deny: string }) {
+  const rows = [...deny.matchAll(/- Header "(Where|Landing)", the question "([^"]+)", the options ([^\n]*)/g)].map(([, header = '', question = '', rest = '']) => ({ header, question, multiSelect: false, options: (header === 'Where' ? ['Background', 'This checkout', 'New branch', 'New worktree'] : ['keep', 'merge', 'pull request']).filter(one => rest.includes(`"${one}"`)).map(optionOf) }))
+  w.dialog = { questions: rows, answers: Object.fromEntries(rows.map(one => [one.question, one.header === 'Where' ? 'This checkout' : 'keep'])) }
+  await $.tool.call({ tool: 'AskUserQuestion', questions: rows })
 }
 
 /** An option of a start dialog: Background with the cockpit's own words for it. */

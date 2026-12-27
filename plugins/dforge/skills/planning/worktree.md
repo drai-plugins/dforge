@@ -2,8 +2,8 @@
 
 `<piece>` is the name of the work's folder, its date and time too, or an old plan's
 file name without `.md` ([work-folder.md](../using-dforge/work-folder.md)). The
-plan's files are its folder; for a plan in `docs/dforge/plans/`, the plan and
-all beside it named `<piece>.*`. The main checkout is the first line of `git
+plan's files are its folder; in `docs/dforge/plans/`, the plan and all beside it
+named `<piece>.*`. The main checkout is the first line of `git
 worktree list`.
 
 ## Make it
@@ -27,8 +27,7 @@ worktree list`.
 3. Run the project's install there, finished before the turn ends, and copy the
    ignored files that the plan names or `.worktreeinclude` matches. Give it its own
    ports, database and data folder; name what cannot be doubled: one checkout at a time.
-4. Delete the handoff note in the checkout you came from, its
-   `.gitignore` as work-folder.md says.
+4. Delete the handoff note in the checkout you came from.
 5. With the cockpit none: it moves this session in or starts the
    background one. Else the last line of your message, alone, in backticks:
    on `Background` background.md's; on Claude Code `cd '<the worktree's absolute
@@ -91,4 +90,5 @@ A plan built on `dforge/<piece>` without a worktree closes the same way in its
 checkout on its branch, its files committed, its lines kept till landed, a
 pull request too. Else `git switch` to the branch its `**From:**` line names,
 in an older plan its Log, or for a stacked part the default branch; the merge, or
-`git pull`; the `**Landed:**` line for the Branch line; `git branch -d`.
+`git pull`; the `**Landed:**` line for the Branch line; `git branch -d` of a
+`dforge/…` branch only.

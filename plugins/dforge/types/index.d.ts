@@ -673,6 +673,8 @@ declare module 'claude-code' {
       starting: string | null
       /** What the owner picked in the start question, until it is carried out or taken back. */
       picked: { kind: 'start' | 'new' | 'background' | 'move'; plan: string } | null
+      /** The plans whose owner said in this conversation where they are built and how they land. */
+      placed: string[]
       closing: CockpitClosing | null
       /** The other session that works on the phase marked in the plan on show, by its short id. */
       worker: { plan: string; id: string } | null

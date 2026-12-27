@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { claimName, claimText, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, moreTurnWords, closeWhereWords } from './claims.mjs'
 import { landingName } from './landing.mjs'
 import { PALETTES, paint } from './palette.mjs'
-import { BACKGROUND_WHY, NUDGE, PLANNING_LINE } from './run.mjs'
+import { BACKGROUND_WHY, NUDGE, PLACED_LINE, PLANNING_LINE } from './run.mjs'
 import type { World, Given, Branch } from './register.fixture'
 import {
   lineAlone, norm, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, FINISHED_REPORT, CLOSED, UNMARKED, OTHER, D1, NOTE, REPORT, SECOND, HOME, detect, status, CLEAN,
@@ -249,6 +249,26 @@ test('worktree: Where first: Where alone passes and starts nothing; Build alone 
   await turn($, w, 'Done.')
   expect([w.clears, w.logs.at(-1)]).toEqual([0, 'Auto run not started: the question was not in the words the cockpit reads. Start it with /dforge:cockpit run.'])
   await picks($, w, 'Auto run')
+  await turn($, w, 'Done.')
+  expect([w.clears, record(w).state]).toEqual([1, 'running'])
+})
+
+test('place: a plan of today is asked where it is built and how it lands before Build, once in a session, also when its lines are filled in already (D3.454)', async ($, on) => {
+  const today = UNMARKED.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Branch:** feat/export-csv\n**Lands by:** pull request')
+  const w = await runSession($, on, { files: { [D1]: today } })
+  const build = [{ question: QUESTION, header: 'Build', multiSelect: false, options: LABELS.map(optionOf) }]
+  const asks = async (questions: any[], answers: Record<string, string>) => {
+    w.dialog = { questions, answers }
+    return (await $.tool.call({ tool: 'AskUserQuestion', questions } as any)) as any
+  }
+  await says($, w, 'busy')
+  const back = await asks(build, { [QUESTION]: 'Auto run' })
+  expect([isSentBack(back, `- Header "Where", the question "${WHERE}"`), isSentBack(back, '- Header "Landing"')]).toEqual([true, true])
+  const landing = 'How should its branch land after the report?'
+  const both = [{ question: WHERE, header: 'Where', multiSelect: false, options: ['This checkout', 'New branch', 'New worktree', 'Background'].map(optionOf) }, { question: landing, header: 'Landing', multiSelect: false, options: ['keep', 'merge', 'pull request'].filter(one => back.deny.includes(`"${one}"`)).map(optionOf) }]
+  // A session that read the pages without the skill never heard what the cockpit carries out.
+  expect((await asks(both, { [WHERE]: 'This checkout', [landing]: 'keep' })).context).toEqual([PLACED_LINE])
+  expect((await asks(build, { [QUESTION]: 'Auto run' })).deny).toBe(undefined)
   await turn($, w, 'Done.')
   expect([w.clears, record(w).state]).toEqual([1, 'running'])
 })
