@@ -33,9 +33,10 @@ and offer `New worktree` and `Not now` alone, with the cockpit in a main checkou
 - `pull request`: pushed, with a pull request that the owner merges. Left out where
   there is no remote.
 
-Recommended first is what the plan's Questions say. When the branch has commits from
-before this plan, say in `merge` and `pull request` how many go along. When a gate
-runs on CI, say in `merge` that it would not land by itself.
+Recommended first is what the plan's Questions say. Say how many commits from before
+this plan go along: in `merge` those of `git log --oneline <default>..HEAD`, in `pull
+request` those of `origin/<default>..HEAD`, the default branch's own unpushed ones
+among them. When a gate runs on CI, say in `merge` that it would not land by itself.
 
 **Write the answers** into the plan before anything else, the landing's word alone on
 `**Lands by:**`:

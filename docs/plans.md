@@ -107,7 +107,8 @@ every checkout, whatever the plan recommends. The first two come in one dialog:
 | `pull request` | The branch is pushed and a pull request opened. You merge it. |
 
 On a branch of your own, `merge` and `pull request` take all of its commits along, also those from
-before the plan; the dialog says how many. Your own branch is never deleted.
+before the plan; the dialog says how many. A pull request also carries what your local default branch
+has and the remote one lacks. Your own branch is never deleted.
 
 Then it asks who builds it:
 
