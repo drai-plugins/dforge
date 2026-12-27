@@ -2731,6 +2731,25 @@ export async function reportsThere($: any, on: any, act: (w: World) => void = ()
   return w
 }
 
+/** The same for a plan that was written in the owner's worktree: `exitTo`, where the session was started. */
+export async function reportsFeat($: any, on: any, act: (w: World) => void = () => {}, exitTo = FEAT) {
+  const w = await runSession($, on, { tokens: 100_000 })
+  inFeat(w)
+  const branch = branchIs(w)
+  placedFeat(w, WORKTREE, 'feat/x', w.onProc!)
+  Object.assign(w, { exitAnswer: { result: {} }, exitTo, onEnter: () => (w.sessionRoot = w.enters.at(-1)!) })
+  await picks($, w, 'Auto run')
+  await turn($, w, 'The cockpit starts it.')
+  await mainStep($)
+  await turn($, w, 'Verified.', 'answer', () => {
+    put(w, `${WORKTREE}/${D1}`, FROM_FEAT(BUILT(PLAN_TEXT)), NOW + 1000)
+    put(w, `${WORKTREE}/${REPORT}`, GREEN, NOW + 1000)
+    act(w)
+  })
+  await w.clock.advance(SETTLE)
+  return Object.assign(w, { branch })
+}
+
 export const claimsIt = (w: World, ago = 0) => {
   const theirs = THEIRS(w, ago)
   put(w, MERGE_CLAIM, claimText(theirs.session, theirs.at), theirs.at)

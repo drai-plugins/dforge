@@ -15,7 +15,7 @@ import {
   landing, pressKey, BUILT_OTHER, LANDS, HAS_LANDED, PR_OPEN, GAP_REPORT, RED_REPORT, CSV_PIECE, landingAt, landingRecord, putLanding, CLOSE_HERE,
   GO_THERE, READ_AGAIN, landsHere, hasKeptRow, APPROVALS, ASKED_FOR, TO_BUILD, writesPlan, rm, charge, usesOf, NOT_AGAIN, ITEMS, ITEM_FILE, LEFT_OUT,
   HEADED, GREEN, BRING_UP, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, OLD_RUN, LANDING_VIEW, branchIs, clock, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE,
-  TO_MEND, KEPT_SAID, MERGED_SAID, PHONE, reportsThere, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS, IN_TREE, gitKeeps, KEPT_IMPORT, listRows,
+  TO_MEND, KEPT_SAID, MERGED_SAID, PHONE, reportsThere, reportsFeat, FEAT, FROM_FEAT, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS, IN_TREE, gitKeeps, KEPT_IMPORT, listRows,
   defers, pickItem, PLAN_THEM, STAND_IN, NOT_ALONE, IN_TREE_PROMPT, setOptions, setRuns, setPicked, DEAD, world, LANDINGS, LAND, BUILT_IN, NO_STEP, compacts, runsFileOf, SHELL,
   GATE, taskEnds, wokenTurn, runsBy, linked,
 } from './register.fixture'
@@ -1738,6 +1738,62 @@ for (const [name, act, why] of [
     expect([closes(w).length, w.sessionRoot]).toEqual([1, '/repo'])
   })
 }
+
+// A plan made in a worktree of the owner's lands there (E3.464).
+const FEAT_VIEW = { ...LANDING_VIEW, into: 'feat/x' }
+const featClaim = (w: World) => w.files[`${HOME}/.darkraise/dforge/claims/${mergeClaimName(FEAT)}`] !== undefined
+const landsInFeat = (w: World) => put(w, `${FEAT}/${D1}`, HAS_LANDED(FROM_FEAT(BUILT(PLAN_TEXT))), NOW + 2000)
+for (const [name, exitTo] of [["the owner's worktree", FEAT], ['the main checkout', '/repo']] as [string, string][]) {
+  test(`landing by itself: a run in a worktree made from the owner's lands in the owner's, by a session started in ${name} (E3.464)`, async ($, on) => {
+    const w = await reportsFeat($, on, undefined, exitTo)
+    expect([w.sessionRoot, closes(w), told(w)]).toEqual([FEAT, [OWN_CLOSE('merge', WORKTREE)], FEAT_VIEW])
+    expect(w.branch.asked).toEqual(['refs/heads/feat/x', 'refs/remotes/origin/feat/x'])
+    await says($, w, 'busy')
+    await mainStep($)
+    expect([featClaim(w), claimOf(w)]).toEqual([true, null])
+    await lands($, w, 'Landed: def5678', () => landsInFeat(w))
+    expect([told(w), featClaim(w), w.sessionRoot]).toEqual([{ state: 'landed', by: 'merge', into: 'feat/x' }, false, FEAT])
+    expect(w.notices.at(-1)).toBe(MERGED_SAID.replace('into main', 'into feat/x'))
+  })
+}
+
+test("landing by itself: the plugin loaded anew in the middle of a landing in the owner's worktree goes on there (E3.464)", async ($, on) => {
+  const w = await reportsFeat($, on)
+  await says($, w, 'busy')
+  await mainStep($)
+  await w.clock.advance(0)
+  // The merge has the plan's files aside.
+  const aside = w.files[`${FEAT}/${D1}`]
+  delete w.files[`${FEAT}/${D1}`]
+  await sessionStart($, START)
+  await w.clock.advance(SETTLE)
+  expect([featClaim(w), claimOf(w), told(w)]).toEqual([true, null, FEAT_VIEW])
+  w.files[`${FEAT}/${D1}`] = aside!
+  landsInFeat(w)
+  await turnEnd($, { ...TURN, answer: 'Landed: def5678' })
+  await says($, w, 'idle')
+  await w.clock.advance(SETTLE)
+  expect([told(w), featClaim(w), closes(w).length]).toEqual([{ state: 'landed', by: 'merge', into: 'feat/x' }, false, 1])
+})
+
+test("landing by itself: sent again once its base moved, it stays in the owner's worktree, whose copy of the plan the merge has aside (E3.464)", async ($, on) => {
+  const w = await reportsFeat($, on)
+  await turn($, w, 'Brought up to date: 1a2b3c4', 'answer', () => void delete w.files[`${FEAT}/${D1}`])
+  expect([closes(w).length, w.sessionRoot, told(w).into, told(w).why]).toEqual([2, FEAT, 'feat/x', undefined])
+})
+
+test("landing by itself: with the owner's worktree busy it waits, and lands there once that is over (E3.464)", async ($, on) => {
+  const w = await reportsFeat($, on, one => void (one.status = status({ modified: 1 }, 0)))
+  expect([closes(w), told(w), w.sessionRoot]).toEqual([[], { state: 'waiting', why: `${FEAT} has 1 uncommitted change: modified-0` }, WORKTREE])
+  w.status = CLEAN
+  await w.clock.advance(60_000)
+  expect([closes(w).length, w.sessionRoot, told(w)]).toEqual([1, FEAT, FEAT_VIEW])
+})
+
+test("landing by itself: words of the owner's in the copy of their worktree keep the landing from beginning (E3.464)", async ($, on) => {
+  const w = await reportsFeat($, on, one => put(one, `${FEAT}/${D1}`, one.files[`${FEAT}/${D1}`]!.text.replace('## Phases', '7. Leave out the test orders.\n\n## Phases'), NOW + 600_000))
+  expect([closes(w), told(w)]).toEqual([[], NOT_LANDED(`your copy of the plan in ${FEAT} says more: "7. Leave out the test orders."`)])
+})
 
 test('landing by itself: one that waits for the main checkout gives up after a day (E3.362)', async ($, on) => {
   const why = 'the main checkout has 1 uncommitted change: modified-0'
