@@ -99,7 +99,7 @@ uncommitted changes come along as they are; where Git refuses the switch for
 them, name the files and ask. Stash and commit nothing of theirs.
 
 Then write the line, and under it `**From:** <branch> at <sha7>`, what you made the
-branch from: only one from the default branch lands by itself. A build on a branch of
+branch from: it lands there, whichever branch that is. A build on a branch of
 the owner's gets that line only as start.md says; its Log gets `Built from <sha7>`,
 for Verify's diff begins there. Write the `**Where:**`
 line of a note that is there anew. A build in hand is never moved: it stays on the

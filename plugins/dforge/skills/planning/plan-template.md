@@ -29,7 +29,7 @@
 ## Decisions for the owner
 
 1. How does the branch land after the report? — recommended: <answer>, because <reason>.
-   - `merge`: merged into the default branch on this machine, then deleted with `git branch -d`, which refuses what is unmerged; nothing is pushed. Not offered when a gate runs on CI
+   - `merge`: merged into `<base branch>` on this machine, then deleted with `git branch -d`, which refuses what is unmerged; nothing is pushed. Not offered when a gate runs on CI
    - `pull request`: pushed, with a pull request (without `gh` its link) that you merge; recommended when a gate runs on CI. Not offered without a remote
    - `keep`: nothing is merged or pushed
 2. <question, also one on a public name or a stored format: once out, nobody takes it back> — recommended: <answer>, because <reason>.

@@ -13,7 +13,7 @@ them. With a report already: [after-report.md](after-report.md).
 Write the diff to a file: `git diff --output=<file> <base>..HEAD -- ':!docs/dforge'`
 (base: the Log's `Built from`, else its `**From:**` line). A plan with a `**Design:** … · part` line
 takes [parts.md](../planning/parts.md)'s "Before its Verify" first: it merges the
-default branch in and names the base. One reviewer reads up to about 3,000 changed
+base branch in and names it. One reviewer reads up to about 3,000 changed
 lines; more are split by area among several, sent in one message.
 
 The reviewer is `dforge:judge-opus-xhigh`. Where it cannot run:
@@ -99,6 +99,6 @@ nothing: the cockpit lands the branch after the report, by that line. On their
 answer, read dforge:planning's worktree.md and take the steps of "Close it" yourself:
 a bare `git merge` and `git worktree remove` lose the plan's ignored files. In a
 worktree never move or merge: with the cockpit have the owner press Merge or Pull
-request; else, and to leave the branch, end with `cd '<the main checkout>'; claude 'Close <the plan's
+request; else, and to leave the branch, end with `cd '<the checkout with its base>'; claude 'Close <the plan's
 absolute path in the worktree>: <landing>.'`, on another host the folder and the
 `Close …` prompt.

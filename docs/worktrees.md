@@ -91,13 +91,18 @@ you [remove](#removing-a-worktree).
 After a report you choose a merge, a pull request, or leaving the branch as it is. An auto run lands
 it by the answer you gave with the plan, see [After the report](auto-run.md#after-the-report).
 
-**With the cockpit** Plans shows `Land it  [ Merge ]  [ Pull request ]`, in the worktree and in the
-main checkout. A press is your word on the report as it stands.
+**Where it lands.** In its base branch, the one it was made from, and in the checkout that has that branch
+out: your main checkout, or a worktree of yours. Started from a worktree on `feat/x`, a plan lands there, and
+`main` does not move. The session goes to that checkout by itself.
 
-- `Merge` merges the branch into the default branch on this machine. Nothing is pushed.
+**With the cockpit** Plans shows `Land it  [ Merge ]  [ Pull request ]`, in the plan's worktree, in the
+checkout it lands in and in the main one. A press is your word on the report as it stands.
+
+- `Merge` merges the branch into its base branch on this machine. Nothing is pushed.
 - `Pull request` pushes the branch and opens the request with `gh`. Its text also says what the plan
-  leaves open. Where `gh` cannot, you get the link that the push printed. Commits of your default
-  branch that the remote lacks are pushed along with it: Plans names them first.
+  leaves open. Where `gh` cannot, you get the link that the push printed. Commits of your base
+  branch that the remote lacks are pushed along with it: Plans names them first. Where the remote has no such
+  branch, the request goes to the default one.
 - `It is merged` stands beside either. Press it after you merged the request on the remote: the
   session pulls and closes the plan. When you closed the request without a merge, take the plan's
   `**Pull request:**` line out, and in a worktree give the plan's copy its `**Worktree:**` line back:
@@ -115,13 +120,13 @@ such as code committed after the report.
 A press is refused, with the reason under the buttons,
 
 - while this session works, holds text you have not sent, or runs an auto run;
-- while the main checkout is not on its default branch, has a build in hand (finish or close it first),
-  or has uncommitted
+- while no checkout has the base branch out, or the one that has it has a build in hand (finish or close it
+  first) or uncommitted
   changes in tracked files, but for the lines that dforge itself wrote into a plan;
-- while another session lands a plan into the same main checkout. Press again to land all the same.
+- while another session lands a plan into the same checkout. Press again to land all the same.
   A session that has not been heard of for ten minutes is taken for gone, and the next one is told to
   look first for a landing half done;
-- once, when you wrote into the main checkout's copy of the plan while the worktree built it. The
+- once, when you wrote into that checkout's copy of the plan while the worktree built it. The
   landing takes that copy away, so Plans names your words first.
 
 The first two reasons go by themselves, within half a minute after they no longer hold.
@@ -129,11 +134,11 @@ The first two reasons go by themselves, within half a minute after they no longe
 The conversation is cleared first only when its context is over 75% of the
 [handoff budget](settings.md#the-handoff-budget).
 
-**Without the cockpit** the report ends with a line to paste, `cd '<the main checkout>'; claude
+**Without the cockpit** the report ends with a line to paste, `cd '<the checkout it lands in>'; claude
 'Close …'`. A session in a worktree never merges from there.
 
 `Leave`, in the cockpit's Repo section, takes this session from a worktree back to the main checkout.
-That ends no plan. To leave a finished plan's branch as it is, type this in the main checkout:
+That ends no plan. To leave a finished plan's branch as it is, type this in the checkout it lands in:
 `Close <the plan's absolute path in the worktree>: leave the branch.`
 
 ## Removing a worktree
@@ -145,7 +150,7 @@ In the main checkout the cockpit's Repo section lists each landed worktree with 
 **first press removes nothing.** It shows what would go:
 
 - untracked files with their sizes, and changed files;
-- dforge's own files there that the main checkout lacks or has in an older form;
+- dforge's own files there that the checkout it landed in lacks or has in an older form;
 - each other Git repository and each other worktree inside it;
 - ignored files with their size, and apart from them what a build makes again, such as
   `node_modules` and `dist`;
@@ -159,8 +164,8 @@ another worktree would go, reads it all again and removes nothing if anything ha
 cockpit stops the background sessions there and removes the folder. `Keep it` and Escape take the
 first press back.
 
-- **The branch goes too** when Git says that your default branch, here or on the remote as last
-  fetched, has its commits. Else it stays, also after a squash merge, and you get the command to
+- **The branch goes too** when Git says that its base branch or your default one, here or on the remote
+  as last fetched, has its commits. Else it stays, also after a squash merge, and you get the command to
   delete it.
 - **When a session or a program still stands in the folder,** Repo says so and removes nothing.
   A session that was started there holds it to its end, also after `Leave`: remove it from a new one. On

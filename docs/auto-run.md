@@ -163,7 +163,7 @@ sends the prompt that does it, before you have read the report:
 
 | Answer | What happens |
 |---|---|
-| `merge` | The branch is merged into your default branch on this machine. Nothing is pushed. |
+| `merge` | The branch is merged into its base branch, the one it was made from, on this machine. Nothing is pushed. |
 | `pull request` | The branch is pushed and a pull request opened. Merging it is yours: press `[ It is merged ]` afterwards. |
 | `keep` | Nothing. To look first, choose this; `[ Merge ]` and `[ Pull request ]` stand in its row in Plans for a day, or until you dismiss it. |
 
@@ -176,18 +176,18 @@ sends the prompt that does it, before you have read the report:
 - Somebody other than its builder has read the change, every finding that had to be fixed is fixed, and no
   code was committed after that.
 - The report covers the branch's last commit, and your asks and answers stand as you gave them.
-- dforge made the branch from the default one, and no other plan you approved is still to be built on it.
+- The plan names the branch that dforge made its own from, and no other plan you approved is still to be built on it.
 - Its commits hold no change of yours that was uncommitted as the run began, and nothing that the run made is
   left uncommitted.
-- For a pull request: your default branch has no commits that the remote lacks, because the push would take
+- For a pull request: the base branch has no commits that the remote lacks, because the push would take
   them along.
 
-When the default branch has moved, the session merges it into the plan's branch first, runs the checks again
+When the base branch has moved, the session merges it into the plan's branch first, runs the checks again
 and brings the report up to date. The cockpit waits up to 45 minutes for another landing, or for text you
 have not sent.
 
-**Your main checkout is busy** when a plan was built in a worktree and you have uncommitted changes there,
-another branch or a build in hand. The landing then waits, for a day at most: you get one notice, Plans says
+**The checkout it lands in is busy** when a plan was built in a worktree and the checkout that has its base
+branch out, the main one or a worktree of yours, has uncommitted changes, another branch or a build in hand. The landing then waits, for a day at most: you get one notice, Plans says
 what it waits for, and the branch lands by itself once that is over. The session has to stay open. Where
 another plan is to follow the run, the landing ends at once and the branch is kept, so that the next plan can
 start.

@@ -29,14 +29,21 @@ and offer `New worktree` and `Not now` alone, with the cockpit in a main checkou
 **Header `Landing`,** the question `How should its branch land after the report?`:
 
 - `keep`: nothing is merged or pushed; the branch stays.
-- `merge`: merged into `<default>` on this machine; nothing is pushed.
-- `pull request`: pushed, with a pull request that the owner merges. Left out where
-  there is no remote.
+- `merge`: merged into `<base>` on this machine; nothing is pushed.
+- `pull request`: pushed, with a pull request into `<base>` that the owner merges.
+  Left out where there is no remote.
+
+`<base>` is the branch that the work lands in, by its name, never `main` by habit. For
+`New branch`, `New worktree` and `Background`: the branch this checkout is on, a stacked
+part's its parent's base; on a detached head or another piece's `dforge/…` branch the
+default one. For `This checkout` on a branch of the owner's: the default one. Name both
+where they differ. A request whose base the remote lacks goes to the default branch: say so.
 
 Recommended first is what the plan's Questions say. Say how many commits from before
-this plan go along: in `merge` those of `git log --oneline <default>..HEAD`, in `pull
-request` those of `origin/<default>..HEAD`, the default branch's own unpushed ones
-among them. When a gate runs on CI, say in `merge` that it would not land by itself.
+this plan go along: with `merge` those of `git log --oneline <base>..HEAD`, with `pull
+request` those of `origin/<base>..HEAD`, the base branch's own unpushed ones among
+them; and when a gate runs on CI, that `merge` would not land by itself. Both go into
+the question's text, behind its words: the cockpit writes those of the options.
 
 **Write the answers** into the plan before anything else, the landing's word alone on
 `**Lands by:**`:
@@ -46,10 +53,10 @@ among them. When a gate runs on CI, say in `merge` that it would not land by its
 - `New worktree`: [worktree.md](worktree.md)'s "Make it", and ask nothing more.
 - `Background`: [background.md](background.md).
 
-On or from a branch of the owner's nothing lands by itself without their word. `merge`
-and `pull request` are that word, for all the branch holds: write `**From:** <default>
-at <sha7 of git merge-base <default> HEAD>`, and `Built from <sha7>` in the Log. On
-`keep`, `This checkout` gets no `**From:**` line.
+On a branch of the owner's nothing lands by itself without their word. After `This
+checkout`, `merge` and `pull request` are that word, for all the branch holds: write
+`**From:** <base> at <sha7 of git merge-base <base> HEAD>`, and `Built from <sha7>` in
+the Log. On `keep` it gets no `**From:**` line.
 
 ## 2. Who builds it
 

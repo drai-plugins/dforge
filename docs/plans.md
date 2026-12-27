@@ -103,12 +103,16 @@ every checkout, whatever the plan recommends. The first two come in one dialog:
 | Landing | What happens after the report |
 |---|---|
 | `keep` | Nothing is merged or pushed. |
-| `merge` | The branch is merged into your default branch on this machine; nothing is pushed. |
+| `merge` | The branch is merged into its base branch on this machine; nothing is pushed. |
 | `pull request` | The branch is pushed and a pull request opened. You merge it. |
 
-On a branch of your own, `merge` and `pull request` take all of its commits along, also those from
-before the plan; the dialog says how many. A pull request also carries what your local default branch
-has and the remote one lacks. Your own branch is never deleted.
+**The base branch** is the one you were on: started from `feat/x`, a new branch or worktree lands in
+`feat/x`, not in `main`. The options name it. `This checkout` on a branch of your own lands that branch
+in your default one. A pull request goes to the default branch where the remote lacks the base branch.
+
+On a branch of your own, `This checkout` with `merge` or `pull request` takes all of its commits along,
+also those from before the plan; the dialog says how many. A pull request also carries what your local
+base branch has and the remote one lacks. Your own branch is never deleted.
 
 Then it asks who builds it:
 
@@ -171,8 +175,8 @@ and its folder.
   plan's `Auto run`, before you press it.
 - A part that starts before its parent has landed is made from the parent's branch, and lands after
   it.
-- Before its report a part takes in the default branch, and is reviewed against it.
-- The last part to land runs the plans' long checks once on the default branch and looks up each ask
+- Before its report a part takes in the base branch, and is reviewed against it.
+- The last part to land runs the plans' long checks once on the base branch and looks up each ask
   of the design in the parts' reports. The design is then `done`, or `done but for` the asks it
   tells you of.
 

@@ -41,7 +41,8 @@ later step fails, take back the lines, the folder (`git worktree remove --force
 
 ## Close it
 
-The owner picks. A session in the main checkout closes it, told `Close <the plan's
+The owner picks. A session in the checkout with its base branch out (its `**From:**`
+line's; `git worktree list`) closes it, told `Close <the plan's
 absolute path in the worktree>: <landing>.`: `merge`; `pull request, before the
 push` (step 1, then [landing.md](../verifying/landing.md) §3: push, open it, write its
 line; give the `Close …: pull request, merged.` line); `pull request, merged` (the
@@ -55,10 +56,10 @@ landed on the owner's word`, `left …` where the branch stays.
    lines out of the live plan. When Git ignores its folder the Landing line stays
    until the copy of step 3; else commit all the plan's files there with `git -C
    <worktree>`.
-2. It lands in the default branch in the main checkout, a stacked part's
-   too. When that checkout is not on the default branch, has a build in
-   hand or uncommitted changes in the way, stop and tell the owner which:
-   never switch it, and never merge into another branch. A stacked part lands
+2. It lands in that base branch, a stacked part in its parent's. When it is
+   out nowhere, or its checkout has a build in hand or uncommitted
+   changes in the way, stop and say which: never switch it,
+   never merge into another branch. A stacked part lands
    after its parent: stop while the parent has no `**Landed:**` line, else drop
    the parent's commits first (parts.md).
 3. In order:
@@ -73,7 +74,7 @@ landed on the owner's word`, `left …` where the branch stays.
      them. From yet another checkout: its copy there. Copy each
      `docs/dforge/work/*/design.md` of the worktree whose `**Follows:**` names this
      plan too, with its folder.
-   - Write `**Landed:** <date> <commit on the default branch>, from <the branch's
+   - Write `**Landed:** <date> <commit on the base branch>, from <the branch's
      last>` under `**Approved:**` in the plan here, committed if Git tracks
      it. Another plan with a report that names this branch gets it too.
    - A plan with a `**Design:**` line: now do parts.md's "The last part to land".
@@ -89,6 +90,6 @@ pull request's last commit is the branch's.
 A plan built on `dforge/<piece>` without a worktree closes the same way in its
 checkout on its branch, its files committed, its lines kept till landed, a
 pull request too. Else `git switch` to the branch its `**From:**` line names,
-in an older plan its Log, or for a stacked part the default branch; the merge, or
+in an older plan its Log, or for a stacked part its parent's base; the merge, or
 `git pull`; the `**Landed:**` line for the Branch line; `git branch -d` of a
 `dforge/…` branch only.

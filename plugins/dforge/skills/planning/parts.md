@@ -38,27 +38,28 @@ checkout.
 Whether a part is stacked is decided when its branch is made, never at planning.
 work-folder.md's "Its branch" and worktree.md's "Make it" step 1 make it from its
 parent's `dforge/…` branch when the parent has a report and no `**Landed:**` line,
-and write `**Stacked on:** dforge/<piece>; lands after it, into the default branch;
+and write `**Stacked on:** dforge/<piece>; lands after it, into its parent's base;
 its Verify takes dforge:planning's parts.md first` under `**Approved:**` then; from
-the default branch, with no such line, when the parent has landed.
+the base branch, with no such line, when the parent has landed. `<base>` is the
+branch the first part was made from (`**From:**`).
 
 While its parent has not landed, a stacked part merges the parent's branch, never
-the default branch. Once the parent has landed, the part's first step, before
-Verify and any merge of the default branch, drops the parent's commits:
-`git -C <worktree> rebase --onto <default> <the commit the parent's **Landed:**
-line names after "from">`. Then write its `**From:**` line anew: the default branch
-and its commit. Never after a merge of the default branch. In a worktree too,
+`<base>`. Once the parent has landed, the part's first step, before
+Verify and any merge of `<base>`, drops the parent's commits:
+`git -C <worktree> rebase --onto <base> <the commit the parent's **Landed:**
+line names after "from">`. Then write its `**From:**` line anew: `<base>`
+and its commit. Never after a merge of `<base>`. In a worktree too,
 whether the parent has landed is read in the main checkout's copy of its plan (the
 first line of `git worktree list`): a worktree's copy has no `**Landed:**` line.
 
 ## Before its Verify
 
 A stacked part whose parent has landed drops its commits first ("Stacked parts").
-Then it merges the default branch in: `git fetch` and `origin/<default>` where
-a remote exists, else the local one. On a conflict, `git merge --abort`, then stop
-and name the files. The review diffs against the default branch (`git diff
-<default>...HEAD`), or against the parent's branch while that has not landed. When the
-default branch moves after Verify, the part merges it and runs its Gates again,
+Then it merges `<base>` in: `git fetch` and `origin/<base>` where
+the remote has it, else the local one. On a conflict, `git merge --abort`, then stop
+and name the files. The review diffs against `<base>` (`git diff
+<base>...HEAD`), or against the parent's branch while that has not landed. When
+`<base>` moves after Verify, the part merges it and runs its Gates again,
 not the review. In a worktree the report gives the next part as `cd '<the main
 checkout>'; claude 'Plan <the design's path> part <n> with dforge:planning.'`, on
 another host the folder and the prompt.
@@ -66,7 +67,7 @@ another host the folder and the prompt.
 ## The last part to land
 
 Once every other part has landed, the "Close it" of the last one runs
-the plans' Gates once on the default branch in the main checkout, then opens the
+the plans' Gates once on `<base>` where it is out, then opens the
 `verify.md` of every part and looks up each ask of the design there. The status is
 `done — <date>` only when each has a row "done and checked", else `done but for asks
 5, 8`: name those to the owner, with what closes them.

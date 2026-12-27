@@ -168,7 +168,8 @@ first; `/resume` brings that back.
 - **Leave the checkout alone while it runs.** A file you change there can end up in its commits, or
   stop it.
 - **Afterwards the branch goes where you chose with the plan**, before you have read the report:
-  `merge` merges it into your local default branch, `pull request` pushes it and opens the request.
+  `merge` merges it, on your machine, into the branch it was made from, `pull request` pushes it and
+  opens the request.
   To look first, choose `keep`. When an item is not done or a test fails, the branch is kept; a check
   that only you can make does not hold it once a judge agrees.
 - **It needs an open terminal** and a computer that is awake. Only `Background`, an auto run in a new
