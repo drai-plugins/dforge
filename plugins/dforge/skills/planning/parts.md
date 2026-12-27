@@ -19,7 +19,7 @@ whose areas overlap, or that need the same editor, port or build, get a `Depends
 with the design's path, for `requirements`, `design` and `risk`, and for what falls
 between two parts. Its `**Panel:**` line goes under the design's status.
 
-A part is planned in the checkout you stand in and stays there (SKILL.md §2); so do
+A part is planned in the checkout that SKILL.md §2 says and stays there; so do
 the roadmap, the part's Folder and the design's status, `partly planned — 1 of 2
 parts`. When a plan in any worktree has a `**Design:**` line that names this part, say
 where and stop. Read the plans and reports of the parts it depends on: what they

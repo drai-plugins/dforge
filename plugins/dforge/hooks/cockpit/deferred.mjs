@@ -140,7 +140,9 @@ const isRead = report => report !== null && !('error' in report);
  * out in, null for none, and the plans found there. A branch counts for the
  * piece of its name and for a plan whose Branch line names it, so that old
  * copies of others are passed over; what the main checkout says has landed or
- * closed is as it stands there.
+ * closed is as it stands there. A place without a branch is a worktree of the
+ * owner's, which keeps the plans made there: one that no other has counts, and
+ * one that has landed or closed there and is still open in the copy at hand.
  */
 export function plansOnce(main, places) {
   const plans = new Map(main.map(one => [pieceName(one.path), one]));
@@ -148,7 +150,8 @@ export function plansOnce(main, places) {
   for (const { branch, found } of places) {
     for (const one of found) {
       const piece = pieceName(one.path);
-      if ((branch === `dforge/${piece}` || one.plan.branch === branch) && !isOver(plans.get(piece))) plans.set(piece, one);
+      const isIts = branch === null ? !plans.has(piece) || isOver(one) : branch === `dforge/${piece}` || one.plan.branch === branch;
+      if (isIts && !isOver(plans.get(piece))) plans.set(piece, one);
     }
   }
   return [...plans.values()];
@@ -162,17 +165,20 @@ const listFrom = (path, place) => (place === undefined ? itemsPath(path) : place
  * plan is left to build or verify, so that its items wait for a plan of their
  * own; `isKept`: its `branch` has not landed, and is out in `folder`. Of a plan
  * that is not finished only those put off for later are planned, in the main
- * checkout.
+ * checkout. Those of a plan that stays in a worktree of the owner's are planned
+ * there, in `folder`.
  */
 export function deferredGroups(plans, places, old) {
-  const folders = new Map(places.map(one => [one.branch, one.folder]));
+  const folders = new Map(places.filter(one => one.branch !== null).map(one => [one.branch, one.folder]));
   const sources = plans.flatMap(one => {
     const { path, plan, report, items } = one;
     if (!items?.length) return [];
     const isBuilt = plan.landed !== null || plan.closed !== null || isRead(report);
     const isKept = isBuilt && plan.landed === null && plan.branch !== null && folders.has(plan.branch);
-    const list = isBuilt ? itemsPath(path) : listFrom(path, places.find(place => place.found.includes(one)));
-    return [{ piece: pieceName(path), title: plan.title, list, isKept, branch: isKept ? plan.branch : null, folder: isKept ? folders.get(plan.branch) : null, isBuilt, items }];
+    const place = places.find(place => place.found.includes(one));
+    const own = place?.branch === null ? place.folder : null;
+    const list = isBuilt || own !== null ? itemsPath(path) : listFrom(path, place);
+    return [{ piece: pieceName(path), title: plan.title, list, isKept, branch: isKept ? plan.branch : null, folder: isKept ? folders.get(plan.branch) : own, isBuilt, items }];
   });
   if (old.length > 0) sources.push({ piece: OLD_PIECE, title: OLD_LIST, list: OLD_LIST, isKept: false, branch: null, folder: null, isBuilt: true, items: old });
   const takers = plans.filter(one => one.plan.takes !== null).map(one => takerOf(pieceName(one.path), one.plan, one.report));
@@ -200,11 +206,12 @@ export const pickKey = (piece, n) => `${piece} ${n}`;
 export const pickedGroups = (groups, picks) =>
   groups.map(group => ({ ...group, items: group.items.filter(one => picks.includes(pickKey(group.piece, one.n))) })).filter(group => group.items.length > 0);
 
-/** The picks after a press on the item `key`: those of a kept branch are planned by themselves, so a pick lets go of those of another branch. */
+const isBeside = (one, own) => one?.branch === own?.branch && one?.folder === own?.folder;
+/** The picks after a press on the item `key`: those of a kept branch, or of a worktree of the owner's, are planned by themselves, so a pick lets go of those of another one. */
 export function pickOne(groups, picks, key) {
   if (picks.includes(key)) return { picks: picks.filter(one => one !== key), hasLetGo: false };
   const [own] = pickedGroups(groups, [key]);
-  const stay = picks.filter(one => pickedGroups(groups, [one])[0]?.branch === own?.branch);
+  const stay = picks.filter(one => isBeside(pickedGroups(groups, [one])[0], own));
   return { picks: [...stay, key], hasLetGo: stay.length < picks.length };
 }
 

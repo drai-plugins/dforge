@@ -14,7 +14,7 @@ import {
   START_THERE, recordAt, makesWorktree, stands, losesWorktree, WHERE, PLACES, WHERE_ASKED, ELSEWHERE_SAID, picksWhere, startedThere, BG_PIECE, BG_REST,
   BG_HEAD, BG_CONTEXT, BG_FAILED, undriven, BG_PLACES, WORK, PIECE, PIECE_PLAN, PIECE_NOTE, STUDIO, ON, HERE, IN_THE_WAY, put, buttonsOf, sends, OLD_RUN,
   oldRunSession, settles, runsOf, SPELLED, LIVE_THERE, claims, next, changes, starts, stopsWith, uncommitted, commits, presses, notes, without, asks,
-  CLAIMS, HAS_LANDED, BUILT, CSV_PIECE, FEAT, FROM_FEAT, TREES, placedFeat, inFeat, landingFeat,
+  CLAIMS, PR_OPEN, HAS_LANDED, BUILT, CSV_PIECE, FEAT, FROM_FEAT, TREES, placedFeat, inFeat, landingFeat,
   WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, WT_COPY, placedAt, LAND, MERGE_CLAIM, THEIRS, cardText, claimOf, closes,
   landing, pressKey, BUILT_OTHER, CHILD, RM_PIECE, RM_FOLDER, RM_BRANCH, RM_ASIDE, gits, gitSays, looseIn, removable, REMOVED, LANDED, PORCELAIN, told, lands, set_builtNo,
   setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding, shownOf,
@@ -1308,6 +1308,50 @@ test("worktrees: a plan built on a new branch in the owner's own worktree lands 
   await w.clock.advance(READ_AGAIN)
   await pressKey(pane, w, 'land-merge')
   expect([w.sessionRoot, w.exits, prompts(w)]).toEqual([FEAT, [], [`Close ${FEAT}/${D1}: merge.`]])
+})
+
+/** A stacked part, whose branch was made from its parent's: that one lands in feat/x. */
+const STACKED = (text: string) => text.replace('**From:** feat/x at', '**From:** dforge/p1 at')
+test("worktrees: a part stacked on another's branch lands where that one does, and its owner is still asked (E3.468)", async ($, on) => {
+  const { w, pane } = await landingFeat($, on, WORKTREE)
+  put(w, '/repo/.git/worktrees/feat/gitdir', `${FEAT}/.git\n`)
+  put(w, `${FEAT}/${WORK}/p1/plan.md`, FROM_FEAT(BUILT(PLAN_TEXT)), NOW + 1)
+  for (const at of [FEAT, WORKTREE]) put(w, `${at}/${D1}`, STACKED(FROM_FEAT(BUILT(PLAN_TEXT))), NOW + 9000)
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, 'land-merge')
+  expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [LAND('merge')]])
+  await mainStep($)
+  expect(w.said().some(one => one.includes('its branch was made from dforge/p1, not from feat/x'))).toBe(true)
+})
+
+for (const [name, line, onRemote, root] of [
+  ['went to the default branch, by its own line', ' into main', true, '/repo'],
+  ['went to the default branch, which its line does not say', '', false, '/repo'],
+  ['went to its base', '', true, FEAT],
+] as [string, string, boolean, string][]) {
+  test(`worktrees: It is merged of a request that ${name}, goes to the checkout that has that branch out (E3.463)`, async ($, on) => {
+    const { w, pane } = await landingFeat($, on, WORKTREE)
+    const git = w.onProc!
+    w.onProc = argv => (argv.includes('for-each-ref') && argv.includes('refs/remotes/origin/feat/x') ? { exitCode: 0, stdout: onRemote ? 'refs/remotes/origin/feat/x\n' : '', stderr: '' } : git(argv))
+    for (const at of [FEAT, WORKTREE]) put(w, `${at}/${D1}`, PR_OPEN(FROM_FEAT(BUILT(PLAN_TEXT))).replace('pull/7', `pull/7${line}`), NOW + 9000)
+    await w.clock.advance(READ_AGAIN)
+    await pressKey(pane, w, 'land-merged')
+    expect([w.sessionRoot, prompts(w)]).toEqual([root, [LAND('pull request, merged')]])
+    // And its Close is heard there.
+    await mainStep($)
+    expect(w.said().some(one => one.includes(closeWhereWords(root, root === '/repo')))).toBe(true)
+  })
+}
+
+test("worktrees: an older copy in the main checkout does not hide where a plan is built: it lands in the owner's worktree (E3.464)", async ($, on) => {
+  const { w, pane } = await landingFeat($, on, '/repo')
+  put(w, D1, UNMARKED, NOW + 1)
+  put(w, SECOND, ON('main', BUILT_OTHER), NOW + 9000)
+  await w.clock.advance(2 * READ_AGAIN)
+  delete w.files[`/repo/${SECOND}`]
+  expect(landingRecord(w).worktree).toBe(BUILT_IN)
+  await pressKey(pane, w, `land-merge-${CSV_PIECE}`)
+  expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [LAND('merge')]])
 })
 
 test("worktrees: New worktree picked in a worktree of the owner's moves the session into the new one (E3.464)", async ($, on) => {

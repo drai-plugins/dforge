@@ -504,16 +504,18 @@ export function coversTip(head, tip, files, folder) {
 const isPlans = branch => isText(branch) && branch.startsWith('dforge/');
 /**
  * The base branch of a plan, which it lands in: the one its branch was made
- * from, by its From line. Another plan's is never it, whose work would land
- * along: then, and with no such line, the default branch, `copy` as the engine
+ * from, by its From line, or `base`, which the cockpit has found for it. Another
+ * plan's is never it, whose work would land along: then, on a detached head and
+ * with no such line, the default branch, `copy` as the engine
  * reads the main checkout. With no remote nothing names that one: for a plan
  * without the line the branch that is out, `on`, is it. Null where it is not
  * known, and with no Git to ask.
  */
 export function baseOf(plan, copy, on = null) {
   if (!copy) return null;
+  if (plan?.base !== undefined) return plan.base;
   const from = plan?.from?.branch ?? null;
-  if (from !== null && !isPlans(from)) return from;
+  if (from !== null && !isPlans(from) && from !== 'HEAD') return from;
   return copy.defaultBranch || (copy.remote || from !== null ? null : on);
 }
 
@@ -636,7 +638,7 @@ const TO_OPEN = /\/(?:pulls?|merge_requests|pull-requests)\/new(?![\w-])|\/compa
 export const isOpened = line => isText(line) && /https?:\/\/\S/i.test(line) && !TO_OPEN.test(line);
 
 /** The branch that a Pull request line says its request goes to, which it says where that is not the plan's base; null else. */
-const requestInto = line => /\binto `?([^\s`]+)`?\.?$/.exec(line ?? '')?.[1] ?? null;
+export const requestInto = line => /\binto `?([^\s`]+)`?\.?$/.exec(line ?? '')?.[1] ?? null;
 
 /**
  * What Plans tells of a plan's landing, from the plan and its report as they

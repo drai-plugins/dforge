@@ -1276,6 +1276,7 @@ test('the base of a plan: the branch it was made from, and the default one for a
     ["another one of the owner's", base('feat/base'), 'feat/base'],
     ['the same, where the default one is not known', base('feat/base', { defaultBranch: null }), 'feat/base'],
     ["another plan's: the default one", base('dforge/base'), 'main'],
+    ['a detached head: the default one', base('HEAD'), 'main'],
     ["another plan's, with no remote to name a default one", base('dforge/base', NONE), null],
     ['no From line', base(null), 'main'],
     ['no From line and no remote: the one that is out', base(null, NONE), 'feat/x'],
@@ -1549,6 +1550,18 @@ test('the list: the items of a plan that is not finished are none of its branch,
 test('the list: every number there is, for the check of a Takes line, whatever became of the item', () => {
   const plans = [placed('a', { items: item(1) + item(4, { state: 'State: dropped — no' }) }), placed('b')];
   assert.deepEqual([...itemNumbers(plans, parseItems(item(2)))], [['a', [1, 4]], ['deferred.md', [2]]]);
+});
+
+test("the list: the plans of the owner's worktrees count where no other copy does, or where they have landed there, and are planned there (E3.182)", () => {
+  const tree = (...found) => ({ branch: null, folder: '/feat', found });
+  const seen = groups => groups.map(one => [one.piece, one.list, one.isKept, one.branch, one.folder]);
+  const there = placed('a', { top: LANDED, items: item(1) });
+  const own = [['a', `${WORK}/a/deferred.md`, false, null, '/feat']];
+  assert.deepEqual(seen(groupsOf([], [tree(there)])), own);
+  assert.deepEqual(seen(groupsOf([placed('a')], [tree(there)])), own, 'the main copy is older');
+  assert.deepEqual(seen(groupsOf([], [{ branch: 'dforge/a', folder: '/w', found: [placed('a', { top: ON('a'), items: item(1) })] }, tree(there)])), own, 'its branch is still there');
+  assert.deepEqual(seen(groupsOf([there], [tree(placed('a', { items: item(2) }))])).map(one => one.at(-1)), [null], 'what the main checkout says has landed stands');
+  assert.deepEqual(seen(groupsOf([placed('a', { items: item(1, { kind: 'later' }) })], [tree(placed('a', { items: item(2) }))])).map(one => one.at(-1)), [null], 'an open copy of the same is passed over');
 });
 
 test('the picks: those of plans that have landed go together, those of a kept branch by themselves', () => {

@@ -15,7 +15,7 @@ import {
   landing, pressKey, BUILT_OTHER, LANDS, HAS_LANDED, PR_OPEN, GAP_REPORT, RED_REPORT, CSV_PIECE, landingAt, landingRecord, putLanding, CLOSE_HERE,
   GO_THERE, READ_AGAIN, landsHere, hasKeptRow, APPROVALS, ASKED_FOR, TO_BUILD, writesPlan, rm, charge, usesOf, NOT_AGAIN, ITEMS, ITEM_FILE, LEFT_OUT,
   HEADED, GREEN, BRING_UP, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, OLD_RUN, LANDING_VIEW, branchIs, clock, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE,
-  TO_MEND, KEPT_SAID, MERGED_SAID, PHONE, reportsThere, reportsFeat, FEAT, FROM_FEAT, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS, IN_TREE, gitKeeps, KEPT_IMPORT, listRows,
+  TO_MEND, KEPT_SAID, MERGED_SAID, PHONE, reportsThere, reportsFeat, inFeat, placedFeat, FEAT, FROM_FEAT, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS, IN_TREE, gitKeeps, KEPT_IMPORT, listRows,
   defers, pickItem, PLAN_THEM, STAND_IN, NOT_ALONE, IN_TREE_PROMPT, setOptions, setRuns, setPicked, DEAD, world, LANDINGS, LAND, BUILT_IN, NO_STEP, compacts, runsFileOf, SHELL,
   GATE, taskEnds, wokenTurn, runsBy, linked,
 } from './register.fixture'
@@ -2429,6 +2429,14 @@ for (const [name, act, said] of [
   })
 }
 
+test("stop: typed in the owner's worktree, it stops what another session lands there (F3.70)", async ($, on) => {
+  const w = await runSession($, on)
+  inFeat(w)
+  placedFeat(w, FEAT)
+  putLanding(w, { worktree: BUILT_IN, title: 'Theirs', landing: { ...LANDING_VIEW, into: 'feat/x', at: w.clock.now() } })
+  expect(await answered($, 'stop')).toBe('The landing of "Theirs" in another session is stopped: it takes no further step.')
+})
+
 test('stop: typed over the turn that brings the branch up to date, it ends the landing as that turn is over, and gives its claim back (F3.70)', async ($, on) => {
   const w = await endsRun($, on, { refs: { lacks: ['refs/heads/main'] } })
   await says($, w, 'busy')
@@ -3368,7 +3376,7 @@ for (const [name, answer, cds] of [
   test(`deferred: for the items of a branch kept in its worktree the session goes there first, ${name}`, async ($, on) => {
     const { w, pane } = await defers($, on, IN_TREE, { 'dforge/export-csv': { folder: WORKTREE } })
     placedAt(w, '/repo')
-    w.enterAnswer = answer
+    Object.assign(w, { enterAnswer: answer, onEnter: () => (w.sessionRoot = WORKTREE) })
     await pressKey(pane, w, 'deferred')
     await pickItem(pane, w, CSV_PIECE, 1)
     await pressKey(pane, w, 'deferred-plan')
@@ -3392,6 +3400,43 @@ test('deferred: a session in a worktree sees the same list, plans its own items 
   await pickItem(pane, w, PIECE, 2)
   await pressKey(pane, w, 'deferred-plan')
   expect([w.exits, w.sessionRoot, prompts(w).at(-1)]).toEqual([['keep'], '/repo', PLAN_THEM(`${PIECE} 2`, STAND_IN(PIECE))])
+})
+
+/** A plan that was made in the owner's worktree and has landed there, with an item of its own. */
+const IN_FEAT = { [`${FEAT}/${IN_PIECE(PIECE)}`]: DONE_PLAN('Prices', '**From:** feat/x at abc1234\n**Landed:** 2026-12-20 aaa1111'), [`${FEAT}/${IN_PIECE(PIECE, 'verify.md')}`]: FINISHED_REPORT, [`${FEAT}/${IN_PIECE(PIECE, 'deferred.md')}`]: DEFERRED([3, 'the last price', 'not done']) }
+for (const at of ['/repo', FEAT]) {
+  test(`deferred: a plan that stays in a worktree of the owner's keeps its items on the list, seen at ${at}, and they are planned there, by themselves (E3.182)`, async ($, on) => {
+    const other = '2026-12-18-0800-tax'
+    const w = await runSession($, on, { tokens: 100_000, files: { ...IN_FEAT, [IN_PIECE(other)]: DONE_PLAN('Tax', '**Landed:** 2026-12-20 aaa1111'), [IN_PIECE(other, 'verify.md')]: FINISHED_REPORT, [IN_PIECE(other, 'deferred.md')]: DEFERRED([1, 'the rate', 'not done']) } })
+    linked(w, FEAT)
+    put(w, '/repo/.git/worktrees/feat/gitdir', `${FEAT}/.git\n`)
+    placedFeat(w, at)
+    Object.assign(w, { enterAnswer: { result: {} }, onEnter: () => (w.sessionRoot = w.enters.at(-1)!) })
+    await answered($, '')
+    const pane = await paneOf($)
+    await w.clock.advance(SETTLE)
+    await pressKey(pane, w, 'deferred')
+    expect(await headline(pane, 'plans')).toBe('2 deferred')
+    await pickItem(pane, w, other, 1)
+    await pickItem(pane, w, PIECE, 3)
+    expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 3 the last price · not done', "× Another checkout's items are planned apart."])
+    await pressKey(pane, w, 'deferred-plan')
+    expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [PLAN_THEM(`${PIECE} 3`, STAND_IN(PIECE))]])
+  })
+}
+
+test("deferred: Plan them goes to the main checkout also where leaving a worktree ends in the owner's, in which the session was started (E3.464)", async ($, on) => {
+  const w = await runSession($, on, { tokens: 100_000, files: ROADMAP })
+  for (const tree of [FEAT, WORKTREE]) linked(w, tree)
+  placedFeat(w, WORKTREE)
+  Object.assign(w, { exitAnswer: { result: {} }, exitTo: FEAT })
+  await answered($, '')
+  const pane = await paneOf($)
+  await w.clock.advance(SETTLE)
+  await pressKey(pane, w, 'deferred')
+  await pickItem(pane, w, PIECE, 1)
+  await pressKey(pane, w, 'deferred-plan')
+  expect([w.sessionRoot, w.cds, prompts(w)]).toEqual(['/repo', ['/repo'], [PLAN_THEM(`${PIECE} 1`, STAND_IN(PIECE))]])
 })
 
 test('deferred: nothing is sent while a turn or a run is on, with text not sent yet, or for a plan that is not finished; the picks stay', async ($, on) => {

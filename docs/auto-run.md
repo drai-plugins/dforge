@@ -151,6 +151,7 @@ are back.
 
 - Items of a branch that was kept are planned by themselves, on that branch. The new plan then decides how
   the whole branch lands.
+- Items of a plan that stays in a worktree of yours are planned there, by themselves too.
 - To end an item by hand, write `- State: dropped — <why>` under it.
 - A `docs/dforge/deferred.md` that you keep by hand is on the list too.
 

@@ -51,6 +51,7 @@ export function isLandingStep(line: unknown): boolean
 export function addsPlaceOnly(diff: string | null | undefined): boolean
 export function isEvidence(report: string, path: string): boolean
 export function coversTip(head: string | null, tip: string | null, files: readonly string[] | null, folder: string): boolean
+export function requestInto(line: string | null | undefined): string | null
 export function isOpened(line: string | null): boolean
 export function landingNow(plan: Plan, report: Report | null, items: readonly Item[], before?: LandingView | null, answered?: LandsBy | null): LandingView | null
 export function landingOffer(plan: Plan, report: Report | null, view: LandingView | null, items: readonly Item[]): 'land' | 'pull request' | null

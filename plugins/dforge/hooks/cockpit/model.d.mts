@@ -37,6 +37,8 @@ export type Plan = {
   hasLandsBy?: true
   /** The link of its open pull request. */
   pullRequest: string | null
+  /** The branch that it lands in where its From line does not say it, as the cockpit has found it. */
+  base?: string
   /** Its Takes line's words: takesOf reads them (deferred.mjs). */
   takes: string | null
   /** The Run line of its auto run in Codex while that is on. */

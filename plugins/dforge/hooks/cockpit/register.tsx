@@ -14,7 +14,7 @@ import { CLAIMS_FOLDER, claimFrom, claimName, claimText, claimWords, isMergeStal
 import type { Claim } from './claims.mjs'
 import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
 import type { NoteGap, PlanSizes } from './handoff.mjs'
-import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseOf, baseWhy, closeLookWords, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
+import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseOf, baseWhy, closeLookWords, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, requestInto, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
 import type { CloseLooks, Landing } from './landing.mjs'
 import { actedFrom, checkoutName, cockpitFile, cockpitFrom, cockpitUnreadWords, copyFile, goneWords, isInUse, isOnlyStamped, joinRuns, lostWords, olderCockpit, olderUnreadWords, runsFile, runsUnreadWords, splitRuns, standIn, staysThere, withOlderCockpit } from './kept.mjs'
 import type { Joined, Origin } from './kept.mjs'
@@ -5299,14 +5299,14 @@ async function partsAwaited($: any, at: string, plan: PlanAt): Promise<CockpitAw
   if (parents.length === 0) return []
   const copy = await $.vcs.detect({ path: main }).catch(() => null)
   const on = plan.plan.from === null ? ((await readBranch($, at)) ?? null) : null
-  const base = on === null || on.startsWith('dforge/') ? baseOf(plan.plan, copy) : on
+  const base = on === null || on.startsWith('dforge/') ? baseOf(await withBase($, main, plan.plan), copy) : on
   const awaited = await Promise.all(
     parents.map(async ({ label, path, copies }): Promise<CockpitAwaited[]> => {
       if (path === null) return [label]
       const landed = copies.find(one => one.landed !== null)
       if (landed !== undefined) {
         // Landed in another branch than this part's, its code is here only once that one has the commit too.
-        const into = landed.from === null ? null : baseOf(landed, copy)
+        const into = landed.from === null ? null : (requestInto(landed.pullRequest) ?? baseOf(await withBase($, main, landed), copy))
         const commit = /\b(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b|\b\d{7,40}\b/.exec(landed.landed ?? '')?.[0]
         if (into === null || base === null || into === base || commit === undefined) return []
         const ran = await gitAt($, main, ['merge-base', '--is-ancestor', commit, `refs/heads/${base}`])
@@ -5407,7 +5407,7 @@ const requestTo = async ($: any, at: string, base: string, copy: any): Promise<s
 
 /** The branch a plan's own one lands in, by a merge or a pull request; null where it is not known. */
 async function landsIn($: any, at: string, plan: Plan | null, copy: any, by: LandsBy | null, on: string | null = null): Promise<string | null> {
-  const base = baseOf(plan, copy, on)
+  const base = baseOf(await withBase($, await mainOf($, at), plan), copy, on)
   return base === null || by !== 'pull request' ? base : requestTo($, at, base, copy)
 }
 
@@ -6309,7 +6309,7 @@ type BuiltAt = Pick<CockpitOwnLanding, 'at' | 'path' | 'mainRoot'>
 async function landingHome($: any, { at, path, mainRoot }: BuiltAt, plan: Plan | null, maxAgeMs = 0): Promise<string> {
   if (plan === null || folderKey(at) === folderKey(mainRoot)) return mainRoot
   const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
-  const base = baseOf(plan, copy)
+  const base = baseOf(await withBase($, mainRoot, plan), copy)
   if (base === null || copy.branch === base) return mainRoot
   const trees = await treesOf($, mainRoot, maxAgeMs)
   const out = trees.filter(one => one.branch === base && !one.isPrunable)
@@ -6338,6 +6338,33 @@ const planText = ($: any, path: string): Promise<Plan | null> => $.fs.read(path)
 
 /** The items of a plan's list in the checkout at `at`; none with no list. */
 const itemsAt = ($: any, at: string, path: string): Promise<Item[]> => $.fs.read(`${at}/${itemsPath(path)}`).then(parseItems).catch(() => [])
+
+/**
+ * A plan with the base that its From line leaves out: one stacked on another
+ * plan's branch lands where that plan does, `base`. Any other is as it was, and
+ * so is one whose parent is nowhere to be read.
+ */
+async function withBase<P extends Plan | null>($: any, mainRoot: string, plan: P): Promise<P> {
+  let from = plan?.from?.branch ?? null
+  if (plan === null || plan.base !== undefined || !from?.startsWith('dforge/')) return plan
+  const trees = await ownersTrees($, mainRoot).catch(() => [])
+  const seen = new Set<string>()
+  while (from?.startsWith('dforge/') && !seen.has(from)) {
+    seen.add(from)
+    const piece = from.slice('dforge/'.length)
+    let next: string | null = null
+    for (const at of [`${mainRoot}/.claude/worktrees/${piece}`, mainRoot, ...trees]) next ??= (await pieceAt($, at, piece))?.from?.branch ?? null
+    from = next
+  }
+  return from === null || from.startsWith('dforge/') ? plan : { ...plan, base: from }
+}
+
+/** The same for one whose pull request is merged: it lands in the branch that the request went to, which is not always its base (E3.463). */
+async function requested($: any, mainRoot: string, plan: Plan | null): Promise<Plan | null> {
+  if (plan === null) return null
+  const into = requestInto(plan.pullRequest) ?? (await landsIn($, mainRoot, plan, await $.vcs.detect({ path: mainRoot }).catch(() => null), 'pull request'))
+  return into === null ? plan : { ...plan, base: into }
+}
 
 type LandingShown = Required<Pick<CockpitWorktree, 'land' | 'landing'>>
 const NO_LANDING: LandingShown = { land: null, landing: null }
@@ -6569,7 +6596,15 @@ async function liveOf($: any, here: string, path: string, { at = null, worktree 
     return copy === null ? live : copy.landed !== null ? { ...live, plan: copy } : withMain(copy, live)
   }
   const own = { plan: main.plan, report: main.report, items: main.items ?? [] }
-  if (main.plan.worktree === null || main.plan.landed !== null) return own
+  if (main.plan.landed !== null) return own
+  if (main.plan.worktree === null) {
+    // The copy here may be one that Git brought before the plan's branch was made elsewhere: what is built there counts.
+    const folder = main.plan.branch !== null || main.plan.from !== null ? null : (at ?? (worktree === null ? null : worktreeFolder({ worktree }, here)))
+    const live = folder === null || folderKey(folder) === folderKey(here) ? null : await foundAt($, folder, path)
+    if (live === null || live.plan.from === null) return own
+    const copy = await copyThere($, { at: folder!, path, mainRoot: here }, live.plan)
+    return copy === null ? live : copy.landed !== null ? { ...live, plan: copy } : withMain(copy, live)
+  }
   return withMain(main.plan, (await foundAt($, worktreeFolder({ worktree: main.plan.worktree }, here), path)) ?? { ...own, report: null })
 }
 
@@ -6833,7 +6868,8 @@ async function landWorktrees($: any, mainRoot: string, folder: string, path: str
 async function landFrom($: any, place: BuiltAt, plan: Plan | null, live: Plan | null, landing: 'merge' | 'pr' | 'pr-merged'): Promise<string | null> {
   const { at, path, mainRoot } = place
   // The copy that the pane has may be from before its branch was made.
-  const based = plan?.from ? plan : (live ?? plan)
+  const own = plan?.from ? plan : (live ?? plan)
+  const based = landing === 'pr-merged' && own !== null ? await requested($, mainRoot, { ...own, pullRequest: own.pullRequest ?? live?.pullRequest ?? null }) : own
   const home = await landingHome($, place, based)
   const why = (await refusedFor(path, () => closeRefusal($, home, based, mainRoot))) ?? (await mergeRefusal($, home, path)) ?? (await moreRefusal($, home, at, path, mainRoot))
   if (why !== null) return why
@@ -7019,7 +7055,7 @@ async function isNotInWay($: any, mainRoot: string, path: string, branch: string
 async function closeRefusal($: any, home: string, plan: Plan | null, mainRoot = home): Promise<string | null> {
   const place = placeWords(home, mainRoot)
   const copy = await $.vcs.detect({ path: home }).catch(() => null)
-  const wanted = offDefault(copy, plan)
+  const wanted = offDefault(copy, await withBase($, mainRoot, plan))
   if (wanted !== null) return `${place} is on ${withoutControls(copy?.branch ?? 'a detached head')}, not ${withoutControls(wanted)}.`
   const run = await readRun($, home)
   const building = run !== null && isLive(run) ? await thenTitle($, home, run.plan) : await buildAt($, home)
@@ -7101,7 +7137,8 @@ async function heardClose($: any, text: string): Promise<void> {
   const folder = own?.worktree ? worktreeFolder({ worktree: own.worktree }, mainRoot) : whole.slice(0, at)
   // In the middle of a landing the merge has the plan's files aside: its home was found before.
   const known = closing?.path === path ? closing.home : ownLanding?.path === path ? homeNow(ownLanding) : null
-  const home = known ?? (await landingHome($, { at: folder, path, mainRoot }, (await planText($, `${folder}/${path}`)) ?? own))
+  const there = (await planText($, `${folder}/${path}`)) ?? own
+  const home = known ?? (await landingHome($, { at: folder, path, mainRoot }, close.landing === 'pr-merged' ? await requested($, mainRoot, there) : there))
   if (folderKey(here) !== folderKey(home)) return
   const main = `${home}/${path}`
   closing = { mainRoot, home, main, at: folder, path, landing: close.landing, isTold: false, turn: turnsBegun + 1, known: closing?.main === main ? closing.known : undefined }
@@ -7242,7 +7279,7 @@ async function closeLooks($: any, { at, path, mainRoot, home, landing }: Closing
   const [record, here] = [await landingAt($, mainRoot, path), await landingPlan($, { at, path, mainRoot, home })]
   const live = here ?? (record?.branch ? await onItsBranch($, mainRoot, path, record.branch) : null)
   if (live === null) return {}
-  const { plan } = live
+  const plan = await withBase($, mainRoot, live.plan)
   const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
   const by = landing === 'merge' ? 'merge' : 'pull request'
   const [base, into] = [baseOf(plan, copy), await landsIn($, mainRoot, plan, copy, by)]
@@ -7639,7 +7676,7 @@ async function landWait($: any, home: string): Promise<string | null> {
 
 /** What stands in the way of a plan's landing whatever its report says: what its branch was made from, or will be, what a push would take along, and another plan that is still to be built on that branch; null for nothing. The landing goes by it, and what is announced before a run. `on`: the branch out at `at`, for a plan with none yet. */
 async function inItsWay($: any, { at, path, mainRoot }: Pick<OwnLanding, 'at' | 'path' | 'mainRoot'>, plan: Plan, copy: any, on: string | null = null): Promise<string | null> {
-  const base = baseWhy(plan, copy, on)
+  const base = baseWhy(await withBase($, mainRoot, plan), copy, on)
   if (base !== null) return base
   const along = plan.landsBy === 'pull request' ? await alongWhy($, mainRoot, plan, copy) : null
   if (along !== null) return along
@@ -7970,8 +8007,10 @@ async function stopOthers($: any, piece: string | null): Promise<string | null> 
   for (const file of files.map(one => `${folder}/${one.name}`)) {
     const seen = await readLanding($, file)
     if (seen === null || folderKey(seen.root) !== folderKey(main) || (piece !== null && seen.piece !== piece)) continue
-    const at = seen.worktree ? await realOf($, worktreeFolder({ worktree: seen.worktree }, main)) : main
-    if (![main, at].some(one => folderKey(one) === folderKey(here))) continue
+    const at = seen.worktree ? await realOf($, worktreeFolder({ worktree: seen.worktree }, main)) : seen.at ? await realOf($, seen.at) : main
+    const isOf = (one: string) => folderKey(one) === folderKey(here)
+    // It may land in a third checkout, the one that has the plan's base out.
+    if (![main, at].some(isOf) && !isOf(await realOf($, await landingHome($, { at, path: seen.path, mainRoot: main }, await planText($, `${at}/${seen.path}`))))) continue
     let isOn = false
     await changeLanding($, file, one => ((isOn = isLandingOn(toldIn(one, now))) ? withLanding(one!, notLanded(YOU_STOPPED), now) : undefined)).catch(() => (isOn = false))
     if (isOn) said.push(`The landing of "${titleOf(seen.title)}" in another session is stopped: it takes no further step.`)
@@ -8139,6 +8178,18 @@ async function plansInTree($: any, at: string, branch: string, main: ReadonlyMap
 const plansOf = async ($: any, at: string, isForced: boolean): Promise<Found[]> =>
   !isForced && foundHere?.root === at ? foundHere.found : (await plansIn($, at, (await listPieces($, at, true)).listings)).found
 
+/** The plans of the owner's worktrees as last read: a list of folders for each. */
+let treesRead: { of: string; at: number; places: Place<Found>[] } | null = null
+/** The plans that stand in the worktrees of the owner's, where those made there stay (A3.465). */
+async function inOwnersTrees($: any, mainRoot: string, isForced: boolean): Promise<Place<Found>[]> {
+  const now = await $.clock.now()
+  if (!isForced && treesRead !== null && treesRead.of === mainRoot && now - treesRead.at < LIST_MS) return treesRead.places
+  const trees = await ownersTrees($, mainRoot).catch(() => [])
+  const places = await Promise.all(trees.map(async (folder): Promise<Place<Found>> => ({ branch: null, folder, found: await plansOf($, folder, isForced).catch(() => []) })))
+  treesRead = { of: mainRoot, at: now, places }
+  return places
+}
+
 /** Every plan here once, the dforge/… branches that have not landed, and the old list: from the main checkout, its worktrees and git. With `isForced` nothing is taken as last read. */
 async function readItems($: any, isForced: boolean): Promise<{ mainRoot: string; plans: Found[]; places: Place<Found>[]; old: Item[] }> {
   const mainRoot = await mainOf($, await currentRoot($))
@@ -8155,6 +8206,8 @@ async function readItems($: any, isForced: boolean): Promise<{ mainRoot: string;
       return { branch, folder, found }
     }),
   )
+  // Behind the branches: a plan that is being built counts as its own worktree has it.
+  places.push(...(await inOwnersTrees($, mainRoot, isForced)))
   return { mainRoot, plans: plansOnce(main, places), places, old }
 }
 
@@ -8200,6 +8253,7 @@ async function askDeferred($: any, inWhole = false): Promise<string> {
 }
 
 const NOT_ALONE = 'Items of a kept branch are planned by themselves.'
+const NOT_BESIDE = "Another checkout's items are planned apart."
 /** A press on a button of the list, or on the one that opens it. */
 async function pressDeferred($: any, label: string, at: string | undefined, mayClear: boolean): Promise<void> {
   if (label === 'Deferred' || label === 'Show' || label === 'Close list') return turnDeferred($)
@@ -8209,7 +8263,7 @@ async function pressDeferred($: any, label: string, at: string | undefined, mayC
     return void (await update($, pickingAtom, now => {
       if (now === null) return null
       const { picks, hasLetGo } = pickOne(groups, openPicks(groups, now.picks), at!)
-      return { ...now, picks, said: hasLetGo ? NOT_ALONE : null }
+      return { ...now, picks, said: !hasLetGo ? null : pickedGroups(groups, [...now.picks, at!]).some(one => one.branch !== null) ? NOT_ALONE : NOT_BESIDE }
     }))
   }
   await pressOnce('send', async () => {
@@ -8316,8 +8370,7 @@ async function sendPlan($: any, { branch, folder }: Pick<Group, 'branch' | 'fold
   const building = branch === null ? null : await buildAt($, at)
   if (building !== null) return `${isHere ? 'this checkout' : isInMain ? 'the main checkout' : 'its worktree'} has a build in hand: "${building}".`
   if (!isHere) {
-    const left = folderKey(here) === folderKey(mainRoot) ? null : await leaveWorktree($, mainRoot)
-    const stays = left ?? (isInMain ? null : await enterWorktree($, at))
+    const stays = await goHome($, at, mainRoot)
     if (stays !== null) return stays
     void readRepo($, true).catch(() => undefined)
   }
@@ -8400,7 +8453,7 @@ async function straysAt($: any, at: string, isForced: boolean): Promise<CockpitS
     const own = all.find(({ path, plan }) => plan.branch === one.branch || one.branch === `dforge/${pieceName(path)}`)?.plan ?? null
     const there = own === null ? await pieceFoundIn($, one.folder === null ? trees : [...trees, one.folder], one.branch.replace(/^dforge\//, '')) : null
     if (there !== null && (there.plan.landed !== null || !isClosed(there.plan, there.report))) continue
-    left.push({ ...one, made: baseOf(own ?? there?.plan ?? null, copy) })
+    left.push({ ...one, made: baseOf(await withBase($, at, own ?? there?.plan ?? null), copy) })
   }
   if (left.length === 0) return null
   const isHere = place === 'heads'
@@ -8649,7 +8702,7 @@ async function branchStays($: any, { piece, folder, branch }: Pick<CockpitRemova
   const main = mainOfTree(folder)
   const copy = await $.vcs.detect({ path: main }).catch(() => null)
   const hasRemote = Boolean(copy?.remote)
-  const base = baseOf((await landedHome($, main, piece))?.plan ?? null, copy) || null
+  const base = baseOf(await withBase($, main, (await landedHome($, main, piece))?.plan ?? null), copy) || null
   if (base === null) return staysWords({ base, hasRemote, isAsked: false })
   // A pull request may have gone to the default branch, and the base into it since.
   const also = copy.defaultBranch && copy.defaultBranch !== base ? [String(copy.defaultBranch)] : []

@@ -19,8 +19,7 @@ worktree list`.
    `**Approved:**`: `**Branch:** dforge/<piece>`, `**From:** <branch> at <sha7>`,
    step 1's `<commit>`, `**Worktree:** .claude/worktrees/<piece>`, always relative
    to the main checkout, and `**Landing:** dforge:planning's worktree.md, "Close
-   it"; a bare merge and removal lose this folder`. It points at the worktree from
-   now on. Then copy the plan's files to the same folder there, the note too, its
+   it"; a bare merge and removal lose this folder`. Then copy the plan's files to the same folder there, the note too, its
    `.gitignore` as work-folder.md says: that copy is the live plan. Rewrite every
    absolute path into the plan's folder in that copy to the worktree's. Write its
    note's `**Where:**` anew.
@@ -42,7 +41,7 @@ later step fails, take back the lines, the folder (`git worktree remove --force
 ## Close it
 
 The owner picks. A session in the checkout with its base branch out (its `**From:**`
-line's; `git worktree list`) closes it, told `Close <the plan's
+line's, or where a merged request went; `git worktree list`) closes it, told `Close <the plan's
 absolute path in the worktree>: <landing>.`: `merge`; `pull request, before the
 push` (step 1, then [landing.md](../verifying/landing.md) §3: push, open it, write its
 line; give the `Close …: pull request, merged.` line); `pull request, merged` (the
@@ -71,7 +70,7 @@ landed on the owner's word`, `left …` where the branch stays.
      Else `git merge --abort` if one is in progress, put the copies back, name
      what stood in its way and stop.
    - Copy over the plan's files that the branch did not bring: all when Git ignores
-     them. From yet another checkout: its copy there. Copy each
+     them. Made in a third checkout: its copy there too, once landed. Copy each
      `docs/dforge/work/*/design.md` of the worktree whose `**Follows:**` names this
      plan too, with its folder.
    - Write `**Landed:** <date> <commit on the base branch>, from <the branch's
@@ -89,7 +88,7 @@ pull request's last commit is the branch's.
 
 A plan built on `dforge/<piece>` without a worktree closes the same way in its
 checkout on its branch, its files committed, its lines kept till landed, a
-pull request too. Else `git switch` to the branch its `**From:**` line names,
-in an older plan its Log, or for a stacked part its parent's base; the merge, or
+pull request too. Else `git switch` to that base branch (`**From:**` line,
+an older plan's Log, for a stacked part its parent's base); the merge, or
 `git pull`; the `**Landed:**` line for the Branch line; `git branch -d` of a
 `dforge/…` branch only.

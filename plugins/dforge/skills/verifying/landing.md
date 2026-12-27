@@ -25,7 +25,7 @@ lacks, the default one (`git symbolic-ref --short refs/remotes/origin/HEAD` with
 Read the plan and its report whole: where Git tracks their folder, a switch
 takes them off the disk until the merge.
 
-- A plan in a worktree: stand in the checkout with `<base>` out, and run what is
+- A plan in a worktree: stay where you are, and run what is
   the branch's own in the plan's folder.
 - A plan in this checkout: stand on `<branch>`. From another branch `git switch` to
   it, but never while an open plan without a report names this branch.
@@ -41,7 +41,7 @@ Then ask `git merge-base --is-ancestor <one> <branch>`, in a call of its own, of
 named below. Exit code 1, with nothing printed, says that `<branch>`
 lacks it:
 
-- `merge`: `<base>`, and `origin/<base>` where there is a remote.
+- `merge`: `<base>`, and `origin/<base>` where the remote has it.
 - `pull request`: `origin/<base>` alone, so that nothing merged only on this
   machine is pushed along.
 
@@ -73,8 +73,8 @@ this branch is not built`.
 
 Take the steps of "Close it" in [worktree.md](../planning/worktree.md), but:
 
-- **The merge** is `git merge --ff-only <branch>`, with
-  a remote `git merge-base --is-ancestor origin/<base> <branch> && git merge
+- **The merge** is `git merge --ff-only <branch>`; where
+  there is an `origin/<base>`, `git merge-base --is-ancestor origin/<base> <branch> && git merge
   --ff-only <branch>`. When either says that `<branch>` lacks something, put back
   what you moved aside, go back to `<branch>` and to section 2; a file in the way
   ends the landing, as in 1.

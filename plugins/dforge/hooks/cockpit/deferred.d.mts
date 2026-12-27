@@ -23,8 +23,8 @@ export function itemStates<T extends Source>(sources: readonly T[], takers: read
 /** A plan as it was found, its path from its checkout's root. */
 export type Listed = { path: string; plan: Plan; report: Report | null; items: readonly Item[] | null }
 /** A branch of dforge's that has not landed: the folder it is checked out in, null for none, and the plans found there. */
-export type Place<T extends Listed = Listed> = { branch: string; folder: string | null; found: readonly T[] }
-/** The open items of one plan. `list`: their file, from the root of the checkout where they are planned. `branch`, `folder`: of a kept branch, null for any other. */
+export type Place<T extends Listed = Listed> = { branch: string | null; folder: string | null; found: readonly T[] }
+/** The open items of one plan. `list`: their file, from the root of the checkout where they are planned. `branch`, `folder`: of a kept branch; `folder` alone: the worktree of the owner's that the plan stays in; null for any other. */
 export type Group = { piece: string; title: string; list: string; isKept: boolean; branch: string | null; folder: string | null; isBuilt: boolean; items: Pick<Item, 'n' | 'what' | 'kind' | 'why' | 'closing'>[] }
 export function plansOnce<T extends Listed>(main: readonly T[], places: readonly Place<T>[]): T[]
 export function deferredGroups(plans: readonly Listed[], places: readonly Place[], old: readonly Item[]): Group[]

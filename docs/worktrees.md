@@ -93,7 +93,8 @@ it by the answer you gave with the plan, see [After the report](auto-run.md#afte
 
 **Where it lands.** In its base branch, the one it was made from, and in the checkout that has that branch
 out: your main checkout, or a worktree of yours. Started from a worktree on `feat/x`, a plan lands there, and
-`main` does not move. The session goes to that checkout by itself.
+`main` does not move. A part stacked on another plan's branch lands where that plan does. The session goes to
+that checkout by itself.
 
 **With the cockpit** Plans shows `Land it  [ Merge ]  [ Pull request ]`, in the plan's worktree, in the
 checkout it lands in and in the main one. A press is your word on the report as it stands.
@@ -104,7 +105,7 @@ checkout it lands in and in the main one. A press is your word on the report as 
   branch that the remote lacks are pushed along with it: Plans names them first. Where the remote has no such
   branch, the request goes to the default one.
 - `It is merged` stands beside either. Press it after you merged the request on the remote: the
-  session pulls and closes the plan. When you closed the request without a merge, take the plan's
+  session goes to the checkout that has the request's branch out, pulls and closes the plan. When you closed the request without a merge, take the plan's
   `**Pull request:**` line out, and in a worktree give the plan's copy its `**Worktree:**` line back:
   then `Merge` and `Pull request` are there again. So they are when a landing broke off half way, with the
   reason beside them.
