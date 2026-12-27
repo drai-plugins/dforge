@@ -182,6 +182,33 @@ test('landing: Stop on the row of a landing whose plan is aside stops it, and th
   expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
 })
 
+test('landing: Stop pressed once the plan has its Landed line is too late, and the row says that it is merged (G3.455)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  await pressesMerge($, w, pane)
+  movesAside(w)
+  await w.clock.advance(2000)
+  putLanded(w)
+  await w.clock.advance(1000)
+  await pressKey(pane, w, `run-stop-${CSV_PIECE}`)
+  expect([w.logs.at(-1)?.startsWith('Too late to stop the landing of "Export orders to CSV"'), await saysMeanwhile(w, pane)]).toEqual([true, [['none', MERGED_ROW, ['Dismiss']]]])
+  await turnEnd($, { ...TURN, answer: 'Landed: def5678' })
+  await says($, w, 'idle')
+  expect(await saysMeanwhile(w, pane)).toEqual([['none', MERGED_ROW, ['Dismiss']]])
+})
+
+test("landing: one that goes on in a second turn, the plan's files still aside, says so there too (G3.455)", async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  await pressesMerge($, w, pane)
+  movesAside(w)
+  await w.clock.advance(2000)
+  await turnEnd($, { ...TURN, answer: 'The merge is half done.' })
+  await says($, w, 'idle')
+  await ownerTypes($, 'go on')
+  await says($, w, 'busy')
+  await mainStep($)
+  expect(await saysMeanwhile(w, pane)).toEqual([['landing', LANDING_ROW, ['Stop']]])
+})
+
 test('landing: one that ends with nothing landed gives the plan back with its buttons, and no row of it stays (G3.455)', async ($, on) => {
   const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
   await pressesMerge($, w, pane)

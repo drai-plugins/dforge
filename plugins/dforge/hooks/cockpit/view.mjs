@@ -811,6 +811,9 @@ const hasTwin = (list, one) => list.some(other => other !== one && other.title =
 // Other plans' landings, those that need the owner first, three at most: each whole, with its buttons and what the last press was refused for.
 function otherLandingRows(landings, width, ic, shown = null) {
   const sorted = [...landings].sort((a, b) => LANDING_ORDER.indexOf(a.landing.state) - LANDING_ORDER.indexOf(b.landing.state));
+  // The one in this session's hands is never among those left out, for its Stop stands there alone.
+  const own = sorted.findIndex(one => one.canStop);
+  if (own >= LANDINGS_SHOWN) sorted.splice(LANDINGS_SHOWN - 1, 0, ...sorted.splice(own, 1));
   const rows = sorted.slice(0, LANDINGS_SHOWN).flatMap(one => {
     const { icon, words, look } = withoutControls(otherPlan(one.title === shown || hasTwin(landings, one) ? { ...one, title: `${one.title} (${one.piece})` } : one));
     const keys = one.isSending ? [SENDING] : (one.canStop ? ['Stop'] : (LANDING_KEYS[one.landing.state] ?? [])).map(label => button(label, one.piece));

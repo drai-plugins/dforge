@@ -6848,8 +6848,8 @@ async function mergeRefusal($: any, mainRoot: string, path: string): Promise<str
   return mergeClaimWords(claim)
 }
 
-/** The Close this session carries out in a main checkout: from its prompt until the plan's main copy has its Landed line, a clear, or the session's end, in a run no further than to the next prompt. `at`, `path`: where the plan was built, and its path there. `turn`: its own, by `turnsBegun`. `isLast`: it is over with that turn, or with the one that runs behind it. */
-type Closing = { mainRoot: string; main: string; at: string; path: string; landing: 'merge' | 'pr' | 'pr-merged'; isTold: boolean; turn: number; isLast?: boolean }
+/** The Close this session carries out in a main checkout: from its prompt until the plan's main copy has its Landed line, a clear, or the session's end, in a run no further than to the next prompt. `at`, `path`: where the plan was built, and its path there. `turn`: its own, by `turnsBegun`. `isLast`: it is over with that turn, or with the one that runs behind it. `known`: what was last read of its plan, which stands while the merge has the plan's files aside, in a later turn too. */
+type Closing = { mainRoot: string; main: string; at: string; path: string; landing: 'merge' | 'pr' | 'pr-merged'; isTold: boolean; turn: number; isLast?: boolean; known?: { title: string; into: string } | undefined }
 let closing: Closing | null = null
 /** The owner's next prompt after a Close that they typed into a run: the way out is open no longer, for nobody is at the prompt of the turns to come. One typed before the turn of that Close is over leaves it to that turn, begun or not. */
 function closePassed(text: string): void {
@@ -6875,7 +6875,7 @@ async function heardClose($: any, text: string): Promise<void> {
   const main = `${mainRoot}/${path}`
   // And it may name the copy here: what lands is the worktree's, where its Worktree line says.
   const worktree = (await planText($, main))?.worktree ?? null
-  closing = { mainRoot, main, at: worktree === null ? whole.slice(0, at) : worktreeFolder({ worktree }, mainRoot), path, landing: close.landing, isTold: false, turn: turnsBegun + 1 }
+  closing = { mainRoot, main, at: worktree === null ? whole.slice(0, at) : worktreeFolder({ worktree }, mainRoot), path, landing: close.landing, isTold: false, turn: turnsBegun + 1, known: closing?.main === main ? closing.known : undefined }
   await showClosing($).catch(() => undefined)
 }
 
@@ -6887,11 +6887,9 @@ async function showClosing($: any): Promise<void> {
   const into = plan?.from?.branch ?? (await $.vcs.detect({ path: now.mainRoot }).catch(() => null))?.defaultBranch ?? 'the default branch'
   const piece = pieceName(now.path)
   if (closing?.path !== now.path) return
-  await update($, closingAtom, (last): CockpitClosing => {
-    // With the plan's files aside for the merge, what was read of it before stands.
-    const known = plan === null && last?.piece === piece ? last : { title: plan === null ? '' : plan.title || piece, into }
-    return { piece, title: known.title, by: now.landing === 'merge' ? 'merge' : 'pull request', into: known.into }
-  })
+  if (plan !== null) closing.known = { title: plan.title || piece, into }
+  const known = closing.known ?? { title: '', into }
+  await update($, closingAtom, (): CockpitClosing => ({ piece, ...known, by: now.landing === 'merge' ? 'merge' : 'pull request' }))
 }
 
 /** What stands in the place of the buttons of `piece` while this session lands it. After a reload none is in hand, whatever the state still says. */
@@ -6920,6 +6918,14 @@ async function keepLanded($: any, { mainRoot, main, path }: Closing): Promise<vo
   const facts = { root: mainRoot, piece: pieceName(path), path, title: plan.title }
   await changeLanding($, await landingFile($, mainRoot, facts.piece), one => withLanding(one ?? answersTaken(null, text, facts), view, now))
   landingsReadAt = 0
+}
+
+/** The same at once: the row says that it is merged before the one of its landing goes. */
+async function tellLanded($: any, done: Closing): Promise<void> {
+  await keepLanded($, done).catch(() => undefined)
+  if (!(await isShown($).catch(() => false))) return
+  await readFiles($, true).catch(() => undefined)
+  await readLandings($).catch(() => undefined)
 }
 
 /** Whether the closing's plan has landed: its main copy has its Landed line. */
@@ -7058,14 +7064,7 @@ async function giveMerge($: any): Promise<void> {
   const done = closing
   if (done !== null) {
     const isLanded = await hasLanded($, done.main)
-    if (isLanded && ownLanding === null) {
-      await keepLanded($, done).catch(() => undefined)
-      // Its row says that it is merged before the one of its landing goes.
-      if (await isShown($).catch(() => false)) {
-        await readFiles($, true).catch(() => undefined)
-        await readLandings($).catch(() => undefined)
-      }
-    }
+    if (isLanded && ownLanding === null) await tellLanded($, done)
     if (closing === done && (isLanded || (done.isLast === true && turnsBegun >= done.turn))) closing = null
   }
   // One typed in the middle of a turn has its own still to come.
@@ -7755,6 +7754,8 @@ async function stopClose($: any): Promise<string | null> {
   isHalted = true
   closing = null
   const [plan, closes] = await Promise.all([planText($, now.main).catch(() => null), read($, closingAtom)])
+  // Too late: its outcome is told all the same.
+  if (plan?.landed && ownLanding === null) await tellLanded($, now)
   await giveMerge($).catch(() => undefined)
   // While the plan's files are aside its row has the title.
   const title = titleOf(plan?.title ?? ((closes?.piece === pieceName(now.path) && closes.title) || now.path))

@@ -1169,6 +1169,10 @@ test('with no open plan the head says that a landing is on or waits, and a landi
   assert.deepEqual(drawn(52, { canStop: true }).map(row => row.trim()), ['🔀 Export orders to CSV · landing: merge into main', '[ Stop ]']);
   assert.deepEqual(drawn(36, { canStop: true }).map(row => row.trim()), ['🔀 Export orders to CSV · landing:', 'merge into main', '[ Stop ]']);
   assert.deepEqual(buttonsOf(noPlansCard({ oldPlans: 0, landings: [lands(on, { canStop: true })] }, 52)), [['Stop', 'p']]);
+  // However many other plans wait for their owner, it is not among those left out.
+  const kept = [1, 2, 3, 4].map(n => lands({ state: 'kept', why: 'x' }, { piece: `k${n}`, title: `Kept ${n}` }));
+  const many = rowTexts(noPlansCard({ oldPlans: 0, landings: [...kept, lands(on, { canStop: true })] }, 52)).join('\n');
+  assert.deepEqual(['Kept 1', 'Kept 2', 'Kept 3', 'Export orders to CSV', 'Stop', '+2 more'].map(one => many.includes(one)), [true, true, false, true, true, true]);
 });
 
 test('the question leaves out what the checkout or the host does not say', () => {
