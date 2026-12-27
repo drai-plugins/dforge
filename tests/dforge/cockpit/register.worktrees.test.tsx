@@ -14,6 +14,7 @@ import {
   START_THERE, recordAt, makesWorktree, stands, losesWorktree, WHERE, PLACES, WHERE_ASKED, ELSEWHERE_SAID, picksWhere, startedThere, BG_PIECE, BG_REST,
   BG_HEAD, BG_CONTEXT, BG_FAILED, undriven, BG_PLACES, WORK, PIECE, PIECE_PLAN, PIECE_NOTE, STUDIO, ON, HERE, IN_THE_WAY, put, buttonsOf, sends, OLD_RUN,
   oldRunSession, settles, runsOf, SPELLED, LIVE_THERE, claims, next, changes, starts, stopsWith, uncommitted, commits, presses, notes, without, asks,
+  CLAIMS, HAS_LANDED, BUILT, CSV_PIECE, FEAT, FROM_FEAT, TREES, placedFeat, inFeat, landingFeat,
   WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, WT_COPY, placedAt, LAND, MERGE_CLAIM, THEIRS, cardText, claimOf, closes,
   landing, pressKey, BUILT_OTHER, CHILD, RM_PIECE, RM_FOLDER, RM_BRANCH, RM_ASIDE, gits, gitSays, looseIn, removable, REMOVED, LANDED, PORCELAIN, told, lands, set_builtNo,
   setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding, shownOf,
@@ -1252,6 +1253,74 @@ test("worktrees: a plan written and built in a worktree of the owner's, which th
   expect([w.sessionRoot, prompts(w)]).toEqual(['/repo', [LAND('pull request, before the push')]])
   // From the main checkout its file alone says where it stands (E3.457).
   expect(landingRecord(w).at).toBe(WORKTREE)
+})
+
+// The home of a landing: the checkout that has the plan's base out (E3.464).
+const FEAT_CLAIM = `${CLAIMS}/${mergeClaimName(FEAT)}`
+for (const [name, at, exitTo, moves, key] of [
+  ['the new worktree, by a session started in the owner\'s', WORKTREE, FEAT, [1, []], 'land-merge'],
+  ['the new worktree, by a session started in the main checkout', WORKTREE, '/repo', [1, [FEAT]], 'land-merge'],
+  ["the owner's worktree", FEAT, FEAT, [0, []], 'land-merge'],
+  ['the main checkout', '/repo', '/repo', [0, [FEAT]], `land-merge-${CSV_PIECE}`],
+] as [string, string, string, [number, string[]], string][]) {
+  test(`worktrees: a plan made in a worktree of the owner's lands there, Merge pressed in ${name} (E3.464)`, async ($, on) => {
+    const { w, pane } = await landingFeat($, on, at)
+    w.exitTo = exitTo
+    await pressKey(pane, w, key)
+    expect([w.sessionRoot, w.exits.length, w.enters, w.cds, prompts(w)]).toEqual([FEAT, ...moves, [], [LAND('merge')]])
+    await mainStep($)
+    // One landing at a time in that checkout, and none in the way of another's.
+    expect([w.files[FEAT_CLAIM] === undefined, claimOf(w)]).toEqual([false, null])
+    expect(w.said().some(one => one.includes(closeWhereWords(FEAT, false)))).toBe(true)
+    // Its Landed line stands in the owner's worktree, and every checkout's cockpit tells of it.
+    put(w, `${FEAT}/${D1}`, HAS_LANDED(FROM_FEAT(BUILT(PLAN_TEXT))), NOW + 9000)
+    await turn($, w, 'Landed: def5678')
+    await w.clock.advance(READ_AGAIN)
+    expect(landingRecord(w).landing).toEqual({ state: 'landed', by: 'merge', into: 'feat/x', at: expect.any(Number) })
+    w.sessionRoot = '/repo'
+    await w.clock.advance(2 * READ_AGAIN)
+    expect(landingRecord(w).landing.state).toBe('landed')
+  })
+}
+
+for (const [name, branch, act, why] of [
+  ["the owner's worktree is on another branch", 'fix/tax', () => undefined, 'the main checkout is on main, not feat/x.'],
+  ["the owner's worktree has a build in hand", 'feat/x', (w: World) => put(w, `${FEAT}/${SECOND}`, ON('feat/x', BUILT_OTHER), NOW + 5), `${FEAT} has a build in hand: "Other plan": finish or close it first.`],
+  ["the owner's worktree has uncommitted changes", 'feat/x', (w: World) => void (w.status = uncommitted('src/a.ts')), `${FEAT} has 1 uncommitted change: src/a.ts.`],
+] as [string, string, (w: World) => unknown, string][]) {
+  // With a build in hand its own pane shows that one, and offers no landing.
+  for (const at of name.includes('build') ? [WORKTREE] : [WORKTREE, FEAT]) {
+    test(`worktrees: a landing in a worktree of the owner's is refused at ${at === FEAT ? 'that one' : 'the plan\'s own'}: ${name} (E3.464)`, async ($, on) => {
+      const { w, pane } = await landingFeat($, on, at, branch)
+      act(w)
+      await pressKey(pane, w, 'land-merge')
+      expect([w.sessionRoot, prompts(w)]).toEqual([at, []])
+      expect(await cardText(pane, 'plans')).toContain(`× Not landed: ${why}`)
+    })
+  }
+}
+
+test("worktrees: a plan built on a new branch in the owner's own worktree lands in that checkout, whose base is out nowhere else (E3.464)", async ($, on) => {
+  const { w, pane } = await landingFeat($, on, FEAT, 'dforge/export-csv')
+  put(w, `${FEAT}/${D1}`, FROM_FEAT(BUILT(PLAN_TEXT)).replace(/\*\*Worktree:.*\n/, ''), NOW + 9000)
+  put(w, `${FEAT}/${REPORT}`, FINISHED_REPORT, NOW + 9000)
+  w.onProc = argv => (argv.slice(-3).join(' ') === 'worktree list --porcelain' ? { exitCode: 0, stdout: TREES('dforge/export-csv').replace(/worktree \/repo\/.claude[^]*$/, ''), stderr: '' } : undefined)
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, 'land-merge')
+  expect([w.sessionRoot, w.exits, prompts(w)]).toEqual([FEAT, [], [`Close ${FEAT}/${D1}: merge.`]])
+})
+
+test("worktrees: New worktree picked in a worktree of the owner's moves the session into the new one (E3.464)", async ($, on) => {
+  const w = await runSession($, on)
+  w.onEnter = () => (w.sessionRoot = w.enters.at(-1)!)
+  inFeat(w)
+  for (const root of [FEAT, WORKTREE]) w.files[`${root}/${D1}`] = { text: FROM_FEAT(UNMARKED), mtimeMs: NOW + 50 }
+  // An older copy that the main checkout has says nothing of where it is built.
+  put(w, D1, UNMARKED, NOW + 40)
+  placedFeat(w, FEAT)
+  await picksWhere($, w, 'Auto run', 'New worktree')
+  expect(await stopsWith($, [], 'Made.')).toContain(`this session now stands in ${WORKTREE}`)
+  expect([w.enters, w.sessionRoot]).toEqual([[WORKTREE], WORKTREE])
 })
 
 test('worktrees: Merge in a worktree this session entered leaves it by ExitWorktree alone', async ($, on) => {

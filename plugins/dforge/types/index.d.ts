@@ -464,6 +464,8 @@ export type CockpitOwnLanding = {
   path: string
   title: string
   mainRoot: string
+  /** The checkout that it lands in: the one that has the plan's base branch out. The main checkout where a landing from before has none. */
+  home?: string
   /** The run's session, and the plan kept to follow that run, which starts once the landing has ended. */
   owner: string
   then: string | null
@@ -472,7 +474,7 @@ export type CockpitOwnLanding = {
   known: readonly string[]
   loose: readonly string[]
   by: 'merge' | 'pull request'
-  /** The default branch, which the plan's was made from. */
+  /** The branch that it lands in: the one the plan's was made from, or where the remote lacks that the default one, for a pull request. */
   into: string
   /** What Plans tells of it. */
   view: CockpitLandingView

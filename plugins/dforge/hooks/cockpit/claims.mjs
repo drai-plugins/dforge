@@ -46,8 +46,8 @@ export function claimFrom(text) {
 const two = n => String(n).padStart(2, '0');
 const DAY = { month: 'short', day: 'numeric' };
 
-/** The merge claim's file name for the main checkout at `mainRoot`, its real path. */
-export const mergeClaimName = mainRoot => `merge-${keyName(folderKey(mainRoot))}.json`;
+/** The merge claim's file name for the checkout at `home`, its real path: the one that a landing goes into. */
+export const mergeClaimName = home => `merge-${keyName(folderKey(home))}.json`;
 /** A merge claim stamped longer ago than this is taken over: no session list decides it. */
 export const MERGE_STALE_MS = 10 * 60_000;
 /** Whether a merge claim may be taken over: unreadable, or stamped over ten minutes ago. */
@@ -73,18 +73,19 @@ const LONGEST = 120;
 const quoted = more =>
   `${more.slice(0, MORE_LINES).map(line => `"${line.length > LONGEST ? `${line.slice(0, LONGEST)}…` : line}"`).join(', ')}${more.length > MORE_LINES ? `, and ${more.length - MORE_LINES} more line${more.length === MORE_LINES + 1 ? '' : 's'}` : ''}`;
 /** Why a plan that a worktree built does not land: what the main checkout's copy says more (ownersLines), which would go unseen; null for nothing. */
-export const moreWords = more => (more.length === 0 ? null : `your copy of the plan in the main checkout says more: ${quoted(more)}`);
+export const moreWords = (more, place = 'the main checkout') => (more.length === 0 ? null : `your copy of the plan in ${place} says more: ${quoted(more)}`);
 /** The same to a press, which lands all the same once it comes again. */
 export const moreAgainWords = words => `${words}. Press again to land all the same.`;
 /** The same to a session whose Close was typed; `copy`: that copy's path. */
-export const moreTurnWords = (more, copy) =>
-  `dforge: the copy of this plan in the main checkout, ${copy}, says more than the one that lands: ${quoted(more)}. Once the branch is in, that copy goes: before your first step name these words to the owner and ask what becomes of them.`;
+export const moreTurnWords = (more, copy, place = 'the main checkout') =>
+  `dforge: the copy of this plan in ${place}, ${copy}, says more than the one that lands: ${quoted(more)}. Once the branch is in, that copy goes: before your first step name these words to the owner and ask what becomes of them.`;
 /**
  * What a closing session is told once: it stands in the
- * main checkout, where its Close lands, whatever folder a cd of its own left
- * its shell in; a session that took the shell's folder for its own refused.
+ * main checkout, or in the worktree that has the plan's base branch out, where
+ * its Close lands, whatever folder a cd of its own left its shell in; a session
+ * that took the shell's folder for its own refused.
  */
-export const closeWhereWords = mainRoot => `dforge: this session stands in the main checkout, ${mainRoot}, where this Close lands the plan. A cd of your shell into the worktree moved no session: take Close's steps from here.`;
+export const closeWhereWords = (home, isMain = true) => `dforge: this session stands in ${isMain ? 'the main checkout' : "the checkout of the plan's base branch"}, ${home}, where this Close lands the plan. A cd of your shell into the worktree moved no session: take Close's steps from here.`;
 const AGAIN = 'Press again to take it all the same.';
 
 /** When something was, for the owner: the time, and the day when that was another one. */

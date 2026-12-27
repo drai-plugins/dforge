@@ -5929,12 +5929,14 @@ async function mainRootOf($: any, here: string): Promise<string> {
   return slash(typeof copy?.mainRoot === 'string' ? copy.mainRoot : here)
 }
 
-/** Where a plan picked or named in a main checkout is built: its worktree, when the live plan is there and the main copy's Worktree line names it; null otherwise. */
+/** Where a plan picked or named here is built: its worktree, when the live plan is there and the Worktree line of the copy here names it, or that of the main checkout's; null otherwise. */
 async function worktreeOf($: any, plan: string): Promise<{ mainRoot: string; worktree: string } | null> {
   const here = await currentRoot($)
   const mainRoot = await mainRootOf($, here)
-  const main = await $.fs.read(`${mainRoot}/${plan}`).then((text: string) => parsePlan(text)).catch(() => null)
-  if (main === null) return aloneIn($, mainRoot, plan)
+  const own = await planText($, `${here}/${plan}`)
+  const main = own?.worktree || folderKey(here) === folderKey(mainRoot) ? own : await planText($, `${mainRoot}/${plan}`)
+  // One that was made here, in a worktree of the owner's, stands in no other yet.
+  if (main === null) return own === null ? aloneIn($, mainRoot, plan) : null
   if (main.worktree === null) return null
   const worktree = worktreeFolder({ worktree: main.worktree }, mainRoot)
   const isLive = await $.fs.read(`${worktree}/${plan}`).then(() => true).catch(() => false)
@@ -6076,7 +6078,7 @@ async function isNewWorktree($: any, at: string, path: string, plan: Plan): Prom
 let madeTrees: string[] = []
 const treesAt = async ($: any, at: string): Promise<string[]> => (await $.fs.list(`${at}/.claude/worktrees`).catch(() => [])).filter((one: any) => one.kind === 'dir').map((one: any) => one.name)
 /**
- * Runs a call of the main agent in a main checkout that may make a worktree
+ * Runs a call of the main agent that may make a worktree
  * for a plan which the owner asked for in words of their own, with no pick in
  * a dialog: once the plan names it, this session moves in when the turn ends,
  * as after a pick, and the answer says so. The shell's own `cd` moves no
@@ -6087,10 +6089,11 @@ async function heardWorktree($: any, e: { tool: string }, named: string, run: ()
   const makes = (e.tool === 'Bash' || e.tool === 'PowerShell') && /\bworktree\s+add\b/.test(named)
   if (pendingStart !== null || isRunOn || (!makes && madeTrees.length === 0)) return run()
   const at = await currentRoot($)
-  const before = makes ? await treesAt($, at) : []
+  const mainRoot = await mainRootOf($, at)
+  const before = makes ? await treesAt($, mainRoot) : []
   const called = await run()
   if (called.deny !== undefined || pendingStart !== null) return called
-  if (makes) madeTrees.push(...(await treesAt($, at)).filter(name => !before.includes(name)))
+  if (makes) madeTrees.push(...(await treesAt($, mainRoot)).filter(name => !before.includes(name)))
   if (madeTrees.length === 0) return called
   // The folder has the plan's name, an older one's without its date: the plan's own line decides.
   const older = (await $.fs.list(`${at}/${PLANS_FOLDER}`).catch(() => [])).filter((one: any) => /^[^.]+\.md$/.test(one.name)).map((one: any) => `${PLANS_FOLDER}/${one.name}`)
@@ -6098,7 +6101,7 @@ async function heardWorktree($: any, e: { tool: string }, named: string, run: ()
   for (const plan of plans) {
     if (!madeTrees.some(tree => pieceName(plan).endsWith(tree))) continue
     const place = await worktreeOf($, plan).catch(() => null)
-    if (place === null || folderKey(place.mainRoot) !== folderKey(at) || !madeTrees.includes(place.worktree.split('/').pop()!)) continue
+    if (place === null || folderKey(place.worktree) === folderKey(at) || !madeTrees.includes(place.worktree.split('/').pop()!)) continue
     madeTrees = []
     pendingStart = { kind: 'move', plan }
     return { ...called, context: [...(called.context ?? []), MADE_CONTEXT] }
@@ -6237,9 +6240,9 @@ async function readWorktree($: any, isForced = false): Promise<void> {
     // Why a start came to nothing stands until the worktree shows a session, a run or a report, or the next start.
     value = { path: shown.path, view, said: view.kind === 'none' ? said : null, ...landed }
   } else if (shown !== null && plan !== null && here !== null && mainRoot !== null && shown.stands === 'here' && folderKey(here) !== folderKey(mainRoot)) {
-    // The worktree's own cockpit: the main checkout's copy says whether it is landed.
-    const main = await planText($, `${mainRoot}/${shown.path}`)
-    // One that was written in a worktree of the owner's has none: its own lines say it.
+    // The worktree's own cockpit: the copy where it lands says whether it is landed.
+    const main = await copyThere($, { at: here, path: shown.path, mainRoot }, plan)
+    // One that was written in a worktree of the owner's and built there has none: its own lines say it.
     const isKnown = main !== null || plan.worktree === null
     const landed = !isKnown || !isReadable(shown.report) ? NO_LANDING : await landOf($, mainRoot, main, { plan, report: shown.report as Report, items: await itemsAt($, here, shown.path) }, before, shown.path)
     value = landed.land === null && landed.landing === null ? null : { path: shown.path, view: null, said: null, ...landed }
@@ -6252,6 +6255,54 @@ async function readWorktree($: any, isForced = false): Promise<void> {
   if (value !== null && plan?.branch === null) value = { ...value, land: null }
   if (no === worktreeReads && !same(before, value)) await update($, worktreeAtom, () => value)
 }
+
+/** Git's last list of the worktrees of a repository, from when on: the pane looks every few seconds, and each list is a process. */
+let treesSeen: { of: string; at: number; list: Listed[] } | null = null
+/** The worktrees of the main checkout at `mainRoot`, asked for again past `maxAgeMs`; none where Git does not say. */
+async function treesOf($: any, mainRoot: string, maxAgeMs: number): Promise<Listed[]> {
+  const now = await $.clock.now()
+  if (treesSeen !== null && treesSeen.of === mainRoot && now - treesSeen.at < maxAgeMs) return treesSeen.list
+  const ran = await gitAt($, mainRoot, ['worktree', 'list', '--porcelain'])
+  treesSeen = { of: mainRoot, at: now, list: ran.exitCode === 0 ? worktreesFrom(ran.stdout) : [] }
+  return treesSeen.list
+}
+
+/** Where a plan stands that is to land: the checkout that built it, its path there, and the main checkout. */
+type BuiltAt = Pick<CockpitOwnLanding, 'at' | 'path' | 'mainRoot'>
+/**
+ * The checkout that a plan lands in, its home: the one that has its base branch
+ * out, for Git merges into a branch only where it is out. That is the main
+ * checkout, or a worktree of the owner's that has the plan too, for the plan's
+ * files are to come home with it. One built on a new branch of its own checkout
+ * lands there, which goes back to the base. Else the main checkout, whose
+ * refusal names the branch that is not out.
+ */
+async function landingHome($: any, { at, path, mainRoot }: BuiltAt, plan: Plan | null, maxAgeMs = 0): Promise<string> {
+  if (plan === null || folderKey(at) === folderKey(mainRoot)) return mainRoot
+  const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
+  const base = baseOf(plan, copy)
+  if (base === null || copy.branch === base) return mainRoot
+  const trees = await treesOf($, mainRoot, maxAgeMs)
+  const out = trees.filter(one => one.branch === base && !one.isPrunable)
+  for (const { folder } of out) if (folderKey(folder) !== folderKey(at) && (await planText($, `${slash(folder)}/${path}`)) !== null) return slash(folder)
+  const isOwnBranch = plan.worktree === null && plan.branch?.startsWith('dforge/') === true
+  return isOwnBranch && trees.length > 0 && out.length === 0 ? at : mainRoot
+}
+
+/** The copy of a plan built at `at` that stands where it lands, or, with none there, in whichever other worktree it was written; null for none. */
+async function copyThere($: any, place: BuiltAt, plan: Plan): Promise<Plan | null> {
+  const home = await landingHome($, place, plan, LIST_MS)
+  if (folderKey(home) === folderKey(place.at)) return null
+  const copy = await planText($, `${home}/${place.path}`)
+  if (copy !== null || plan.worktree === null) return copy
+  for (const { folder, isPrunable } of await treesOf($, place.mainRoot, LIST_MS)) {
+    const other = isPrunable || folderKey(folder) === folderKey(place.at) ? null : await planText($, `${slash(folder)}/${place.path}`)
+    if (other !== null) return other
+  }
+  return null
+}
+/** A checkout in the words of a refusal. */
+const placeWords = (home: string, mainRoot: string): string => (folderKey(home) === folderKey(mainRoot) ? 'the main checkout' : String(withoutControls(home)))
 
 /** A plan's copy read now; null when it cannot be read. */
 const planText = ($: any, path: string): Promise<Plan | null> => $.fs.read(path).then((text: string) => parsePlan(text)).catch(() => null)
@@ -6476,11 +6527,18 @@ function withMain(main: Plan, { plan, report, items }: Live): Live {
 }
 
 /** A plan of this main checkout as it lies on the disk, a worktree's with its live copy; null when it is not there. */
-async function liveOf($: any, here: string, path: string, at: string | null = null): Promise<Live | null> {
+async function liveOf($: any, here: string, path: string, { at = null, worktree = null }: { at?: string | null; worktree?: string | null } = {}): Promise<Live | null> {
   const { folder } = placeOf(path)
   const listing = listed.get(folder) ?? (await listFolder($, here, folder).catch(() => null))
   const main = listing === null ? undefined : (await plansIn($, here, [listing])).found.find(one => one.path === path)
-  if (main === undefined) return at === null ? null : foundAt($, at, path)
+  if (main === undefined) {
+    // Written in a worktree of the owner's: what is built there, or in one made from it, with what the copy where it lands says.
+    const folder = at ?? (worktree === null ? null : worktreeFolder({ worktree }, here))
+    const live = folder === null ? null : await foundAt($, folder, path)
+    if (live === null) return null
+    const copy = await copyThere($, { at: folder!, path, mainRoot: here }, live.plan)
+    return copy === null ? live : copy.landed !== null ? { ...live, plan: copy } : withMain(copy, live)
+  }
   const own = { plan: main.plan, report: main.report, items: main.items ?? [] }
   if (main.plan.worktree === null || main.plan.landed !== null) return own
   return withMain(main.plan, (await foundAt($, worktreeFolder({ worktree: main.plan.worktree }, here), path)) ?? { ...own, report: null })
@@ -6529,7 +6587,7 @@ async function readLandings($: any, everyMs = 0): Promise<void> {
       await $.fs.remove(file).catch(() => undefined)
       continue
     }
-    const live = await liveOf($, here, record.path, record.at ?? null).catch(() => null)
+    const live = await liveOf($, here, record.path, record).catch(() => null)
     const seen = (one: Landing) => (live === null ? one : seenNow(one, live.plan, live.report, live.items, now))
     records.push(seen(record) === record ? record : ((await changeLanding($, file, one => (one === null ? undefined : seen(one))).catch(() => null)) ?? record))
   }
@@ -6571,6 +6629,16 @@ async function dismissLanding($: any, piece: string): Promise<void> {
 async function leaveWorktree($: any, mainRoot: string): Promise<string | null> {
   const called = await $.tool.call({ tool: 'ExitWorktree', action: 'keep' }).catch((error: unknown) => ({ isError: true, text: String((error as Error)?.message ?? error) }))
   return hasMovedBy(called) ? null : cdTo($, mainRoot)
+}
+
+/** Takes this session to the checkout that a plan lands in. ExitWorktree goes back to the folder where the session was started, and from there the host lets it into any worktree. Why it is not there; null once it is. */
+async function goHome($: any, home: string, mainRoot: string): Promise<string | null> {
+  const isThere = async () => folderKey(await currentRoot($)) === folderKey(home)
+  if (await isThere()) return null
+  if (folderKey(home) === folderKey(mainRoot)) return (await leaveWorktree($, mainRoot)) ?? ((await isThere()) ? null : cdTo($, mainRoot))
+  if (folderKey(await currentRoot($)) !== folderKey(mainRoot)) await $.tool.call({ tool: 'ExitWorktree', action: 'keep' }).catch(() => undefined)
+  if (await isThere()) return null
+  return (await enterWorktree($, home)) ?? ((await isThere()) ? null : `this session did not get into ${withoutControls(home)}.`)
 }
 
 /** Takes this session into a worktree: EnterWorktree, and where that is refused /cd. Why it did not; null once it went. */
@@ -6724,14 +6792,28 @@ async function pressOther($: any, landing: 'merge' | 'pr' | 'pr-merged', piece: 
 /** The folder of a plan that stands in a worktree of the owner's alone, whose Worktree line nobody wrote: from the main checkout only its file can say it. */
 const ownPlace = (plan: Plan, at: string, mainRoot: string): { at?: string } => (plan.worktree === null && folderKey(at) !== folderKey(mainRoot) ? { at: slash(at) } : {})
 
-/** Lands a plan that a worktree built, from the main checkout. */
+/** Lands a plan that a worktree built, pressed on its row in the main checkout. */
 async function landWorktrees($: any, mainRoot: string, folder: string, path: string, landing: 'merge' | 'pr' | 'pr-merged'): Promise<string | null> {
-  const plan = (await planText($, `${mainRoot}/${path}`)) ?? (await planText($, `${folder}/${path}`))
-  const why = (await refusedFor(path, () => leaveRefusal($, mainRoot))) ?? (await refusedFor(path, () => closeRefusal($, mainRoot, plan))) ?? (await mergeRefusal($, mainRoot, path)) ?? (await moreRefusal($, mainRoot, folder, path))
-  return why ?? sendClose($, landingPrompt(`${folder}/${path}`, landing))
+  const live = await planText($, `${folder}/${path}`)
+  const plan = (await planText($, `${mainRoot}/${path}`)) ?? live
+  const why = await refusedFor(path, () => leaveRefusal($, mainRoot))
+  return why ?? landFrom($, { at: folder, path, mainRoot }, plan, live, landing)
 }
 
-/** Lands a plan that the main checkout built itself, whatever branch is out there: the landing session goes to the plan's, which no other build may be standing on. What Git then refuses for a file of the owner's ends that landing. */
+/** Lands a plan that a worktree built at `place`, from wherever this session stands: it goes to the plan's home first. `live`: the plan as it stands there, `plan` as the pane has it. */
+async function landFrom($: any, place: BuiltAt, plan: Plan | null, live: Plan | null, landing: 'merge' | 'pr' | 'pr-merged'): Promise<string | null> {
+  const { at, path, mainRoot } = place
+  // The copy that the pane has may be from before its branch was made.
+  const based = plan?.from ? plan : (live ?? plan)
+  const home = await landingHome($, place, based)
+  const why = (await refusedFor(path, () => closeRefusal($, home, based, mainRoot))) ?? (await mergeRefusal($, home, path)) ?? (await moreRefusal($, home, at, path, mainRoot))
+  if (why !== null) return why
+  const left = await goHome($, home, mainRoot)
+  if (left !== null) return left
+  return sendClose($, landingPrompt(`${at}/${path}`, landing))
+}
+
+/** Lands a plan that the checkout at `mainRoot` built itself, on a branch of its own, whatever branch is out there: the landing session goes to the plan's, which no other build may be standing on. What Git then refuses for a file of the owner's ends that landing. */
 async function landHere($: any, mainRoot: string, path: string, branch: string | null, landing: 'merge' | 'pr' | 'pr-merged'): Promise<string | null> {
   const why = (await refusedFor(path, () => leaveRefusal($, mainRoot))) ?? (await refusedFor(path, () => buildRefusal($, mainRoot))) ?? (await mergeRefusal($, mainRoot, path))
   if (why !== null) return why
@@ -6748,16 +6830,18 @@ async function landShown($: any, path: string, plan: Plan, landing: 'merge' | 'p
   if (!isInside && plan.worktree === null) return landHere($, mainRoot, path, plan.branch, landing)
   if (!(isInside && stands === 'here') && plan.worktree === null) return null
   const folder = isInside && stands === 'here' ? here : worktreeFolder({ worktree: plan.worktree! }, mainRoot)
-  const why = (await refusedFor(path, () => leaveRefusal($, here))) ?? (await refusedFor(path, () => closeRefusal($, mainRoot, plan))) ?? (await mergeRefusal($, mainRoot, path)) ?? (await moreRefusal($, mainRoot, folder, path))
+  const place = { at: folder, path, mainRoot }
+  // On a new branch of this checkout: it lands here, as the main checkout's own do there.
+  if (isInside && plan.worktree === null && folderKey(await landingHome($, place, plan)) === folderKey(here)) return landHere($, here, path, plan.branch, landing)
+  const why = await refusedFor(path, () => leaveRefusal($, here))
   if (why !== null) return why
   if (isInside) {
-    const place = ownPlace(plan, folder, mainRoot)
-    await changeLanding($, await landingFile($, mainRoot, pieceName(path)), one => (one === null ? undefined : { ...one, ...place })).catch(() => null)
-    const left = await leaveWorktree($, mainRoot)
-    if (left !== null) return left
-    void readRepo($, true).catch(() => undefined)
+    const own = ownPlace(plan, folder, mainRoot)
+    await changeLanding($, await landingFile($, mainRoot, pieceName(path)), one => (one === null ? undefined : { ...one, ...own })).catch(() => null)
   }
-  return sendClose($, landingPrompt(`${folder}/${path}`, landing))
+  const said = await landFrom($, place, plan, folderKey(folder) === folderKey(here) ? plan : await planText($, `${folder}/${path}`), landing)
+  if (isInside) void readRepo($, true).catch(() => undefined)
+  return said
 }
 
 /** What the last press on a landing was refused for, by its plan: how to look whether that still holds. */
@@ -6814,8 +6898,8 @@ async function untoldMore($: any, mainRoot: string, folder: string, path: string
   return before?.copy === `${mainRoot}/${path}` && before.said === more.join('\n') ? [] : more
 }
 /** Why a press does not land that plan yet; null when the copy says no more, or the owner was told. */
-async function moreRefusal($: any, mainRoot: string, folder: string, path: string): Promise<string | null> {
-  const words = moreWords(await untoldMore($, mainRoot, folder, path))
+async function moreRefusal($: any, home: string, folder: string, path: string, mainRoot: string): Promise<string | null> {
+  const words = moreWords(await untoldMore($, home, folder, path), placeWords(home, mainRoot))
   return words === null ? null : moreAgainWords(words)
 }
 
@@ -6902,20 +6986,21 @@ async function isNotInWay($: any, mainRoot: string, path: string, branch: string
   return ran.exitCode === 0 && addsPlaceOnly(ran.stdout)
 }
 
-/** Close's step 2 for `plan`, read in the main checkout: off the plan's base branch, a build in hand there, tracked files changed; null when none. */
-async function closeRefusal($: any, mainRoot: string, plan: Plan | null): Promise<string | null> {
-  const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
+/** Close's step 2 for `plan`, read in the checkout it lands in, `home`: off the plan's base branch, a build in hand there, tracked files changed; null when none. */
+async function closeRefusal($: any, home: string, plan: Plan | null, mainRoot = home): Promise<string | null> {
+  const place = placeWords(home, mainRoot)
+  const copy = await $.vcs.detect({ path: home }).catch(() => null)
   const wanted = offDefault(copy, plan)
-  if (wanted !== null) return `the main checkout is on ${withoutControls(copy?.branch ?? 'a detached head')}, not ${withoutControls(wanted)}.`
-  const run = await readRun($, mainRoot)
-  const building = run !== null && isLive(run) ? await thenTitle($, mainRoot, run.plan) : await buildAt($, mainRoot)
-  if (building !== null) return `the main checkout has a build in hand: "${cutText(building, BUILD_TITLE)}".`
-  const status = await $.vcs.status({ path: mainRoot }).catch(() => null)
+  if (wanted !== null) return `${place} is on ${withoutControls(copy?.branch ?? 'a detached head')}, not ${withoutControls(wanted)}.`
+  const run = await readRun($, home)
+  const building = run !== null && isLive(run) ? await thenTitle($, home, run.plan) : await buildAt($, home)
+  if (building !== null) return `${place} has a build in hand: "${cutText(building, BUILD_TITLE)}".`
+  const status = await $.vcs.status({ path: home }).catch(() => null)
   const changed: string[] = Array.isArray(status?.changes) ? status.changes.filter((one: any) => one.state !== 'untracked').map((one: any) => String(one.path)) : []
-  const isFree = await Promise.all(changed.map(path => isNotInWay($, mainRoot, path, plan?.branch ?? null)))
+  const isFree = await Promise.all(changed.map(path => isNotInWay($, home, path, plan?.branch ?? null)))
   const tracked = changed.filter((_, at) => !isFree[at])
   if (tracked.length === 0) return null
-  return `the main checkout has ${tracked.length} uncommitted change${tracked.length === 1 ? '' : 's'}: ${firstOf(tracked)}.`
+  return `${place} has ${tracked.length} uncommitted change${tracked.length === 1 ? '' : 's'}: ${firstOf(tracked)}.`
 }
 
 /** The title of a plan being built in the checkout at `at`: a phase marked, no report, standing there; null for none. */
@@ -6928,8 +7013,8 @@ async function buildAt($: any, at: string): Promise<string | null> {
   return null
 }
 
-/** The merge claim of the main checkout at `mainRoot`, in the claims' folder. */
-const mergeFile = async ($: any, mainRoot: string): Promise<string> => `${await homeOf($)}/${CLAIMS_FOLDER}/${mergeClaimName(await realOf($, mainRoot))}`
+/** The merge claim of the checkout at `at`, which a plan lands in, in the claims' folder. */
+const mergeFile = async ($: any, at: string): Promise<string> => `${await homeOf($)}/${CLAIMS_FOLDER}/${mergeClaimName(await realOf($, at))}`
 /** The merge claim a press for the plan at `path` was refused for: pressed again for that plan while the claim stands, within its ten minutes, it is taken all the same. */
 let toldMerge: { file: string; path: string; session: string | null; at: number } | null = null
 /** Whether `claim` in `file` is the one a press for the plan at `path` was refused for, told of within the claim's ten minutes. */
@@ -6944,8 +7029,8 @@ async function claimInWay($: any, file: string): Promise<{ session: string; at: 
 }
 
 /** Another session's merge claim in the way of a press; null when there is none or it was told of. */
-async function mergeRefusal($: any, mainRoot: string, path: string): Promise<string | null> {
-  const file = await mergeFile($, mainRoot)
+async function mergeRefusal($: any, home: string, path: string): Promise<string | null> {
+  const file = await mergeFile($, home)
   const claim = await claimInWay($, file)
   const now = await $.clock.now()
   if (claim === null) {
@@ -6958,8 +7043,8 @@ async function mergeRefusal($: any, mainRoot: string, path: string): Promise<str
   return mergeClaimWords(claim)
 }
 
-/** The Close this session carries out in a main checkout: from its prompt until the plan's main copy has its Landed line, a clear, or the session's end, in a run no further than to the next prompt. `at`, `path`: where the plan was built, and its path there. `turn`: its own, by `turnsBegun`. `isLast`: it is over with that turn, or with the one that runs behind it. `known`: what was last read of its plan, which stands while the merge has the plan's files aside, in a later turn too. */
-type Closing = { mainRoot: string; main: string; at: string; path: string; landing: 'merge' | 'pr' | 'pr-merged'; isTold: boolean; turn: number; isLast?: boolean; known?: { title: string; into: string } | undefined }
+/** The Close this session carries out in the checkout that the plan lands in, `home`: from its prompt until the plan's copy there, `main`, has its Landed line, a clear, or the session's end, in a run no further than to the next prompt. `at`, `path`: where the plan was built, and its path there. `turn`: its own, by `turnsBegun`. `isLast`: it is over with that turn, or with the one that runs behind it. `known`: what was last read of its plan, which stands while the merge has the plan's files aside, in a later turn too. */
+type Closing = { mainRoot: string; home: string; main: string; at: string; path: string; landing: 'merge' | 'pr' | 'pr-merged'; isTold: boolean; turn: number; isLast?: boolean; known?: { title: string; into: string } | undefined }
 let closing: Closing | null = null
 /** The owner's next prompt after a Close that they typed into a run: the way out is open no longer, for nobody is at the prompt of the turns to come. One typed before the turn of that Close is over leaves it to that turn, begun or not. */
 function closePassed(text: string): void {
@@ -6971,7 +7056,7 @@ let mergeHeld: { file: string; version: number; beat: { cancel: () => void } } |
 /** The stamp under way: the next one, and the giving back, go by the version that it leaves. */
 let stamping: Promise<void> | null = null
 
-/** A Close prompt, typed or sent by a press, in a main checkout: this session is closing that plan. */
+/** A Close prompt, typed or sent by a press, in the checkout that its plan lands in: this session is closing that plan. */
 async function heardClose($: any, text: string): Promise<void> {
   const close = closeOf(text)
   if (close === null) return
@@ -6980,12 +7065,17 @@ async function heardClose($: any, text: string): Promise<void> {
   // Typed, a path may go from this folder on.
   const whole = close.plan.startsWith('docs/dforge/') ? `${here}/${close.plan}` : close.plan
   const at = whole.indexOf('/docs/dforge/')
-  if (at === -1 || folderKey(here) !== folderKey(mainRoot)) return
+  if (at === -1) return
   const path = whole.slice(at + 1)
-  const main = `${mainRoot}/${path}`
   // And it may name the copy here: what lands is the worktree's, where its Worktree line says.
-  const worktree = (await planText($, main))?.worktree ?? null
-  closing = { mainRoot, main, at: worktree === null ? whole.slice(0, at) : worktreeFolder({ worktree }, mainRoot), path, landing: close.landing, isTold: false, turn: turnsBegun + 1, known: closing?.main === main ? closing.known : undefined }
+  const own = await planText($, `${here}/${path}`)
+  const folder = own?.worktree ? worktreeFolder({ worktree: own.worktree }, mainRoot) : whole.slice(0, at)
+  // In the middle of a landing the merge has the plan's files aside: its home was found before.
+  const known = closing?.path === path ? closing.home : ownLanding?.path === path ? homeNow(ownLanding) : null
+  const home = known ?? (await landingHome($, { at: folder, path, mainRoot }, (await planText($, `${folder}/${path}`)) ?? own))
+  if (folderKey(here) !== folderKey(home)) return
+  const main = `${home}/${path}`
+  closing = { mainRoot, home, main, at: folder, path, landing: close.landing, isTold: false, turn: turnsBegun + 1, known: closing?.main === main ? closing.known : undefined }
   await showClosing($).catch(() => undefined)
 }
 
@@ -7047,12 +7137,12 @@ const hasLanded = async ($: any, main: string): Promise<boolean> => ((await plan
 async function takeMerge($: any): Promise<void> {
   if (closing === null) return
   await showClosing($).catch(() => undefined)
-  const { mainRoot, main, path } = closing
+  const { home, main, path } = closing
   if (await hasLanded($, main)) {
     closing = null
     return
   }
-  const file = await mergeFile($, mainRoot)
+  const file = await mergeFile($, home)
   const [session, now] = await Promise.all([$.session.id(), $.clock.now()])
   ownSessions.add(session)
   const own = claimText(session, now)
@@ -7093,10 +7183,10 @@ function holdMerge($: any, file: string, version: number): void {
 /** Once a Close: where it stands, and what the main checkout's copy of the plan says more, of which a typed one had nobody told. */
 async function tellClosing($: any): Promise<void> {
   if (closing === null || closing.isTold) return
-  const { mainRoot, path, main, at } = closing
+  const { mainRoot, home, path, main, at } = closing
   await tellWhere($)
-  const more = await untoldMore($, mainRoot, at, path)
-  if (more.length > 0) await tell($, moreTurnWords(more, main))
+  const more = await untoldMore($, home, at, path)
+  if (more.length > 0) await tell($, moreTurnWords(more, main, placeWords(home, mainRoot)))
 }
 
 /** Once a Close, pressed or typed: where this session stands, whatever folder a cd left its shell in, its rules, and what the cockpit sees of the branch. */
@@ -7106,7 +7196,7 @@ async function tellWhere($: any): Promise<void> {
   closing = now
   const looks = await within($, closeLooks($, now).catch(() => null), HOOK_LIST_MS)
   acted($, 'informs')
-  await tell($, [closeWhereWords(now.mainRoot), closeLookWords({ ...looks, isLate: looks === null, landing: now.landing, skills: skillsOf($) })].filter(Boolean).join(' '))
+  await tell($, [closeWhereWords(now.home, folderKey(now.home) === folderKey(now.mainRoot)), closeLookWords({ ...looks, isLate: looks === null, landing: now.landing, skills: skillsOf($) })].filter(Boolean).join(' '))
 }
 
 /** A plan whose files Git took off the disk with its branch, as they stand at that branch's last commit; null when git does not have them. */
@@ -7117,10 +7207,10 @@ async function onItsBranch($: any, mainRoot: string, path: string, branch: strin
 }
 
 /** What the cockpit sees of the branch as a Close begins: what the landing after a run asks before its prompt goes out, for whoever lands it. What the card has told its owner is not asked of them again. */
-async function closeLooks($: any, { at, path, mainRoot, landing }: Closing): Promise<CloseLooks> {
+async function closeLooks($: any, { at, path, mainRoot, home, landing }: Closing): Promise<CloseLooks> {
   const own = landingTurn()
   if (own !== null) return { isAfterRun: true, others: own.loose }
-  const [record, here] = [await landingAt($, mainRoot, path), await landingPlan($, { at, path, mainRoot })]
+  const [record, here] = [await landingAt($, mainRoot, path), await landingPlan($, { at, path, mainRoot, home })]
   const live = here ?? (record?.branch ? await onItsBranch($, mainRoot, path, record.branch) : null)
   if (live === null) return {}
   const { plan } = live
@@ -7220,20 +7310,24 @@ const notLanded = (why: string): LandingView => ({ state: 'not landed', why: rea
 const toMend = (why: string): Extract<LandingView, { state: 'not landed' }> => ({ state: 'not landed', why: reasonOf(why), isMendable: true })
 
 const isInMain = (own: Pick<OwnLanding, 'at' | 'mainRoot'>): boolean => folderKey(own.at) === folderKey(own.mainRoot)
+/** The checkout that a landing goes into. */
+const homeNow = (own: Pick<OwnLanding, 'mainRoot' | 'home'>): string => own.home ?? own.mainRoot
+/** Whether a plan lands in the checkout that built it. */
+const isAtHome = (own: Pick<OwnLanding, 'at' | 'mainRoot' | 'home'>): boolean => folderKey(own.at) === folderKey(homeNow(own))
 /** A plan as a prompt in the main checkout names it: one that a worktree built by its whole path. */
 const namedPath = (own: Pick<OwnLanding, 'at' | 'path' | 'mainRoot'>): string => (isInMain(own) ? own.path : `${own.at}/${own.path}`)
 
-/** The plan of a landing read now where it was built, a worktree's with what the main copy says of it; null when it is not on the disk, as in the middle of a merge. */
-async function landingPlan($: any, own: Pick<OwnLanding, 'at' | 'path' | 'mainRoot'>): Promise<(Live & { text: string }) | null> {
+/** The plan of a landing read now where it was built, a worktree's with what the copy where it lands says of it; null when it is not on the disk, as in the middle of a merge. */
+async function landingPlan($: any, own: Pick<OwnLanding, 'at' | 'path' | 'mainRoot' | 'home'>): Promise<(Live & { text: string }) | null> {
   const text = await $.fs.read(`${own.at}/${own.path}`).catch(() => null)
   if (text === null) {
-    // A worktree that went with its landing: the main checkout's copy counts, once it says that the plan has landed.
-    const main = isInMain(own) ? null : await planText($, `${own.mainRoot}/${own.path}`)
-    return main === null || main.landed === null ? null : landingPlan($, { ...own, at: own.mainRoot })
+    // A worktree that went with its landing: the copy where it landed counts, once it says that the plan has landed.
+    const main = isAtHome(own) ? null : await planText($, `${homeNow(own)}/${own.path}`)
+    return main === null || main.landed === null ? null : landingPlan($, { ...own, at: homeNow(own) })
   }
   const report = await $.fs.read(`${own.at}/${placeOf(own.path).report}`).then(parseReport).catch(() => null)
   const live: Live = { plan: parsePlan(text), report, items: await itemsAt($, own.at, own.path) }
-  const main = isInMain(own) ? null : await planText($, `${own.mainRoot}/${own.path}`)
+  const main = isAtHome(own) ? null : await planText($, `${homeNow(own)}/${own.path}`)
   return { ...(main === null ? live : withMain(main, live)), text }
 }
 
@@ -7329,7 +7423,7 @@ async function landAgain($: any): Promise<void> {
   ownLanding = own
   isRunsTurn = isTurnLive && landingTurn() !== null
   runFiles = { of: `${at}\n${path}`, files: new Set(carried.files) }
-  if (landingTurn() !== null) closing = { mainRoot, main: `${mainRoot}/${path}`, at, path, landing: by === 'merge' ? 'merge' : 'pr', isTold: true, turn: turnsBegun }
+  if (landingTurn() !== null) closing = { mainRoot, home: homeNow(own), main: `${homeNow(own)}/${path}`, at, path, landing: by === 'merge' ? 'merge' : 'pr', isTold: true, turn: turnsBegun }
   carryLanding($, own, landingWait(own, now))
   await takeMerge($).catch(() => undefined)
   await heardAtPrompt($)

@@ -71,6 +71,8 @@ export type World = {
   /** Each ExitWorktree and each /cd the mod ran, what ExitWorktree answers, and what /cd answers when it leaves the session where it is (null: it moves). Either that moves takes the session to /repo. */
   exits: unknown[]
   exitAnswer: { isError?: boolean; result?: unknown }
+  /** Where ExitWorktree takes the session: the folder it was started in. */
+  exitTo: string
   cds: string[]
   cdRefusal: string | null
   /** Every other process the mod ran, and what one answers: undefined leaves it to end at once with nothing; folders `fs.list` shows that hold no file. */
@@ -469,6 +471,7 @@ export function world(on: any, given: Given = {}): World {
     exitAnswer: { isError: true, result: '<tool_use_error>No-op: there is no active EnterWorktree session to exit</tool_use_error>' },
     cds: [],
     cdRefusal: null,
+    exitTo: '/repo',
     procs: [],
     onProc: null,
     holdProc: null,
@@ -880,7 +883,7 @@ export function world(on: any, given: Given = {}): World {
   })
   on('tool.run', { tool: 'ExitWorktree' }, (_: unknown, e: any) => {
     w.exits.push(e.action)
-    if (!w.exitAnswer.isError) w.sessionRoot = '/repo'
+    if (!w.exitAnswer.isError) w.sessionRoot = w.exitTo
     return w.exitAnswer
   })
   on('command.register', (_: unknown, e: any) => {
@@ -2460,6 +2463,43 @@ export async function landing($: any, on: any, at = '/repo', given: Given = {}) 
   await w.clock.advance(SETTLE)
   return { w, pane }
 }
+// ---- A worktree of the owner's, whose branch is a plan's base ----
+
+export const FEAT = '/feat'
+/** The plan's lines when its worktree was made from the owner's: from their branch. */
+export const FROM_FEAT = (text: string) => WT_MAIN(text).replace('**Branch:** dforge/export-csv', '**Branch:** dforge/export-csv\n**From:** feat/x at abc1234\n**Lands by:** merge')
+/** Git's list with the owner's worktree on `branch`. */
+export const TREES = (branch = 'feat/x') => `worktree /repo\nHEAD a1\nbranch refs/heads/main\n\nworktree ${FEAT}\nHEAD f1\nbranch refs/heads/${branch}\n\nworktree ${WORKTREE}\nHEAD b2\nbranch refs/heads/dforge/export-csv\n\n`
+/** The session stands at `at`, and the owner's worktree is on `branch`; git answers what else it is asked by `git`. */
+export function placedFeat(w: World, at: string, branch = 'feat/x', git: (argv: string[]) => unknown = () => undefined) {
+  placedAt(w, at)
+  const rest = w.detect as (path: string) => unknown
+  w.detect = (path: string) => (`${norm(path)}/`.startsWith(`${FEAT}/`) ? detect({ root: FEAT, mainRoot: '/repo', branch }) : rest(path)) as any
+  w.onProc = argv => (argv.slice(-3).join(' ') === 'worktree list --porcelain' ? { exitCode: 0, stdout: TREES(branch), stderr: '' } : git(argv))
+}
+/** A plan written in the owner's worktree and built in one made from it: the main checkout has no copy. */
+export function inFeat(w: World, text = UNMARKED) {
+  inWorktree(w, text)
+  delete w.files[`/repo/${D1}`]
+  for (const dir of ['', '/docs', '/docs/dforge', `/${FOLDER}`]) w.dirs.add(`${FEAT}${dir}`)
+  linked(w, FEAT)
+  for (const root of [FEAT, WORKTREE]) w.files[`${root}/${D1}`] = { text: FROM_FEAT(text), mtimeMs: NOW + (builtNo += 1) }
+}
+/** The same with its clean report; the session stands at `at`, its pane up. */
+export async function landingFeat($: any, on: any, at: string, branch = 'feat/x') {
+  const w = await runSession($, on, { tokens: 100_000 })
+  inFeat(w)
+  w.files[`${WORKTREE}/${REPORT}`] = { text: FINISHED_REPORT, mtimeMs: NOW + 1 }
+  placedFeat(w, at, branch)
+  w.exitAnswer = { result: {} }
+  w.onEnter = () => (w.sessionRoot = w.enters.at(-1)!)
+  putLanding(w, { branch: 'dforge/export-csv', worktree: BUILT_IN, landing: { state: 'not landed', why: 'main was busy', at: w.clock.now() } })
+  await answered($, '')
+  const pane = await paneOf($)
+  await w.clock.advance(READ_AGAIN)
+  return { w, pane }
+}
+
 /** The owner starts the plan at `path` by the command: its question, and Start in it. */
 export async function runsBy($: any, w: World, path: string = D1, pane?: any) {
   expect(await answered($, `run ${path}`)).toBe('Cockpit opened.')
