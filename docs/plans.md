@@ -246,7 +246,7 @@ The second checkout stands under `git worktree list` until the report is written
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/report-terminal-dark.png">
-    <img src="images/report-terminal-light.png" width="860" alt="The end of an auto run in Claude Code: a table of five asks, four done and checked and one not verified, then the next step for you; the card below says finished, branch kept, and names one deferred item.">
+    <img src="images/report-terminal-light.png" width="860" alt="The end of an auto run in Claude Code: a table of five asks, four done and checked and one not verified, then the next step for you; the cockpit beside it says finished, branch kept, and has the buttons Merge, Pull request and Deferred.">
   </picture>
   <br>
   <sub>The end of an auto run. Real program; sample project, made-up account and answers.</sub>

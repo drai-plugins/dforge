@@ -39,7 +39,7 @@ too while the cockpit is closed.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/card-terminal-dark.png">
-    <img src="images/card-terminal-light.png" width="700" alt="A small terminal with Claude Code: above the input stands the dforge card with the plan Export orders to CSV at 2 of 4, phase 3 Streaming writer, auto run 2 of 3 with a Stop button, 212k of 350k context, the limits, the model and the branch.">
+    <img src="images/card-terminal-light.png" width="700" alt="A small terminal with Claude Code: above the input stands the dforge card with the plan Export orders to CSV at 2 of 4, phase 3 Streaming writer, auto run 2 of 3 with a Stop button, 212k of 500k context, the limits, the model and the branch.">
   </picture>
   <br>
   <sub>The card during an auto run. Real program; sample project, made-up account and answers.</sub>
