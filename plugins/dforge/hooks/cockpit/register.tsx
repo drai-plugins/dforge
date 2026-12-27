@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, TurnUsage } from 'claude-code'
 
-import type { CockpitAgents, CockpitAsk, CockpitAwaited, CockpitAway, CockpitCarried, CockpitClosing, CockpitContext, CockpitDeferred, CockpitDesign, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHandoff, CockpitInner, CockpitKnown, CockpitNext, CockpitNote, CockpitOptions, CockpitOwnLanding, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitSeen, CockpitSeenEntry, CockpitShells, CockpitShown, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree, OpenAtStart, CockpitHanded } from '../../types'
+import type { CockpitAgents, CockpitAsk, CockpitAwaited, CockpitAway, CockpitCarried, CockpitClosing, CockpitContext, CockpitDeferred, CockpitDesign, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHandoff, CockpitInner, CockpitKnown, CockpitNext, CockpitNote, CockpitOptions, CockpitOwnLanding, CockpitPastLimit, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitSeen, CockpitSeenEntry, CockpitShells, CockpitShown, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree, OpenAtStart, CockpitHanded } from '../../types'
 import { accountFrom, effortValue, modelName, saidEffort, setEffort, startEffort } from './account.mjs'
 import type { Account } from './account.mjs'
 import { NO_AGENTS, addAgent, addUse, agentName, agentTotals, agentsFrom, asksAbove, asksOwner, awayText, endAgent, idleStep, sessionsIn, isHeldFile, isJudge, isWatch, keepRunning, leftoverRows, leftoverText, nameOf, plainPath, readingJudge, readingWords, settleLeftover, shellName, shellsOf, waitAge, waitingOf, wakeText, watchText, workWords } from './agents.mjs'
@@ -197,6 +197,8 @@ const designingAtom = atom({ plugin: 'dforge', key: 'designing' } as const, NO_D
 const asideAtom = atom({ plugin: 'dforge', key: 'aside' } as const, {} as Record<string, CockpitRun>)
 // What this process alone knows of the run it follows: the host holds it through a fresh load of this plugin, and a new process has none.
 const knownAtom = atom({ plugin: 'dforge', key: 'known' } as const, null as CockpitKnown | null, { shape: 'known-1' })
+// The usage limit that stopped the run of a conversation: it outlasts the run's record, which a Stop makes another and a Dismiss takes away, and a fresh load of this plugin.
+const pastLimitAtom = atom({ plugin: 'dforge', key: 'pastLimit' } as const, null as CockpitPastLimit | null)
 // The same of the landing after that run.
 const carriedAtom = atom({ plugin: 'dforge', key: 'carried' } as const, null as CockpitCarried | null, { shape: 'carried-1' })
 
@@ -2491,7 +2493,10 @@ async function submitOwn($: any, own: 'wake' | 'handoff' | 'press', text: string
   // One that only wakes the session for its own work begins no work of another kind.
   if (own !== 'wake') promptIsOf(null)
   if (own === 'handoff') ending = null
-  if (own === 'press') await closeWhole($)
+  if (own === 'press') {
+    await closeWhole($)
+    await passLimit($, null).catch(() => undefined)
+  }
   // A press is the owner's own word.
   const sent = await $.prompt.submit({ text, ...(own === 'press' ? { asUser: true } : {}) }).catch(() => null)
   if (sent !== null && sent.drop === undefined) return true
@@ -3590,8 +3595,6 @@ let leftBefore: readonly string[] = []
 let isOwnClear = false
 /** The owner typed since the last turn was judged: a nudge before it no longer counts. */
 let hasOwnerTyped = false
-/** When the limit resets that stopped the run of this conversation; null for none. It outlasts the run's record, which a Stop makes another and a Dismiss takes away. */
-let limitReset: number | null = null
 /** The session's latest state, so overlapping reports of it end on the last one. */
 let doing: { status: string; waitingFor?: string } = { status: 'idle' }
 let isResetTold = false
@@ -4077,8 +4080,8 @@ let linesDrawn = 0
 async function showRun($: any, run: CockpitRun): Promise<string> {
   const no = (linesBegun += 1)
   isRunOn = isLive(run)
-  if (isRunOn) limitReset = null
-  else if (run.state === 'stopped' && run.kind === 'limit' && run.owner === held?.owner && typeof run.resetsAt === 'number') limitReset = run.resetsAt
+  if (isRunOn) await passLimit($, null)
+  else if (run.state === 'stopped' && run.kind === 'limit' && run.owner === held?.owner && typeof run.resetsAt === 'number' && !hasOwnerTyped) await passLimit($, { session: run.owner, resetsAt: run.resetsAt })
   // Only these count the plan's choices; a run that has stopped is told without a look at the repository.
   const plan = held !== null && (run.state === 'running' || run.state === 'finished') ? await planAt($, held.root, run.plan) : null
   // A stopped run names the plan kept to follow it.
@@ -4546,7 +4549,14 @@ const HOST_GOES_ON = 'Your claude.ai usage limit has reset'
  * in it.
  */
 async function isPastLimit($: any, text: string): Promise<boolean> {
-  return limitReset !== null && !hasOwnerTyped && text.startsWith(HOST_GOES_ON) && limitReset <= (await $.clock.now())
+  if (!text.startsWith(HOST_GOES_ON)) return false
+  const past = await read($, pastLimitAtom)
+  return past !== null && past.session === (await $.session.id()) && past.resetsAt <= (await $.clock.now())
+}
+
+/** Keeps the limit that stopped this conversation's run; null once the conversation goes on by the run or by its owner, who typed or pressed. */
+async function passLimit($: any, past: CockpitPastLimit | null): Promise<void> {
+  if (!same(await read($, pastLimitAtom), past)) await update($, pastLimitAtom, () => past)
 }
 
 /** The owner typed in the session of a run that waits for a limit: from then on the stop is theirs, and its record says so, whatever becomes of this process. The conversation they talk in is not cleared at the reset. */
@@ -4721,6 +4731,7 @@ async function submit($: any, text: string, own: OwnLanding | null = null): Prom
   // A plugin's own prompt may pass its own hook by.
   await heardPrompt($, text).catch(() => undefined)
   await closeWhole($)
+  await passLimit($, null).catch(() => undefined)
   const sent = await $.prompt.submit({ text, asUser: true }).catch(() => null)
   return sent !== null && sent?.drop === undefined
 }
@@ -10027,7 +10038,6 @@ export const register: Register = on => {
     mergeHeld = null
     runFiles = { of: '', files: new Set() }
     letGo($)
-    limitReset = null
     wish = endHeard = null
     isTurnLive = isFoundLive = isRunsTurn = hasOwnerTyped = false
     doing = { status: 'idle' }
@@ -10411,7 +10421,7 @@ export const register: Register = on => {
       hasOwnerTyped = !(isRunOn && /^go on\b/i.test(e.text.trim()))
       later($, () => keepKnown($))
       if (hasOwnerTyped) {
-        limitReset = null
+        await passLimit($, null).catch(() => undefined)
         later($, () => leaveWait($))
       }
       if (hasOwnerTyped && isRunOn) beside.push(OWNER_WRITES)

@@ -19,7 +19,7 @@ import {
   OTHER_REPORT, CLOSED_OTHER, OVER, OVERS, changes, CI_WATCH, starts, reports, edits, DONE_TOO, PIECE_TEXT, sizesOf, onPiece, buildsPhase, tooBig,
   uncommitted, writesWhole, MEND, NAMES_FILE, cutTurn, cutRun, STARTS_INSIDE, NOT_KNOWN, commits, attended, notes, without, asks, closes, told, UNPLACED,
   set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, runsOf, setPicked, setSizes, KEEPS_FETCH, DAY, eachSecond, optionsSet, NO_STEP, NEXT_START, cardText, pressKey, runsBy, shownOf,
-  startsWriting, writes,
+  startsWriting, writes, presses,
 } from './register.fixture'
 
 
@@ -1231,6 +1231,27 @@ for (const [name, act] of [
     await passes(w, 3 * MINUTE)
     expect([w.clears, prompts(w).length]).toEqual([1, 1])
     await ownerTypes($, 'what now?')
+    expect(await engineContinues($)).toEqual({ text: RESET_TEXT })
+  })
+}
+
+for (const [name, act] of [
+  ["the owner's /resume into another conversation", async ($, w) => {
+    w.sessionId = 'theirs'
+    await $.session.load({ id: 'theirs', messages: [] })
+  }],
+  ['a press of the owner that sends a prompt', async ($, w) => {
+    await presses($, w)
+    expect(w.prompts.length).toBe(2)
+  }],
+] as [string, ($: any, w: World) => Promise<unknown>][]) {
+  test(`limit: a run stopped by its owner while it waits, then ${name}: Claude Code's own continue goes in (F3.472)`, async ($, on) => {
+    const w = await started($, on)
+    fullAt(w, 'five_hour', 90_000)
+    await turn($, w, '', 'error', () => (builds(w), commits(w)))
+    await answered($, 'stop')
+    await act($, w)
+    await passes(w, 91_000)
     expect(await engineContinues($)).toEqual({ text: RESET_TEXT })
   })
 }

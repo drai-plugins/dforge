@@ -575,12 +575,35 @@ export const isLandingStep = line => isText(line) && STEP.test(line);
 const PLACE = /^\*\*(?:Branch|From|Worktree|Landing|Pull request):\*\*/;
 // A line of a plan's head that the template leaves empty until its owner answers.
 const EMPTY = /^(\*\*(?:Lands by|Approved|Panel):\*\* )-$/;
-/** Whether `now` is the plan's line `was` with the answer it lacked: a field that stood empty, or that of the step of the Approvals which ends there, `step` with all its rows. One that had an answer is changed, not filled in. */
-function fillsIn(was, now, step) {
+/** Whether `now` is the field `was` of a plan's head filled in: one that stood empty. One that had an answer is changed, not filled in. */
+function fillsIn(was, now) {
   const field = EMPTY.exec(was)?.[1];
-  if (field !== undefined) return now.startsWith(field) && !/^-?\s*$/.test(now.slice(field.length));
-  const { text, answer } = answerOf(now);
-  return step !== undefined && answer !== null && text.trimEnd() === was.trimEnd() && answerOf(answerOf(step).text).answer === null;
+  return field !== undefined && now.startsWith(field) && !/^-?\s*$/.test(now.slice(field.length));
+}
+
+/** Whether the steps `now` of a plan's Approvals are the steps `was`, but that some without an answer got theirs, however it is wrapped: the one they have in `live` too, where that is not null. */
+function areAnswered(was, now, live) {
+  return was.length === now.length && was.every((one, i) => {
+    if (one.n !== now[i].n) return false;
+    if (one.text === now[i].text) return true;
+    const { text, answer } = answerOf(now[i].text);
+    const isSame = other => other.n === one.n && answerOf(other.text).answer === answer;
+    return answer !== null && answerOf(one.text).answer === null && text.trimEnd() === one.text.trimEnd() && (live === null || live.some(isSame));
+  });
+}
+
+// The hunks of a diff without context, by the place of each in the text it leads to, counted from 0: the rows that went, and those that came.
+function hunksOf(diff) {
+  const rows = String(diff ?? '').split(/\r?\n/);
+  const from = rows.findIndex(row => row.startsWith('@@'));
+  const hunks = [];
+  for (const row of from === -1 ? [] : rows.slice(from)) {
+    if (row.startsWith('@@')) hunks.push({ at: Number(/\+(\d+)/.exec(row)?.[1]) - 1, gone: [], came: [] });
+    else if (row[0] === '-') hunks.at(-1).gone.push(row.slice(1));
+    else if (row[0] === '+') hunks.at(-1).came.push(row.slice(1));
+  }
+  // With nothing that came, the number is that of the row before.
+  return hunks.map(one => (one.came.length === 0 ? { ...one, at: one.at + 1 } : one));
 }
 
 /**
@@ -591,27 +614,30 @@ function fillsIn(was, now, step) {
  * one does not have is the owner's change.
  */
 export function addsPlaceOnly(diff, copy, live = null) {
-  const rows = String(diff ?? '').split(/\r?\n/);
-  const from = rows.findIndex(row => row.startsWith('@@'));
-  if (from === -1) return false;
-  const ends = new Map(approvalLines(copy).map(one => [one.end, one.text]));
-  const answers = live === null ? null : new Set(linesOf(live));
-  const hunks = [];
-  let at = 0;
-  for (const row of rows.slice(from)) {
-    if (row.startsWith('@@')) {
-      at = Number(/\+(\d+)/.exec(row)?.[1]) - 1;
-      hunks.push({ gone: [], came: [] });
-    } else if (row[0] === '-') hunks.at(-1).gone.push(row.slice(1));
-    else if (row[0] === '+') hunks.at(-1).came.push({ now: row.slice(1), at: at++ });
+  const hunks = hunksOf(diff);
+  // The text from before it, each hunk with its place there.
+  const now = copy.split(/\r?\n/);
+  const was = [];
+  let next = 0;
+  for (const one of hunks) {
+    was.push(...now.slice(next, one.at));
+    one.before = was.length;
+    was.push(...one.gone);
+    next = one.at + one.came.length;
   }
-  return hunks.some(({ gone, came }) => gone.length + came.length > 0) && hunks.every(({ gone, came }) => {
-    const rest = [...came];
+  was.push(...now.slice(next));
+  const [stepsWas, steps] = [approvalLines(was.join('\n')), approvalLines(copy)];
+  const isAnswered = areAnswered(stepsWas, steps, live === null ? null : approvalLines(live));
+  // The rows of a hunk that are of no step whose answer was judged.
+  const others = (rows, from, all, theirs) => rows.filter((row, i) => !(isAnswered && all[from + i] === row && theirs.some(one => one.at <= from + i && from + i <= one.end)));
+  const fields = live === null ? null : new Set(linesOf(live));
+  return hunks.some(({ gone, came }) => gone.length + came.length > 0) && hunks.every(({ at, before, gone, came }) => {
+    const rest = others(came, at, now, steps);
     // Each line that went came back filled in, and what came beside those says a place.
-    return gone.every(was => {
-      const found = rest.findIndex(({ now, at }) => fillsIn(was, now, ends.get(at)) && (answers === null || answers.has(now)));
+    return others(gone, before, was, stepsWas).every(line => {
+      const found = rest.findIndex(row => fillsIn(line, row) && (fields === null || fields.has(row)));
       return found !== -1 && rest.splice(found, 1).length === 1;
-    }) && rest.every(({ now }) => PLACE.test(now));
+    }) && rest.every(row => PLACE.test(row));
   });
 }
 

@@ -383,6 +383,15 @@ test('loaded anew: while it waits for a limit, the run goes on at the reset (B3.
   expect([record(w).state, w.clears, w.logs]).toEqual(['running', 2, []])
 })
 
+test("loaded anew: after the owner stopped a run that waited for a limit, Claude Code's own continue starts no turn there all the same (F3.472)", async ($, on) => {
+  const w = await waits($, on)
+  await answered($, 'stop')
+  await loadsAnew($, w)
+  await passes(w, 5 * MINUTE)
+  const text = 'Your claude.ai usage limit has reset. Continue the task you were working on when the limit was reached.'
+  expect((await $.prompt.submit({ text, origin: { kind: 'auto-continuation' } } as any)).drop).toContain('auto run')
+})
+
 test('loaded anew: between two turns, with a gate still running: the run waits for it as long as before (B3.118)', LONG, async ($, on) => {
   const w = await started($, on)
   await inTurn($, w)

@@ -1397,7 +1397,9 @@ test("a diff that fills in what a plan was committed without, its owner's answer
   const why = [`-${step}`, `+${step} — rejected: too much`];
   const dot = [`-${step}`, `+${step} — approved.`];
   const wrapped = [` ${step}`, '-   of last year', '+   of last year — approved'];
-  for (const hunks of [[lands], [head], [steps], [head, lands, steps], [why], [dot], [wrapped]]) assert.equal(read(hunks), true, hunks.join('\n'));
+  const longer = [`-${step}`, `+${step} — rejected: too much is`, '+   lost by it'];
+  const below = [` ${step}`, '+   — approved'];
+  for (const hunks of [[lands], [head], [steps], [head, lands, steps], [why], [dot], [wrapped], [longer], [below]]) assert.equal(read(hunks), true, hunks.join('\n'));
   for (const rows of [
     ['-**Lands by:** pull request', '+**Lands by:** merge'],
     ['-**Lands by:** merge', '+**Lands by:** -'],
@@ -1414,14 +1416,18 @@ test("a diff that fills in what a plan was committed without, its owner's answer
     [`+${step} — approved`],
     [`-- Out of scope: other formats`, '+- Out of scope: other formats — approved'],
     [` ${step}`, '-   of last year', '+   of this year — approved'],
+    [` ${step}`, '+   and all of this year'],
+    [`-${step}`],
     [` ${step} — rejected: not`, '-   of last year', '+   of last year — approved'],
   ]) assert.equal(read([head, rows]), false, rows.join('\n'));
   // The same rows in another section are no step's.
-  for (const rows of [[`-${step}`, `+${step} — approved`], wrapped]) assert.equal(read([rows], undefined, '## Asked'), false, rows.join('\n'));
+  for (const rows of [[`-${step}`, `+${step} — approved`], wrapped, below]) assert.equal(read([rows], undefined, '## Asked'), false, rows.join('\n'));
   // Held against the plan as it is built elsewhere: an answer that this one lacks was given since.
   assert.equal(read([head, lands, steps], text => `${text}\n**Pull request:** https://x/7`), true);
   assert.equal(read([head, lands, steps], text => text.replace('**Lands by:** merge', '**Lands by:** keep')), false);
   assert.equal(read([head, lands, steps], text => text.replace(`${step} — approved`, `${step} — rejected`)), false);
+  // A worktree's copy has the plan's folder under its own path, which is no other answer.
+  assert.equal(read([steps], text => text.replace('rm -rf old', 'rm -rf .claude/worktrees/x/old')), true);
 });
 
 test("a landing's end is the last line of its message, one of four, and nothing else counts", () => {

@@ -446,6 +446,9 @@ export type CockpitKnown = {
   isTakenUp: boolean
 }
 
+/** The usage limit that stopped the run of the conversation `session`, and when it resets. */
+export type CockpitPastLimit = { session: string; resetsAt: number }
+
 /** The same of the landing after a run, which has let go of that run by then: `landing` is null once it has ended. */
 export type CockpitCarried = {
   /** The session that carries it out. */
@@ -689,6 +692,7 @@ declare module 'claude-code' {
       awaited: { path: string; parts: CockpitAwaited[] } | null
       aside: Record<string, CockpitRun>
       known: Shaped<CockpitKnown | null>
+      pastLimit: CockpitPastLimit | null
       carried: Shaped<CockpitCarried | null>
       worktree: CockpitWorktree | null
       /** The other plans' landings, each a row of its own. */
