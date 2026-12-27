@@ -1,9 +1,9 @@
 # A review without the reviewers
 
-`dforge:judge-fable`, `dforge:judge-opus` and `dforge:judge-sonnet-high` are agents of
-the Claude Code plugin. When one is refused there, or its model is at its limit,
-`dforge:judge-opus` reads in its place at once, and for Opus an agent as in 1: no
-review waits for a limit or is left out.
+`dforge:judge-fable`, `dforge:judge-opus`, `dforge:judge-opus-xhigh` and
+`dforge:judge-sonnet-high` are agents of the Claude Code plugin. When one is refused
+there, or its model is at its limit, `dforge:judge-opus` reads in its place at once,
+and for Opus an agent as in 1: no review waits for a limit or is left out.
 
 Codex and other hosts load the skills, and Codex dforge's run hooks. The plan and the
 diff are reviewed there all the same:
@@ -25,5 +25,7 @@ diff are reviewed there all the same:
    you refute.
 
 Say who reviewed. The plan's `**Panel:**` line, or the report's Review part, names
-each seat that read, or the model in its place. In the second case it says
-`self-reviewed`: the owner then knows that no second reader has seen it.
+each seat that read, or the model in its place. In the second case the Panel line
+says `self-reviewed`, and the report keeps its line too:
+`**Reviewed:** nobody, self-reviewed: no agent could run`. The owner then knows that
+no second reader has seen it.

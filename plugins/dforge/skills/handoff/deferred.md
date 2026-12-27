@@ -43,9 +43,10 @@ used twice.
    anything. When some are left and all of them wait, write the note and stop: `Auto
    run stopped: phases 5 and 6 need item 1`.
 
-When the owner settles an item while its plan is still being built, add `- State:
-dropped — settled: <what they said>` to it, take the mark off its phase and build
-what was left. Until then only they end an item by hand.
+When the owner settles an item, or it was done after the report, add `- State: dropped
+— settled: <what was said or done>` to it; no other word there ends one.
+While its plan is still being built, also take the mark off its phase and build what
+was left. Until then only they end an item by hand.
 
 ## An approved step
 

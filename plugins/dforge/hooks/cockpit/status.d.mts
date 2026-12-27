@@ -12,7 +12,8 @@ export type Told = { icon: IconName; words: string; look: Look }
 
 /**
  * What Plans is given of a plan, and what only the line under the input knew:
- * `startsAfter`, the mode whose end a start of it waits for; `waits`, what holds
+ * `startsAfter`, the mode whose end a start of it waits for; `waitsFor`, the
+ * parts of its design without a report that it depends on; `waits`, what holds
  * the run's next step back and until when; `then`, the title of the plan that
  * follows; `worker`, the short id of a live session that works in this checkout
  * while a phase is marked as being built. `plan` is null only beside an `error`.
@@ -34,6 +35,8 @@ export type StatusFacts = {
   landing?: LandingView | null
   deferred?: DeferredCount | null
   startsAfter?: string | null
+  isStarting?: boolean
+  waitsFor?: readonly string[]
   waits?: { what: string; by: number } | null
   then?: string | null
   worker?: string | null
@@ -43,11 +46,15 @@ export type StatusFacts = {
 export type Status = {
   icon: IconName | '▸'
   words: string
+  /** The words where there is room for more: in the pane. */
+  long: string
   short: string
   tiny: string
   look: Look
   why: string | null
   say: string | null
+  /** What else the owner may say, under it. */
+  or: string | null
   did: string[]
   refused: string | null
   then: string | null
@@ -77,6 +84,8 @@ export function deferredWords(count: DeferredCount): string
 export type GlanceFacts = {
   shown?: (StatusFacts & { noteEnd?: NoteEnd }) | null
   fails?: 'reading' | 'broken' | null
+  /** A run whose plan file is gone (view.d.mts). */
+  lostRun?: { name: string; isOn: boolean } | null
   hand?: Hand | null
   waiting?: CockpitWaiting | null
   next?: NextStep | null
@@ -92,7 +101,8 @@ export type GlanceFacts = {
   hasReply?: boolean
   showLimits?: boolean
   context?: ContextReading | null
-  effective?: number
+  /** The handoff budget in this window, in tokens. */
+  budget?: number
   repo?: Pick<RepoReading, 'branch' | 'revision' | 'track'> | null
   hidden?: readonly string[]
   now?: number

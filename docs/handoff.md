@@ -13,14 +13,15 @@ ends with a note, `handoff.md` in the plan's folder, and the next one goes on fr
 
 - at a break that the plan's Sessions line names;
 - at the end of a phase, once the context is past the
-  [handoff budget](settings.md#the-handoff-budget), half of the window by default;
+  [handoff budget](settings.md#the-handoff-budget), half of the window until you set one;
 - inside a phase only when the context is far past the budget;
 - when you stop, or the work waits for something outside the session;
 - when a question to you stays open for 50 minutes, see
   [Long waits](cockpit.md#long-waits).
 
-It commits what is done first. A plan has at most one note, and none once its report is written. Git
-never sees a note, so it lies on this disk alone.
+It commits what is done first. A plan has at most one note, and the report takes its place. When the
+report is not clean and somebody still works on what it lacks, a note written after it is offered
+like any other. Git never sees a note, so it lies on this disk alone.
 
 While a question to you is open there is no line to go on with: a session asks or hands off, never
 both.
@@ -50,9 +51,13 @@ brings the old conversation back, and the note stays on disk.
 - **`Resume`** beside a note in Plans or on the card, or `e`.
 - **The list.** A new conversation with several notes and no run shows them all, the newest first,
   each with its own `Resume`. `l` opens and closes the list.
+- **Beside an [auto run](auto-run.md) that stopped** `Go on` is the way to its end with nobody at the prompt;
+  `Resume` builds one session with you.
 - **After a finish** there is no note. When the last answer's first next step is one that dforge can
-  start, such as `Plan … with dforge:planning.`, Plans shows it as `next step` with a `Resume` of its
-  own. A line such as `git …` is shown only to copy.
+  start, such as `Plan … with dforge:planning.` or `Continue …/plan.md: fix F3`, Plans shows it as
+  `next step` with a `Resume` of its own. A line such as `git …` is shown only to copy.
+  A step that only goes on with the plan whose note stands there gets no row beside it.
+- **A press that sends nothing** says why in red under the row, until your next press or the end of a turn.
 - **`/dforge:cockpit resume`** does the same with the cockpit closed. When there are several notes it
   opens the list.
 
@@ -68,7 +73,7 @@ checkout, a `dforge:` line says so, and the session asks you before it changes a
 
 *Claude Code's terminal, while no auto run is on.* Past the handoff budget Context and the card have a
 `Hand off` button. `h` and `/dforge:cockpit handoff` do the same, the command at any size of the
-context. One press:
+context, once something was said in the conversation. One press:
 
 1. The session writes its note. It commits what stands on its own when it builds a plan, stops what it
    left running or names it, and puts an open question into the note.
@@ -90,7 +95,7 @@ A line `dforge: not resumed:` or `dforge: not handed off:` says why. A press wai
 - while the input holds text you have not sent;
 - while an auto run is on in this checkout;
 - when the note has changed since it was drawn;
-- when its plan is closed or has a report;
+- when its plan is closed, or has a clean report or one written after the note;
 - when the note belongs to another folder or branch. For a folder the line to paste there comes with
   it.
 

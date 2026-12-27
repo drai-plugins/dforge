@@ -5,9 +5,11 @@ description: Use when a finished asset package has to go into a game project, or
 
 # Game asset vendoring
 
-The package is the border: what goes into a game comes out of a verified
-package. Never copy a loose download into the project; package it first
-(dforge:game-asset-production).
+The package is the border: a model that goes into a game comes out of a verified
+package. Never copy a loose one into the project; package it first
+(dforge:game-asset-production). A package holds one GLB and nothing else: a sound or
+a picture goes straight into the game's asset folder, its source and licence noted
+where the project keeps such notes, else in a text file beside it.
 
 Commands: [references/commands.md](references/commands.md).
 

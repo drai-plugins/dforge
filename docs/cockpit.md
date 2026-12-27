@@ -30,14 +30,16 @@ By default it opens at every session start, also when you closed it the last tim
 
 **The card** has two lines in a frame. The first has the plan, how far it is and how it stands, with
 the one button that fits that. The second has the context, the usage limits, the model and the
-branch. Its lower edge says why the plan stands still, or what the session waits for. In a very
+branch. Its lower edge says why the plan stands still, or what the session waits for, and where to
+read it whole. While you have words in the input its button opens nothing and says so: Claude Code
+would show only some rows of the cockpit over it. In a very
 narrow or low terminal the frame goes, and one line under the input says it instead. That line stands
 too while the cockpit is closed.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/card-terminal-dark.png">
-    <img src="images/card-terminal-light.png" width="700" alt="A small terminal with Claude Code: above the input stands the dforge card with the plan Export orders to CSV at 2 of 4, phase 3 Streaming writer, auto run 2 of 3 with a Stop button, 212k of 350k context, the limits, the model and the branch.">
+    <img src="images/card-terminal-light.png" width="700" alt="A small terminal with Claude Code: above the input stands the dforge card with the plan Export orders to CSV at 2 of 4, phase 3 Streaming writer, auto run 2 of 3 with a Stop button, 212k of 500k context, the limits, the model and the branch.">
   </picture>
   <br>
   <sub>The card during an auto run. Real program; sample project, made-up account and answers.</sub>
@@ -50,8 +52,9 @@ too while the cockpit is closed.
 | `/dforge:cockpit` | Opens or closes it. |
 | `/dforge:cockpit full` | Shows all of it over the whole window. |
 | `/dforge:cockpit settings` | Opens [the settings](settings.md), one file for all your sessions. |
-| `/dforge:cockpit run`, `stop` | Starts, takes up or ends an [auto run](auto-run.md). |
+| `/dforge:cockpit run [<plan>]`, `stop` | Starts, takes up or ends an [auto run](auto-run.md); of the plan on show where you name none. A plan you name, by its path or its folder's name, with or without the date, comes on show, and the same question is asked before it starts. |
 | `/dforge:cockpit resume`, `handoff` | Goes on [from a note](handoff.md#resume), or [writes one](handoff.md#hand-off) first. |
+| `/dforge:cockpit budget <tokens>` | Sets [the handoff budget](settings.md#the-handoff-budget), as in `300k`; `half` for half of the window. |
 | `/dforge:cockpit deferred` | Lists [what runs left to you](auto-run.md#what-a-run-leaves-to-you). |
 
 `/cockpit` is the same command in short, and the one to type while the agent is working: Claude Code
@@ -68,7 +71,7 @@ only.
 |---|---|
 | `s`, `r` | Settings, Refresh |
 | `[`, `]` | The plan before, the plan after; over the whole window `p` and `n` |
-| `b`, Escape | One step back |
+| `b`, Escape | One step back; over the whole window `b` closes a list, Escape the window |
 | `a`, `x`, `d` | Auto run or Go on, Stop, Dismiss |
 | `e`, `l` | Resume, the list of handoffs |
 | `h`, `f` | Hand off, the list of deferred items |
@@ -83,9 +86,9 @@ They work with their section folded too. On the card only the key of its own but
 |---|---|
 | Account | Your account's email and plan, the model and effort, Remote Control on or off, and the usage limits. Under the 5-hour limit stand the time left and whether it lasts at your pace; under the 7-day one only when it will not, or is nearly used up. |
 | Context | How much of the [handoff budget](settings.md#the-handoff-budget) is in use. The bar is the whole window, with the budget as `┃`. Past the budget it says at which phase to hand off, or that a handoff is due. It also says how much of what was sent came from the prompt cache. |
-| Shells | There while something runs beside the session: the commands in the background, and one in the foreground after ten seconds, each with its age, three of them by name. What only watches, such as a dev server you were told [runs on](#commands-left-running), has a dim row: nothing waits for it. |
+| Shells | There while something runs beside the session: the commands in the background, and one in the foreground after ten seconds, each with its age, three of them by name, one that an agent started as `agent: …`. What only watches, such as a dev server you were told [runs on](#commands-left-running), has a dim row: nothing waits for it. |
 | Agents | There once the conversation has called one: those that run now, each with its age, and one bar of all calls by the kind of agent. |
-| Plans | The plan in hand: its name; how it stands, with the reason and the buttons for that; its phases; its handoff note with `Resume`, or the next step; and once it is verified, how many of the asked items are done and how many checks pass. Below it stand the other plans that wait to land, what is deferred, and the designs that have no plan yet. |
+| Plans | The plan in hand: its name; how it stands, with the reason and the buttons for that; its phases; its handoff note with `Resume`, or the next step; the handoffs of other plans below them; and once it is verified, how many of the asked items are done and how many checks pass. Below it stand the other plans that wait to land, what is deferred, and the designs that have no plan yet or are done but for some asks. |
 | Repo | The branch and how far it stands from its upstream, the checkout's folder with `[ Copy ]` for its whole path, the changes, and when the last fetch was. In the main checkout also the [landed worktrees to remove](worktrees.md#removing-a-worktree) and the `dforge/` branches that have not landed. It is read in a trusted workspace only. |
 
 - **What the session waits for** shows with every section folded: Shells then names the command that
@@ -96,15 +99,19 @@ They work with their section folded too. On the card only the key of its own but
   the plugins are reloaded.
 - **A section that cannot be drawn** says so with the reason, and the others stay.
 
-**Which plan is shown.** With several open plans `[` and `]` step through them, those with a handoff
-note first. A closed plan is no longer shown. For a plan built on another branch or in a worktree
+**Which plan is shown.** The one this session works on: its auto run's, also once that has ended, the
+one it builds, or the one it is writing. Else the plan of the branch that is checked out, so in a
+worktree its own. You can turn to another at any time: with several open plans `[` and `]` step
+through them, those with a handoff note first. A closed plan is no longer shown. For a plan built on another branch or in a worktree
 Plans says where, and its phases show in the cockpit of that checkout. With no open plan the
-headline is `none`, and under it stands what you can go on with.
+headline is `none`, or `landing` or `waits to land` while a branch does, and under it stands what you
+can go on with.
 
 **Files it cannot read.** When a session writes a `plan.md`, a `design.md`, a `verify.md` or a
 `deferred.md`, it is told once which lines the cockpit does not read, each with its right form, and
-what in the file would keep the branch from landing. Nothing is refused. Plans shows such lines of a
-plan with `×`. Plans that stand in `docs/plans` are counted, not shown: `git mv` them to
+what in the file would keep the branch from landing. Nothing is refused. Plans shows with `×` what it
+does not read of a plan's asks, dates, phases and sessions, and while a phase stands there the branch
+does not land. Plans that stand in `docs/plans` are counted, not shown: `git mv` them to
 `docs/dforge/plans`.
 
 ## In the desktop app
@@ -138,6 +145,15 @@ is, however full it is.
 
 With `Open at start` on `Always` the pane opens when the app's window joins the session, with
 `With a plan` when there is one, and not again after you closed it.
+
+## Questions in a dialog
+
+What a message of dforge asks you opens in Claude Code's question dialog, under the message, with the
+recommended answer first: pick one, or type your own. It comes as a step of its own because Claude
+Code shows what stands before a dialog in the same reply only in short, so you would not see the
+findings that the question rests on. An auto run opens none, and neither does a conversation that
+used no dforge skill. `Ask in a dialog` under [Settings](settings.md#what-dforge-does-by-itself)
+turns it off.
 
 ## Long waits
 

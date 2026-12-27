@@ -18,7 +18,7 @@ two cockpits get in each other's way. Your settings come over by themselves at t
 |---|---|
 | Cards shown | Hides a section. Shells always stands, because nothing else would say what the session waits for. What you hide is not on the card above the input either, but for the plan. |
 | Usage limits | Shows or hides them in Account. |
-| Handoff budget | See [below](#the-handoff-budget). `-` and `+` change it. |
+| Handoff budget | See [below](#the-handoff-budget). `-` and `+` move it by 25k tokens; `/dforge:cockpit budget 310k` sets it to the token. |
 | Open at start | `Always` (the default), `With a plan` or `Never`. |
 | Icons | Picture icons; those of a Nerd Font, which you install yourself and choose as the font of your terminal; or plain shapes. |
 | Automatic | [What dforge does by itself](#what-dforge-does-by-itself). |
@@ -26,9 +26,17 @@ two cockpits get in each other's way. Your settings come over by themselves at t
 
 ## The handoff budget
 
-The budget is the share of the context window past which a session hands its work to a fresh one, at
-the end of its phase: half by default, 20% to 90% in steps of 5%. It stays one step under the point
-where Claude Code compacts the conversation.
+The budget is a number of tokens, 50k to 1M. Past it a session hands its work to a fresh one, at the
+end of its phase. Until you set one it is half of the context window, and `/dforge:cockpit budget half`
+goes back to that. A percentage that you set in an older dforge holds until you change it.
+
+It is what you set, wherever Claude Code compacts the conversation. **Where a compaction comes before
+the budget that you set, the session goes on through it and is not handed off,** not at the breaks of
+the plan's sessions either: so an auto run stays in one session. Settings says so under the budget.
+For fresh sessions instead, set a budget below that point, or turn auto-compact off. While you have
+set none, the plan's breaks hold there.
+
+In a window smaller than the budget a session is told at 90% of the window, before it is full.
 
 - **At the budget** a session that builds or verifies a plan is told to finish what is in hand, commit
   and [hand off](handoff.md). One on no plan is told to say that a handoff is due.
@@ -49,11 +57,13 @@ This is what happens when you turn one off:
 | Hand off by the budget and 10% | It is not told to stop inside a phase. |
 | Offer a handoff without a plan | A session on no plan hears nothing, and Context has no `Hand off`. |
 | Keep the cache warm | No [wake-up](cockpit.md#long-waits) while work runs in the background. |
+| Ask in a dialog | A question stands in the message's text alone, and you type the answer. |
 | Hand off when you are away | A question stands until you answer it. |
 | Carry on by itself | An auto run stops at a usage limit, an API error or a full context, and waits for `Go on`. One that waits already stops for good, and says so. |
 | Defer what only you can do | An auto run stops at the first step that only you can settle, and names it. |
 | Land as agreed in the plan | The branch is kept after a run. `Merge` and `Pull request` work as ever. |
 | Hold a command to 2 minutes | A command of the main agent runs in the foreground as long as it asks to. A reviewer's is held all the same. |
+| Keep AI lines out of commits | A commit or a pull request may name an AI or link a session. On, dforge asks Claude for no such line, and a command that would write one is sent back, an agent's too. |
 | Fetch from the remote | Off by default. Turned on it runs `git fetch --quiet` at once, and then whenever the last fetch is 15 minutes old, while Repo is shown and unfolded and no turn and no auto run is on. It never asks for a password. A failure shows in Repo with Git's own words. |
 
 The page names the first two by their size in tokens, such as `Hand off at 500k`. The rows under

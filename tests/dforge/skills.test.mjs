@@ -19,9 +19,16 @@ const GAME = {
   'game-development-studio': ['routes.md'],
 };
 const SKILLS = ['using-dforge', 'brainstorming', 'planning', 'ui', 'verifying', 'handoff', 'debugging', ...Object.keys(GAME)];
-const AGENTS = ['judge-opus', 'judge-fable', 'judge-sonnet-high'];
+const AGENTS = ['judge-opus', 'judge-opus-xhigh', 'judge-fable', 'judge-sonnet-high'];
 const LIMIT = 6000;
 // The reference files are short as well, in bytes: the two that hold the rules of the folder, the branch and the worktree get more.
+test('where no agent can run, the report has its Reviewed line all the same, in one form that lands nothing by itself (E3.11)', () => {
+  const read = name => fs.readFileSync(new URL(`../../plugins/dforge/skills/${name}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  const line = '`**Reviewed:** nobody, self-reviewed: no agent could run`';
+  assert.ok(read('planning/no-agents.md').includes(line));
+  assert.ok(read('verifying/report-template.md').includes('`**Reviewed:** nobody, <why>`'));
+});
+
 const REFERENCE_LIMITS = { 'handoff/away.md': 3000, 'handoff/auto-run.md': LIMIT, 'handoff/codex-run.md': 3500, 'handoff/deferred.md': LIMIT, 'handoff/note.md': 4000, 'handoff/reconcile.md': 3000, 'planning/background.md': 3000, 'planning/no-agents.md': 3000, 'planning/panel.md': 4000, 'planning/parts.md': 4000, 'planning/plan-template.md': LIMIT, 'planning/worktree.md': LIMIT, 'using-dforge/commands.md': 3000, 'using-dforge/contract.md': 3000, 'using-dforge/parallel.md': 3000, 'using-dforge/try-it.md': 3000, 'using-dforge/work-folder.md': LIMIT, 'verifying/landing.md': LIMIT, 'verifying/reviewer.md': 4000 };
 
 const read = (rel) => fs.readFileSync(path.join(PLUGIN, rel), 'utf8');
@@ -237,6 +244,14 @@ test('planning: what a plan puts off is an item in the form the cockpit reads', 
 // ---- Checks and gates ----
 
 // The program reaches a session by words alone, the mark in the plan, the clause in Verify, the lines in commands.md.
+test("a gate that runs behind the phases: the mark is no part of its name, nor makes it one that CI runs, and the page's line keeps the exit code", async () => {
+  const { parsePlan } = await import('../../plugins/dforge/hooks/cockpit/model.mjs');
+  const mark = /`(, behind phases 4-9, on CI)` \(or `(in its own checkout)`\)/.exec(read('skills/planning/plan-template.md'));
+  for (const tail of [mark[1], mark[1].replace('on CI', mark[2])]) assert.deepEqual(parsePlan(`# a\n\n## Gates\n\n- Guards: \`bash guards.sh\` — budget 420 s${tail}\n`).gates, [{ name: 'Guards', isCi: false, isBehind: true }], tail);
+  // A command whose last step writes the file would end well whatever the check said.
+  const line = /`(f=[^`]+)`/.exec(read('skills/using-dforge/behind.md'))[1];
+  assert.match(line, /<command> > \$f 2>&1; c=\$\?; .+; exit \$c$/);
+});
 test('a heavy gate waits its turn: the plan marks it, and commands.md has the lines and what the program says', async () => {
   const { parsePlan } = await import('../../plugins/dforge/hooks/cockpit/model.mjs');
   // The plan carries the way with the mark: a session that closes the last part of a design runs its Gates and reads no Verify.
@@ -265,7 +280,7 @@ test('no file of the cockpit comes near the megabyte that the host reads at most
 test('each judge knows the file of its instructions itself', () => {
   // The host fills the variable in when it loads an agent (tried on Claude Code 2.1.355), so a dispatch that names no file leaves nobody without an order.
   const named = name => [...read(`agents/${name}.md`).matchAll(/`\$\{CLAUDE_PLUGIN_ROOT\}\/([^`]+)`/g)].map(match => match[1]);
-  for (const name of ['judge-fable', 'judge-opus']) assert.deepEqual(named(name), ['skills/planning/panel.md', 'skills/verifying/reviewer.md'], name);
+  for (const name of ['judge-fable', 'judge-opus', 'judge-opus-xhigh']) assert.deepEqual(named(name), ['skills/planning/panel.md', 'skills/verifying/reviewer.md'], name);
   assert.deepEqual(named('judge-sonnet-high'), ['skills/verifying/reviewer.md']);
   for (const rel of AGENTS.flatMap(named)) assert.ok(fs.existsSync(path.join(PLUGIN, rel)), rel);
 });
@@ -273,8 +288,9 @@ test('each judge knows the file of its instructions itself', () => {
 // ---- Worktrees ----
 
 test('planning asks where to build in the words the cockpit hears, and links the steps', () => {
-  const skill = flatText('skills/planning/SKILL.md');
-  for (const part of ['header `Where`', "`Where should <the plan's path> be built?`", '`This checkout`', '`New worktree`', '[worktree.md](worktree.md)']) assert.ok(skill.includes(part), part);
+  assert.ok(flatText('skills/planning/SKILL.md').split('## 5. ')[1].includes('[start.md](start.md)'));
+  const start = flatText('skills/planning/start.md');
+  for (const part of ['Header `Where`', "`Where should <the plan's path> be built?`", '`This checkout`', '`New branch`', '`New worktree`', '[worktree.md](worktree.md)', 'Header `Landing`', '`How should its branch land after the report?`', '`keep`', '`merge`', '`pull request`']) assert.ok(start.includes(part), part);
 });
 
 // `diff` is another command in PowerShell: with `-r` it opened no file and said the same of equal folders as of others, and the worktree's files went over what was newer here.
@@ -300,7 +316,7 @@ test('the prompt that closes a worktree\'s plan is one that the cockpit reads, f
 test('Background is offered with the description that the cockpit gives', async () => {
   const { BACKGROUND_WHY } = await import('../../plugins/dforge/hooks/cockpit/run.mjs');
   assert.match(BACKGROUND_WHY, /with no more questions/);
-  assert.ok(flatText('skills/planning/SKILL.md').includes('`Background`'));
+  assert.ok(flatText('skills/planning/start.md').includes('`Background`'));
 });
 
 // A plan stops for the owner to try it.
@@ -319,12 +335,12 @@ test('Try it: the phase has the same heading and steps in the template as in its
 // ---- The auto run ----
 
 test('an approved plan asks once how to build it, in the words the cockpit hears', () => {
-  const skill = flatText('skills/planning/SKILL.md');
+  const skill = flatText('skills/planning/start.md');
   for (const part of ['header `Build`', '`Auto run`', '`This session`', '`New session`', "the plan's path"]) assert.ok(skill.includes(part), part);
 });
 
 test('a Build dialog that the cockpit sends back is asked again in its words, and the answer ends the turn on its note', () => {
-  assert.ok(flatText('skills/planning/SKILL.md').includes("`How should <the plan's path> be built?`"));
+  assert.ok(flatText('skills/planning/start.md').includes("`How should <the plan's path> be built?`"));
   assert.match(read('hooks/cockpit/run.mjs'), /Ask it again at once as below, with no word of it to the owner\./);
   const mod = read('hooks/cockpit/register.tsx');
   for (const pick of ['starts this auto run once your turn ends', 'starts the new session once your turn ends']) assert.match(mod.slice(mod.indexOf(pick)).split('\n')[0], /End the turn now, in one line/, pick);
@@ -572,7 +588,7 @@ test('an answer that starts the plan elsewhere is no second start here', async (
   assert.deepEqual(startPick(input, answered('New worktree')), { pick: 'auto', plan: 'docs/dforge/work/2026-05-02-0930-export/plan.md', isWorktree: true });
   assert.equal(startPick(input, answered('Not now')), null);
   assert.equal(missedPick(input, answered('Not now')), null);
-  assert.match(cannotBuild({ isClosed: false, stands: 'here', worktree: null, path: 'x', blocker: 'Export' }), /in a worktree, or finish or close that one first/);
+  assert.match(cannotBuild({ isClosed: false, stands: 'here', worktree: null, path: 'x', blocker: 'Export' }), /Switch to a branch for this one, build it in a worktree, or finish or close that one first/);
 });
 
 test('the design file, and its statuses where both skills read them', () => {
@@ -620,7 +636,7 @@ test('a Codex auto run: the start line that the skill gives is the one the hooks
 });
 
 test('the cockpit command names each word that it takes', () => {
-  assert.match(read('commands/cockpit.md'), /argument-hint: \[full \| settings \| run \[<plan>\] \| stop \| resume \| handoff \| deferred\]/);
+  assert.match(read('commands/cockpit.md'), /argument-hint: \[full \| settings \| run \[<plan>\] \| stop \| resume \| handoff \| budget <tokens> \| deferred\]/);
 });
 
 // ---- Notes, judges and what a session leaves ----
@@ -631,6 +647,16 @@ test("Verify's prompt for the next part names it", () => {
   assert.ok(flatText('skills/verifying/SKILL.md').includes(`Prompts take the skills' forms: \`${form}\``));
   const template = read('skills/verifying/report-template.md');
   assert.match(template, /the design's roadmap has it as part 2 · `Plan [^`]*\/design\.md part 2 with dforge:planning\.`/);
+});
+
+test('each step of a report starts by a line that the cockpit sends, and two for one plan say which step they are', async () => {
+  const { nextPrompt, promptForm } = await import('../../plugins/dforge/hooks/cockpit/model.mjs');
+  const template = read('skills/verifying/report-template.md');
+  assert.equal(promptForm(nextPrompt(template), 'D:/work/shop').kind, 'build', 'the recommended one is on the button');
+  const prompts = template.split('\n## Next\n')[1].split('\n').filter(line => /^\d\. /.test(line)).map(line => /`([^`]+)`$/.exec(line)[1]);
+  assert.deepEqual(prompts.map(text => promptForm({ text, isCode: true }, 'D:/work/shop')?.kind), ['build', 'build', 'plan']);
+  assert.equal(new Set(prompts).size, prompts.length);
+  assert.ok(flatText('skills/verifying/SKILL.md').includes('`Continue <plan.md>: <why>`'));
 });
 
 // ---- A handoff that comes in time ----
@@ -678,7 +704,7 @@ test('runs to the end: an item has the form the cockpit reads, with one of its k
   assert.equal(itemsPath('docs/dforge/plans/x.md'), 'docs/dforge/plans/x.deferred.md');
   assert.ok(text.includes('`<plan>.deferred.md`'));
   const struck = parseItems('## 1. a\n\n- Kind: approval\n- State: dropped — settled: the owner said yes\n');
-  assert.match(text, /`- State: dropped — settled: <what they said>`/);
+  assert.match(text, /`- State: dropped — settled: <what was said or done>`/);
   assert.equal(struck[0].dropped, 'settled: the owner said yes');
 });
 

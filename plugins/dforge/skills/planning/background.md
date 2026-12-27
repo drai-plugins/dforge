@@ -3,7 +3,9 @@
 On `Background` (§5) a background session builds the plan in its own worktree,
 as an auto run to the report; after the report it lands the branch as the plan's
 `**Lands by:**` line says. The cockpit starts it when the turn that made the
-worktree ends, and tells you what to say; this session starts nothing.
+worktree ends, and tells you what to say; this session starts nothing. Only that
+answer to `Where` starts one: an owner who typed "in the background" is asked it too,
+with `Background` first.
 
 In the dialog `Background` has the description that the cockpit's line under
 dforge:planning gives, word for word: any other is sent back.

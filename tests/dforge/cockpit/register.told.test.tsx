@@ -6,13 +6,14 @@ import {
   CLAIMS, D1, GREEN, HALF_BUILT, HOME, LANDS, LONG, MIDWAY, MINUTE, NOTE, NOTE_AT, NOW, NOTE_TEXT, ON, PLACES, PLAN_TEXT, READS, READY, REPORT, ROW, RUN, SETTLE, SHELL, START, TO_BUILD, TURN, UNMARKED, WHERE, WORKTREE, actsOf, answered, builds, cardText, changes, closedSession,
   closes, compacts, cutRun, cutTurn, described, edits, expectState, fullAt, headline, judges, landsHere, mainStep, makesWorktree, paneOf, passes, picks, picksWhere, pressKey, prompts, put, record, recordAt, runSession, runsFileOf, says, sessionStart, setOptions, setRuns, stands, started, startedThere, starts,
   stopsWith, turn, turnEnd, usesSkill, shellText, waitsFor, wakeUps, wakeWords, withChoices, withRun, world, claims, ownerWrites, owners, resumable, resumes, HOUR, always, IN_WORKTREE, buttonsOf, rowText, CLEAN,
+  PIECE_NOTE, PIECE_PLAN, PIECE_QUESTIONS, PIECE_ROW, STUDIO, runsBy,
 } from './register.fixture'
 
 test("prompts: each session of a run is told where the skills of this version are, by their whole path (B3.24)", async ($, on) => {
   const w = await started($, on)
   await turn($, w, READY, 'answer', () => builds(w))
   expect(w.prompts.length).toBe(2)
-  for (const { text } of w.prompts) expect(text.split('\n')[0]).toMatch(/ The skills' files are in `(?:[A-Za-z]:)?\/(?:[^\\`]*\/)?skills`: read no other version's\.$/)
+  for (const { text } of w.prompts) expect(text.split('\n')[0]).toMatch(/ The skills' files are in `(?:[A-Za-z]:)?\/(?:[^\\`]*\/)?skills`: read no other version's\. Read there at the start `using-dforge\/SKILL\.md`, `handoff\/SKILL\.md` and `handoff\/auto-run\.md`, and any other only once [^\n]*\.$/)
 })
 
 /** What went in beside a prompt of the owner's, for the model alone. */
@@ -26,7 +27,7 @@ test("compaction: a run's session hears again its rules, the approvals left, who
   const [read, first, approved, owners, ends] = w.said().at(-1)!.split('\n')
   expect(read).toBe(`dforge: this conversation was compacted. Before you go on, read again what it was on: the plan ${D1}.`)
   const rows = w.prompts[0]!.text.split('\n')
-  expect(first).toBe(rows[0]!.replace(/^.*?"In an auto run"\)\./, `This is an auto run of ${D1}, and nobody is at the prompt: ask nothing.`))
+  expect(first).toBe(rows[0]!.replace(/^.*?"In an auto run"\)\./, `This is an auto run of ${D1}, and nobody is at the prompt: ask nothing.`).replace(/ Read there at the start .*? for the step in hand\.$/, ''))
   expect([rows.includes(approved!), rows.includes(owners!)]).toEqual([true, true])
   expect([approved, owners, ends].map(row => row!.slice(0, 36))).toEqual(["Approved in the plan's Approvals and", 'These files have uncommitted changes', "Your last message ends with the note"])
   // A run that you stopped is none any more, and its session hears what every other does.
@@ -75,7 +76,7 @@ test('the owner writes in a run: its session is told to say that the run waits f
 test('the owner writes with no run on, or in one that they stopped: nothing goes in beside it (B3.74)', async ($, on) => {
   const w = await runSession($, on)
   expect(await beside($, 'how far are you?')).toEqual([])
-  await answered($, `run ${D1}`)
+  await runsBy($, w)
   await turn($, w, 'The cockpit starts it.')
   await answered($, 'stop')
   expect(await beside($, 'how far are you?')).toEqual([])
@@ -184,6 +185,32 @@ test('another session: one that is busy here is named while a phase is marked as
   await w.clock.advance(0)
   expect(claims(w)).toEqual(['s1'])
 })
+const BESIDE = 'Auto run not started: session bbbb2222 is at work in this checkout, and both would change its files. Start it again to run beside it.'
+const startsOver = async ($: any, w: World) => {
+  await picks($, w, 'Auto run')
+  await turn($, w, 'The cockpit starts it.')
+  await w.clock.advance(SETTLE)
+}
+test('another session: a start beside one at work here names it and starts nothing; the second press within ten minutes starts (A3.452)', async ($, on) => {
+  const w = await runSession($, on, { tokens: 100_000, agentsList: [{ ...BUSY, sessionId: 's1' }, BUSY] })
+  await startsOver($, w)
+  expect([w.clears, w.logs.at(-1), record(w) ?? null]).toEqual([0, BESIDE, null])
+  await w.clock.advance(11 * MINUTE)
+  await startsOver($, w)
+  expect([w.clears, w.logs.at(-1)]).toEqual([0, BESIDE])
+  await startsOver($, w)
+  expect([w.clears, record(w)?.state]).toEqual([1, 'running'])
+})
+for (const [who, agentsList] of [
+  ['one that rests', [{ ...BUSY, status: 'idle' }]],
+  ['one at work in another folder', [{ ...BUSY, cwd: '/elsewhere' }]],
+  ['a list that cannot be read', null],
+] as [string, unknown[] | null][])
+  test(`another session: ${who} holds no start back (A3.452)`, async ($, on) => {
+    const w = await runSession($, on, { tokens: 100_000, agentsList } as any)
+    await startsOver($, w)
+    expect([w.clears, record(w)?.state]).toEqual([1, 'running'])
+  })
 test('another session: one that stands at a dialog in its hidden window holds the phase too (D3.37)', async ($, on) => {
   const w = await closedSession($, on, { files: { [D1]: HALF_BUILT }, agentsList: [{ ...BUSY, status: 'waiting', waitingFor: 'permission prompt' }] })
   expect(await hears($, w, `Continue ${D1}`)).toEqual(ASKS_FIRST(AT_WORK))
@@ -258,6 +285,14 @@ test('another session: a handoff that its owner goes on with by its line is clai
   expect([w.clears, w.logs.filter(line => line.startsWith('not resumed'))]).toEqual([1, []])
 })
 
+test("another session: the line of a questions note claims that note, and not the plan's handoff beside it (A3.13)", async ($, on) => {
+  const w = await closedSession($, on, { files: { [PIECE_PLAN]: STUDIO(PLAN_TEXT), [PIECE_NOTE]: NOTE_TEXT, [PIECE_QUESTIONS]: `${NOTE_TEXT}\nAsked.\n` } })
+  await ownerWrites($, PIECE_ROW.replace(PIECE_NOTE, PIECE_QUESTIONS))
+  await w.clock.advance(0)
+  const claimed = Object.keys(w.files).filter(path => path.startsWith(`${CLAIMS}/note-`)).map(path => path.split('/').at(-1))
+  expect(claimed).toEqual([claimName(`/repo/${PIECE_QUESTIONS}`, `${NOTE_TEXT}\nAsked.\n`)])
+})
+
 const TOOK = 'session bbbb2222 took this handoff'
 for (const [what, agentsList, said] of [
   ['and is at work here, before it has marked a phase, is told of', [BUSY], ASKS_FIRST(`${TOOK} and works in this checkout`)],
@@ -294,13 +329,17 @@ test("another session: a run's record that cannot be read counts as a run that m
 })
 
 test("another session: a run's own sessions hear of no other, inside a phase and from their owner too", async ($, on) => {
-  const w = await cutRun($, on, { agentsList: [BUSY] })
+  const w = await cutRun($, on)
+  // The run looked once as it started; the other session came after that.
+  const looks = () => w.calls.filter(call => call.startsWith('process claude ')).length
+  expect(looks()).toBe(1)
+  w.agentsList = [BUSY]
   await cutTurn($, w, () => void put(w, D1, HALF_BUILT, w.clock.now() + 1))
   expect([w.clears, record(w).state]).toEqual([2, 'running'])
   expect(await hears($, w, `Continue ${D1}`)).toEqual([[], [WAITS_FOR_YOU]])
   // As the cockpit sends it, in a run and at a press.
   expect(await beside($, `Continue ${D1}`, 'plugin')).toEqual([])
-  expect([w.logs, w.said().filter(text => text.includes('another session')), w.procs.filter(one => one.argv[0] === 'claude')]).toEqual([[], [], []])
+  expect([w.logs, w.said().filter(text => text.includes('another session')), looks()]).toEqual([[], [], 1])
 })
 
 // ---- What another program's list holds ----
@@ -405,7 +444,7 @@ test('start: its first session says once how a run lands, which steps it may tak
 
 test('start: a run named in the first prompt of a session, with no turn before it, says the same (F3.32)', async ($, on) => {
   const w = await runSession($, on, TERMS)
-  await answered($, `run ${D1}`)
+  await runsBy($, w)
   await w.clock.advance(SETTLE)
   expect([prompts(w).length, w.terms]).toEqual([1, [STARTS]])
 })
@@ -413,7 +452,7 @@ test('start: a run named in the first prompt of a session, with no turn before i
 test('start: one that was stopped while the conversation was cleared says nothing of the kind (F3.32)', async ($, on) => {
   const w = await runSession($, on, TERMS)
   w.onClear = () => answered($, 'stop')
-  await answered($, `run ${D1}`)
+  await runsBy($, w)
   await w.clock.advance(SETTLE)
   expect([w.clears, record(w).state, prompts(w), w.terms]).toEqual([1, 'stopped', [], []])
 })

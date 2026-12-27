@@ -29,13 +29,13 @@
 ## Decisions for the owner
 
 1. How does the branch land after the report? — recommended: <answer>, because <reason>.
-   - `merge`: merged into the default branch on this machine, then deleted with `git branch -d`, which refuses when anything is unmerged; nothing is pushed. Not offered when a gate runs on CI
-   - `pull request`: pushed, and a pull request opened (without `gh` you get its link) that you merge; recommended when a gate runs on CI. Not offered without a remote
+   - `merge`: merged into the default branch on this machine, then deleted with `git branch -d`, which refuses what is unmerged; nothing is pushed. Not offered when a gate runs on CI
+   - `pull request`: pushed, with a pull request (without `gh` its link) that you merge; recommended when a gate runs on CI. Not offered without a remote
    - `keep`: nothing is merged or pushed
 2. <question, also one on a public name or a stored format: once out, nobody takes it back> — recommended: <answer>, because <reason>.
 3. Needed from you before the build, if anything is: <a key, a login, a device, an install>, for phase <n>; tried with `<a command that only reads>`
 
-<the first is asked of every plan in Git. After an auto run the cockpit lands the branch by it, with no further word, once every ask is done and every gate passed. The answer stands on `**Lands by:**` as that word alone, and `**Approved:**` begins with the date: `2026-05-02, as recommended`>
+<the first is asked of every plan in Git, by start.md. After an auto run the cockpit lands the branch by it, once every ask is done and every gate passed. The answer stands on `**Lands by:**` as that word alone, and `**Approved:**` begins with the date: `2026-05-02, as recommended`>
 
 ## Approvals
 
@@ -46,7 +46,7 @@
 
 ## Phases
 
-<the build ends a phase's heading with `(building from …)`, the head commit, when its work starts, and with `(done)` instead in the commit that finishes it. The KB are the size of the files, or the parts of them, that the phase reads and changes: 1 KB costs a session about 2k tokens. What a phase needs is `Needs: phases 1, 3` or `Needs: none`: when a run leaves a step out, only the phases that need it wait; one that says nothing needs all before it>
+<the build ends a phase's heading with `(building from …)`, the head commit, when its work starts, and with `(done)` in the commit that finishes it. The KB are what it reads and writes, not what a patch brings in: 1 KB costs a session about 2k tokens. What a phase needs is `Needs: phases 1, 3` or `Needs: none`: when a run leaves a step out, only those wait; without the word it needs all before it. A push's CI run, like a `behind` gate, is read by the first phase that finds it ended: only Verify waits>
 
 ### Phase 1: <name>
 Delivers: asked <n>, … · Needs: <phases, or none> · Changes: <files or areas> · about <n> KB to read
@@ -69,7 +69,7 @@ Delivers: asked <n> · Changes: what the owner's findings need, none when there 
 
 Session 1: phases 1-2 · Session 2: phase 3 · Session 3: Verify — each ends with a handoff note
 
-<the cockpit reads this line or a `| Session | Phases |` table, one session a row; any other form counts one session a phase. A plan has no `## Auto run` section>
+<the cockpit reads this line or a `| Session | Phases |` table, a session a row; any other form counts one a phase. A plan has no `## Auto run` section>
 
 ## Acceptance
 
@@ -80,10 +80,10 @@ Session 1: phases 1-2 · Session 2: phase 3 · Session 3: Verify — each ends w
 
 ## Gates
 
-<the report has a row for each by this name: without one the branch does not land. Each line names a gate before its colon; a note stands under its gate, with spaces before it. A gate is one command with all it needs, its build and its variables, and it ends by itself. With no CI: `- On CI: none`>
+<the report has a row for each by this name: without one the branch does not land. A gate's name ends at its colon; a note under it is indented. It is one command with its build and variables, and ends by itself. With no CI: `- On CI: none`. `, behind phases 4-9, on CI` (or `in its own checkout`) at a line's end: dforge:using-dforge's behind.md>
 
 - <name>: `<command>` — budget <seconds> s<, `heavy` (dforge:using-dforge's commands.md) when it fills the machine or measures time>
-- On CI: <what the push runs, which is not run here as well, and where its systems, versions or speed are not this machine's>
+- On CI: <what the push runs and nothing here does, and where its systems, versions or speed differ>
 - Known: <the failures known before the work, by name, or where the project's rules list them>
 
 ## UI

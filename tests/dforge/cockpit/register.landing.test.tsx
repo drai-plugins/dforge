@@ -7,16 +7,17 @@ import { PALETTES, paint } from './palette.mjs'
 import { BACKGROUND_WHY, NUDGE, PLANNING_LINE } from './run.mjs'
 import type { World, Given, Branch } from './register.fixture'
 import {
-  HOME, TIP, CLEAN, WHERE, BG_PLACES, makesWorktree, askText, inWorktree, recordAt, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, FINISHED_REPORT, BUILT, UNMARKED, OTHER, D1, REPORT, SECOND, detect, status, START, TURN, sessionStart, turnEnd, run,
+  itemRowsOf, HOME, TIP, CLEAN, WHERE, BG_PLACES, makesWorktree, askText, inWorktree, recordAt, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, FINISHED_REPORT, BUILT, UNMARKED, OTHER, D1, REPORT, SECOND, detect, status, START, TURN, sessionStart, turnEnd, run,
   PANE, WIDTHS, merged, words, rowText, headline, label, place, expectCard, opened, start, DAY, passes, spawns, ends, background, leaves, moved, past,
   noted, CSV, mainStep, working, opens, DONE, shell, ownerTypes, READY, record, prompts, SETTLE, runSession, says, turn, builds, picks, started, answered,
   asked, CI, changed, named, RUN, paneOf, WORKTREE, stands, WORK, PIECE, PIECE_PLAN, PIECE_NOTE, STUDIO, ON, HERE, put, buttonsOf, sends, next, changes,
   DEV, starts, stopsWith, heldTurn, reports, edits, uncommitted, commits, without, WT_MAIN, MAIN_COPY, placedAt, MERGE_CLAIM, THEIRS, cardText, claimOf,
   landing, pressKey, BUILT_OTHER, LANDS, HAS_LANDED, PR_OPEN, GAP_REPORT, RED_REPORT, CSV_PIECE, landingAt, landingRecord, putLanding, CLOSE_HERE,
   GO_THERE, READ_AGAIN, landsHere, hasKeptRow, APPROVALS, ASKED_FOR, TO_BUILD, writesPlan, rm, charge, usesOf, NOT_AGAIN, ITEMS, ITEM_FILE, LEFT_OUT,
-  HEADED, GREEN, BRING_UP, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, OLD_RUN, LANDING_VIEW, branchIs, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE,
+  HEADED, GREEN, BRING_UP, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, OLD_RUN, LANDING_VIEW, branchIs, clock, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE,
   TO_MEND, KEPT_SAID, MERGED_SAID, PHONE, reportsThere, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS, IN_TREE, gitKeeps, KEPT_IMPORT, listRows,
   defers, pickItem, PLAN_THEM, STAND_IN, NOT_ALONE, IN_TREE_PROMPT, setOptions, setRuns, setPicked, DEAD, world, LANDINGS, LAND, BUILT_IN, NO_STEP, compacts, runsFileOf, SHELL,
+  GATE, taskEnds, wokenTurn, runsBy, linked,
 } from './register.fixture'
 
 
@@ -42,7 +43,7 @@ test('landing: with an ask that is not done the branch is kept and can be landed
   expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
   put(w, REPORT, RED_REPORT, NOW + 5)
   await w.clock.advance(READ_AGAIN)
-  expect(await cardText(pane, 'plans')).toContain(`🔔 branch kept Continue ${D1}: the gate "Lint" failed`)
+  expect(await cardText(pane, 'plans')).toContain(`🔔 branch kept Say: Continue ${D1}: the gate "Lint" failed`)
   expect(await buttonsOf(pane)).toEqual([])
 })
 
@@ -50,14 +51,17 @@ test('landing: each press for a plan of the main checkout sends its Close, and a
   const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
   putLanding(w)
   await pressKey(pane, w, 'land-merge')
+  await turn($, w, 'Nothing has landed yet.')
   await pressKey(pane, w, 'land-pr')
   expect(prompts(w)).toEqual([CLOSE_HERE('merge'), CLOSE_HERE('pull request, before the push')])
   put(w, D1, PR_OPEN(LANDS('pull request')), NOW + 5)
+  await turn($, w, 'Nothing has landed yet.')
   await w.clock.advance(READ_AGAIN)
   expect(await rowText(pane, 'plans')).toContain('🔀 pull request open')
   expect(await buttonsOf(pane)).toEqual(['It is merged'])
   await pressKey(pane, w, 'land-merged')
   expect(prompts(w).at(-1)).toBe(CLOSE_HERE('pull request, merged'))
+  await turn($, w, 'Nothing has landed yet.')
   expect(w.clears).toBe(0)
   // Closed on the remote without a merge: with its line taken out the plan is where its report left it.
   put(w, D1, LANDS('pull request'), NOW + 6)
@@ -76,7 +80,7 @@ test('landing: a press is refused by a live run, a build in hand and another lan
   setPicked(w, { '/repo': D1 })
   put(w, SECOND, ON(HERE, BUILT_OTHER), NOW + 5)
   await pressKey(pane, w, 'land-merge')
-  expect(await cardText(pane, 'plans')).toContain('× Not landed: this checkout has a build in hand: "Other plan".')
+  expect(await cardText(pane, 'plans')).toContain('× Not landed: this checkout has a build in hand: "Other plan": finish or close it first.')
   delete w.files[`/repo/${SECOND}`]
   const theirs = THEIRS(w, 60_000)
   put(w, MERGE_CLAIM, claimText(theirs.session, theirs.at), theirs.at)
@@ -87,6 +91,209 @@ test('landing: a press is refused by a live run, a build in hand and another lan
   await pressKey(pane, w, 'land-merge')
   expect(await cardText(pane, 'plans')).toContain('is on. Stop it first.')
   expect([prompts(w), w.clears]).toEqual([[], 0])
+})
+
+test('landing: from a press on Merge to the end of its turn the row says that it lands, with Stop alone, and then that it is merged (G3.395)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  const goes = async () => {
+    await pressKey(pane, w, 'land-merge')
+    await says($, w, 'busy')
+    await mainStep($)
+    await w.clock.advance(READ_AGAIN)
+  }
+  await goes()
+  expect([/landing +(· )?merge into main/.test(await cardText(pane, 'plans')), await buttonsOf(pane)]).toEqual([true, ['Stop']])
+  // A turn that ends with nothing landed gives the two ways back.
+  await turnEnd($, { ...TURN, answer: 'Shall I commit src/a.ts first?' })
+  await says($, w, 'idle')
+  await w.clock.advance(READ_AGAIN)
+  expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
+  await goes()
+  expect([prompts(w).length, await buttonsOf(pane)]).toEqual([2, ['Stop']])
+  putLanded(w)
+  await turnEnd($, { ...TURN, answer: 'Landed: def5678' })
+  await says($, w, 'idle')
+  await w.clock.advance(2 * READ_AGAIN)
+  expect((await rowText(pane, 'plans')).join(' ')).toContain('✅ Export orders to CSV · merged into main')
+  expect(await buttonsOf(pane)).toEqual(['Dismiss'])
+})
+
+test('landing: Stop in the row of a pressed landing stops that landing, and the branch is kept (G3.395)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  await pressKey(pane, w, 'land-merge')
+  await says($, w, 'busy')
+  await mainStep($)
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, 'run-stop')
+  expect([w.logs.at(-1), claimOf(w), await buttonsOf(pane)]).toEqual([`${STOPPED} This session still finishes its turn.`, null, ['Merge', 'Pull request']])
+})
+
+/** What Plans says at each of the next seconds, the same thing once: its head, its landing's rows, its buttons. */
+async function saysMeanwhile(w: World, pane: any, seconds = 7): Promise<unknown[]> {
+  const said = new Map<string, unknown>()
+  for (let i = 0; i < seconds; i += 1) {
+    await w.clock.advance(1000)
+    const rows = (await cardText(pane, 'plans')).match(/[🔀⏳✅🔔] Export orders to CSV · .*?(?= \[|$)/u)?.[0].trim() ?? null
+    const one = [await headline(pane, 'plans'), rows, (await itemRowsOf(pane, 'plans-row-')).flat().flatMap(item => (Array.isArray(item) ? [] : [item.button]))]
+    said.set(JSON.stringify(one), one)
+  }
+  return [...said.values()]
+}
+/** The merge moves the plan's files aside. */
+const movesAside = (w: World) => {
+  for (const path of [D1, REPORT]) delete w.files[`/repo/${path}`]
+}
+const LANDING_ROW = '🔀 Export orders to CSV · landing: merge into main'
+const MERGED_ROW = '✅ Export orders to CSV · merged into main'
+const pressesMerge = async ($: any, w: World, pane: any) => {
+  await pressKey(pane, w, 'land-merge')
+  await says($, w, 'busy')
+  await mainStep($)
+}
+
+for (const hasFile of [true, false]) {
+  test(`landing: while a pressed landing has the plan's files aside, and once its Landed line is back, Plans says that it lands until the turn ends, ${hasFile ? 'with' : 'without'} a file of its landing (G3.455)`, async ($, on) => {
+    const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+    if (hasFile) putLanding(w)
+    await pressesMerge($, w, pane)
+    movesAside(w)
+    expect(await saysMeanwhile(w, pane)).toEqual([['landing', LANDING_ROW, ['Stop']]])
+    putLanded(w)
+    put(w, REPORT, FINISHED_REPORT, NOW + 2000)
+    expect(await saysMeanwhile(w, pane)).toEqual([['landing', LANDING_ROW, ['Stop']]])
+    await turnEnd($, { ...TURN, answer: 'Landed: def5678' })
+    // In the same moment, not at the next look.
+    expect([await headline(pane, 'plans'), (await cardText(pane, 'plans')).includes(MERGED_ROW)]).toEqual(['none', true])
+    await says($, w, 'idle')
+    expect(await saysMeanwhile(w, pane)).toEqual([['none', MERGED_ROW, ['Dismiss']]])
+  })
+}
+
+test('landing: Stop on the row of a landing whose plan is aside stops it, and the plan is back once its files are (G3.455)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  await pressesMerge($, w, pane)
+  movesAside(w)
+  await w.clock.advance(2000)
+  await pressKey(pane, w, `run-stop-${CSV_PIECE}`)
+  expect([w.logs.at(-1), claimOf(w), await saysMeanwhile(w, pane, 2)]).toEqual([`${STOPPED} This session still finishes its turn.`, null, [['none', null, []]]])
+  put(w, D1, LANDS('merge'), NOW + 3000)
+  put(w, REPORT, FINISHED_REPORT, NOW + 3000)
+  await w.clock.advance(READ_AGAIN)
+  expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
+})
+
+test('landing: Stop pressed once the plan has its Landed line is too late, and the row says that it is merged (G3.455)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  await pressesMerge($, w, pane)
+  movesAside(w)
+  await w.clock.advance(2000)
+  putLanded(w)
+  await w.clock.advance(1000)
+  await pressKey(pane, w, `run-stop-${CSV_PIECE}`)
+  expect([w.logs.at(-1)?.startsWith('Too late to stop the landing of "Export orders to CSV"'), await saysMeanwhile(w, pane)]).toEqual([true, [['none', MERGED_ROW, ['Dismiss']]]])
+  await turnEnd($, { ...TURN, answer: 'Landed: def5678' })
+  await says($, w, 'idle')
+  expect(await saysMeanwhile(w, pane)).toEqual([['none', MERGED_ROW, ['Dismiss']]])
+})
+
+test("landing: one that goes on in a second turn, the plan's files still aside, says so there too (G3.455)", async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  await pressesMerge($, w, pane)
+  movesAside(w)
+  await w.clock.advance(2000)
+  await turnEnd($, { ...TURN, answer: 'The merge is half done.' })
+  await says($, w, 'idle')
+  await ownerTypes($, 'go on')
+  await says($, w, 'busy')
+  await mainStep($)
+  expect(await saysMeanwhile(w, pane)).toEqual([['landing', LANDING_ROW, ['Stop']]])
+})
+
+test('landing: one that ends with nothing landed gives the plan back with its buttons, and no row of it stays (G3.455)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  await pressesMerge($, w, pane)
+  movesAside(w)
+  await w.clock.advance(3000)
+  put(w, D1, LANDS('merge'), NOW + 3000)
+  put(w, REPORT, FINISHED_REPORT, NOW + 3000)
+  await w.clock.advance(1000)
+  await turnEnd($, { ...TURN, answer: 'A conflict in src/a.ts: nothing has landed.' })
+  await says($, w, 'idle')
+  await w.clock.advance(READ_AGAIN)
+  expect([await buttonsOf(pane), (await cardText(pane, 'plans')).includes('landing')]).toEqual([['Merge', 'Pull request'], false])
+})
+
+test('landing: a Close typed with a path that holds no plan draws no row (G3.455)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, {})
+  await ownerTypes($, `Close /repo/${WORK}/2026-12-01-0900-nowhere/plan.md: merge.`)
+  await says($, w, 'busy')
+  await mainStep($)
+  expect(await saysMeanwhile(w, pane, 3)).toEqual([['none', null, []]])
+})
+
+test("landing: beside another open plan its card stands as it is, with the landing's row and Stop under it (G3.455)", async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  put(w, SECOND, OTHER('Other plan').replace(' (done)', ''), NOW - 5000)
+  setPicked(w, { '/repo': D1 })
+  await w.clock.advance(READ_AGAIN)
+  await pressesMerge($, w, pane)
+  movesAside(w)
+  await w.clock.advance(2000)
+  const text = await cardText(pane, 'plans')
+  expect([text.startsWith('Other plan'), text.includes(LANDING_ROW), /none|landing/.test((await headline(pane, 'plans')) ?? '')]).toEqual([true, true, false])
+  expect(await pane.find({ key: `run-stop-${CSV_PIECE}` })).not.toBe(undefined)
+})
+
+for (const loses of [false, true]) {
+  test(`landing by itself: from the report to the outcome Plans says that it lands, its files aside${loses ? ' and back without the Branch line' : ''}: never none, never verified (G3.455)`, async ($, on) => {
+    const w = await endsRun($, on)
+    await answered($, '')
+    const pane = await paneOf($)
+    await says($, w, 'busy')
+    await mainStep($)
+    await w.clock.advance(2 * READ_AGAIN)
+    if (loses) {
+      put(w, D1, LANDS('merge').replace(/\*\*Branch:\*\* .*\n/, ''), NOW + 1500)
+      for (const [head, , buttons] of (await saysMeanwhile(w, pane)) as [string, unknown, string[]][]) expect([head === 'none', buttons]).toEqual([false, ['Stop']])
+      expect(await cardText(pane, 'plans')).toMatch(/landing +(· )?merge into main/)
+    }
+    movesAside(w)
+    expect(await saysMeanwhile(w, pane)).toEqual([['landing', LANDING_ROW, ['Stop']]])
+    putLanded(w)
+    // Its Landed line is the outcome, told ahead of the turn's end.
+    await w.clock.advance(READ_AGAIN)
+    expect(await saysMeanwhile(w, pane)).toEqual([['none', MERGED_ROW, ['Dismiss']]])
+    await turnEnd($, { ...TURN, answer: 'Merged.\n\nLanded: def5678' })
+    await says($, w, 'idle')
+    await w.clock.advance(SETTLE)
+    expect(await saysMeanwhile(w, pane)).toEqual([['none', MERGED_ROW, ['Dismiss']]])
+  })
+}
+
+test('landing by itself: Stop on its row, the files aside, stops it (G3.455)', async ($, on) => {
+  const w = await endsRun($, on)
+  await answered($, '')
+  const pane = await paneOf($)
+  await says($, w, 'busy')
+  await mainStep($)
+  movesAside(w)
+  await w.clock.advance(2000)
+  await pressKey(pane, w, `run-stop-${CSV_PIECE}`)
+  expect([told(w), claimOf(w), await headline(pane, 'plans')]).toEqual([{ state: 'not landed', why: 'you stopped it' }, null, 'none'])
+})
+
+test('landing: a refusal for a build in hand names the way out of it in one row of title, and goes once that build does (G3.396)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  setPicked(w, { '/repo': D1 })
+  const long = 'Rework the importer so that large uploads stream to the queue in batches'
+  put(w, SECOND, ON(HERE, BUILT_OTHER).replace('# Other plan', `# ${long}`), NOW + 5)
+  await pressKey(pane, w, 'land-merge')
+  expect(await cardText(pane, 'plans')).toContain(`× Not landed: this checkout has a build in hand: "${long.slice(0, 43)}…": finish or close it first.`)
+  await w.clock.advance(20_000)
+  expect(await cardText(pane, 'plans')).toContain('× Not landed')
+  delete w.files[`/repo/${SECOND}`]
+  await w.clock.advance(20_000)
+  expect([(await cardText(pane, 'plans')).includes('Not landed'), prompts(w)]).toEqual([false, []])
 })
 
 test("landing: a plan of this checkout keeps its buttons while another branch is out, and the prompt names the plan's", async ($, on) => {
@@ -118,9 +325,28 @@ test("landing: a kept plan's row stands beside the next one's, on another branch
   await w.clock.advance(READ_AGAIN)
   await pressKey(pane, w, `land-pr-${CSV_PIECE}`)
   expect(prompts(w)).toEqual([`${CLOSE_HERE('pull request, before the push')}\n${GO_THERE(HERE)}`])
+  await turn($, w, 'Nothing has landed yet.')
   await pressKey(pane, w, `run-dismiss-${CSV_PIECE}`)
   expect(await hasKeptRow(pane)).toBe(false)
   expect(landingRecord(w).landing.isDismissed).toBe(true)
+})
+
+test("landing: the row of a plan that stands in a worktree of the owner's alone follows it there, and its press names it there (E3.457)", async ($, on) => {
+  const { w, pane } = await landsHere($, on, {})
+  placedAt(w, '/repo')
+  linked(w, WORKTREE)
+  for (const dir of ['', '/docs', '/docs/dforge', `/${FOLDER}`]) w.dirs.add(`${WORKTREE}${dir}`)
+  put(w, `${WORKTREE}/${D1}`, LANDS('pull request'))
+  put(w, `${WORKTREE}/${REPORT}`, FINISHED_REPORT)
+  putLanding(w, { at: WORKTREE, landsBy: 'pull request', landing: { state: 'not landed', why: 'one commit of main would go along', at: NOW } })
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, `land-pr-${CSV_PIECE}`)
+  expect(prompts(w)).toEqual([LAND('pull request, before the push')])
+  put(w, `${WORKTREE}/${D1}`, PR_OPEN(LANDS('pull request')), NOW + 5)
+  await turn($, w, 'The pull request is open.')
+  await w.clock.advance(READ_AGAIN)
+  expect(landingRecord(w).landing.state).toBe('pull request')
+  expect(await cardText(pane, 'plans')).toContain(`🔀 ${CSV} · pull request open`)
 })
 
 test("landing: a press on another plan's row says so in that row alone, and a press on any other meanwhile does nothing (G3.46)", async ($, on) => {
@@ -140,6 +366,9 @@ test("landing: a press on another plan's row says so in that row alone, and a pr
   await Promise.all(presses)
   await w.clock.advance(0)
   expect(closes(w)).toEqual([`Close /repo/${WORK}/import/plan.md: merge.`])
+  // The one that lands has Stop alone while it does.
+  expect([(await rowText(pane, 'plans')).join(' ').includes('Import · landing: merge into '), await buttonsOf(pane)]).toEqual([true, ['Merge', 'Pull request', 'Dismiss', 'Stop']])
+  await turn($, w, 'Nothing has landed yet.')
   expect((await buttonsOf(pane)).length).toBe(6)
 })
 
@@ -160,6 +389,20 @@ test('landing: "Press again" counts for the plan it was said of, not for the one
   expect(await cardText(pane, 'plans')).toContain('Press again to land all the same.')
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w)).toEqual([`Close /repo/${SECOND}: merge.`])
+})
+
+test('landing: a branch that its own line keeps can be merged or go out as a pull request from its row (E3.390)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, {})
+  putLanding(w, { piece: 'prices', path: `${WORK}/prices/plan.md`, title: 'Prices', landsBy: 'keep', landing: { state: 'left', at: w.clock.now() } })
+  await w.clock.advance(READ_AGAIN)
+  expect((await rowText(pane, 'plans')).join(' ')).toContain('Prices · finished, branch kept')
+  await pressKey(pane, w, 'land-pr-prices')
+  expect(prompts(w)).toEqual([`Close /repo/${WORK}/prices/plan.md: pull request, before the push.`])
+  await turn($, w, 'Nothing has landed yet.')
+  // The plan on show has them too.
+  put(w, `${WORK}/prices/plan.md`, LANDS('keep'))
+  await w.clock.advance(READ_AGAIN)
+  expect(await cardText(pane, 'plans')).toContain('finished, branch kept Land it')
 })
 
 test('landing: a landed row and one kept by its own line go after a day, with their files; one that says why it did not land stays', async ($, on) => {
@@ -234,10 +477,10 @@ test("landing: a worktree's kept plan says why in the main checkout, from its li
   put(w, `${WORKTREE}/${D1}`, lines(WT_MAIN()), NOW + 20)
   put(w, `${WORKTREE}/${REPORT}`, GAP_REPORT, NOW + 20)
   await w.clock.advance(2 * READ_AGAIN)
-  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔branchkeptContinue.claude/worktrees/export-csv/${D1}:ask2isnotdone🌳worktreeexport-csvLandit`)
+  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔branchkeptSay:Continue.claude/worktrees/export-csv/${D1}:ask2isnotdone🌳worktreeexport-csvLandit`)
   put(w, `${WORKTREE}/${REPORT}`, RED_REPORT, NOW + 21)
   await w.clock.advance(READ_AGAIN)
-  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔branchkeptContinue.claude/worktrees/export-csv/${D1}:thegate"Lint"failed🌳`)
+  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔branchkeptSay:Continue.claude/worktrees/export-csv/${D1}:thegate"Lint"failed🌳`)
   expect(await buttonsOf(pane)).toEqual([])
 })
 
@@ -606,6 +849,20 @@ test("approvals: in the owner's own session a use is counted, and nothing is ref
   expect([usesOf(w), w.ran.length]).toEqual([[1, 0, 0], 3])
 })
 
+test('approvals: a step that runs in the session that planned, before any build, is counted, so that the run after it is not offered it again', async ($, on) => {
+  const w = await runSession($, on, { shellAnswer: DONE, files: {} })
+  await writesPlan($, w, TO_BUILD.replace('approved', 'rejected'))
+  await edits($, w, D1, TO_BUILD, { tool: 'Bash', command: `sed -i s/rejected/approved/ ${D1}` })
+  expect((await rm($)).deny).toBe(undefined)
+  expect(usesOf(w)).toEqual([1, 0, 0])
+  await picks($, w, 'Auto run')
+  await turn($, w, 'The cockpit starts it.')
+  await says($, w, 'busy')
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]!.text).not.toContain('rm -rf data/exports/2024')
+  expect(w.prompts[0]!.text).toContain('mcp__pay__charge')
+})
+
 const NOT_SENT = 'dforge: no session of a run pushes, merges, releases or publishes'
 const denied = async ($: any, command: string, over: Record<string, unknown> = {}) => (await shell($, { command, timeout: undefined, ...over })).deny
 test('approvals: a run pushes, merges, releases and publishes nothing by habit, by whichever shell or agent, and with no count to be read; a trial goes (F3.01)', async ($, on) => {
@@ -917,7 +1174,9 @@ for (const [name, text, copy, why] of [
     expect([rows.includes('[Start]'), rows.includes('will not land by itself')]).toEqual([true, why !== null])
     if (why !== null) expect(rows).toContain(WONT(why))
     // A landing is promised only where the plan's line asks for one.
-    expect(rows.includes("the branch lands as the plan's line says")).toBe(why === null && /\*\*Lands by:\*\* (?:merge|pull request)/.test(text))
+    const way = /\*\*Lands by:\*\* (merge|pull request)/.exec(text)?.[1]
+    const asIt = rows.includes('after the report the branch is merged into main') ? 'merge' : rows.includes('a pull request to main is opened') ? 'pull request' : undefined
+    expect(asIt).toBe(why === null ? way : undefined)
     await pane.press({ key: 'run-start' })
     await w.clock.advance(SETTLE)
     expect([record(w)?.state, WONT_START(w)]).toEqual(['running', [why]])
@@ -980,18 +1239,20 @@ for (const [name, main, changes, why] of [
 ] as [string, Record<string, unknown>, string[], string | null][]) {
   test(`start: in a worktree whose main checkout ${name}: ${why === null ? 'nothing is said' : 'the question says so, and the transcript as the run starts'} (A3.210)`, async ($, on) => {
     const w = await standsThere($, on, main, changes)
-    const rows = (await askText(await asked($, w))).join(' ')
-    expect([rows.includes('[Start]'), rows.includes(why === null ? 'will not land by itself' : WONT(why))]).toEqual([true, why !== null])
-    expect(await answered($, `run ${WORKTREE}/${D1}`)).toContain('Auto run starting')
+    const pane = await asked($, w)
+    const rows = (await askText(pane)).join(' ')
+    expect([rows.includes('[Start]'), rows.includes('will not land by itself'), rows.includes(why === null ? 'its landing waits' : `▲ As things stand its landing waits: ${why}.`)]).toEqual([true, false, why !== null])
+    await runsBy($, w, `${WORKTREE}/${D1}`, pane)
     await w.clock.advance(2 * SETTLE)
-    expect([record(w)?.state ?? recordAt(w, WORKTREE)?.state, WONT_START(w)]).toEqual(['running', [why]])
+    const line = why === null ? 'this run lands by a merge and may take ' : `this run lands by a merge, and waits with that as long as ${why}. It may take `
+    expect([record(w)?.state ?? recordAt(w, WORKTREE)?.state, w.terms.filter(one => one.startsWith('this run ')).map(one => one.startsWith(line))]).toEqual(['running', [true]])
   })
   test(`start: a background session for a plan whose main checkout ${name}: ${why === null ? 'nothing more is said' : 'the words of its start say it'} (A3.210)`, async ($, on) => {
     const w = await standsThere($, on, main, changes)
     placedAt(w, '/repo', detect({ mainRoot: '/repo', branch: 'main', ...main }))
     const said = await answered($, `run ${D1}`)
     expect([w.bgCalls.length, said.includes('Background session 5f3a9c1e started')]).toEqual([1, true])
-    expect(said.split('stops it.')[1]).toBe(why === null ? '' : ` ${WONT_LOG(why)}`)
+    expect(said.split('stops it.')[1]).toBe(why === null ? '' : ` "${CSV}" will wait with its landing after its report, as things stand: ${why}.`)
   })
 }
 
@@ -1395,6 +1656,30 @@ test("landing by itself: its prompt has the whole path of the rules, for a sessi
   expect(w.prompts.at(-1)!.text).toContain(`the four last lines of §4 of \`${rules}\``)
 })
 
+/** A landing whose merge did not go, and whose plan got its line on its own branch: what its session hears. */
+async function falselyLands($: any, on: any) {
+  const w = await endsRun($, on)
+  w.branch.lacks = ['aaa1111']
+  await lands($, w, 'Landed: def5678', () => putLanded(w))
+  expect(w.prompts.at(-1)!.text).toMatch(/^Nothing has landed yet: main does not have commit aaa1111, though the Landed line of \/repo\/\S+ says so\./)
+  expect(told(w)).toEqual({ state: 'asked', by: 'merge', into: 'main' })
+  return w
+}
+
+test('landing by itself: a Landed line that Git speaks against is no landing: its session hears it once, and the branch is kept', async ($, on) => {
+  const w = await falselyLands($, on)
+  const sent = w.prompts.length
+  await lands($, w, 'Landed: def5678')
+  expect([w.prompts.length, told(w), claimOf(w)]).toEqual([sent, { ...TO_MEND('main does not have commit aaa1111, though its plan says that it has landed'), falseLine: '2026-12-22 def5678, from aaa1111' }, null])
+})
+
+test('landing by itself: once that session has merged, the plan has landed', async ($, on) => {
+  const w = await falselyLands($, on)
+  w.branch.lacks = []
+  await lands($, w, 'Landed: def5678')
+  expect([told(w), claimOf(w)]).toEqual([{ state: 'landed', by: 'merge', into: 'main' }, null])
+})
+
 test("landing by itself: a worktree whose folder went with the landing is landed all the same, by the main checkout's copy", async ($, on) => {
   const w = await reportsThere($, on)
   await lands($, w, 'Merged, and the worktree is gone.', () => {
@@ -1414,9 +1699,6 @@ test("landing by itself: a worktree whose folder is gone before anything landed 
 })
 
 for (const [name, act, why] of [
-  ['the main checkout stands on another branch', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax' })), 'the main checkout is on fix/tax, not main'],
-  ['the main checkout stands on another branch and no remote names the default one', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax', remote: null, defaultBranch: null })), 'the main checkout is on fix/tax, not main'],
-  ['the main checkout has uncommitted changes', (w: World) => (w.status = status({ modified: 1 }, 0)), 'the main checkout has 1 uncommitted change: modified-0'],
   ['the session cannot leave', (w: World) => (w.cdRefusal = 'the folder is not trusted'), '/cd was refused: the folder is not trusted'],
   ["the owner wrote into the main checkout's copy meanwhile", (w: World) => put(w, D1, w.files[`/repo/${D1}`]!.text.replace('## Phases', '7. Leave out the test orders.\n\n## Phases'), NOW + 600_000), 'your copy of the plan in the main checkout says more: "7. Leave out the test orders."'],
 ] as [string, (w: World) => void, string][]) {
@@ -1425,6 +1707,58 @@ for (const [name, act, why] of [
     expect([closes(w), told(w), w.sessionRoot]).toEqual([[], NOT_LANDED(why), WORKTREE])
   })
 }
+
+const WAITS_FOR_MAIN = (why: string) => `"${CSV}" waits to land: ${why}. It lands by itself once that is over, within a day.`
+for (const [name, act, why] of [
+  ['stands on another branch', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax' })), 'the main checkout is on fix/tax, not main'],
+  ['stands on another branch and no remote names the default one', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax', remote: null, defaultBranch: null })), 'the main checkout is on fix/tax, not main'],
+  ['has uncommitted changes', (w: World) => (w.status = status({ modified: 1 }, 0)), 'the main checkout has 1 uncommitted change: modified-0'],
+] as [string, (w: World) => void, string][]) {
+  test(`landing by itself: from a worktree whose main checkout ${name}: it waits, its owner is told once, and it lands when that is over (E3.362)`, async ($, on) => {
+    let clean = null as unknown
+    const w = await reportsThere($, on, one => {
+      clean = one.status
+      act(one)
+    })
+    expect([closes(w), told(w), w.sessionRoot]).toEqual([[], { state: 'waiting', why }, WORKTREE])
+    // Longer than it waits for what passes by itself.
+    await passes(w, 60 * 60_000)
+    expect([closes(w), told(w), w.notices.filter(one => one === WAITS_FOR_MAIN(why)).length]).toEqual([[], { state: 'waiting', why }, 1])
+    w.status = clean as any
+    placedAt(w, WORKTREE)
+    await w.clock.advance(60_000)
+    expect([closes(w).length, w.sessionRoot]).toEqual([1, '/repo'])
+  })
+}
+
+test('landing by itself: one that waits for the main checkout gives up after a day (E3.362)', async ($, on) => {
+  const why = 'the main checkout has 1 uncommitted change: modified-0'
+  // The day goes by at once: stepping through each of its seconds takes longer than a test has.
+  let later = 0
+  on('clock.now', {}, (() => ({ value: clock.now() + later })) as any)
+  const w = await reportsThere($, on, one => void (one.status = status({ modified: 1 }, 0)))
+  expect(told(w)).toEqual({ state: 'waiting', why })
+  later = DAY
+  await w.clock.advance(60_000)
+  expect([closes(w), told(w)]).toEqual([[], NOT_LANDED(`${why}, still after a day`)])
+})
+
+test('landing by itself: a main checkout that is busy holds up no plan that follows the run: the landing ends there, and that one starts (E3.362)', async ($, on) => {
+  const w = await reportsThere($, on, one => {
+    one.status = status({ modified: 1 }, 0)
+    setRuns(one, { [WORKTREE]: { ...recordAt(one, WORKTREE), then: SECOND } })
+  })
+  expect(told(w)).toEqual(NOT_LANDED('the main checkout has 1 uncommitted change: modified-0'))
+  expect(w.logs).toContain(`the landing has ended; the auto run of ${SECOND}, kept to follow it, starts.`)
+})
+
+test('landing by itself: a stop of the owner ends one that waits for the main checkout (E3.362)', async ($, on) => {
+  const w = await reportsThere($, on, one => void (one.status = status({ modified: 1 }, 0)))
+  await answered($, 'stop')
+  w.status = CLEAN
+  await w.clock.advance(5 * 60_000)
+  expect([closes(w), told(w).state]).toEqual([[], 'not landed'])
+})
 
 test("landing by itself: words of the owner's in the main checkout's copy keep each run's landing from beginning, for nobody has pressed again over them; their press then lands", async ($, on) => {
   const more = 'your copy of the plan in the main checkout says more: "7. Leave out the test orders."'
@@ -1489,6 +1823,7 @@ test('landing: one that broke off behind the Closed line that it writes first le
   expect(await buttonsOf(pane)).toEqual(expect.arrayContaining(['Merge', 'Pull request']))
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w).at(-1)).toBe(CLOSE_HERE('merge'))
+  await turn($, w, 'Nothing has landed yet.')
   // Its pull request, once it is open, waits for It is merged as any other.
   put(w, D1, CLOSED_FIRST(PR_OPEN(LANDS('pull request'))), NOW + 9000)
   await w.clock.advance(READ_AGAIN)
@@ -1629,6 +1964,7 @@ test('landing: a pressed Pull request that could not be opened: the card says wh
   putLanding(w, { landsBy: 'pull request' })
   await pressKey(pane, w, 'land-pr')
   put(w, D1, PR_OPEN(LANDS('pull request')).replace('/pull/7', `/pull/new/${HERE}`), NOW + 5)
+  await turn($, w, 'Nothing has landed yet.')
   await w.clock.advance(READ_AGAIN)
   expect([await rowText(pane, 'plans'), await buttonsOf(pane)]).toEqual([expect.arrayContaining(['🔀 branch pushed', '   open its pull request']), ['It is merged']])
   expect(told(w)).toEqual({ state: 'pull request', isUnopened: true })
@@ -1645,7 +1981,7 @@ test('landing by itself: why it did not land is the row\'s, and the plan has its
   const pane = await paneOf($)
   await w.clock.advance(READ_AGAIN)
   // The prompt that goes on holds the reason, which stands there once.
-  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔notlandedContinue${D1}:${why}Landit`.replace(/\s/g, ''))
+  expect((await cardText(pane, 'plans')).replace(/\s/g, '')).toContain(`🔔notlandedSay:Continue${D1}:${why}Landit`.replace(/\s/g, ''))
   expect(await headline(pane, 'plans')).toBe('not landed')
   expect(await buttonsOf(pane)).toEqual(expect.arrayContaining(['Merge', 'Pull request']))
 })
@@ -1723,6 +2059,53 @@ test('landing by itself: a command that Verify named as staying does not hold it
   await w.clock.advance(60_000)
   expect([closes(w), told(w), w.killed]).toEqual([[OWN_CLOSE()], LANDING_VIEW, []])
 })
+/** A run that reports while its gate, named as staying, runs on over code that the report does not cover yet. */
+async function reportsOverGate($: any, on: any, report = GREEN, refs: Partial<Branch> = LATER) {
+  const w = await started($, on, { files: { [D1]: LANDS('merge', UNMARKED) }, tokens: 100_000 })
+  const branch = branchIs(w, refs)
+  await says($, w, 'busy')
+  await mainStep($)
+  await starts($, w, GATE)
+  put(w, D1, LANDS('merge'), NOW + 1000)
+  put(w, REPORT, report, NOW + 1000)
+  await heldTurn($, w, [GATE], 'Verified.\n\nStays: b1 — I bring the report up to date from it', '')
+  await w.clock.advance(SETTLE)
+  return Object.assign(w, { branch })
+}
+const OVER_GATE = { state: 'waiting', why: `Run the gate still runs, and ${AFTER}` }
+test('landing by itself: a report that does not cover its branch waits for the command that its session named as staying (E3.353)', async ($, on) => {
+  const w = await reportsOverGate($, on)
+  await w.clock.advance(3 * 60_000)
+  expect([closes(w), told(w)]).toEqual([[], OVER_GATE])
+  await taskEnds($, 'b1')
+  await w.clock.advance(60_000)
+  await wokenTurn($, w, 'The gate passed; the report covers the merge.')
+  Object.assign(w.branch, { changed: [], unread: [] })
+  await w.clock.advance(60_000)
+  expect([closes(w), told(w)]).toEqual([[OWN_CLOSE()], LANDING_VIEW])
+})
+test('landing by itself: a report that still does not cover its branch once that command has ended keeps it (E3.353)', async ($, on) => {
+  const w = await reportsOverGate($, on)
+  await taskEnds($, 'b1')
+  await wokenTurn($, w, 'The gate passed.')
+  await w.clock.advance(3 * 60_000)
+  expect([closes(w), told(w)]).toEqual([[], TO_MEND(AFTER)])
+})
+for (const [name, second, sent, view] of [
+  ['passes', GREEN, [OWN_CLOSE()], LANDING_VIEW],
+  ['fails', HEADED(RED_REPORT), [], { state: 'open', why: 'the gate "Lint" failed' }],
+] as [string, string, string[], object][]) {
+  test(`landing by itself: a gate that is open in the report and stays running is waited for, and then ${name} (E3.353)`, async ($, on) => {
+    const running = GREEN.replace('| Lint | npm run lint | pass |', '| Lint | npm run lint | still running |')
+    const w = await reportsOverGate($, on, running, {})
+    expect([closes(w), told(w)?.state]).toEqual([[], 'waiting'])
+    await taskEnds($, 'b1')
+    put(w, REPORT, second, NOW + 2000)
+    await wokenTurn($, w, 'The gate has ended.')
+    await w.clock.advance(second === GREEN ? 60_000 : 3 * 60_000)
+    expect([closes(w), told(w)]).toEqual([sent, view])
+  })
+}
 for (const [name, reason, answer] of [
   ['says none of the four lines', 'answer', 'All done here.'],
   ["says Landed without the plan's line", 'answer', 'Landed: def5678'],
@@ -2060,9 +2443,10 @@ test("stop: the Stop beside another session's landing leaves this one's own alon
   put(w, SECOND, LANDS('merge').replace('# Export orders to CSV', '# Other plan'))
   put(w, `${FOLDER}/${piece}.verify.md`, GREEN.replace(D1, SECOND))
   putLanding(w, { piece, path: SECOND, title: 'Other plan', landing: { ...LANDING_VIEW, at: w.clock.now() } })
-  setPicked(w, { '/repo': SECOND })
   await answered($, '')
   const pane = await paneOf($)
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, 'plan-next')
   await w.clock.advance(READ_AGAIN)
   await pressKey(pane, w, 'run-stop')
   expect([w.logs.at(-1), landingRecord(w, piece).landing.state, told(w).state]).toEqual(['The landing of "Other plan" in another session is stopped: it takes no further step.', 'not landed', 'waiting'])
@@ -2633,7 +3017,8 @@ test('landing in hand: an auto run and a hand-off asked for while its gates run 
   await turnEnd($, { ...TURN, answer: 'Landed: def5678' })
   await says($, w, 'idle')
   await w.clock.advance(SETTLE)
-  expect([told(w).state, await answered($, `run ${SECOND}`)]).toEqual(['landed', `Auto run starting: ${SECOND}.`])
+  expect(told(w).state).toBe('landed')
+  await runsBy($, w, SECOND)
   await w.clock.advance(SETTLE)
   expect([record(w).plan, record(w).state, prompts(w).at(-1)]).toEqual([SECOND, 'running', expect.stringContaining(`Build ${SECOND}`)])
 })
@@ -2661,8 +3046,12 @@ test('landing in hand: in the minute after its turn failed, Resume and Plan them
 
 test('landing in hand: Start, pressed in a question that was drawn while the landing still waited, says there why nothing starts (F3.300)', async ($, on) => {
   const w = await endsRun($, on, { files: TWO_PLANS, act: w => claimsIt(w) })
-  expect(await answered($, 'run')).toBe('Cockpit opened.')
+  // The pane stands on the plan whose run is over: the next one is a step away.
+  await answered($, '')
   const pane = await paneOf($)
+  await w.clock.advance(1000)
+  await pressKey(pane, w, 'plan-next')
+  expect(await answered($, 'run')).toBe('Cockpit opened.')
   delete w.files[MERGE_CLAIM]
   await w.clock.advance(60_000)
   expect(closes(w)).toEqual([OWN_CLOSE()])
@@ -2674,7 +3063,7 @@ test('landing in hand: Start, pressed in a question that was drawn while the lan
 
 test('landing in hand: a start asked for while the landing only waits goes, and the landing ends with its words (F3.300)', async ($, on) => {
   const w = await endsRun($, on, { files: TWO_PLANS, act: w => claimsIt(w) })
-  expect(await answered($, `run ${SECOND}`)).toBe(`Auto run starting: ${SECOND}.`)
+  await runsBy($, w, SECOND)
   await w.clock.advance(SETTLE)
   delete w.files[MERGE_CLAIM]
   await turn($, w, 'Phase 1 goes on.')
@@ -2726,6 +3115,7 @@ test('deferred: the button opens the list: the main checkout, a worktree, the ol
     '[ ] 1 the store key · only yours',
     'Small fixes · on its kept branch',
     '[ ] 4 the last label · not done',
+    'Pick one to read it',
   ])
   expect((await buttonsOf(pane)).slice(-3)).toEqual(['Plan them', 'Close list', 'More'])
   // The picks stay from page to page.
@@ -2812,6 +3202,20 @@ test('deferred: git is asked of the branches only when they may have changed, an
   expect(await cardText(pane, 'plans')).toContain('5 deferred items in 3 plans')
   // Nor is it asked again and again: each branch the others may be held against, once.
   expect(listings().slice(before)).toEqual(['--no-merged=refs/heads/main', '--no-merged=refs/remotes/origin/main', '--no-merged=HEAD'])
+})
+
+test('deferred: an item that the session settles is off the count while its turn still goes on, at a plan that is over too (G3.440)', async ($, on) => {
+  const { w, pane } = await defers($, on, ROADMAP)
+  const counts = async () => (await listRows(pane)).at(-1)
+  await w.clock.advance(READ_AGAIN)
+  expect(await counts()).toBe('📌 2 deferred items in 1 plan')
+  await says($, w, 'busy')
+  await mainStep($)
+  const file = IN_PIECE(PIECE, 'deferred.md')
+  const text = w.files[`/repo/${file}`]!.text.replace(/^(## 1\.[^\n]*\n)/m, '$1\n- State: dropped — settled: "It is fine."\n')
+  await edits($, w, file, text, { tool: 'Write', file_path: `/repo/${file}`, content: text })
+  await w.clock.advance(READ_AGAIN)
+  expect(await counts()).toBe('📌 1 deferred item in 1 plan')
 })
 
 test('deferred: a repository with no branch of dforge\'s runs no process for the list', async ($, on) => {
@@ -2992,7 +3396,7 @@ test('deferred: the command opens the list, empty or not, and unfolds its card; 
   expect(await headline(pane, 'plans')).not.toBe('deferred')
   setOptions(w, { hidden: ['plans'] })
   await pressKey(pane, w, 'pane-settings')
-  expect((await $.command.run(run('nonsense')) as any).text).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | deferred]')
+  expect((await $.command.run(run('nonsense')) as any).text).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
 })
 
 test('deferred: with the Plans card hidden the command says where to show it', async ($, on) => {

@@ -55,7 +55,7 @@ test('each state with a card has its facts, and no facts are without a picture',
 
 const textOf = row => row.map(one => one.text).join('');
 const { facts: PAUSED } = CARDS.C2;
-const PAST = { context: { tokens: 560_000, window: 1_000_000 }, effective: 50 };
+const PAST = { context: { tokens: 560_000, window: 1_000_000 }, budget: 500_000 };
 const HAND = { words: 'hand off after phase 3', hasButton: true };
 const WRITES = { isWriting: true, hasButton: false };
 const STEP = { text: 'Continue docs/dforge/work/x/plan.md at phase 3', isAsking: false, canResume: true };
@@ -132,7 +132,7 @@ test('names as long as they come keep to the room too, and characters of two cel
   }
 });
 
-test('the way to the cards stands on the bottom edge wherever it fits beside the whole words, else it goes', () => {
+test('the way to the cards stands on the bottom edge wherever it fits beside the whole words, and where they are cut anyway, unless the button opens them (G3.423)', () => {
   const { facts } = CARDS.R5;
   const glance = glanceOf(facts);
   // The short form is heard in the middle of a turn, the long one where another command has that name.
@@ -141,8 +141,11 @@ test('the way to the cards stands on the bottom edge wherever it fits beside the
     for (let columns = 48; columns <= 200; columns += 1) {
       const bottom = textOf(stripRows(glance, { columns, maxRows: 4, command }).at(-1));
       const isWhole = bottom.includes(glance.below.words);
-      assert.equal(bottom.includes(` ${hint} `), cellWidth(`🔔 ${glance.below.words}${hint}`) + 9 <= columns, `${hint}@${columns}`);
-      assert.ok(isWhole || !bottom.includes(hint), `${hint}@${columns}`);
+      const isCut = cellWidth(`🔔 ${glance.below.words}`) > columns - 6;
+      assert.equal(bottom.includes(` ${hint} `), cellWidth(`🔔 ${glance.below.words}${hint}`) + 9 <= columns || (isCut && columns >= 56), `${hint}@${columns}`);
+      assert.ok(isWhole || isCut, `${hint}@${columns}`);
+      const opens = textOf(stripRows({ ...glance, press: 'Open' }, { columns, maxRows: 4, command }).at(-1));
+      assert.ok(opens.includes(glance.below.words) || !opens.includes(hint), `Open ${hint}@${columns}`);
     }
   }
 });
@@ -355,4 +358,10 @@ test('nothing reaches the card with its control characters (G3.89)', () => {
     { shown: null, notes: [{ name: bad('note'), step: bad('step') }] },
     { shown: null, ...PAST, hand: { ...HAND, lacks: bad('asks') } },
   ]) assert.doesNotMatch(stripRows(glanceOf({ ...facts, ...over }), { columns: 200, maxRows: 4 }).map(textOf).join(''), /[\u0000-\u001f‮]|\[31m/, JSON.stringify(over).slice(0, 80));
+});
+
+test('the card above the input names a run whose plan file is gone, with Stop while it goes on (F3.365)', () => {
+  const said = isOn => glanceOf({ ...PAUSED, shown: null, lostRun: { name: 'export-csv', isOn } });
+  assert.deepEqual([said(true).says.words, said(true).press], ['The auto run of "export-csv" goes on, and its plan file is gone.', 'Stop']);
+  assert.deepEqual([said(false).says.words, said(false).press], ['The auto run of "export-csv" has stopped, and its plan file is gone.', 'Open']);
 });

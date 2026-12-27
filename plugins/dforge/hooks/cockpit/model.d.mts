@@ -33,6 +33,8 @@ export type Plan = {
   /** What dforge made its branch from; null for a build on a branch of the owner's. */
   from: { branch: string; commit: string } | null
   landsBy: LandsBy | null
+  /** Whether the plan has the line at all: one of an older form has none. */
+  hasLandsBy?: true
   /** The link of its open pull request. */
   pullRequest: string | null
   /** Its Takes line's words: takesOf reads them (deferred.mjs). */
@@ -42,6 +44,8 @@ export type Plan = {
   gates: Gate[]
   /** The lines of its Gates that name none; left out when there is none. */
   gatesUnread?: string[]
+  /** The headings of its Phases that name one in a form nobody reads; left out when there is none. */
+  phasesUnread?: string[]
   /** The lines of its Acceptance marked UI, with the asks each answers; left out when there is none. */
   uiLines?: { name: string; asks: number[] }[]
   phases: Phase[] | null
@@ -50,8 +54,8 @@ export type Plan = {
   problems: string[]
 }
 export type LandsBy = 'merge' | 'pull request' | 'keep'
-/** `isCi`: the plan leaves it to CI. */
-export type Gate = { name: string; isCi: boolean }
+/** `isCi`: the plan leaves it to CI. `isBehind`: phases start it on their commit, and none waits for it. */
+export type Gate = { name: string; isCi: boolean; isBehind?: true }
 export type Current = number | 'built' | null
 export type Handoff = { n: number | null; date: string | null; next: string | null; step: string | null; done: number; notVerified: number; gaps: number }
 /** `n`: the ask a row answers, null for none; `isLine`: an acceptance line among the asks, `A3`, told by its label; `label`: its first cell, `2a` for a part of ask 2; `items`: those of deferred.md its evidence names. */
@@ -64,7 +68,7 @@ export type GoodReport = { rows: ReportRow[]; unread: string[]; gates: { pass: n
 export type Review = { read: string | null; open: string | null }
 export type Report = GoodReport | { error: string }
 export type ReportSummary = { done: number; notVerified: number; gap: number; total: number; gatesPass: number; gatesOnCi: number; gatesTotal: number; finished: boolean }
-export type PlanEntry = { path: string; mtimeMs: number; noteMtimeMs?: number; report?: object | null }
+export type PlanEntry = { path: string; mtimeMs: number; noteMtimeMs?: number; report?: object | null; isOwn?: true }
 
 export function isPlan(name: string, head: string, isOwn?: boolean): boolean
 export function fieldAt(rows: readonly string[], name: string): { at: number; value: string } | null
@@ -74,7 +78,10 @@ export function askNumbersOf(rows: readonly string[], top?: readonly string[]): 
 export function askWordsOf(text: string): string
 export function asksWithoutPart(rows: readonly string[], askNumbers: readonly number[]): number[]
 /** `isPlanned`: its Status line does not say that a plan is still to be made. `parts`: of its roadmap. */
-export function designOf(text: string): { name: string; isPlanned: boolean; parts: { left: string[]; all: number; next: string } | null }
+export function partOf(text: string): { design: string; ids: string[] } | null
+export function partsBefore(text: string, ids: readonly string[]): { label: string; folder: string | null }[]
+/** `open`: the asks that a design is done but for. */
+export function designOf(text: string): { name: string; isPlanned: boolean; parts: { left: string[]; all: number; next: string } | null; open?: string }
 /** A problem of a file, by line from 0. */
 export type Unread = { at: number; words: string }
 export function fieldsAt(rows: readonly string[]): Map<string, { at: number; value: string }>
@@ -90,7 +97,10 @@ export type Stuck = { phases: number[]; items: number[] }
 export function stuckOf(phases: Phase[] | null): Stuck | null
 export function stuckWords(stuck: Stuck): string
 export function withItems(plan: Plan, items: readonly Item[] | null): Plan
-export function needsIn(line: string): { said: string; phases: number[] | null } | null
+export function needsIn(line: string): { said: string; phases: number[] | null; others: string[] } | null
+export function isPlaceholder(value: string): boolean
+/** `at` is counted from 0. */
+export function phasesUnreadIn(rows: string[]): { at: number; line: string; isInPlan: boolean; words: string }[]
 export function numbersOf(text: string): number[]
 export function linesOf(text: string): string[]
 export function codeSpans(row: string): { from: number; to: number }[]
@@ -110,6 +120,7 @@ export function pieceName(path: string): string
 export type Listed = { folder: string; files: readonly { name: string; mtimeMs: number }[]; heads?: Record<string, string> }
 type At = { path: string; mtimeMs: number }
 export type Piece = { name: string; plan: At | null; note: At | null; report: At | null; isOld: boolean }
+export function unreadIn(listing: { files: readonly { name: string }[]; heads?: Record<string, string> }): number
 export function piecesIn(listings: readonly Listed[]): Piece[]
 export function sessionOf(sessions: Session[], current: Current): (Session & { of: number }) | null
 export function parseHandoff(text: string): Handoff | null
@@ -149,7 +160,9 @@ export function namesNote(text: string, path: string): boolean
 export function namedNote<T extends { path: string; mtimeMs: number }>(fresh: readonly T[], names: readonly NoteName[]): T | null
 /** A handoff note as the folders show it: `name` its plan's title, else its piece's name. */
 export type NoteEntry = { path: string; mtimeMs: number; name: string; plan: string | null; isQuestions: boolean }
-export function notesIn(listings: readonly Listed[], plans: Readonly<Record<string, { title: string; isOver: boolean }>>): NoteEntry[]
+export function isDesignOver(text: string): boolean
+export function isBehind(plan: { isOver: boolean; reportedAt?: number | null }, mtimeMs: number): boolean
+export function notesIn(listings: readonly Listed[], plans: Readonly<Record<string, { title: string; isOver: boolean; reportedAt?: number | null }>>): NoteEntry[]
 export function folderKey(path: string): string
 /** The path of `path` from the checkout at `root`; null outside it and in a worktree inside it. */
 export function insideOf(path: string, root: string): string | null

@@ -1,6 +1,6 @@
 ---
 description: Show the account, the context against the handoff budget, what runs, the plan in hand with its phases and handoff note, its verification and the repository, beside the chat or above the input, hand off or go on from a handoff note in a cleared conversation, start or stop an auto run of the plan, and list what runs left to you to plan it
-argument-hint: [full | settings | run [<plan>] | stop | resume | handoff | deferred]
+argument-hint: [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]
 disable-model-invocation: true
 ---
 

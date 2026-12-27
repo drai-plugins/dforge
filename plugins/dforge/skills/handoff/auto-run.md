@@ -1,13 +1,13 @@
 # In an auto run
 
-In Codex this is one session: read [codex-run.md](codex-run.md) too; "How a
-session ends" below is Claude Code's. On Claude Code the start line
+In Codex this is one session: read [codex-run.md](codex-run.md) too, not "How a
+session ends". In Claude Code's terminal the start line
 `Auto run <the plan's path> (dforge:handoff).` is answered with
-`/dforge:cockpit run <the plan's path>`, alone in backticks, for the owner to
-type, and nothing more; a plan's `**Run:**` line says nothing there.
+`/dforge:cockpit run <the plan's path>`, in backticks and nothing more, for the
+owner to type; a plan's `**Run:**` line says nothing there.
 
 An auto run is a chain of fresh sessions with nobody at the prompt. Your prompt says
-so; without it none of this applies.
+so; else none of this applies.
 
 ## How a session ends
 
@@ -15,12 +15,11 @@ Your last message ends with one of these two, alone on its line:
 
 - `Continue from <path to the note>: <the next step>.` after dforge:handoff. A fresh
   session is started for you.
-- `Auto run stopped: <reason>`: one sentence that says what the owner has to
-  do or settle, and nothing of how the run goes on: the cockpit shows that.
-  Never write "tell me approved", "say go on" or the like. No prompt comes
-  after it.
+- `Auto run stopped: <reason>`: one sentence, what the owner has to do or
+  settle, not how the run goes on: the cockpit shows that.
+  Never write "tell me approved" or the like. No prompt comes after it.
 
-Never both: the second ends the run, whatever stands under it.
+Never both: the second ends it.
 
 Write the note before either line and after the last commit: its `**Where:**` line
 ends in the head's sha7, never in other words, since the cockpit reads it to tell a
@@ -28,11 +27,14 @@ clean stop from a session that ended early; and leave no agent or shell running 
 what a `Stays:` line names. A second note that lacks something stops the run. A note
 never says that the work is an auto run: the prompt of each session says so. After
 the last phase hand off; a session that finds none left runs dforge:verifying. The
-session that writes the report ends the run by that alone: it needs neither a note
-nor one of these lines.
+session that writes the report ends the run by that alone, with neither a note nor
+one of these lines.
 
 A turn may also end with neither line while a long command or a phase's agent runs
 in the background: its end starts the next turn.
+
+Remove no scratch files: write into a new folder. `rm` by wildcard or
+variable waits two minutes, then is refused.
 
 ## What to defer
 
@@ -51,7 +53,7 @@ item, as [deferred.md](deferred.md) says, and the run goes on:
   is an item, `not done`, with what was tried;
 - a push, a merge or a release. Never push, merge or release in a run: after the
   report the cockpit lands the branch as the plan's `**Lands by:**` line says.
-  Merging a parallel phase's `dforge-phase/…` branch is part of the build, and so
+  Merging a parallel phase's `dforge-phase/…` branch is part of the build, as
   is the default branch, or a parent's branch, merged into a design's part before
   its Verify (dforge:planning's parts.md): a conflict there is a stop.
 
@@ -66,7 +68,7 @@ Stop only for:
   written; a `Try it` phase's stop is its first step, taken with the phase
   unmarked once the earlier phases are committed and the note written
   (dforge:using-dforge's try-it.md). Either way its stop line is `Auto run
-  stopped: ` and the `- Stop:` step's words as they are, word for word;
+  stopped: ` and the `- Stop:` step's words, word for word;
 - a place that is not clear, or not here: whatever dforge:using-dforge's
   work-folder.md or "Resume" says to ask or to stop for;
 - commits or uncommitted work that the note, the plan's Log and your prompt do

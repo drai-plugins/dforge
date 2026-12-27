@@ -48,7 +48,6 @@ export const COLORS: Record<string, string>
 export const FOLDER_COUNTED: number
 export function wrap(text: string, width: number): string[]
 export function shortPath(path: string, width: number): string
-export function windowLabel(tokens: number): string
 type HeaderInput = { version: string | null; index: number; count: number; isList: boolean }
 export function headerRow(input: HeaderInput, width: number): Run[]
 export function wholeHeaderRows(input: HeaderInput, width: number): Run[][]
@@ -68,18 +67,20 @@ export function dueWords(of: { plan: Pick<Plan, 'phases'> | null; isFar?: boolea
 export function handKey(of: { view: string; hidden: readonly string[]; collapsed: readonly string[]; isWriting: boolean; hasButton: boolean }): 'busy' | 'press' | null
 /** What Context says under its bar: `words` past the budget; or that the session writes its note, or what that lacks. */
 export type Hand = { words?: string | null; isWriting?: boolean; lacks?: string | null; hasButton: boolean }
-export function contextCard(input: { context: ContextReading | null; effective: number; hand?: Hand | null; spent?: TokenCounts | null }, width: number, ic?: IconsOfSet): Card
+export function contextCard(input: { context: ContextReading | null; line: number; hand?: Hand | null; spent?: TokenCounts | null }, width: number, ic?: IconsOfSet): Card
 export function shellsCard(input: CockpitShells & { kept: number; now: number; isCollapsed: boolean }, width: number, ic?: IconsOfSet): Card | null
 export function agentsCard(input: { totals: AgentTotals; now: number; kept?: number; isAlone?: boolean; isCollapsed?: boolean }, width: number, ic?: IconsOfSet): Card
 /** What stands in Plans beside the plan's own facts (status.d.mts). */
-export type PlansFacts = StatusFacts & { isNoteStale?: boolean; reportPath?: string | null; isCollapsed?: boolean; isWhole?: boolean; noteEnd?: NoteEnd; others?: number; next?: NextStep | null; landings?: readonly OtherLanding[]; designs?: readonly CockpitDesign[] }
+export type PlansFacts = StatusFacts & { isNoteStale?: boolean; reportPath?: string | null; isCollapsed?: boolean; isWhole?: boolean; noteEnd?: NoteEnd; others?: number; next?: NextStep | null; notResumed?: string | null; landings?: readonly OtherLanding[]; designs?: readonly CockpitDesign[]; lostRun?: LostRun | null }
+/** A run whose plan file is gone: its plan's name, and whether it goes on. */
+export type LostRun = { name: string; isOn: boolean }
 export function plansCard(input: PlansFacts, width: number, ic?: IconsOfSet): Card
 export function leftWords(plan: Plan): string
 export function askFocus(ask: CockpitAsk): string
 export function askRows(ask: CockpitAsk, width: number, ic?: IconsOfSet): Run[][]
-export function noPlansCard(input: { oldPlans: number; others?: number; next?: NextStep | null; landings?: readonly OtherLanding[]; deferred?: DeferredCount | null; designs?: readonly CockpitDesign[]; notPlanned?: string | null }, width: number, ic?: IconsOfSet): Card
+export function noPlansCard(input: { oldPlans: number; unread?: number; lostRun?: LostRun | null; others?: number; next?: NextStep | null; landings?: readonly OtherLanding[]; deferred?: DeferredCount | null; designs?: readonly CockpitDesign[]; notPlanned?: string | null; notResumed?: string | null }, width: number, ic?: IconsOfSet): Card
 export function handoffPages(n: number): number
-export function handoffsCard(input: { notes: readonly Pick<CockpitNote, 'path' | 'name' | 'step' | 'plan' | 'mtimeMs' | 'isQuestions'>[]; page: number; usedPlan: string | null; canResume: boolean; now: number }, width: number, ic?: IconsOfSet): Card
+export function handoffsCard(input: { notes: readonly Pick<CockpitNote, 'path' | 'name' | 'step' | 'plan' | 'mtimeMs' | 'isQuestions'>[]; page: number; usedPlan: string | null; canResume: boolean; now: number; notResumed?: string | null }, width: number, ic?: IconsOfSet): Card
 export const HANDOFFS_LIST: string
 export function escapeList(input: { collapsed: readonly string[]; isPicking: boolean; isDesigning: boolean; isHandoffs: boolean }): string | null
 export const DESIGNS_LIST: string
@@ -98,19 +99,19 @@ export type LandView = { kind: 'land' | 'pull request'; isUnopened?: boolean; re
 export type LandingView =
   | { state: 'landing' | 'asked' | 'moved' | 'landed'; by: LandsBy; into: string }
   | { state: 'waiting' | 'kept' | 'open'; why: string }
-  | { state: 'not landed'; why: string; isMendable?: true }
+  | { state: 'not landed'; why: string; isMendable?: true; falseLine?: string }
   /** `isUnopened`: the branch is pushed, and no request is open yet. */
   | { state: 'pull request'; isUnopened?: true }
   | { state: 'left' }
-/** Another plan's landing: `items`, how many of its own are deferred; a refusal of a press under it. */
-export type OtherLanding = { piece: string; title: string; landing: LandingView; items?: number; refusal?: string | null; isSending?: boolean }
+/** Another plan's landing: `items`, how many of its own are deferred; a refusal of a press under it; `canStop`: this session carries it out. */
+export type OtherLanding = { piece: string; title: string; landing: LandingView; items?: number; refusal?: string | null; isSending?: boolean; canStop?: boolean }
 /** The items deferred here, in how many plans, and `own` of them of the plan on show. */
 export type DeferredCount = { own?: number; items: number; plans: number }
 /** The open items of one plan, `isKept` when its branch has not landed. */
-export type DeferredGroup = { piece: string; title: string; isKept: boolean; items: readonly Pick<Item, 'n' | 'what' | 'kind'>[] }
+export type DeferredGroup = { piece: string; title: string; isKept: boolean; items: readonly (Pick<Item, 'n' | 'what' | 'kind'> & Partial<Pick<Item, 'why' | 'closing'>>)[] }
 export function deferredKey(of: { view: string; hidden: readonly string[]; collapsed: readonly string[]; isOpen: boolean; isList: boolean; items: number }): boolean
 export function deferredPages(groups: readonly DeferredGroup[]): number
-export function deferredCard(input: { groups: readonly DeferredGroup[]; page: number; picks: readonly string[]; said?: string | null }, width: number, ic?: IconsOfSet): Card
+export function deferredCard(input: { groups: readonly DeferredGroup[]; page: number; picks: readonly string[]; said?: string | null; isWhole?: boolean }, width: number, ic?: IconsOfSet): Card
 /** An ignored entry of a worktree: `bytes` null when its size could not be read, `isOver` when it holds more files than are counted. */
 export type SeenEntry = { name: string; bytes: number | null; isOver: boolean }
 /** A repository of its own, or another worktree, inside the one that goes. */
@@ -143,7 +144,7 @@ export type RemovalStep =
 export type Strays = { base: string; isHere: boolean; isFetched: boolean; branches: readonly { branch: string; hasWorktree: boolean }[] }
 /** The folder that Copy was pressed for, and why it is not on the clipboard, null when it is. */
 export type Copied = { path: string; refusal: string | null }
-export function repoCard(input: { repo: RepoReading | null; failed: boolean; state: RepoState; now?: number; worktree?: { piece: string; refusal?: string | null } | null; removals?: readonly { piece: string; branch: string; step: RemovalStep }[]; strays?: Strays | null; copied?: Copied | null; home?: string }, width: number, ic?: IconsOfSet): Card
+export function repoCard(input: { repo: RepoReading | null; failed: boolean; state: RepoState; isWhole?: boolean; now?: number; worktree?: { piece: string; refusal?: string | null } | null; removals?: readonly { piece: string; branch: string; step: RemovalStep }[]; strays?: Strays | null; copied?: Copied | null; home?: string }, width: number, ic?: IconsOfSet): Card
 export function sizeText(bytes: number): string
 export function staysWords(of: { base: string | null; hasRemote: boolean; isAsked: boolean }): string
 export function needsForce(seen: Pick<Seen, 'status' | 'inner'>): boolean
@@ -151,8 +152,9 @@ export function goesWith(seen: Seen, width: number, ic?: IconsOfSet): { rows: Ru
 export function escapeKeeps(of: { hidden: readonly string[]; collapsed: readonly string[]; removals: readonly { piece: string; step: { kind: string } }[] }): string | null
 export function changedSince(before: Seen, now: Seen): string | null
 export const RESUME_LINE: string
-export function resumeRows(): Run[]
-export function promptRows(prompt: string, canResume?: boolean): Run[]
+export const GO_ON_LINE: string
+export function resumeRows(isRun?: boolean): Run[]
+export function promptRows(prompt: string, canResume?: boolean, isRun?: boolean): Run[]
 export function stopRows(why: string, way: string): Run[]
 /** By what the buttons of a sentence to say go in the place of a note's path. */
 export const SAID: string

@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { awayText, leftoverText, wakeText } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
 import { checkWords } from '../../plugins/dforge/hooks/cockpit/check.mjs';
-import { ASKED_GAP, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksRows, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, phaseSizes, pieceOf, planIn, pressPrompt, promptWork, runLacks, secondWords, sizesFrom, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from '../../plugins/dforge/hooks/cockpit/handoff.mjs';
+import { ASKED_GAP, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksRows, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, phaseSizes, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesFrom, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from '../../plugins/dforge/hooks/cockpit/handoff.mjs';
 import { RUN_RULES, advance, decide, freshPrompt, goOn, newRun, rulesAgain, runFrom, stopRow, stopWords } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { handoffLines } from '../../plugins/dforge/hooks/cockpit/settings.mjs';
 import { decideStart, decideStop } from '../../plugins/dforge/hooks/codex/run.mjs';
@@ -16,23 +16,19 @@ const FOLDER = 'docs/dforge/work/2026-05-02-0930-export';
 const PLAN = `${FOLDER}/plan.md`;
 const NOTE = `${FOLDER}/handoff.md`;
 
-test('lines: they follow the setting and the window, and the second one gives way to compaction and a full context', () => {
-  const tokens = (budget, window, compact = null) => {
-    const { first, second } = handoffLines(budget, compact);
-    return [first, second].map(one => (one === null ? null : (one * window) / 100));
-  };
-  assert.deepEqual(tokens(35, 1_000_000), [350_000, 450_000]);
-  assert.deepEqual(tokens(35, 200_000), [70_000, 90_000]);
-  assert.deepEqual(handoffLines(50, null), { first: 50, second: 60 });
-  // Compaction before the second line, or at it: there is none.
-  assert.deepEqual(handoffLines(35, 45), { first: 35, second: null });
-  assert.deepEqual(handoffLines(35, 46), { first: 35, second: 45 });
-  // The budget held under the compaction point leaves no room for a second line.
-  assert.deepEqual(handoffLines(90, 80), { first: 75, second: null });
+test('lines: the budget its owner set, in tokens, and 10% of the window more; at 90% of the window at the latest (B3.37)', () => {
+  assert.deepEqual(handoffLines(350_000, 1_000_000), { first: 350_000, second: 450_000 });
+  assert.deepEqual(handoffLines(80_000, 200_000), { first: 80_000, second: 100_000 });
+  // Until one is set, and as an older dforge kept it, a share of the window.
+  assert.deepEqual(handoffLines(50, 1_000_000), { first: 500_000, second: 600_000 });
+  assert.deepEqual(handoffLines(50, 200_000), { first: 100_000, second: 120_000 });
+  assert.deepEqual(handoffLines(35, 1_000_000), { first: 350_000, second: 450_000 });
+  // Past the window nobody would ever be told, and a phase would run into a full context.
+  assert.deepEqual(handoffLines(350_000, 200_000), { first: 180_000, second: null });
   // 95% and over is the full context's own rule.
-  assert.deepEqual(handoffLines(80, null), { first: 80, second: 90 });
-  assert.deepEqual(handoffLines(85, null), { first: 85, second: null });
-  assert.deepEqual(handoffLines(90, null), { first: 90, second: null });
+  assert.deepEqual(handoffLines(840_000, 1_000_000), { first: 840_000, second: 940_000 });
+  assert.deepEqual(handoffLines(850_000, 1_000_000), { first: 850_000, second: null });
+  assert.deepEqual(handoffLines(1_000_000, 1_000_000), { first: 900_000, second: null });
 });
 
 // ---- The note's check ----
@@ -434,6 +430,7 @@ test('work: the pieces a call names, whole, in any spelling, and one named alone
   assert.deepEqual(workNamed(`sed -i s/a/b/ ${PLAN} && git add -A`), [FOLDER]);
   assert.deepEqual(workNamed(JSON.stringify(`D:\\\\work\\\\shop\\\\${FOLDER.replaceAll('/', '\\\\')}\\\\design.md`)), [FOLDER]);
   assert.deepEqual(workNamed('cat docs/dforge/plans/2026-05-01-a.md docs/dforge/plans/2026-05-01-b.handoff.md docs/dforge/plans/2026-05-01-c.verify.md'), ['a', 'b', 'c'].map(one => `docs/dforge/plans/2026-05-01-${one}.md`));
+  assert.deepEqual(workNamed('Continue from docs/dforge/plans/2026-05-02-export-questions.handoff.md'), ['docs/dforge/plans/2026-05-02-export.md'], 'a note of open questions, as away.md names it');
   assert.deepEqual(workNamed('ls docs/dforge/work/* docs/dforge/work/../x $D/plan.md'), []);
   assert.deepEqual(workNamed('cd x; sed -i s/a/b/ plan.md', FOLDER), [FOLDER]);
   for (const file of ['design.md', 'handoff.md', 'verify.md', 'deferred.md']) assert.deepEqual(workNamed(`cat > ${file}`, FOLDER), [FOLDER], file);
@@ -464,6 +461,15 @@ test('work: the piece a prompt starts on: a note, a plan or a design of this che
   assert.equal(promptWork('`Continue 2026-05-01-a.b`.', ROOT), 'docs/dforge/plans/2026-05-01-a.b.md');
   for (const text of ['Continue the plan', 'Continue 2026-05-01', 'Continue 2026-05-01-a and look at the tests', 'Look at 2026-05-01-a', 'Plan 2026-05-01-a']) assert.equal(promptWork(text, ROOT), null, text);
   assert.deepEqual([planIn(FOLDER), pieceOf(PLAN), planIn('docs/dforge/plans/a.md'), pieceOf('docs/dforge/plans/a.md')], [PLAN, FOLDER, 'docs/dforge/plans/a.md', 'docs/dforge/plans/a.md']);
+});
+
+test('work: the note a prompt goes on from is the one it names, that with questions too', () => {
+  const questions = NOTE.replace('handoff.md', 'questions.handoff.md');
+  for (const note of [NOTE, questions, 'docs/dforge/plans/2026-05-01-a.handoff.md', 'docs/dforge/plans/2026-05-01-a/handoff.md', `${FOLDER}/phase-2.handoff.md`]) {
+    for (const text of [`Continue from ${ROOT}/${note}: phase 3, write it.`, `Continue from ${note}.`, `\`Continue from ${note} as an auto run (dforge:handoff).\``]) assert.equal(promptNote(text, ROOT), note, text);
+  }
+  assert.equal(promptNote(`Continue from D:/my work/shop/${NOTE}: phase 3.`, 'D:/my work/shop'), NOTE, 'a space in the folder');
+  for (const text of [`Continue from D:/work/other/${NOTE}: x.`, `Continue ${PLAN}: read ${NOTE}`, `Continue from ${PLAN}: x, as ${NOTE} says`, `Look at ${NOTE}`, 'Continue from there.']) assert.equal(promptNote(text, ROOT), null, text);
 });
 
 test('work: the marks a change made', () => {

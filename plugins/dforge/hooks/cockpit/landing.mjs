@@ -26,7 +26,7 @@ export function landingFrom(kept) {
     const record = typeof kept === 'string' ? JSON.parse(kept) : kept;
     if (!(isText(record.root) && isText(record.piece) && isText(record.path) && Array.isArray(record.approvals) && record.approvals.every(isApproval))) return null;
     const read = { ...record };
-    for (const name of ['branch', 'worktree', 'asks']) if (read[name] !== undefined && !isText(read[name])) read[name] = null;
+    for (const name of ['branch', 'worktree', 'at', 'asks']) if (read[name] !== undefined && !isText(read[name])) read[name] = null;
     if (read.landing !== undefined && !isLanding(read.landing)) read.landing = null;
     if (!Array.isArray(read.theirs) || !read.theirs.every(isGroup)) delete read.theirs;
     return read;
@@ -73,7 +73,7 @@ function answerOf(text) {
 }
 
 // One line: the command, or the tool with the words its input must hold; how often; the most it may cost or delete, all that is said of it when no `at most` stands there; the answer.
-function approvalFrom({ at, n, text: whole }) {
+export function approvalFrom({ at, n, text: whole }) {
   const { text, answer } = answerOf(whole);
   const spans = codeSpans(text);
   const none = { at, n, command: null, tool: null, words: [], times: 1, limit: oneLine(text), answer };
@@ -222,8 +222,12 @@ export function approvalsLeft(record, text) {
 const SHELL = String.raw`(?<![\w.])(?:(?:ba|z)?sh|pwsh|powershell|cmd)(?:\.exe)?["']?(?: +(?:-[\w-]*|/{1,2}[\w:]+)(?: +\w+)?)+ +`;
 // An environment variable's value: what stands in quotes or in `$(…)`, with brackets in it two deep, holds its blanks, and nothing in it can be read in two ways, which would freeze on a long one.
 const VALUE = String.raw`(?:"(?:[^"\\]|\\[^])*"|'[^']*'|\\[^]|\$\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|(?!\$\()[^\s"'\\])*`;
+// A shell of Windows takes the text it is to run with no quotes too.
+const UNQUOTED = String.raw`(?<![\w.])(?:cmd(?:\.exe)?(?: +/{1,2}\w+)* +/{1,2}[ckCK]|(?:pwsh|powershell)(?:\.exe)?(?: +-\w+(?: +\w+)?)* +-[Cc](?:ommand)?) `;
+// The options of a word that starts another command: `-u bob` and `-n 5` with their own word, any other alone.
+const OPTIONS = String.raw`(?:\s+(?:-[un]\s+\w+|-[\w-]+))*`;
 // What may stand before a command that begins there: the text's start, a separator or a shell's own word, then words that only start another.
-const BEGINS = new RegExp(String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\s|${SHELL}["'])\s*(?:(?:timeout(?:\s+[-\d]\S*){1,4}|nohup|env|sudo|time|exec|command|if|elif|while|until|!|[A-Za-z_]\w*=${VALUE})\s+)*$`);
+const BEGINS = new RegExp(String.raw`(?:^|[;&|({\n]|\b(?:then|do|else)\s|${SHELL}["']|${UNQUOTED}|\beval\s+["']?)\s*(?:(?:timeout(?:\s+[-\d]\S*){1,4}|(?:env|sudo|time|nice|xargs)${OPTIONS}|nohup|exec|command|if|elif|while|until|!|[A-Za-z_]\w*=${VALUE})\s+)*$`);
 // How far back that is looked for. Where it is not found near by, a value as long as a picture's prompt may stand there: so many commands of a line are looked at again, further back.
 const NEAR = 200;
 const FAR = 2000;
@@ -272,11 +276,24 @@ const textsIn = value => (typeof value === 'object' && value !== null ? Object.v
 const fieldsIn = (value, name) => (typeof value === 'object' && value !== null ? Object.entries(value).flatMap(([key, one]) => [...(key === name ? [String(one)] : []), ...fieldsIn(one, name)]) : []);
 
 const FIELD = /^"?([\w.-]+)"?:\s*(.*)$/;
+// Whether a text has the words by themselves: `5 USD` stands neither in `125 USD` nor in `1.5 USD`, and `invoice 7` not in `invoice 71`.
+function hasWords(text, words) {
+  const isLetter = one => /[\p{L}\p{N}]/u.test(one ?? '');
+  const isDigit = one => /\d/.test(one ?? '');
+  // The next sign out from an end of the words goes on with them, or a digit behind the mark between two parts of a number does.
+  const goesOn = (end, next, beyond) => isLetter(end) && (isLetter(next) || (isDigit(end) && /[.,_]/.test(next ?? '') && isDigit(beyond)));
+  for (let at = text.indexOf(words); at >= 0; at = text.indexOf(words, at + 1)) {
+    const end = at + words.length;
+    if (!goesOn(words[0], text[at - 1], text[at - 2]) && !goesOn(words.at(-1), text[end], text[end + 1])) return true;
+  }
+  return false;
+}
+
 // Whether a tool's input holds a word of its line. One that names a field, `count: 1`, is an amount, and each field of that name has to hold it: 10 is another, and a text that says it is none.
 function isHeld(input, word) {
   const [, name, value] = FIELD.exec(word) ?? [];
   const fields = name === undefined ? [] : fieldsIn(input, name);
-  return fields.length > 0 ? fields.every(one => one === value) : textsIn(input).some(one => one.includes(word));
+  return fields.length > 0 ? fields.every(one => one === value) : textsIn(input).some(one => hasWords(one, word));
 }
 
 // Whether a call's tool is the one a line names: by its whole name, or by the short one that a server's tool ends in.
@@ -394,6 +411,8 @@ function askWhy(plan, report, items, isLanding) {
 
 // What the build itself says against a clean report: a phase that nobody built, or left out for no item that is on the list; an open item that an ask or a phase waits for, or that does not say.
 function buildWhy(plan, items) {
+  const [unread] = plan.phasesUnread ?? [];
+  if (unread !== undefined) return `a phase of the plan is not read: "${cutTo(unread, SAID)}"`;
   const isLeftOut = phase => phase.deferred !== undefined && phase.deferred.length > 0 && phase.deferred.every(n => items.some(one => one.n === n));
   const left = (plan.phases ?? []).filter(phase => !phase.done && !isLeftOut(phase)).map(phase => phase.n);
   if (left.length > 0) return `${phaseWords(left)} ${left.length === 1 ? 'is' : 'are'} not built`;
@@ -451,7 +470,7 @@ export function gateDoubt(plan, report, isLanding) {
  * says, `isOnCi` while a gate still runs there; 'closed' when it is clean and
  * nothing lands; 'kept' when an ask or a phase is not done, an item is open,
  * nobody else has read the change, a confirmed finding is left, or a gate has
- * no verdict or cannot be read; 'open' when a gate failed or is missing. `why`
+ * no verdict or cannot be read (`isDoubt` for these two); 'open' when a gate failed or is missing. `why`
  * says what kept it. Null for no report, or one that cannot be read: it ends
  * nothing.
  */
@@ -469,7 +488,7 @@ export function outcomeOf(plan, report, items) {
   const review = isLanding ? reviewWhy(report) : null;
   if (review !== null) return end('kept', review);
   const doubt = gateDoubt(plan, report, isLanding);
-  if (doubt !== null) return end('kept', doubt);
+  if (doubt !== null) return { ...end('kept', doubt), isDoubt: true };
   const onCi = report.gateRows.find(row => row.result === 'ci');
   if (onCi === undefined) return end(isLanding ? 'land' : 'closed');
   if (by === 'pull request') return end('land', null, true);
@@ -492,17 +511,19 @@ export function isOnOwners(plan, copy, on) {
   return built !== null && built !== defaultOf(plan, copy, on) && !isPlans(built);
 }
 
+const NO_FROM = 'its plan has no "**From:** <branch> at <commit>" line, so the branch to land on is not known';
 export const NO_REMOTE = 'there is no remote to push its branch to';
 
 /** Why a plan's branch does not land by itself for what it was made from, or will be; null for nothing. */
 export function baseWhy(plan, copy, on) {
+  if (plan.from === null && isPlans(plan.branch)) return NO_FROM;
   const wanted = defaultOf(plan, copy, on);
   if (copy !== null && !wanted && isPlans(plan.from?.branch)) return `its branch was made from ${withoutControls(plan.from.branch)}, the branch of another plan`;
   if (!wanted) return 'the default branch is not known here';
   if (plan.landsBy === 'pull request' && !copy.remote) return NO_REMOTE;
   if (plan.from !== null) return plan.from.branch === wanted ? null : `its branch was made from ${withoutControls(plan.from.branch)}, not from ${withoutControls(wanted)}`;
   if (isOnOwners(plan, copy, on)) return `it is built on ${withoutControls(plan.branch ?? on)}, a branch of yours`;
-  return plan.branch === null || plan.branch === wanted ? null : 'its plan has no "From" line';
+  return plan.branch === null || plan.branch === wanted ? null : NO_FROM;
 }
 
 /** What a pull request would take along of the default branch `into`, by its `commits` that the remote lacks, each its number and its subject; null for none. `commits` null: git could not say. */
@@ -607,9 +628,11 @@ export const isOpened = line => isText(line) && /https?:\/\/\S/i.test(line) && !
  * lie on the disk; null for nothing. `before` is what was told last: it stands
  * for a copy without a report that can be read, which may be an older one, and
  * what a landing left stands while the branch may land. `answered`: how it lands
- * by its owner's word, where that is kept.
+ * by its owner's word, where that is kept. A Landed line that Git spoke against,
+ * `falseLine`, stands for no landing until another one is written.
  */
 export function landingNow(plan, report, items, before = null, answered = plan.landsBy) {
+  if (plan.landed !== null && before?.falseLine === plan.landed) return before;
   if (plan.landed !== null) return { state: 'landed', by: plan.pullRequest === null ? 'merge' : 'pull request', into: plan.from?.branch ?? 'the default branch' };
   if (plan.closed !== null) return null;
   if (plan.pullRequest !== null) return { state: 'pull request', ...(isOpened(plan.pullRequest) ? {} : { isUnopened: true }) };
@@ -628,7 +651,7 @@ export function landingNow(plan, report, items, before = null, answered = plan.l
 export function landingOffer(plan, report, view, items) {
   if (view?.state === 'pull request') return 'pull request';
   if (plan.landed !== null || plan.closed !== null || isLandingOn(view)) return null;
-  if (view !== null) return view.state === 'kept' || view.state === 'not landed' ? 'land' : null;
+  if (view !== null) return ['kept', 'not landed', 'left'].includes(view.state) ? 'land' : null;
   return isToLand(plan) && outcomeOf(plan, report, items)?.kind === 'land' ? 'land' : null;
 }
 

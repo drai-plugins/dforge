@@ -4,9 +4,9 @@
 // with `name` is a button that goes by that key, not by its label. Pure: the
 // mod hands it readings.
 import { SETS, iconsOf, setOn } from './icons.mjs';
-import { cellWidth, kTokens, runsWidth } from './meter.mjs';
-import { HIDEABLE, MECHANISMS, OPEN_AT_START, SWITCHES, handoffLines, whenWords } from './settings.mjs';
-import { TITLES, button, dim, loud, run, spread, tone, windowLabel, wrap } from './view.mjs';
+import { cellWidth, kTokens, runsWidth, windowLabel } from './meter.mjs';
+import { BUDGET, HIDEABLE, MECHANISMS, OPEN_AT_START, SWITCHES, handoffLines, isShare, whenWords } from './settings.mjs';
+import { TITLES, button, dim, loud, run, spread, tone, wrap } from './view.mjs';
 
 const heading = text => run(text, loud('cyan'));
 /** A button in words and looks of its own; the ring and a press go by `name`. */
@@ -56,8 +56,8 @@ function settingRows({ options, figures, radios }, width, ic, isNarrow) {
     [heading('Cards shown')],
     ...Array.from({ length: Math.ceil(cards.length / perRow) }, (_, at) => cards.slice(at * perRow, (at + 1) * perRow).flatMap(one => [run('  '), one])),
     [],
-    ...row('Usage limits', [toggle('option-limits', options.limits, 'shown in Account')]),
-    ...row('Handoff budget', [named('budget-lower', 'lower'), run(` ${options.budget}% `, loud('yellow')), named('budget-raise', 'raise')]),
+    ...row('Usage limits', [toggle('option-limits', options.limits, `shown in Account${options.hidden.includes('account') ? ', which is hidden' : ''}`)]),
+    ...row('Handoff budget', [named('budget-lower', 'lower'), run(` ${budgetLabel(options.budget, figures)} `, loud('yellow')), named('budget-raise', 'raise')]),
     ...(figures === null ? [] : wrap(budgetWords(options.budget, figures), width - runsWidth([lead])).map(text => [dim(`${lead.text}${text}`)])),
     ...(isNarrow ? [[heading('Open at start')], ...choices.map(one => [lead, one])] : row('Open at start', choices.flatMap((one, at) => (at === 0 ? [one] : [run('  '), one])))),
     ...row('Icons', [run(`${SET_NAMES[options.icons]}  ${isNarrow ? '' : SAMPLE.map(ic).join(' ')}`)], named('settings-icons', 'Change')),
@@ -65,11 +65,20 @@ function settingRows({ options, figures, radios }, width, ic, isNarrow) {
   ];
 }
 
-// The budget in tokens of this session's window, and the compaction that it is held under.
+// What the owner set, as they set it; before the first reply nobody knows what a share of the window comes to.
+function budgetLabel(budget, figures) {
+  if (!isShare(budget)) return windowLabel(budget);
+  if (figures !== null) return windowLabel(handoffLines(budget, figures.window).first);
+  return budget === BUDGET.half ? 'half the window' : `${budget}% of the window`;
+}
+
+// Under it: what it is in this session's window, and whether the host compacts first.
 function budgetWords(budget, { window, compact }) {
-  const { first } = handoffLines(budget, compact);
-  const at = compact === null ? '' : `, ${first === budget ? '' : 'held under '}compaction at ${compact}%`;
-  return `${kTokens((first * window) / 100)} of ${windowLabel(window)}${at}`;
+  const { first } = handoffLines(budget, window);
+  const share = budget === BUDGET.half ? 'half' : `${budget}%`;
+  const held = isShare(budget) ? `${share} of ${windowLabel(window)}, until you set one` : first < budget ? `past this window of ${windowLabel(window)}: handed off at ${kTokens(first)} here` : `of ${windowLabel(window)}`;
+  if (compact === null) return held;
+  return `${held} · ${compact <= first ? `compaction comes first, at ${kTokens(compact)}: no handoff${isShare(budget) ? ' by size' : ''}` : `compaction at ${kTokens(compact)}`}`;
 }
 
 /** The settings. Each name stands before what it names, or, where one row has no room for that, over it. */
@@ -85,7 +94,7 @@ const said = (mark, look, text, width) => wrap(text, width - cellWidth(mark)).ma
 
 /** The question before a Reset. */
 export function resetRows(room) {
-  const words = wrap('Reset every option to the defaults? The handoff budget goes back to 50%.', room.width).map(row => [run(row)]);
+  const words = wrap('Reset every option to the defaults? The handoff budget goes back to half the window.', room.width).map(row => [run(row)]);
   const buttons = [own('reset-confirm', 'Reset options', [run('Reset options', loud('red'))]), run('  '), named('reset-keep', 'Keep them')];
   return [pageTitle(['dforge · settings'], room), [], ...words, spread([], buttons, room.width)];
 }
@@ -112,14 +121,21 @@ export function iconsRows({ picked, radios = RADIOS, isApp = false }, room) {
   return [pageTitle(['dforge · settings · icons'], room), [], [heading('Which icons do you want?')], [], ...each, ...(picked === 'nerd' ? warning : [])];
 }
 
-// The budget's two lines in this session's window, in percent before its first reply, and why there is no second one.
+// The budget's two lines, as shares or by the budget alone before the window is known, and why one of them is not reached here.
 function linesIn(budget, figures) {
-  const { first, second } = handoffLines(budget, figures?.compact ?? null);
-  const words = percent => (figures === null ? `${percent}%` : kTokens((percent * figures.window) / 100));
-  const isCompacted = typeof figures?.compact === 'number' && handoffLines(first, null).second !== null;
-  const noSecond = isCompacted ? `not here: compaction comes first, at ${figures.compact}%` : 'not here: the context is all but full by then';
-  return { first: words(first), second: second === null ? null : words(second), noSecond };
+  if (figures === null) {
+    const first = isShare(budget) ? `${budget}%` : windowLabel(budget);
+    const isFull = isShare(budget) && handoffLines(budget, BUDGET.most).second === null;
+    return { first, second: isFull ? null : isShare(budget) ? `${budget + 10}%` : `${first} and 10%`, noFirst: null, noSecond: NEARLY_FULL };
+  }
+  const { window, compact } = figures;
+  const { first, second } = handoffLines(budget, window);
+  const isCompacted = line => compact !== null && compact <= line;
+  const compacted = compact === null ? null : `not here: compaction comes first, at ${kTokens(compact)}`;
+  const isReached = second !== null && !isCompacted(second);
+  return { first: kTokens(first), second: isReached ? kTokens(second) : null, noFirst: isCompacted(first) ? compacted : null, noSecond: second !== null || isCompacted(first) ? compacted : NEARLY_FULL };
 }
+const NEARLY_FULL = 'not here: the context is all but full by then';
 
 /**
  * What dforge does by itself: every act with when it comes, whether

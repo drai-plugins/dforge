@@ -8,7 +8,7 @@ import type { Given, Branch, File, Surface, World } from './register.fixture'
 import {
   NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, FINISHED_REPORT, FAILED_GATE, BUILT, CLOSED, HALF_BUILT, ON_CI, PARALLEL, UNMARKED, OTHER, OLDER,
   REWORK, THIRTY, D1, NOTE, REPORT, SECOND, HOME, ACCOUNT_FILE, SESSION_REPO, detect, status, CLEAN, world, START, TURN, STEP, stepTurn, clock,
-  sessionStart, turnEnd, run, PANE, SURFACES, WIDTHS, real, runsIn, words, childrenOf, CARD_KEYS, rowsOf, itemRowsOf, rowText, headline, label, headerText, place, opened,
+  cardText, sessionStart, turnEnd, run, PANE, SURFACES, WIDTHS, real, runsIn, words, childrenOf, CARD_KEYS, rowsOf, itemRowsOf, rowText, headline, label, headerText, place, opened,
   expectState, start, onPlan, HOUR, limitsOf, KEPT_EFFORT, closedPlans, spawns, uses, ends, background, leaves, taskEnds, expectSettings, moved, shownTitle,
   past, CSV, mainStep, MINUTE, opens, DONE, shellWrites, ownerTypes, NEXT_PROMPT, READY, QUESTION, record, prompts, SETTLE, runSession, says,
   turn, builds, picks, isSentBack, started, answered, asked, AWAY_LINE, CI, changed, askText, named, REASON, withChoices, MIDWAY, RUN, paneOf,
@@ -45,7 +45,7 @@ for (const surface of SURFACES) {
 
   test(`C3 on ${surface}: past a 40% budget, compaction at 65%`, async ($, on) => {
     const w = world(on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT }, tokens: 450_000, compactAt: 650_000 })
-    setOptions(w, { budget: 40 })
+    setOptions(w, { budget: 400_000 })
     await expectPast($, surface, 'C3')
   })
 
@@ -55,8 +55,13 @@ for (const surface of SURFACES) {
   })
 
   test(`C3b on ${surface}: past the budget, all built and no report`, async ($, on) => {
-    world(on, { files: { [D1]: BUILT(PLAN_TEXT) }, tokens: 560_000 })
-    await expectPast($, surface, 'C3b')
+    const w = world(on, { files: { [D1]: HALF_BUILT }, tokens: 560_000 })
+    await start($, surface)
+    await onPlan($)
+    put(w, D1, BUILT(PLAN_TEXT), NOW + 9)
+    await w.clock.advance(1000)
+    await turnEnd($, TURN)
+    await expectState($, surface, 'C3b')
   })
 
   test(`C3n on ${surface}: past the budget a session on no plan is due a handoff, whatever Plans shows`, async ($, on) => {
@@ -65,9 +70,9 @@ for (const surface of SURFACES) {
     await expectState($, surface, 'C3n')
   })
 
-  test(`C3w on ${surface}: a 200k window, the budget set above compaction is held under it`, async ($, on) => {
-    const w = world(on, { tokens: 120_000, window: 200_000, compactAt: 160_000 })
-    setOptions(w, { budget: 90 })
+  test(`C3w on ${surface}: a 200k window, the budget past it: the card counts to 90% of the window`, async ($, on) => {
+    const w = world(on, { tokens: 120_000, window: 200_000 })
+    setOptions(w, { budget: 350_000 })
     await start($, surface)
     w.usage = cachedBy(92)
     await mainStep($)
@@ -203,6 +208,14 @@ for (const surface of SURFACES) {
     await expectState($, surface, 'C10b', cards => cards.filter(card => card.title === 'Plans'))
   })
 
+  test(`Plans on ${surface}: plans in docs/dforge/plans in a form that is not read are counted (B3.364)`, async ($, on) => {
+    world(on, { files: { 'docs/dforge/plans/2026-09-07-a.md': '# A plan\n\n**Goal:** x\n', 'docs/dforge/plans/2026-09-08-b.md': '# B plan\n', 'docs/dforge/plans/completed.md': '# Done\n' } })
+    await start($, surface)
+    const pane = await $.ui.mount({ ...PANE(80), surface })
+    expect(await cardText(pane, 'plans')).toContain('2 plans in docs/dforge/plans are not read')
+    await pane.unmount()
+  })
+
   test(`C11 on ${surface}: plans left in docs/plans are named`, async ($, on) => {
     world(on, {
       files: {
@@ -236,7 +249,7 @@ for (const surface of SURFACES) {
   })
 
   test(`B3, B4 on ${surface}: the context before, at and past the handoff budget`, async ($, on) => {
-    const w = world(on)
+    const w = world(on, { files: { [D1]: HALF_BUILT } })
     await start($, surface, false)
     await onPlan($)
     for (const [key, at, tokens] of [['B3', 0, 240_000], ['B3', 1, 260_000], ['B3', 2, 380_000], ['B3', 3, 440_000], ['B4', 0, 490_000], ['B4', 1, 560_000]] as const) {
@@ -268,6 +281,52 @@ test('Account: effort at the start, from modelSettings with no top-level effortL
   expect((await rowText(pane, 'account'))[0]).toBe('Opus 5.5   ⚡ high   📡 remote on') // the model's own is the more precise
   await stepTurn($, { ...STEP, model: 'claude-opus-5-5', effort: 'medium' })
   expect((await rowText(pane, 'account'))[0]).toBe('Opus 5.5   ⚡ medium   📡 remote on') // then the request's
+})
+
+test('Account: a session started at another effort than the settings keep shows its own before the first request', async ($, on) => {
+  const w = world(on, { settings: KEPT_EFFORT() })
+  const pane = await opened($)
+  const welcome = (model: string, isLive = true) => $.ui.render({ surface: 'terminal', component: 'Welcome', props: { version: '2.1.358', model, plan: 'Claude Max', cwd: '/repo', agent: null, isLive } } as any)
+  const welcomed = async (...given: Parameters<typeof welcome>) => {
+    await welcome(...given)
+    await w.clock.advance(1)
+  }
+  const effort = async () => /⚡ (\w+)/.exec((await rowText(pane, 'account'))[0]!)?.[1]
+  await welcomed('Opus 5.5 with low effort', false) // a copy of the header: another session's
+  expect(await effort()).toBe('high')
+  await welcomed('Opus 5.5 with medium effort')
+  expect(await effort()).toBe('medium')
+  await pane.press({ key: 'pane-refresh' })
+  expect(await effort()).toBe('medium') // read anew, the settings do not put theirs back
+  await stepTurn($, { ...STEP, model: 'claude-opus-5-5', effort: 'max' })
+  await welcomed('Opus 5.5 with medium effort')
+  expect(await effort()).toBe('max') // the request's holds
+  w.model = 'claude-haiku-5-5'
+  await pane.press({ key: 'pane-refresh' })
+  expect(await effort()).toBe(undefined) // nothing was heard of this model, and the settings keep nothing for it
+  w.model = 'claude-opus-5-5'
+  await pane.press({ key: 'pane-refresh' })
+  expect(await effort()).toBe('max') // it is kept outside the state that a /clear empties
+})
+
+test('Account: an effort the owner sets by /effort shows at once, before the next request (G3.454)', async ($, on) => {
+  world(on, { settings: KEPT_EFFORT() })
+  let said: string | undefined = 'Set effort level to medium (saved as your default for new sessions): Balanced approach'
+  on('command.run', { command: 'effort' }, () => ({ text: said }) as any)
+  const pane = await opened($)
+  const effort = async () => /⚡ (\w+)/.exec((await rowText(pane, 'account'))[0]!)?.[1]
+  await stepTurn($, { ...STEP, model: 'claude-opus-5-5', effort: 'xhigh' })
+  expect(await effort()).toBe('xhigh')
+  await $.command.run({ command: 'effort', args: 'medium' } as any)
+  expect(await effort()).toBe('medium')
+  said = 'Invalid argument: hihg. Valid options are: low, medium, high'
+  await $.command.run({ command: 'effort', args: 'hihg' } as any)
+  expect(await effort()).toBe('medium')
+})
+
+test('Account: with no start screen the effort is what CLAUDE_CODE_EFFORT_LEVEL names', async ($, on) => {
+  world(on, { settings: KEPT_EFFORT(), env: { HOME, CLAUDE_CODE_EFFORT_LEVEL: 'medium' } })
+  expect((await rowText(await opened($), 'account'))[0]).toBe('Opus 5.5   ⚡ medium   📡 remote on')
 })
 
 for (const surface of SURFACES) {
@@ -919,7 +978,7 @@ test('the command opens with focus, closes, and answers its usage', async ($, on
   const w = world(on)
   setOptions(w, { openAtStart: 'never' })
   await sessionStart($, START)
-  expect((await $.command.run(run('nonsense'))).text).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | deferred]')
+  expect((await $.command.run(run('nonsense'))).text).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
   expect((await $.command.run(run())).text).toBe('Cockpit opened.')
   expect(w.calls).toContain('open dforge-cockpit focus')
   expect((await $.command.run(run())).text).toBe('Cockpit closed.')
@@ -927,7 +986,7 @@ test('the command opens with focus, closes, and answers its usage', async ($, on
 
 test('/cockpit is the short form of the command, which the engine runs in the middle of a turn: it takes the same words, says at once what is to be read, and leaves the turn alone', async ($, on) => {
   const w = await runSession($, on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT } })
-  const words = '[full | settings | run [<plan>] | stop | resume | handoff | deferred]'
+  const words = '[full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]'
   expect(w.commands).toEqual({ cockpit: { name: 'cockpit', description: expect.any(String), argumentHint: words, immediate: true } })
   await says($, w, 'busy')
   await mainStep($)
@@ -1075,6 +1134,15 @@ test('when the shown plan is closed the next open one takes its place', async ($
   expect([await place(pane), await shownTitle(pane)]).toEqual(['', 'Other plan'])
 })
 
+test('Repo follows a branch that was switched outside as soon as Plans does, also where nothing else happens (G3.431)', async ($, on) => {
+  const w = world(on, { files: { [D1]: ON(HERE, PLAN_TEXT) }, detect: detect({ branch: HERE }) })
+  const pane = await opened($)
+  await w.clock.advance(72_000)
+  w.detect = detect({ branch: 'feat/two' })
+  await w.clock.advance(8000)
+  expect((await rowText(pane, 'repo')).join(' ')).toContain('feat/two')
+})
+
 test('Refresh toasts at once, then names the cards that changed', async ($, on) => {
   const w = world(on)
   const pane = await opened($)
@@ -1105,7 +1173,7 @@ test('tokens: every request counts, a subagent\'s too, cached input apart, and t
   expect(await counted()).toEqual([[], undefined])
   w.usage = { input_tokens: 100, cache_read_input_tokens: 6000, cache_creation_input_tokens: 1900, output_tokens: 250 }
   await mainStep($)
-  expect(await counted()).toEqual([['🔥 75% cache hit'], { input: 8000, cached: 6000, output: 250 }])
+  expect(await counted()).toEqual([['🔥 75% cache hit, low'], { input: 8000, cached: 6000, output: 250 }])
   w.usage = { ...w.usage, cache_read_input_tokens: 7500, cache_creation_input_tokens: 400 }
   await stepTurn($, { ...STEP, agentId: 'agent-1' })
   await Promise.all([stepTurn($, { ...STEP, agentId: 'agent-2' }), stepTurn($, { ...STEP, agentId: 'agent-3' })])
@@ -1507,7 +1575,7 @@ test('a switch of branch shows within 5 seconds in an idle pane, and a plan with
   expect([await headline(pane, 'plans'), asked <= 1]).toEqual(['2 of 4', true])
 })
 
-test('an idle minute lists two folders and the open pieces alone; the rest after a turn, on Refresh and when a folder comes or goes', async ($, on) => {
+test('an idle minute lists two folders and the open pieces, those with no plan twice; the closed ones after a turn, on Refresh and when a folder comes or goes', async ($, on) => {
   const w = world(on, { files: manyPieces(), status: CLEAN })
   const pane = await opened($)
   expect(await place(pane)).toBe('1 of 3')
@@ -1515,7 +1583,8 @@ test('an idle minute lists two folders and the open pieces alone; the rest after
   let from = w.calls.length
   await eachSecond(w, MINUTE)
   const idle = listsOf(w, from)
-  expect([idle.length <= 60, idle.filter(one => /closed|idea/.test(one))]).toEqual([true, []])
+  const [closed, ideas] = [/closed/, /idea/].map(kind => idle.filter(one => kind.test(one)))
+  expect([idle.length - ideas!.length <= 60, closed, Math.max(...ideas!.map(one => ideas!.filter(other => other === one).length)) <= 2]).toEqual([true, [], true])
   expect(w.calls.slice(from).filter(call => call.startsWith('read '))).toEqual([])
 
   // Reopened by hand, a closed piece shows after the next turn.
@@ -1537,9 +1606,75 @@ test('an idle minute lists two folders and the open pieces alone; the rest after
   put(w, `${WORK}/2026-12-01-2011-idea/plan.md`, OTHER('From another idea'))
   await w.clock.advance(1000)
   expect(await place(pane)).toBe('1 of 5')
+  await w.clock.advance(30_000)
+  expect(await place(pane)).toBe('1 of 6')
   put(w, `${WORK}/2026-12-18-0900-new/plan.md`, OTHER('New'))
   await w.clock.advance(1000)
   expect(await place(pane)).toBe('1 of 7')
+})
+
+const OTHER_WITH_NOTE = { [SECOND]: { text: OTHER('Other plan'), mtimeMs: NOW + 5 }, [SECOND.replace('.md', '.handoff.md')]: { text: NOTE_TEXT, mtimeMs: NOW + 9 } }
+
+test("shown: a run that starts turns the pane to its plan, whatever stood there, and that plan stays when the run is over with an ask open (G3.380)", async ($, on) => {
+  const { w, pane } = await attended($, on, { plan: null, tokens: 40_000, files: { [D1]: UNMARKED, ...OTHER_WITH_NOTE } })
+  await pane.press({ key: 'plan-next' })
+  await pane.press({ key: 'plan-next' })
+  expect(await shownTitle(pane)).toBe('Other plan')
+  await picks($, w, 'Auto run')
+  await turn($, w, 'The cockpit starts it.')
+  await w.clock.advance(1000)
+  expect([record(w).state, await shownTitle(pane)]).toEqual(['running', 'Export orders to CSV'])
+  await turn($, w, 'Verified.', 'answer', () => put(w, REPORT, REPORT_TEXT, NOW + 199_999))
+  await w.clock.advance(1000)
+  expect([record(w).state, await shownTitle(pane)]).toEqual(['finished', 'Export orders to CSV'])
+  // The owner's own look round is theirs.
+  await pane.press({ key: 'plan-next' })
+  await w.clock.advance(1000)
+  expect(await shownTitle(pane)).toBe('Other plan')
+})
+
+test('shown: a live run keeps its row, its Stop and its phases while its phase tries things on another branch (G3.381)', async ($, on) => {
+  const { w, pane } = await attended($, on, { plan: null, tokens: 40_000, files: { [D1]: ON(HERE, UNMARKED) } })
+  await picks($, w, 'Auto run')
+  await turn($, w, 'The cockpit starts it.')
+  w.detect = detect({ branch: 'trial/export-csv' })
+  await w.clock.advance(1000)
+  await pane.press({ key: 'pane-refresh' })
+  const rows = await itemRowsOf(pane, 'plans-row-')
+  expect(rows.flat().flatMap(one => (Array.isArray(one) ? [] : [one.button]))).toContain('Stop')
+  expect((await rowText(pane, 'plans')).join('\n')).not.toContain('Its phases show where that branch is')
+})
+
+test('shown: a session sees the plan it writes, and no other that has a newer note (G3.382)', async ($, on) => {
+  const w = world(on, { shellAnswer: DONE, files: OTHER_WITH_NOTE })
+  const pane = await opened($)
+  expect(await shownTitle(pane)).toBe('Other plan')
+  await mainStep($)
+  w.onRun = () => put(w, PIECE_PLAN, STUDIO(UNMARKED), NOW + 1)
+  await $.tool.call({ tool: 'Write', tool_use_id: 'w1', file_path: `/repo/${PIECE_PLAN}`, content: 'x' })
+  await w.clock.advance(1000)
+  expect(await shownTitle(pane)).toBe('Search roadmap')
+})
+
+test("shown: the plan of the branch that is checked out opens first, whatever note or report another has, and the owner's own turn comes before it (G3.420)", async ($, on) => {
+  const own = ON(HERE, STUDIO(UNMARKED))
+  const w = world(on, { files: { ...OTHER_WITH_NOTE, [PIECE_PLAN]: { text: own, mtimeMs: NOW - 99_000 } } })
+  const pane = await opened($)
+  expect(await shownTitle(pane)).toBe('Search roadmap')
+  await pane.press({ key: 'plan-next' })
+  await w.clock.advance(1000)
+  expect(await shownTitle(pane)).toBe('Other plan')
+})
+
+test('waits: a run whose owner wrote into it waits for them, though a shell runs on, and names no time at which it goes on (G3.383)', async ($, on) => {
+  const w = await started($, on)
+  await ownerTypes($, 'How far are you?')
+  await says($, w, 'busy')
+  await leaves($, w, [CI])
+  await says($, w, 'idle')
+  await w.clock.advance(SETTLE)
+  expect([record(w).state, record(w).waitingFor]).toEqual(['waiting', 'you'])
+  expect(w.line).toBe('dforge auto run waits: you are talking in its session · type go on, or press a in the cockpit')
 })
 
 // Typing never stops a run.

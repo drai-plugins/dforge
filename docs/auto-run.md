@@ -32,13 +32,14 @@ nobody at the prompt. This page is about Claude Code's terminal. In Codex a run 
 
 | To | Do this |
 |---|---|
-| Start | Pick `Auto run` in the question after your approval, press `Auto run` in Plans, or type `/dforge:cockpit run`. The last two ask first, and name the plan, the branch, the permission mode and your uncommitted changes. |
+| Start | Pick `Auto run` in the question after your approval, press `Auto run` in Plans, or type `/dforge:cockpit run`, with a plan's path for another plan than the one on show. The last two ask first, and name the plan, the branch, the permission mode, your uncommitted changes and how the branch lands. |
 | Stop after this turn | `Stop` (`x`), or `/cockpit stop` while it works. No further session starts, and the turn in hand ends by itself. |
-| Stop at once | Escape. |
+| Stop at once | Escape. Plans says `stopped by you`, as after `Stop`, and `Go on` takes the run up again. |
 | Go on | `Go on` (`a`), or `/dforge:cockpit run`. In the same conversation when it is still open, else in a fresh one. |
 | Forget a stopped run | `Dismiss` (`d`), or `/dforge:cockpit stop` once more. What it built stays. |
 
-**It clears your current conversation first;** `/resume` brings that back.
+**It clears your current conversation first;** `/resume` brings that back. From `Start` until the run
+is there its row says `starting…`; when that takes more than ten seconds, a line says what it waits for.
 
 As a run starts, one line in the transcript says how its branch lands or what already keeps it from
 landing, which approved steps it may take, on which model it builds, and how much of the 7-day limit
@@ -46,6 +47,8 @@ is used.
 
 - **One run at a time in a checkout,** whichever profile started it. Plans in two worktrees can each
   have one.
+- **When another session is at work in this checkout,** the first press starts nothing and names that
+  session. Press again within ten minutes to run beside it. Only sessions of the same profile are seen.
 - **When this checkout holds the stopped run of another plan,** the cockpit asks: `Set it aside`
   starts the new run and keeps the old one until you pick `Auto run` for its plan again; `Go on with it
   first` starts the new one once the old one finishes; `Not now` starts nothing.
@@ -53,7 +56,11 @@ is used.
   cancels it.
 - **You can type in a run's session.** That never stops it. It answers you and waits, until you type
   `go on` or press `Go on`.
+- **A part of a design** gets no first run before every part it depends on has its report: in this
+  checkout, in the main one, or in the worktree that the part's plan names.
 - **A plan with a phase left half built** gets no first run. `Continue <plan>` takes that phase up first.
+- **A plan with a phase heading that cannot be read** gets none either: the refusal shows the heading and the
+  form to write.
 - **After a crash** `Go on` names every uncommitted file it does not know and asks whose they are:
   `The run's work` hands them to the next session, `Mine` leaves them alone.
 
@@ -137,7 +144,9 @@ a line of the plan's Approvals [approves exactly that command](plans.md#approvin
 **The list.** Plans counts what is deferred: `3 deferred items in 2 plans  [ Show ]`. The button, `f` or
 `/dforge:cockpit deferred` opens the list, with the items of every plan here, in the worktrees and on
 branches that have not landed. Pick items with Enter or a click. `Plan them` sends one prompt that plans
-the picked ones as one small plan. Once you approve that plan they are off the list; give it up and they
+the picked ones as one small plan. A picked item says why it is left and what closes it; over the whole
+window each does. For `your check` and `approval` it also has the line to say, which settles it without a
+plan. Once you approve that plan they are off the list; give it up and they
 are back.
 
 - Items of a branch that was kept are planned by themselves, on that branch. The new plan then decides how
@@ -149,14 +158,14 @@ A `design.md` that no plan was made of yet shows in Plans as well, with a `Plan`
 
 ## After the report
 
-The plan's `**Lands by:**` line has the answer you gave when you approved it. After the report the cockpit
+The plan's `**Lands by:**` line has the answer you gave to `Landing` before the build. After the report the cockpit
 sends the prompt that does it, before you have read the report:
 
 | Answer | What happens |
 |---|---|
 | `merge` | The branch is merged into your default branch on this machine. Nothing is pushed. |
 | `pull request` | The branch is pushed and a pull request opened. Merging it is yours: press `[ It is merged ]` afterwards. |
-| `keep` | Nothing. To look first, choose this. |
+| `keep` | Nothing. To look first, choose this; `[ Merge ]` and `[ Pull request ]` stand in its row in Plans for a day, or until you dismiss it. |
 
 **The branch is kept,** and Plans says why, unless all of this holds:
 
@@ -176,6 +185,12 @@ sends the prompt that does it, before you have read the report:
 When the default branch has moved, the session merges it into the plan's branch first, runs the checks again
 and brings the report up to date. The cockpit waits up to 45 minutes for another landing, or for text you
 have not sent.
+
+**Your main checkout is busy** when a plan was built in a worktree and you have uncommitted changes there,
+another branch or a build in hand. The landing then waits, for a day at most: you get one notice, Plans says
+what it waits for, and the branch lands by itself once that is over. The session has to stay open. Where
+another plan is to follow the run, the landing ends at once and the branch is kept, so that the next plan can
+start.
 
 A branch that was kept still has `Land it  [ Merge ]  [ Pull request ]` in Plans, but after a check that
 failed; see [Landing a branch](worktrees.md#landing-a-branch). Where a session can mend what is missing, the

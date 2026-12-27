@@ -391,6 +391,11 @@ test("Remove's two questions, put to a real git: every name as it is, and no unt
     assert.deepEqual(fs.readFileSync(index), before, 'the look leaves the index as it was (A3.211)');
     const { status, ignored } = statusFrom(asked.stdout);
     assert.deepEqual(status, [{ path: 'ghi chú.txt', state: 'untracked' }]);
+    // Past Windows' own limit of 260 characters git names a file only when it is told to: else the owner is told that nothing goes along.
+    const deep = `${Array.from({ length: 7 }, (_, n) => `a-rather-long-folder-name-of-an-install-${n}`).join('/')}/file.txt`;
+    put(folder, deep);
+    assert.deepEqual(statusFrom(git(folder, ...LOOSE_FILES).stdout).status.map(one => one.path), ['a-rather-long-folder-name-of-an-install-0/', 'ghi chú.txt']);
+    fs.rmSync(path.join(folder, deep.split('/')[0]), { recursive: true });
     assert.deepEqual([...ignored].sort(), ['.env', 'Dữ liệu/', 'dist/', 'packages/api/.env', 'with space.db'].sort());
     assert.deepEqual(ignoredIn(ignored), { made: ['dist/'], named: ['.env', 'Dữ liệu/', 'with space.db', 'packages/api/.env'], more: [] });
     for (const name of ignored) assert.ok(fs.existsSync(path.join(folder, name)), `${name} stands there under that name`);

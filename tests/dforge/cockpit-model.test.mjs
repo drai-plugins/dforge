@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { accountFrom, accountKey, effortValue, startEffort } from '../../plugins/dforge/hooks/cockpit/account.mjs';
+import { accountFrom, accountKey, effortValue, saidEffort, startEffort } from '../../plugins/dforge/hooks/cockpit/account.mjs';
 import { checkWords, kindOf, problemsOf } from '../../plugins/dforge/hooks/cockpit/check.mjs';
 import {
   asksWithoutRow,
@@ -22,7 +22,10 @@ import {
   nextPrompt,
   noteNames,
   noteStands,
+  isDesignOver,
   notesIn,
+  partOf,
+  partsBefore,
   parseHandoff,
   parsePlan,
   parseReport,
@@ -41,7 +44,7 @@ import {
   CARDS,
   HIDEABLE,
   DEFAULT_OPTIONS,
-  effectiveBudget,
+  budgetFrom,
   optionsFrom,
   stepBudget,
 } from '../../plugins/dforge/hooks/cockpit/settings.mjs';
@@ -400,6 +403,8 @@ test("a plan's path gives its piece's name and where its own files are", () => {
 test('a Branch line says where a plan is built: here on that branch alone, whatever folder the copy lies in', () => {
   const branchOf = value => parsePlan(`# T\n\n**Asked:** 1. One\n**Branch:** ${value}\n`).branch;
   assert.deepEqual(['dforge/x', '`feat/y-1`', '-', '<filled when the build starts>', ''].map(branchOf), ['dforge/x', 'feat/y-1', null, null, null]);
+  const saysMore = ['feat/remote-ssh, cut from `feat/kernels` at `c433ccd56`', '`feat/remote-ssh`, cut from `feat/kernels` at `c433ccd56`', 'feat/remote-ssh (from main)', '`feat/remote-ssh` — from main'];
+  assert.deepEqual(saysMore.map(branchOf), Array(4).fill('feat/remote-ssh'), 'what stands behind the name is no part of it');
   assert.equal(parsePlan('# T\n\n**Asked:** 1. One\n\n## Design\n\n**Branch:** x\n').branch, null);
   const at = '/repo/.claude/worktrees/x';
   const stands = (plan, branch, { root = '/repo', isThere = true } = {}) => standsIn({ worktree: null, branch: null, ...plan }, root, '/repo', isThere, branch);
@@ -539,7 +544,7 @@ test("parsePlan: a plan's own fields stand above its first section; the same wor
   assert.deepEqual([own.worktree, own.closed], ['.claude/worktrees/own', { date: '2026-12-13', why: 'given up' }]);
 });
 
-test('planOrder: plans with a note first (newest note first), then those with no report, then the rest', () => {
+test('planOrder: the plan of the branch that is checked out, then plans with a note first (newest note first), then those with no report, then the rest', () => {
   const order = planOrder([
     { path: 'a.md', mtimeMs: 50 },
     { path: 'b.md', mtimeMs: 10, noteMtimeMs: 20 },
@@ -549,6 +554,8 @@ test('planOrder: plans with a note first (newest note first), then those with no
     { path: 'f.md', mtimeMs: 99, report: {} },
   ]);
   assert.deepEqual(order, ['d.md', 'b.md', 'e.md', 'a.md', 'f.md', 'c.md']);
+  // In a worktree its own plan is the one that counts, also once it has its report.
+  assert.deepEqual(planOrder([{ path: 'a.md', mtimeMs: 50, noteMtimeMs: 60 }, { path: 'b.md', mtimeMs: 10, report: {}, isOwn: true }, { path: 'c.md', mtimeMs: 90 }]), ['b.md', 'a.md', 'c.md']);
 });
 
 test('isInFlight: approved, not closed, no report, and a phase marked or a handoff note', () => {
@@ -572,7 +579,7 @@ test('options: the cards in their fixed order, the defaults, and every old key i
   assert.deepEqual(CARDS, ['account', 'context', 'shells', 'agents', 'plans', 'repo']);
   assert.deepEqual(DEFAULT_OPTIONS, {
     hidden: [], limits: true, openAtStart: 'always', collapsed: [], budget: 50, icons: 'picture', fetch: false,
-    handOff: true, handOffInside: true, offerHandoff: true, keepWarm: true, away: true, carryOn: true, defer: true, land: true, holdShell: true,
+    handOff: true, handOffInside: true, offerHandoff: true, keepWarm: true, askDialog: true, away: true, carryOn: true, defer: true, land: true, holdShell: true, noAttribution: true,
   });
   assert.deepEqual(optionsFrom({}), DEFAULT_OPTIONS);
   const old = { cards: ['plan', 'context'], folders: ['elsewhere'], plans: 'x.md', limits: false, openAtStart: 'never', collapsed: ['log', 'context', 'phases'] };
@@ -588,33 +595,27 @@ test('options: bad values read as their defaults', () => {
   assert.deepEqual(optionsFrom({ hidden: [...HIDEABLE] }).hidden, [], 'and so do the five that can be hidden');
   // Shells says what the session waits for: it folds and cannot be hidden.
   assert.deepEqual(optionsFrom({ hidden: ['shells', 'repo'], collapsed: ['repo', 'shells'] }), { ...DEFAULT_OPTIONS, hidden: ['repo'], collapsed: ['shells', 'repo'] });
-  for (const budget of [15, 95, 42, 50.5, NaN, null, Infinity]) assert.equal(optionsFrom({ budget }).budget, 50, String(budget));
-  for (const budget of [20, 35, 90]) assert.equal(optionsFrom({ budget }).budget, budget);
+  for (const budget of [15, 95, 42, 50.5, NaN, null, Infinity, 49_999, 1_000_001, 300_000.5]) assert.equal(optionsFrom({ budget }).budget, 50, String(budget));
+  for (const budget of [20, 35, 90, 50_000, 312_500, 1_000_000]) assert.equal(optionsFrom({ budget }).budget, budget);
   assert.equal(optionsFrom({ fetch: true }).fetch, true, 'fetching by itself, once turned on');
   assert.equal(optionsFrom({ fetch: 1 }).fetch, false);
 });
 
-test('stepBudget: 5% steps from 20 to 90, refused at either end', () => {
-  assert.deepEqual(stepBudget(50, -5), { budget: 45 });
-  assert.deepEqual(stepBudget(50, 5), { budget: 55 });
-  assert.deepEqual(stepBudget(25, -5), { budget: 20 });
-  assert.deepEqual(stepBudget(20, -5), { refused: '20% is the least' });
-  assert.deepEqual(stepBudget(85, 5), { budget: 90 });
-  assert.deepEqual(stepBudget(90, 5), { refused: '90% is the most' });
+test('stepBudget: to the next 25k from 50k to 1M, a share from what it is in this window, refused at either end', () => {
+  const M = 1_000_000;
+  assert.deepEqual(stepBudget(350_000, true, M), { budget: 375_000 });
+  assert.deepEqual(stepBudget(350_000, false, M), { budget: 325_000 });
+  // One that was typed goes to the next whole step.
+  assert.deepEqual([stepBudget(310_000, true, M), stepBudget(310_000, false, M)], [{ budget: 325_000 }, { budget: 300_000 }]);
+  assert.deepEqual([stepBudget(50, true, M), stepBudget(50, false, M), stepBudget(35, true, M)], [{ budget: 525_000 }, { budget: 475_000 }, { budget: 375_000 }]);
+  assert.deepEqual(stepBudget(50, true, 200_000), { budget: 125_000 });
+  assert.deepEqual(stepBudget(50_000, false, M), { refused: '50k is the least' });
+  assert.deepEqual(stepBudget(1_000_000, true, M), { refused: '1M is the most' });
 });
 
-test('effectiveBudget: the setting, held one step under compaction, never under 20%', () => {
-  assert.equal(effectiveBudget(50, null), 50);
-  assert.equal(effectiveBudget(90, undefined), 90);
-  assert.equal(effectiveBudget(50, 65), 50);
-  assert.equal(effectiveBudget(70, 65), 60);
-  assert.equal(effectiveBudget(90, 80), 75);
-  assert.equal(effectiveBudget(80, 80), 75, 'a budget at compaction is held under it');
-  assert.equal(effectiveBudget(75, 80), 75);
-  assert.equal(effectiveBudget(90, 83.4), 80);
-  assert.equal(effectiveBudget(50, 25), 20, 'compaction at 25% holds it at the least');
-  assert.equal(effectiveBudget(50, 10), 20);
-  assert.equal(effectiveBudget(20, 100), 20);
+test('budgetFrom: tokens as an owner types them, or half', () => {
+  assert.deepEqual(['300k', '300000', ' 0.5M ', '312.5k', 'half', '50k', '1m'].map(budgetFrom), [300_000, 300_000, 500_000, 312_500, 50, 50_000, 1_000_000]);
+  for (const wrong of ['', '300', '35%', '49k', '1.1M', 'k', '-300k', '300 k k', 'NaN']) assert.equal(budgetFrom(wrong), null, wrong);
 });
 
 test('accountFrom: a login, no login, no file, and a long email', () => {
@@ -681,6 +682,12 @@ test("startEffort: the effort the settings keep for the session's model, then th
   assert.equal(startEffort({ modelSettings: { 'claude-opus-5-5': { effortLevel: '' } }, effortLevel: 'max' }, 'claude-opus-5-5'), 'max');
   for (const settings of [null, undefined, 'x', [], { modelSettings: null }, { modelSettings: { 'claude-opus-5-5': 'high' } }]) assert.equal(startEffort(settings, 'claude-opus-5-5'), null);
   assert.equal(startEffort({ effortLevel: 'high' }, null), 'high', 'no model known: the top-level one');
+});
+
+test("saidEffort: the effort the start screen names beside the model", () => {
+  assert.equal(saidEffort('Opus 5.6 with medium effort'), 'medium');
+  assert.equal(saidEffort('Opus 5.6 (1M context) with xhigh effort'), 'xhigh');
+  for (const text of ['Opus 5.6', 'Haiku 5.5 with', '', undefined, null, 5]) assert.equal(saidEffort(text), null, String(text));
 });
 
 test('effortValue: a level or a finite number, else null', () => {
@@ -932,6 +939,26 @@ test('notes: of plans, of a folder with none, the questions ones and those in a 
   assert.equal(notes.at(-2).plan, 'docs/dforge/work/2026-12-20-1200-unread/plan.md', 'a plan that cannot be read is still its plan');
 });
 
+test('notes: a design that went on into plans after the note leaves it behind; a note written since, and questions, stay (B3.358)', () => {
+  const design = status => `# Release\n**Status:** ${status}\n\n## Asked\n\n1. Export\n`;
+  for (const status of ['partly planned — 3 of 20 parts', 'planned — plan.md', 'done — 2026-12-20', 'dropped — too dear', 'built without a plan — abc1234']) assert.equal(isDesignOver(design(status)), true, status);
+  for (const text of [design('not planned'), design('not planned: done later'), design(''), '# Release\n', '']) assert.equal(isDesignOver(text), false, text);
+  const folder = 'docs/dforge/work/2026-12-20-1000-release';
+  const left = (files, isOver) => notesIn([{ folder, files: filesOf(files) }], { [`${folder}/design.md`]: { title: '', isOver } }).map(one => one.path.split('/').pop());
+  assert.deepEqual(left({ 'design.md': 50, 'handoff.md': 40 }, true), []);
+  assert.deepEqual(left({ 'design.md': 50, 'handoff.md': 40 }, false), ['handoff.md']);
+  assert.deepEqual(left({ 'design.md': 30, 'handoff.md': 40 }, true), ['handoff.md']);
+  assert.deepEqual(left({ 'design.md': 50, 'questions.handoff.md': 40 }, true), ['questions.handoff.md']);
+});
+
+test('notes: one written after a report that is not clean stands; an older one, and any beside a plan that is over, does not (B3.06)', () => {
+  const folder = 'docs/dforge/work/2026-12-20-1000-release';
+  const left = (mtimeMs, facts) => notesIn([{ folder, files: filesOf({ 'plan.md': 1, 'verify.md': 50, 'handoff.md': mtimeMs }) }], { [`${folder}/plan.md`]: { title: 'Release', isOver: false, ...facts } }).length;
+  assert.deepEqual([40, 50, 60].map(at => left(at, { reportedAt: 50 })), [0, 0, 1]);
+  assert.deepEqual([40, 60].map(at => left(at, { reportedAt: null })), [1, 1]);
+  assert.equal(left(60, { reportedAt: 50, isOver: true }), 0);
+});
+
 test('whereOf: each part of the line by its kind, a missing one not guessed', () => {
   const where = line => whereOf(`# X handoff 1 — 2026-12-20\n**Where:** ${line}\n**Resume:** with dforge:handoff.\n`);
   const none = { folder: null, branch: null, isDetached: false, commit: null };
@@ -1008,23 +1035,32 @@ test('nextPrompt: the last code of the first step under Next, else the last line
   assert.equal(nextPrompt(''), null);
 });
 
-test('promptForm: only the two forms, whole and under this checkout; the others are to copy, or nothing', () => {
+test('promptForm: only the two forms, with why a plan goes on, whole and under this checkout; the others are to copy, or nothing', () => {
   const form = (text, isCode = true) => promptForm({ text, isCode }, 'D:/work/shop');
   const design = 'docs/dforge/work/2026-12-20-1032-x/design.md';
   const plan = 'docs/dforge/work/2026-12-20-1032-x/plan.md';
   assert.deepEqual(form(`Plan ${design} part A1 with dforge:planning.`), { kind: 'plan', path: design });
   assert.deepEqual(form(`Plan ${design} with dforge:planning.`, false), { kind: 'plan', path: design });
   assert.deepEqual(form(`Plan d:\\Work\\shop\\${design.replace(/\//g, '\\')} with dforge:planning.`.replace('\\design.md', '/design.md')), { kind: 'plan', path: design });
-  for (const text of [`Build ${plan}`, `Build ${plan} (dforge:using-dforge).`, `Continue ${plan}.`, `Continue D:/work/shop/${plan}`, `Continue /d/work/shop/${plan}`]) assert.deepEqual(form(text), { kind: 'build', path: plan }, text);
+  for (const text of [`Build ${plan}`, `Build ${plan} (dforge:using-dforge).`, `Continue ${plan}.`, `Continue D:/work/shop/${plan}`, `Continue /d/work/shop/${plan}`, `Continue ${plan}: A3's demo`, `Continue D:/work/shop/${plan}: fix F3, as docs/dforge/work/y/plan.md says.`]) assert.deepEqual(form(text), { kind: 'build', path: plan }, text);
+  const old = 'docs/dforge/plans/2026-05-02-export.md';
+  for (const text of [`Build ${old} (dforge:using-dforge).`, `Continue ${old}`, `Continue D:/work/shop/${old}`]) assert.deepEqual(form(text), { kind: 'build', path: old }, 'a plan of the old layout');
   for (const text of [
     `Plan F2 and F3 of ${plan.replace('plan.md', 'verify.md')} with dforge:planning.`,
     `Plan ${design} part A1 with dforge:planning. Then push it.`,
     `Plan ${design} part A1 and B with dforge:planning.`,
     `Please build ${plan}`,
     `Continue ${plan} and push it`,
+    `Continue ${plan}:`,
+    `Build ${plan}: fix F3`,
+    `Continue D:/work/other/${plan}: fix F3`,
     `Build D:/work/other/${plan}`,
     `Build /c/work/shop/${plan}`,
     'Build docs/dforge/work/../../../x/plan.md',
+    'Build docs/dforge/work/x.md',
+    'Build docs/dforge/plans/../x.md',
+    'Continue docs/dforge/plans/2026-05-02-export.handoff.md',
+    'Continue docs/dforge/plans/2026-05-02-export.verify.md',
     'Build docs/dforge/work/../plan.md',
     'Build docs/plans/x/plan.md',
     `Build ../shop/${plan}`,
@@ -1233,7 +1269,33 @@ test('check: what the reader leaves out of a plan, by line', () => {
   assert.deepEqual(told('plan', '# T\n\n**Asked:** 1. a\n\n## Phases\n\n### Phase 1: a\n\n```\n### Phase 2 - x\n**Asked** y\n```\n'), [], 'a fenced example');
 });
 
+// Plans said "built, not verified yet" of a plan with a phase that nobody had built (C3.380).
+test('a phase heading or a mark that is not read stands among the problems that Plans draws', () => {
+  const plan = phases => parsePlan(`# T\n\n**Asked:** 1. a\n\n## Phases\n\n### Phase 1: One (done)\n\n${phases}\n\n## Log\n\n### Phase 2 went well\n`);
+  for (const heading of ['### Phase 2 — Two', '### Phase 2b: Two', '## Phase 2: Two', '#### Phase 2: Two']) {
+    const { problems, phasesUnread } = plan(heading);
+    assert.deepEqual([problems.length, phasesUnread], [1, [heading]], heading);
+    assert.match(problems[0], /^A phase that is not read: write "### Phase 2: <name>"/, heading);
+  }
+  const [spelled] = plan('### Phase two - Two').problems;
+  assert.match(spelled ?? '', /^A phase that is not read: write "### Phase 2: <name>"/, 'a number written as a word');
+  assert.match(plan('### Phase 2: Two (Done)').problems[0], /^A mark that is not read, so phase 2 counts as not begun/);
+  assert.deepEqual([plan('### Phase 2: Two').problems, plan('### Phase 2: Two').phasesUnread], [[], undefined], 'a heading of another section is none');
+  assert.match(parsePlan('# T\n\n**Asked:** 1. a\n\n## Phases\n\nOne.\n').problems[0], /^No phase read/);
+});
+
+test('check: a phase that no session of the plan has is told', () => {
+  const plan = sessions => `# T\n\n**Asked:** 1. a\n\n## Phases\n\n### Phase 1: a\n\n### Phase 2: b\n\n### Phase 3: c\n\n## Sessions\n\n${sessions}\n`;
+  assert.deepEqual(told('plan', plan('Session 1: phases 1-2 · Session 2: phase 3 · Session 3: Verify')), []);
+  assert.deepEqual(told('plan', plan('One phase a session · Session 4: Verify')), []);
+  const [one, ...others] = told('plan', plan('Session 1: phase 1 · then a session of its own for phase 2 · Session 2: phase 3 · Session 3: Verify'));
+  assert.match(one, /^13: no session that is read has phase 2: write "Session 1: phases 1-2 · Session 2: Verify", each session by its number/);
+  assert.deepEqual(others, []);
+});
+
 test('check: a design needs its status and its asks', () => {
+  for (const status of ['not planned', 'planned — plan.md', 'partly planned — 1 of 3 parts', 'done — 2026-12-20', 'done but for asks 5, 8', 'built without a plan — abc1234', 'dropped — too dear']) assert.deepEqual(told('design', `# T\n**Status:** ${status}\n\n## Asked\n\n1. a\n`), [], status);
+  for (const status of ['in progress', 'running since May']) assert.match(told('design', `# T\n**Status:** ${status}\n\n## Asked\n\n1. a\n`)[0], /^2: "\*\*Status:\*\* .+" is none of the forms, and the design is offered to nobody: write not planned, planned — plan\.md, partly planned — <n> of <m> parts, done — <date>, built without a plan — <commit> or dropped — <why>/, status);
   assert.deepEqual(told('design', '# T\n**Status:** not planned\n\n## Asked\n\n1. a\n'), []);
   assert.deepEqual(told('design', '# T\n**Status** planned\n\n## Asked\n\n- a\n').map(one => one.slice(0, 2)), ['2:', '4:']);
   assert.match(told('design', '# T\n\n## Asked\n\n1. a\n')[0], /No "\*\*Status:\*\*" line/);
@@ -1360,6 +1422,13 @@ test('designOf: only a Status that says not or partly planned asks for a plan', 
   ]) assert.deepEqual(designOf(design(status)), { name: 'Gallery characters', isPlanned, parts: null }, status);
 });
 
+test('designOf: one that is done but for some asks is still open, with those asks, its roadmap built or not', () => {
+  const status = '**Status:** done but for asks 5, 8.';
+  for (const table of ['', roadmap(['1 One', '-', '`docs/dforge/work/a`'])]) assert.deepEqual(designOf(design(status, table)), { name: 'Gallery characters', isPlanned: false, parts: null, open: 'asks 5, 8' }, table);
+  assert.equal(isDesignOver(design(status)), false);
+  assert.equal(isDesignOver(design('**Status:** done — 2026-12-20')), true);
+});
+
 test('designOf: of a roadmap the parts with no folder are left, and the next is the first whose needs have one', () => {
   const partly = (...rows) => designOf(design('**Status:** partly planned — 1 of 3 parts', roadmap(...rows)));
   const parts = (...rows) => partly(...rows).parts;
@@ -1390,6 +1459,27 @@ test('designOf: of a roadmap the parts with no folder are left, and the next is 
   // Every part has its folder: only the line was not written anew. A table with no Folder says nothing of its parts.
   assert.deepEqual([partly(['1 One', '-', 'x']).isPlanned, partly(['1 One', '-', 'x']).parts], [true, null]);
   assert.deepEqual(designOf(design('**Status:** not planned', '| Part | Asks |\n|---|---|\n| 1 | 1 |')).parts, null);
+});
+
+test('partOf and partsBefore: the parts a plan takes of its design, and those they depend on (C3.78)', () => {
+  const taken = line => partOf(`# T\n\n**Design:** ${line}\n**Approved:** 2026-12-10\n\n## Phases\n`);
+  const path = 'docs/dforge/work/2026-12-22-0433-remote-module/design.md';
+  for (const [line, ids] of [
+    [`${path} · part 4 of 12`, ['4']],
+    [`\`${path}\` · part B of 4; the last to land takes dforge:planning's parts.md`, ['B']],
+    [`${path} · parts 3 and 4 of 12`, ['3', '4']],
+    [`${path} · part A1 of 12 (the numbers in brackets are the design's)`, ['A1']],
+    [path, []],
+  ]) assert.deepEqual(taken(line), { design: path, ids }, line);
+  assert.equal(partOf('# T\n\n**Approved:** 2026-12-10\n'), null);
+  const before = (ids, ...rows) => partsBefore(design('**Status:** partly planned — 1 of 3 parts', roadmap(...rows)), ids);
+  const rows = [['1 Kernels', '-', '`docs/dforge/work/k/`'], ['2 Terminal', '1', '`docs/dforge/work/t`'], ['3 Forwarding', '1 (landed; 4 shares it), 2', '`docs/dforge/work/t`'], ['~~4 Telnet~~', '-', ''], ['5 Sample', '2, 4, 6', ''], ['6 Net', '-', '-']];
+  assert.deepEqual(before(['3'], ...rows), [{ label: '1 Kernels', folder: 'docs/dforge/work/k' }, { label: '2 Terminal', folder: 'docs/dforge/work/t' }]);
+  // Two parts of one plan do not wait for each other, nor any for one that was dropped.
+  assert.deepEqual(before(['2', '3'], ...rows), [{ label: '1 Kernels', folder: 'docs/dforge/work/k' }]);
+  assert.deepEqual(before(['5'], ...rows), [{ label: '2 Terminal', folder: 'docs/dforge/work/t' }, { label: '6 Net', folder: null }]);
+  for (const ids of [['1'], ['9'], []]) assert.deepEqual(before(ids, ...rows), [], String(ids));
+  assert.deepEqual(partsBefore('# A design\n', ['1']), []);
 });
 
 test('designOf: no text freezes it', () => {

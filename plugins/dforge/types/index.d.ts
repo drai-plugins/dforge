@@ -26,6 +26,8 @@ export type Plan = {
   takes: string | null
   /** The Run line of its auto run in Codex while that is on. */
   codexRun: string | null
+  /** The headings of its Phases that name one in a form nobody reads; left out when there is none. */
+  phasesUnread?: string[]
   gates: { name: string; isCi: boolean }[]
   /**
    * `building`: the commit the phase's work started from, or true when its mark names none.
@@ -93,6 +95,9 @@ export type Report =
 export type CockpitView = 'cards' | 'settings' | 'reset' | 'icons' | 'automatic' | 'run'
 
 /** The auto run's question: start on a plan, or go on with a stopped run, or why neither can be. */
+/** The landing that this session carries out by a press or a typed line, while its turn is on; `title`: its plan's, '' for one that was never read. */
+export type CockpitClosing = { piece: string; title: string; by: 'merge' | 'pull request'; into: string }
+
 export type CockpitAsk = {
   plan: string
   /** The checkout it was asked about. */
@@ -127,8 +132,14 @@ export type CockpitAsk = {
   folders: Record<string, number>
   /** Why the plan's branch would not land by itself after the report of a first run, as things stand; null for nothing known. */
   lands?: string | null
+  /** How many steps the plan's Approvals allow a run; absent or 0 for none. */
+  steps?: number
+  /** What its landing would wait for in the main checkout, as things stand. */
+  late?: string | null
   /** How the plan's line says its branch lands, null for no such line. */
   landsBy?: 'merge' | 'pull request' | 'keep' | null
+  /** The branch it lands in, null for one that is not known. */
+  into?: string | null
   /** Why the last press in it started nothing, shown as its last row until the next press; absent when none. */
   notStarted?: string
 }
@@ -147,7 +158,7 @@ export type CockpitOptions = {
   limits: boolean
   openAtStart: OpenAtStart
   collapsed: CockpitCard[]
-  /** The handoff budget, percent of the context window: 20–90 in steps of 5. */
+  /** The handoff budget in tokens; up to 100 it is a share of the context window in percent: 50 until the owner sets one, or what an older dforge kept. */
   budget: number
   /** Which signs the pane is drawn with: pictures, a Nerd Font's, or plain shapes. */
   icons: 'picture' | 'nerd' | 'plain'
@@ -157,6 +168,7 @@ export type CockpitOptions = {
   offerHandoff: boolean
   /** Whether an idle session is woken before its prompt cache expires, and hands off where its question stays open. */
   keepWarm: boolean
+  askDialog: boolean
   away: boolean
   /** Whether a run goes on by itself after a limit, an error or a full context, defers what only its owner can do, and lands its branch. */
   carryOn: boolean
@@ -164,6 +176,7 @@ export type CockpitOptions = {
   land: boolean
   /** Whether a command of the main agent is held to two minutes in the foreground. */
   holdShell: boolean
+  noAttribution: boolean
   /** Whether the cockpit fetches the branch's remote by itself, every 15 minutes. */
   fetch: boolean
 }
@@ -187,7 +200,7 @@ export type CockpitShown = {
 }
 
 /** A design with no plan yet, by its Status line: `parts` of its roadmap, those `left` to plan by name, and the `next` as a prompt names it. */
-export type CockpitDesign = { path: string; mtimeMs: number; name: string; parts: { left: string[]; all: number; next: string } | null }
+export type CockpitDesign = { path: string; mtimeMs: number; name: string; parts: { left: string[]; all: number; next: string } | null; open?: string }
 
 export type CockpitSnapshot = {
   /** The open plans in docs/dforge/work and docs/dforge/plans, in the switcher's order. */
@@ -199,6 +212,8 @@ export type CockpitSnapshot = {
   designs: CockpitDesign[]
   /** The dforge plans left in docs/plans, counted when those two hold none. */
   oldPlans: number
+  /** Those in docs/dforge/plans in a form that is not read, counted when no plan is. */
+  unread: number
   /** The shown plan or its folder could not be read: the reading is the last one. */
   isStale: boolean
 }
@@ -278,12 +293,13 @@ export type CockpitRepo = {
 /**
  * What the model was told of the handoff budget, kept with the transcript:
  * whether the reminder was told since the context was last at or under the
- * budget, and the budget last noted (null: none, read as half; `off`: that
- * the owner turned the handoff at the budget off).
+ * budget, and the budget last noted in tokens (null: none, read as half the
+ * window; `off`: that the owner turned the handoff at the budget off;
+ * `compacted`: that the host compacts before the budget they set).
  */
 export type CockpitHandoff = {
   told: boolean
-  noted: number | 'off' | null
+  noted: number | 'off' | 'compacted' | null
   /** The run's session was told that the owner turned deferring off. */
   defers?: false
   /** The second line was told: a build was to stop inside its phase. */
@@ -471,9 +487,13 @@ export type CockpitOwnLanding = {
   isBeaten: boolean
   /** The owner has gone on in its session since: the conversation is theirs. */
   isTaken: boolean
+  /** It waited at the last look for a command that its session named as staying, and that may bring what the report lacks. */
+  isMending: boolean
   /** How often the branch was brought up to date, since when it waits, and how many looks found the session idle with nothing to judge. */
   moves: number
   waitsSince: number | null
+  /** Since when it waits for a main checkout that is busy; absent while it does not. */
+  busySince?: number
   quiet: number
 }
 
@@ -543,7 +563,8 @@ export type CockpitRemoval = {
     | { kind: 'reading' }
     | { kind: 'removing'; size?: number | null }
     | { kind: 'seen'; seen: CockpitSeen; changed: string | null }
-    | { kind: 'held'; session: string | null }
+    // `isOwn`: this very process was started in the folder, and holds it to its end.
+    | { kind: 'held'; session: string | null; isOwn?: true }
     | { kind: 'failed'; words: string }
     /** The worktree is gone: `why` its branch is not, null once it is; `left`: git's words where half of the folder stayed, and what to do. */
     | { kind: 'kept'; why: string | null; left?: string }
@@ -569,7 +590,7 @@ export type CockpitLandingView =
   | { state: 'left' }
 
 /** Another plan's landing, a row of its own; `refusal`: why the last press on it landed nothing. */
-export type CockpitLanding = { piece: string; title: string; landing: CockpitLandingView; items?: number; refusal?: string | null }
+export type CockpitLanding = { piece: string; title: string; landing: CockpitLandingView; items?: number; refusal?: string | null; canStop?: boolean }
 
 /** What the main checkout's Plans shows of a plan a worktree builds: its run, its session, one that starts, none, a list of sessions that could not be read, or its report; `said`, why the last start came to nothing. For any plan on a branch of dforge's: what it offers for its landing. */
 export type CockpitWorktree = {
@@ -598,7 +619,7 @@ export type CockpitDeferred = {
   branch: string | null
   folder: string | null
   isBuilt: boolean
-  items: { n: number; what: string; kind: 'your check' | 'approval' | 'only yours' | 'push or release' | 'your file' | 'not done' | 'later' | null }[]
+  items: { n: number; what: string; kind: 'your check' | 'approval' | 'only yours' | 'push or release' | 'your file' | 'not done' | 'later' | null; why: string | null; closing: string | null }[]
 }
 /** The Deferred list while it stands in Plans: the page, the picks by plan and number, and why the last press did nothing. */
 export type CockpitPicking = { page: number; picks: string[]; said: string | null }
@@ -621,6 +642,8 @@ declare module 'claude-code' {
       seat: number
       /** What was said in the conversation under the whole view. */
       covered: string | null
+      /** Why the last press on a Resume sent nothing, until the next press or the end of a turn. */
+      notResumed: string | null
       plan: string | null
       snapshot: Shaped<CockpitSnapshot | null>
       options: Shaped<CockpitOptions>
@@ -647,8 +670,16 @@ declare module 'claude-code' {
       run: Shaped<CockpitShownRun | null>
       /** A start that waits for `mode` to end. */
       starts: { plan: string; mode: string } | null
+      starting: string | null
+      /** What the owner picked in the start question, until it is carried out or taken back. */
+      picked: { kind: 'start' | 'new' | 'background' | 'move'; plan: string } | null
+      /** The plans whose owner said in this conversation where they are built and how they land. */
+      placed: string[]
+      closing: CockpitClosing | null
       /** The other session that works on the phase marked in the plan on show, by its short id. */
       worker: { plan: string; id: string } | null
+      /** The parts without a report that the plan at `path` depends on. */
+      awaited: { path: string; parts: string[] } | null
       aside: Record<string, CockpitRun>
       known: Shaped<CockpitKnown | null>
       carried: Shaped<CockpitCarried | null>

@@ -84,6 +84,8 @@ export type World = {
   /** When the session began. */
   startedAt: number
   sessionRoot: string
+  /** Where a `cd` left the shell; null: at the session's root. */
+  shellAt: string | null
   isPlaced: boolean
   /** Why a pane that is not placed waits. */
   waitsFor: string
@@ -476,6 +478,7 @@ export function world(on: any, given: Given = {}): World {
     sessionId: 's1',
     startedAt: NOW - 3_600_000,
     sessionRoot: '/repo',
+    shellAt: null,
     isPlaced: true,
     waitsFor: 'the terminal is too narrow',
     isPaneUp: false,
@@ -684,6 +687,7 @@ export function world(on: any, given: Given = {}): World {
   })
   on('session.surfaces', () => ({ value: [...new Set(['terminal', ...w.clients.map(one => one.surface)])] }))
   on('session.root', () => ({ value: w.sessionRoot }))
+  on('session.cwd', () => ({ value: w.shellAt ?? w.sessionRoot }))
   on('session.id', () => ({ value: w.sessionId }))
   on('session.model', () => {
     if (w.model === null) throw new Error('no model yet')
@@ -1532,7 +1536,7 @@ export const pageTitle = async (pane: any) => (await pageText(pane))[0]?.replace
 export async function budgetRows(pane: any) {
   const rows = await pageText(pane)
   const at = rows.findIndex(row => row.includes('lower'))
-  return [/\d+%/.exec(rows[at] ?? '')?.[0], rows.slice(at + 1, rows.findIndex(row => row.startsWith('Open at start'))).join(' ')]
+  return [/\d[\d.]*[kM]|half the window|\d+% of the window/.exec(rows[at] ?? '')?.[0], rows.slice(at + 1, rows.findIndex(row => row.startsWith('Open at start'))).join(' ')]
 }
 export const budgetOf = async (pane: any) => (await budgetRows(pane))[0]
 
@@ -1552,8 +1556,9 @@ export const stopInside = (tokens: string, budget: string) =>
   `dforge: the context is far past the handoff budget (${tokens} of ${budget}). Stop inside the phase now, do not finish it: commit what stands on its own, leave the phase marked \`(building from …)\`, name every other uncommitted file in the note and say whose it is, run dforge:handoff and stop.`
 /** What a run's session hears with any of these: a hand-off is no stop. */
 export const GOES_ON = "This hands the auto run on, it does not stop it: end with the note's `Continue from …` line, and write no `Auto run stopped:` line."
-export const noted = (percent: number, tokens: string) => `dforge: the handoff budget is ${percent}% of the context window (${tokens}); hand off at a phase end past it.`
-export const HALF = 'dforge: the handoff budget is back to half the window.'
+export const noted = (tokens: string) => `dforge: the handoff budget is ${tokens} tokens; hand off at a phase end past it, or where the plan's Sessions line breaks.`
+export const compactsFirst = (tokens: string, at: string) => `dforge: the owner set the handoff budget to ${tokens} tokens, and this conversation is compacted before that, at ${at}: go on through a compaction. Hand off for the size of the context only when the cockpit tells you to, and not where the plan's Sessions line breaks. After the last phase, or when the work stops, hand off as before.`
+export const HALF = "dforge: the handoff budget is back to half the window, and the breaks of a plan's Sessions line hold."
 export const CSV = 'Export orders to CSV'
 // Each step a turn of its own, as the main loop numbers them.
 export let stepNo = 0
@@ -1708,7 +1713,7 @@ export const LABELS = ['Auto run', 'This session', 'New session']
 export const QUESTION = `How should ${D1} be built?`
 export const record = (w: World): any => recordAt(w, '/repo')
 // The rules of a landing and the skills' files stand under the plugin's own root, wherever that is here.
-export const prompts = (w: World) => w.prompts.map(one => one.text.replace(/`[^`\n]*\/skills\/verifying\/landing\.md`/g, '`…/landing.md`').replace(/ The skills' files are in `[^`\n]*\/skills`: read no other version's\./, ''))
+export const prompts = (w: World) => w.prompts.map(one => one.text.replace(/`[^`\n]*\/skills\/verifying\/landing\.md`/g, '`…/landing.md`').replace(/ The skills' files are in `[^`\n]*\/skills`: read no other version's\.(?: Read there at the start [^\n]*? for the step in hand\.)?/, ''))
 // What the mod does follows the end of a turn by a moment, so the session can settle.
 export const SETTLE = 1000
 
@@ -1759,9 +1764,21 @@ export async function picks($: any, w: World, label: string, over: Record<string
   const questions = [{ question, header, multiSelect: false, options: labels.map(optionOf) }]
   w.dialog = { questions, answers: { [question]: label }, ...over }
   await says($, w, 'busy')
-  const called = await $.tool.call({ tool: 'AskUserQuestion', questions })
+  let called = await $.tool.call({ tool: 'AskUserQuestion', questions })
+  if (header === 'Build' && isAskedPlace(called)) {
+    await placesIt($, w, called)
+    w.dialog = { questions, answers: { [question]: label }, ...over }
+    called = await $.tool.call({ tool: 'AskUserQuestion', questions })
+  }
   await w.clock.advance(0)
   return called
+}
+const isAskedPlace = (called: any) => typeof called?.deny === 'string' && called.deny.includes('- Header "Landing"') && called.deny.includes('"This checkout"')
+/** The owner's answer to the dialog that a Build question was sent back for: on in this checkout, the landing as the plan has it. */
+async function placesIt($: any, w: World, { deny }: { deny: string }) {
+  const rows = [...deny.matchAll(/- Header "(Where|Landing)", the question "([^"]+)", the options ([^\n]*)/g)].map(([, header = '', question = '', rest = '']) => ({ header, question, multiSelect: false, options: (header === 'Where' ? ['Background', 'This checkout', 'New branch', 'New worktree'] : ['keep', 'merge', 'pull request']).filter(one => rest.includes(`"${one}"`)).map(optionOf) }))
+  w.dialog = { questions: rows, answers: Object.fromEntries(rows.map(one => [one.question, one.header === 'Where' ? 'This checkout' : 'keep'])) }
+  await $.tool.call({ tool: 'AskUserQuestion', questions: rows })
 }
 
 /** An option of a start dialog: Background with the cockpit's own words for it. */
@@ -1833,10 +1850,10 @@ export const WAITS = [1, 5, 15, 30]
 export const fullAt = (w: World, kind: string, left: number) => (w.limits = [{ kind, percentUsed: 100, resetsAt: new Date(w.clock.now() + left).toISOString() }])
 
 /** A main turn that fails, the main loop's StopFailure heard before its end, as Phase 1 saw; `agent_id` for a sub-agent's. */
-export async function failsWith($: any, w: World, error: string | null, agentId?: string) {
+export async function failsWith($: any, w: World, error: string | null, agentId?: string, details?: string) {
   await says($, w, 'busy')
   await mainStep($)
-  if (error !== null) await $.classic.StopFailure({ error, ...(agentId === undefined ? {} : { agent_id: agentId }) } as any)
+  if (error !== null) await $.classic.StopFailure({ error, ...(agentId === undefined ? {} : { agent_id: agentId }), ...(details === undefined ? {} : { error_details: details }) } as any)
   await turnEnd($, { ...TURN, answer: '', reason: 'error', isAborted: false })
   await says($, w, 'idle')
   await w.clock.advance(SETTLE)
@@ -1985,7 +2002,7 @@ export const PIECE_REPORT = `${WORK}/${PIECE}/verify.md`
 export const STUDIO = (text: string): string => text.replace('# Export orders to CSV', '# Search roadmap').replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-17')
 export const ON = (branch: string, text: string): string => text.replace(/(\*\*Approved:\*\* \S+)/, `$1\n**Branch:** ${branch}`)
 export const HERE = 'feat/export-csv'
-export const IN_THE_WAY = (title: string) => `"${title}" is being built in this checkout. Build this one in a worktree, or finish or close that one first.`
+export const IN_THE_WAY = (title: string) => `"${title}" is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.`
 
 /** Writes a file of the repository, its folders with it. */
 export function put(w: World, path: string, text: string, mtimeMs = w.clock.now()) {
@@ -2134,7 +2151,7 @@ export const LATE: [string, string, ($: any, w: World) => unknown, Given?][] = [
 export const ODD_NOTE = `${WORK}/${PIECE}/phase-2.handoff.md`
 export const ODD_ROW = ROW.replace(NOTE, ODD_NOTE)
 export const UNLISTED: [string, string, Record<string, string>, string, string[]][] = [
-  ['its plan has a report', NOTE, { [REPORT]: REPORT_TEXT }, REFUSED('its plan has a report.'), []],
+  ['its plan has a clean report', NOTE, { [REPORT]: FINISHED_REPORT }, REFUSED('its plan has a report.'), []],
   ['its plan is closed', NOTE, { [D1]: CLOSED(PLAN_TEXT, '2026-12-15 — done') }, REFUSED('its plan is closed.'), []],
   ['its name is another', ODD_NOTE, {}, `Clearing, then: ${ODD_ROW}`, [ODD_ROW]],
 ]
@@ -2432,6 +2449,12 @@ export async function landing($: any, on: any, at = '/repo', given: Given = {}) 
   await w.clock.advance(SETTLE)
   return { w, pane }
 }
+/** The owner starts the plan at `path` by the command: its question, and Start in it. */
+export async function runsBy($: any, w: World, path: string = D1, pane?: any) {
+  expect(await answered($, `run ${path}`)).toBe('Cockpit opened.')
+  await (pane ?? (await paneOf($))).press({ key: 'run-start' })
+}
+
 export async function pressKey(pane: any, w: World, key: string) {
   await pane.press({ key })
   await w.clock.advance(SETTLE)
@@ -2506,8 +2529,8 @@ export function gitSays(w: World, answers: GitAnswers = {}) {
 }
 
 /** A landed plan whose worktree is still there; the session in the main checkout, its pane up. */
-export async function removable($: any, on: any, answers: GitAnswers = {}, os: Record<string, string> = { OS: 'Windows_NT' }) {
-  const w = await runSession($, on, { files: { [D1]: LANDED(UNMARKED) }, env: { HOME, CLAUDE_CONFIG_DIR: '', ...os } })
+export async function removable($: any, on: any, answers: GitAnswers = {}, os: Record<string, string> = { OS: 'Windows_NT' }, given: Given = {}) {
+  const w = await runSession($, on, { files: { [D1]: LANDED(UNMARKED) }, env: { HOME, CLAUDE_CONFIG_DIR: '', ...os }, ...given })
   placedAt(w, '/repo')
   for (const dir of ['/repo/.claude', '/repo/.claude/worktrees', RM_FOLDER, `${RM_FOLDER}/node_modules`]) w.dirs.add(dir)
   w.files[`${RM_FOLDER}/README.md`] = { text: 'x', mtimeMs: NOW }

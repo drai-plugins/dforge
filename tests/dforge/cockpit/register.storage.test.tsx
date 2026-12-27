@@ -9,7 +9,7 @@ import {
   keptIn, makesWorktree, WORKTREE, stands, linked, edits, buildsPhase, IN_WORKTREE, UNMARKED, PIECE_PLAN, PIECE_TEXT, DONE, closedSession, detect,
   BEHIND_MAIN, STATE, CLEAN, DEAD, FOLDER, LIVE_THERE, MIDWAY, OLD_RUN, READY, REPORT_TEXT, SETTLE, TURN, builds, oldRunSession, passes, picks,
   record, rowText, runSession, runsFileOf, runsOf, says, setRuns, settles, started, turn, turnEnd, asked, ASIDE, DAY, CLOSED_OTHER, OVER,
-  startedThere, recordAt, NOTE, NOTE_TEXT, MAIN_COPY, BG_SESSION, inWorktree, RUN, CLOSED, eachSecond, OWN_STORE, FORMER_STORE, budgetOf, inAutomatic, fetchSwitch,
+  startedThere, recordAt, NOTE, NOTE_TEXT, MAIN_COPY, BG_SESSION, inWorktree, RUN, CLOSED, eachSecond, OWN_STORE, FORMER_STORE, budgetOf, inAutomatic, fetchSwitch, runsBy,
 } from './register.fixture'
 
 /** The copies kept of files that could not be read, and what each holds. */
@@ -62,20 +62,20 @@ test('settings: one file under the home folder holds them for every profile, and
   const pane = await inSettings($)
   await pane.press({ key: 'budget-lower' })
   await pane.press({ key: 'card-agents' })
-  expect([SETTINGS, optionsSet(w)]).toEqual([`${HOME}/.darkraise/dforge/settings.json`, { budget: 45, hidden: ['agents'] }])
+  expect([SETTINGS, optionsSet(w)]).toEqual([`${HOME}/.darkraise/dforge/settings.json`, { budget: 475_000, hidden: ['agents'] }])
   expect([w.stored.budget, w.stored.hidden]).toEqual([undefined, undefined])
   const before = reads(w)
   await startsAs($, w, 'p2', {})
   expect(reads(w)).toBeGreaterThan(before)
   await pane.press({ key: 'pane-settings' })
-  expect([await budgetOf(pane), await label(pane, 'card-agents')]).toEqual(['45%', '○ Agents'])
+  expect([await budgetOf(pane), await label(pane, 'card-agents')]).toEqual(['475k', '○ Agents'])
 })
 
 test('settings: what the owner pressed stands in the file, a default too, and what a later dforge keeps there stays', async ($, on) => {
-  const w = world(on, { options: { budget: 45, later: { of: 'another version' } } })
+  const w = world(on, { options: { budget: 475_000, later: { of: 'another version' } } })
   const pane = await inSettings($)
   await pane.press({ key: 'budget-raise' })
-  expect(optionsSet(w)).toEqual({ budget: 50, later: { of: 'another version' } })
+  expect(optionsSet(w)).toEqual({ budget: 500_000, later: { of: 'another version' } })
 })
 
 test('settings: two sessions that each hide or fold a card keep both', async ($, on) => {
@@ -100,7 +100,7 @@ test('settings: two sessions that press at the same moment lose neither press', 
   const pane = await inSettings($)
   w.onWrite = () => setOptions(w, { limits: false })
   await pane.press({ key: 'budget-lower' })
-  expect(optionsSet(w)).toEqual({ limits: false, budget: 45 })
+  expect(optionsSet(w)).toEqual({ limits: false, budget: 475_000 })
 })
 
 test('settings: the last card shown stays, also when another session hid the others', async ($, on) => {
@@ -152,15 +152,15 @@ test('Fetch remote: turned off in another session, a fetch that comes due here i
 
 test('settings: a file that is a link into the owner\'s dotfiles is read, changed and looked at where it leads', async ($, on) => {
   const dotfile = `${HOME}/dotfiles/dforge.json`
-  const w = world(on, { files: { [D1]: PLAN_TEXT, [dotfile]: '{"budget":35}' }, real: { [SETTINGS]: dotfile } })
+  const w = world(on, { files: { [D1]: PLAN_TEXT, [dotfile]: '{"budget":350000}' }, real: { [SETTINGS]: dotfile } })
   const pane = await inSettings($)
   const budget = () => budgetOf(pane)
-  expect(await budget()).toBe('35%')
+  expect(await budget()).toBe('350k')
   await pressSlowly(pane, w, 'budget-lower')
-  expect([await budget(), keptIn(w, dotfile), SETTINGS in w.files, w.logs]).toEqual(['30%', { budget: 30 }, false, []])
-  put(w, dotfile, '{"budget":60}')
+  expect([await budget(), keptIn(w, dotfile), SETTINGS in w.files, w.logs]).toEqual(['325k', { budget: 325_000 }, false, []])
+  put(w, dotfile, '{"budget":600000}')
   await w.clock.advance(1000)
-  expect(await budget()).toBe('60%')
+  expect(await budget()).toBe('600k')
 })
 
 // Where such a drive leads is a network location, and the engine touches none.
@@ -172,7 +172,7 @@ test('settings: with the home folder on a network drive the file is taken where 
   const w = world(on, { options: { budget: 35 } })
   const pane = await inSettings($)
   await pressSlowly(pane, w, 'budget-lower')
-  expect([await budgetOf(pane), optionsSet(w), w.logs]).toEqual(['30%', { budget: 30 }, []])
+  expect([await budgetOf(pane), optionsSet(w), w.logs]).toEqual(['325k', { budget: 325_000 }, []])
 })
 
 // As Claude Code 2.1.357 answers for a link that leads onto a mapped drive: it reads through the link, and refuses each call by the name of the network.
@@ -185,7 +185,7 @@ test('settings: a file that is a link onto a network drive still holds', async (
   const w = world(on, { options: { budget: 35, openAtStart: 'never' } })
   await waited(w, sessionStart($, START))
   await mainStep($)
-  expect([w.isPaneUp, w.said()[0], w.logs]).toEqual([false, noted(35, '350k'), []])
+  expect([w.isPaneUp, w.said()[0], w.logs]).toEqual([false, noted('350k'), []])
 })
 
 test('settings: a clear empties what the mod holds, and with the pane closed the budget still holds at the next step', async ($, on) => {
@@ -195,7 +195,7 @@ test('settings: a clear empties what the mod holds, and with the pane closed the
   held.isEmpty = true
   w.sessionId = 's2'
   await mainStep($)
-  expect(w.said()[0]).toBe(noted(35, '350k'))
+  expect(w.said()[0]).toBe(noted('350k'))
   expect(held.isEmpty).toBe(false)
 })
 
@@ -206,12 +206,12 @@ test('settings: with no home folder they last as long as the session, the view s
   expect(await view()).toContain('No home folder: these last as long as the session.')
   await pane.press({ key: 'budget-lower' })
   await pane.press({ key: 'card-agents' })
-  expect([await budgetOf(pane), await label(pane, 'card-agents')]).toEqual(['45%', '○ Agents'])
+  expect([await budgetOf(pane), await label(pane, 'card-agents')]).toEqual(['475k', '○ Agents'])
   await mainStep($)
-  expect(w.said()[0]).toBe(noted(45, '450k'))
+  expect(w.said()[0]).toBe(noted('475k'))
   await pane.press({ key: 'options-reset' })
   await pane.press({ key: 'reset-confirm' })
-  expect(await budgetOf(pane)).toBe('50%')
+  expect(await budgetOf(pane)).toBe('500k')
   expect([w.calls.filter(call => call.startsWith('write ') && !call.startsWith(`write ${STATE}/`)), w.logs]).toEqual([[], []])
 })
 
@@ -251,7 +251,7 @@ test('settings: a file that goes bad while the session is open leaves what is dr
   await w.clock.advance(5000)
   expect(w.logs).toEqual([`${SETTINGS} cannot be read. Until it can be, or you change a setting, this session keeps the settings it has.`])
   await mainStep($)
-  expect(w.said()[0]).toBe(noted(35, '350k'))
+  expect(w.said()[0]).toBe(noted('350k'))
   await pressSlowly(pane, w, 'repo-title')
   expect(optionsSet(w)).toEqual({ budget: 35, hidden: ['agents'], reset: true, collapsed: ['repo'] })
   expect(asides(w)).toEqual([[`${SETTINGS}.broken-<then>-s1`, '{ "budget": 35, "hidden": [], }']])
@@ -312,7 +312,7 @@ test('settings: a file that is there and may not be read is no missing one: noth
   w.failRead.clear()
   await w.clock.advance(3000)
   await mainStep($)
-  expect(w.said()[0]).toBe(noted(35, '350k'))
+  expect(w.said()[0]).toBe(noted('350k'))
 })
 
 test('settings: a write that the disk refuses is tried again, and one that it cuts half way loses nothing', async ($, on) => {
@@ -520,10 +520,11 @@ test('project: zeros in place of the file: told once, no size and no fetch goes 
   await w.clock.advance(MINUTE)
   expect([w.files[COCKPIT]!.text, w.logs]).toEqual([ZEROS, [UNREAD_PROJECT]])
   const pane = await paneOf($)
+  // From the plan it builds, the last of the three, to the first.
   await pressSlowly(pane, w, 'plan-next')
   // The press has answered; the file is tried a few times more before it is written anew.
   await w.clock.advance(5000)
-  expect([await shownTitle(pane), pickedOf(w)]).toEqual(['Other plan', { '/repo': SECOND }])
+  expect([await shownTitle(pane), pickedOf(w)]).toEqual(['Export orders to CSV', { '/repo': D1 }])
   expect(asides(w)).toEqual([[`${COCKPIT}.broken-<then>-s1`, ZEROS]])
   expect(w.logs.length).toBe(2)
 })
@@ -595,10 +596,12 @@ const inFile = (w: World, path = RUNS) => {
 const told = (w: World) => w.logs.map(one => one.replace(/-\d{8}-\d{6}-/g, '-<then>-'))
 const anew = (path: string, id = 's1') => `${path} could not be read and was written anew. What stood in it is kept as ${path}.broken-<then>-${id}.`
 const ON_ELSEWHERE = 'A run is on in another session.'
-/** The owner starts D1 as an auto run by the command. */
+let asking: { of: World; pane: any } | null = null
+/** The owner starts D1 as an auto run by the command, and says Start where it asks. */
 async function starts($: any, w: World, path = D1): Promise<string> {
   const said = answered($, `run ${path}`)
   await waited(w, said)
+  if ((await said) === 'Cockpit opened.') await pressSlowly((asking = asking?.of === w ? asking : { of: w, pane: await paneOf($) }).pane, w, 'run-start')
   await w.clock.advance(SETTLE)
   return said
 }
@@ -879,7 +882,9 @@ for (const folder of [STATE, `${STATE}/runs`]) {
   test(`runs: none starts where ${folder} is a link, and the refusal says so`, async ($, on) => {
     const w = await runSession($, on, { real: { [folder]: '/elsewhere/state' } })
     await starts($, w)
-    expect([w.logs, w.clears, w.calls.filter(call => call.startsWith('write ') && !call.startsWith(`write ${HOME}/`))]).toEqual([[`Auto run not started: ${folder} is a link, and the cockpit keeps nothing behind one.`], 0, []])
+    // The plan now on show could not be kept either.
+    const LINK = `${folder} is a link, and the cockpit keeps nothing behind one.`
+    expect([w.logs, w.clears, w.calls.filter(call => call.startsWith('write ') && !call.startsWith(`write ${HOME}/`))]).toEqual([[LINK, `Auto run not started: ${LINK}`], 0, []])
   })
 }
 
@@ -958,7 +963,7 @@ test('runs: a worktree that is a link: the main checkout\'s pane finds the run t
   put(w, `${STATE}/runs/${checkoutName('/repo', '/elsewhere/tree')}.json`, JSON.stringify({ run: { ...RUN, owner: '5f3a9c1e-0000' }, aside: {} }))
   await answered($, '')
   await w.clock.advance(5000)
-  expect((await rowText(await paneOf($), 'plans')).join('\n')).toContain('🚀 auto run 2 of 3 in the background')
+  expect((await rowText(await paneOf($), 'plans')).join('\n')).toContain('🚀 auto run session 2 of 3 in the background')
 })
 
 test('runs: a session that knows its worktree goes on with its run while Git does not answer', async ($, on) => {
@@ -993,7 +998,7 @@ test('taking over: each profile gives the options that the file lacks, once, and
   expect(w.stored).toMatchObject({ ...working, givenAt: expect.any(Number) })
   await startsAs($, w, 'p3', { budget: 60, hidden: ['repo'], ...NEVER })
   expect(optionsSet(w)).toEqual({ budget: 35, hidden: ['repo'], openAtStart: 'never' })
-  expect(w.logs).toEqual([`${GAVE_WAY}handoff budget 35% (was 60%).`])
+  expect(w.logs).toEqual([`${GAVE_WAY}handoff budget 35% of the window (was 60% of the window).`])
   // At that very start what it gives holds already.
   expect(w.isPaneUp).toBe(false)
   await startsAs($, w, 'p4', { fetch: false, limits: true })
@@ -1077,7 +1082,7 @@ test('taking over: a disk that takes no file leaves the options in force in this
   await startsAs($, w, 'p1', { budget: 35, ...NEVER })
   await w.clock.advance(30_000)
   await mainStep($)
-  expect([w.isPaneUp, w.said()[0], 'givenAt' in w.stored]).toEqual([false, noted(35, '350k'), false])
+  expect([w.isPaneUp, w.said()[0], 'givenAt' in w.stored]).toEqual([false, noted('350k'), false])
   w.failWrite = false
   await startsAs($, w, 'p1b', w.stored)
   expect(optionsSet(w)).toEqual({ budget: 35, openAtStart: 'never' })
@@ -1088,15 +1093,15 @@ test('taking over: with no home folder a profile\'s options hold in each of its 
   const held = heldOptions(on)
   await sessionStart($, START)
   await mainStep($)
-  expect([w.isPaneUp, w.said()[0]]).toEqual([false, noted(35, '350k')])
+  expect([w.isPaneUp, w.said()[0]]).toEqual([false, noted('350k')])
   const pane = await inSettings($)
   const budget = () => budgetOf(pane)
   await pane.press({ key: 'budget-raise' })
-  expect(await budget()).toBe('40%')
+  expect(await budget()).toBe('375k')
   held.isEmpty = true
   await startsAs($, w, 's2', w.stored)
   await pane.press({ key: 'pane-settings' })
-  expect([await budget(), w.stored, w.logs]).toEqual(['35%', { budget: 35, ...NEVER, givenAt: 5 }, []])
+  expect([await budget(), w.stored, w.logs]).toEqual(['350k', { budget: 35, ...NEVER, givenAt: 5 }, []])
 })
 
 test('taking over: with no home folder a press stays when the plugin is loaded anew in its session, and through a clear after that', async ($, on) => {
@@ -1108,12 +1113,12 @@ test('taking over: with no home folder a press stays when the plugin is loaded a
   // A fresh load of the plugin raises the start again, and what it had drawn still stands.
   await sessionStart($, START)
   await pane.press({ key: 'pane-settings' })
-  expect(await budget()).toBe('40%')
+  expect(await budget()).toBe('375k')
   // A clear raises none, and empties it.
   held.isEmpty = true
   w.sessionId = 's2'
   await w.clock.advance(1000)
-  expect([await budget(), w.logs]).toEqual(['40%', []])
+  expect([await budget(), w.logs]).toEqual(['375k', []])
 })
 
 test('taking over: a session that nobody sees goes by its profile\'s options and leaves the giving to one that is seen', async ($, on) => {
@@ -1332,7 +1337,7 @@ test('taking over: a wait that an older session carries on by itself, and a run 
 test('taking over: a store that breaks while a start is under way beside an older session\'s run holds nothing back, and is told of in the conversation that the run begins in', async ($, on) => {
   const w = await runSession($, on, { files: OTHERS, status: CLEAN })
   // The press finds nothing on. Then an older session starts its run, and the start's first look is the one that meets the zeros.
-  await answered($, `run ${D1}`)
+  await runsBy($, w)
   w.onMode = () => {
     w.stored.runs = { '/repo': { ...LIVE_THERE, stampedAt: w.clock.now() } }
     w.isStoreBroken = true
@@ -1457,12 +1462,15 @@ test('start: all that the cockpit keeps is zeros, the store too: the pane opens,
   for (const path of [SETTINGS, COCKPIT, RUNS, COPY]) put(w, path, ZEROS, NOW - HOUR)
   w.isStoreBroken = true
   await startsSlowly($, w)
-  expect([w.isPaneUp, await ticks(w), await shownTitle(await paneOf($))]).toEqual([true, true, 'Export orders to CSV'])
+  const pane = await paneOf($)
+  asking = { of: w, pane }
+  expect([w.isPaneUp, await ticks(w), await shownTitle(pane)]).toEqual([true, true, 'Export orders to CSV'])
   await w.clock.advance(MINUTE)
   expect(w.logs.map(one => one.split(' cannot be read')[0]).sort()).toEqual([COCKPIT, OWN_STORE, RUNS, SETTINGS].sort())
+  // The plan that the command names is kept as the one on show, in the cockpit's own file.
   await starts($, w)
   await w.clock.advance(5000)
-  expect([inFile(w), w.prompts.length, asides(w)]).toEqual([[[D1, 'running']], 1, [[`${RUNS}.broken-<then>-s1`, ZEROS]]])
+  expect([inFile(w), w.prompts.length, asides(w)]).toEqual([[[D1, 'running']], 1, [COCKPIT, RUNS].map(path => [`${path}.broken-<then>-s1`, ZEROS])])
 })
 
 test('start: with no home folder the pane opens and goes on, and nothing is said', async ($, on) => {

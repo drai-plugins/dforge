@@ -12,12 +12,12 @@ import { cellWidth, withoutControls } from '../../plugins/dforge/hooks/cockpit/m
 import { pickKey } from '../../plugins/dforge/hooks/cockpit/deferred.mjs';
 import { ICONS, SETS, iconsOf, setOn } from '../../plugins/dforge/hooks/cockpit/icons.mjs';
 import LAYOUT, { mockOf } from './cockpit/mockups.fixture.mjs';
-import { parsePlan, parseReport, placeOf, stuckOf, stuckWords, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
+import { parsePlan, parseReport, placeOf, stuckOf, stuckWords, unreadIn, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { PALETTES, paint, paletteFor } from '../../plugins/dforge/hooks/cockpit/palette.mjs';
 import { repoFrom, trackFrom } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { statusText } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows } from '../../plugins/dforge/hooks/cockpit/pages.mjs';
-import { effectiveBudget, optionsFrom } from '../../plugins/dforge/hooks/cockpit/settings.mjs';
+import { handoffLines, optionsFrom } from '../../plugins/dforge/hooks/cockpit/settings.mjs';
 import {
   accountCard,
   agentsCard,
@@ -145,10 +145,10 @@ test('the header is one row at every width from 36 to 100, with two plans, with 
   assert.deepEqual([56, 36].map(nameless), [` dforge   ◂ 1 of 2 ▸${' '.repeat(19)}Settings  Refresh`, ' dforge  ◂ 1/2 ▸   Settings  Refresh'], 'before the version is known');
 });
 
-test('the keys of the dock: s and r on the cards, [ and ] where the arrows stand, b on a page', () => {
+test('the keys of the dock: s and r on the cards, [ and ] where the arrows stand, b on a page and in a list', () => {
   const pressed = (view, count, isList = false) => ['s', 'r', '[', ']', 'b'].map(key => headKey({ key, view, count, isList }));
-  for (const [count, isList] of [[2, false], [1, true]]) assert.deepEqual(pressed('cards', count, isList), ['Settings', 'Refresh', '◂', '▸', null]);
-  for (const [count, isList] of [[1, false], [0, false], [0, true]]) assert.deepEqual(pressed('cards', count, isList), ['Settings', 'Refresh', null, null, null]);
+  for (const [count, isList] of [[2, false], [1, true]]) assert.deepEqual(pressed('cards', count, isList), ['Settings', 'Refresh', '◂', '▸', isList ? 'Close list' : null]);
+  for (const [count, isList] of [[1, false], [0, false], [0, true]]) assert.deepEqual(pressed('cards', count, isList), ['Settings', 'Refresh', null, null, isList ? 'Close list' : null]);
   for (const view of ['settings', 'reset', 'icons', 'automatic', 'run']) assert.deepEqual(pressed(view, 2), [null, null, null, null, 'Back'], view);
 });
 
@@ -244,7 +244,7 @@ const account = (width, over = {}, ic = undefined) =>
 const M = 1_000_000;
 /** So much of a hundred tokens in came from the prompt cache. */
 const hit = cached => ({ spent: { input: 100, cached, output: 10 } });
-const context = (tokens, width, over = {}, ic = undefined) => contextCard({ context: { tokens, window: M, compactAt: null }, effective: 50, ...over }, width, ic);
+const context = (tokens, width, over = {}, ic = undefined) => contextCard({ context: { tokens, window: M, compactAt: null }, line: 500_000, ...over }, width, ic);
 
 const plans = (text, width, over = {}) => plansCard({ plan: parsePlan(text), path: PATH, note: null, error: null, last: null, ...over }, width);
 
@@ -260,13 +260,15 @@ const DIRTY = repoFrom(SESSION_REPO, detect(), { changes: changes({ modified: 2,
 const repo = (width, reading = DIRTY, over = {}, ic = undefined) => repoCard({ ...reading, failed: false, now: NOW, ...over }, width, ic);
 const CLEAN = repoFrom(SESSION_REPO, detect({ branch: 'main' }), { changes: [], unpublished: 0 }, trackFrom('origin/main\t\n'), fetched(NOW - 4 * MINUTE));
 
+/** The plan of the pictures as it is while its third phase is built. */
+const D1b = D1.replace(/^(### Phase 3: .*)$/m, '$1 (building from a1b2c3d)');
 const due = (text, over = {}) => dueWords({ plan: text === null ? null : parsePlan(text), ...over });
 const hand = (words, hasButton = false) => ({ hand: { words, hasButton } });
 
 test('no plan, before the first reply', () => {
   assertState('C1', width => ({
     header: header(0, 0, width),
-    cards: [account(width, { limits: [], hasReply: false }), contextCard({ context: null, effective: 50 }, width), noPlansCard({ oldPlans: 0 }, width), repo(width, CLEAN)],
+    cards: [account(width, { limits: [], hasReply: false }), contextCard({ context: null, line: 0 }, width), noPlansCard({ oldPlans: 0 }, width), repo(width, CLEAN)],
   }));
 });
 
@@ -283,7 +285,7 @@ test('C2 with the other two sets of icons', () => {
 
 test('past a 40% budget, compaction at 65%', () => {
   assertState('C3', width => ({
-    cards: [context(450_000, width, { context: { tokens: 450_000, window: M, compactAt: 650_000 }, effective: 40, ...hand(due(D1), true) }), planOf('C3', width)],
+    cards: [context(450_000, width, { context: { tokens: 450_000, window: M, compactAt: 650_000 }, line: 400_000, ...hand(due(D1), true) }), planOf('C3', width)],
   }));
 });
 
@@ -301,17 +303,17 @@ test('past the budget a session on no plan is due a handoff', () => {
 
 test('Hand off stands once: at the end of its row, under 48 columns at the end of the next, beside what a note lacks alone, and not at the budget itself', () => {
   const rows = (tokens, outer, over) => context(tokens, outer - 4, { hand: { hasButton: true, ...over } }).rows.slice(1).map(text);
-  assert.deepEqual([47, 48].map(outer => rows(560_000, outer, { words: due(D1) }).length), [2, 1]);
+  assert.deepEqual([47, 48].map(outer => rows(560_000, outer, { words: due(D1b) }).length), [2, 1]);
   // The mod gives the words of a session past its budget at the same time.
   assert.deepEqual(rows(560_000, 56, { words: due(null), lacks: 'the right commit' }), [`▲ the note lacks: the right commit${' '.repeat(6)}[ Hand off ]`]);
-  assert.deepEqual(rows(500_000, 56, { words: due(D1) }), []);
+  assert.deepEqual(rows(500_000, 56, { words: due(D1b) }), []);
 });
 
-test('a 200k window, the budget set above compaction is held under it', () => {
-  const effective = effectiveBudget(90, 80);
-  assert.equal(effective, 75);
+test('a 200k window, the budget past it: the card counts to 90% of the window', () => {
+  const { first: line } = handoffLines(350_000, 200_000);
+  assert.equal(line, 180_000);
   assertState('C3w', width => ({
-    cards: [contextCard({ context: { tokens: 120_000, window: 200_000, compactAt: 160_000 }, effective, ...hit(92) }, width)],
+    cards: [contextCard({ context: { tokens: 120_000, window: 200_000, compactAt: null }, line, ...hit(92) }, width)],
   }));
 });
 
@@ -376,6 +378,15 @@ test('the worst case: a long title, 11 phases, a long branch', () => {
   }));
 });
 
+test('Plans with no open plan says how many plans in docs/dforge/plans are in a form that is not read, and names a run whose plan file is gone, with its button (B3.364, F3.365)', () => {
+  const said = over => rowTexts(noPlansCard({ oldPlans: 0, ...over }, 60)).join(' ').replace(/ +/g, ' ');
+  assert.match(said({ unread: 12 }), /▲ 12 plans in docs\/dforge\/plans are not read: no \*\*Asked:\*\* line near the top\./);
+  assert.match(said({ unread: 1 }), /1 plan in docs\/dforge\/plans is not read/);
+  assert.match(said({ lostRun: { name: 'export-csv', isOn: true } }), /▲ The auto run of "export-csv" goes on, and its plan file is gone\. .*\[ Stop \]/);
+  assert.match(said({ lostRun: { name: 'export-csv', isOn: false } }), /has stopped, and its plan file is gone\. .*\[ Dismiss \]/);
+  assert.deepEqual(unreadIn({ files: ['2026-09-07-a.md', '2026-09-07-b.md', '2026-09-07-b.handoff.md', '2026-09-07-c.md', '2026-09-07-d.md', 'completed.md'].map(name => ({ name })), heads: { '2026-09-07-b.md': '# B\n\n**Asked:** 1. x\n', '2026-09-07-c.md': '# Verification: B\n' } }), 2);
+});
+
 test('plans left in docs/plans are named', () => {
   assertState('C11', width => ({ cards: [noPlansCard({ oldPlans: 3 }, width)] }));
 });
@@ -407,7 +418,7 @@ test('usage limits running out: red, with ▲ before the figure and in the headl
 
 test('the context before, at and past the handoff budget', () => {
   assertState('B3', width => ({ cards: [240_000, 260_000, 380_000, 440_000].map(tokens => context(tokens, width)) }));
-  assertState('B4', width => ({ cards: [context(490_000, width), context(560_000, width, hand(due(D1)))] }));
+  assertState('B4', width => ({ cards: [context(490_000, width), context(560_000, width, hand(due(D1b)))] }));
 });
 
 test('the headline of a folded card warns', () => {
@@ -453,7 +464,7 @@ test('each threshold on its two sides, by the rounded figure, for a limit and fo
   const steps = [[0, 'green'], [49, 'green'], [49.4, 'green'], [49.6, 'yellow'], [50, 'yellow'], [74, 'yellow'], [75, 'orange'], [89, 'orange'], [89.4, 'orange'], [89.6, 'red'], [90, 'red'], [100, 'red'], [130, 'red']];
   for (const [percent, color] of steps) {
     assert.equal(heatOf(percent / 100), color, `${percent}%`);
-    const [limit, ofBudget] = [limitsAt(52, ['seven_day', percent, DAY]), context(percent * 4000, 52, { effective: 40 })];
+    const [limit, ofBudget] = [limitsAt(52, ['seven_day', percent, DAY]), context(percent * 4000, 52, { line: 400_000 })];
     for (const [bar, figure] of [[limit.rows[1], limit.rows[1].at(-1)], [ofBudget.rows[0], ofBudget.headline.at(-1)]]) {
       assert.equal(figure.color, color, `${percent}%: the figure`);
       assert.equal(figure.text.includes('▲'), color === 'red', `${percent}%: ${figure.text}`);
@@ -723,7 +734,7 @@ test('a run says what it is, for a surface that draws it as something else: the 
   const [running, , stack] = agents(counted(TYPES, RUNNING), 52).rows;
   assert.deepEqual(kinds(running), [['gap', undefined, undefined]]);
   assert.deepEqual(kinds(stack), [4, 2, 1].map(count => ['stack', count / 7, undefined]));
-  const [bar, press] = context(560_000, 52, hand(due(D1), true)).rows;
+  const [bar, press] = context(560_000, 52, hand(due(D1b), true)).rows;
   assert.deepEqual(kinds(bar), [['bar', 0.56, 0.5], ...Array(3).fill(['bar', undefined, undefined])]);
   assert.deepEqual(kinds(press), [['gap', undefined, undefined]]);
   assert.deepEqual(kinds(limitsAt(52, ['seven_day', 41, 4 * DAY]).rows[1]), [['bar', 0.41, undefined], ['bar', undefined, undefined]]);
@@ -756,7 +767,7 @@ test('five shells and four agents, three of each by name, over an hour', () => {
 
 test('how often the session was woken to keep its cache, and that the third was the last; beside the shells, else beside the agents', () => {
   waits('W4', { work: [['Run every suite', 62 * 60]], kept: 1 });
-  waits('W5', { work: [['npm run dev', 132 * 60]], running: [['Build phase 3', 'general-purpose', 160]], kept: 3 });
+  waits('W5', { work: [['agent: npm run dev', 132 * 60]], running: [['Build phase 3', 'general-purpose', 160]], kept: 3 });
   waits('W6', { running: [['Build phase 3', 'general-purpose', 62]], kept: 1 });
 });
 
@@ -813,7 +824,7 @@ test('every card of the mockup that the owner approved, in the main checkout and
         header: header(...index, width),
         cards: [
           account(width, { account: facts.account, limits }, ic),
-          contextCard({ context: facts.context, effective: facts.effective, hand: facts.hand ?? null, ...hit(cache) }, width, ic),
+          contextCard({ context: facts.context, line: facts.budget, hand: facts.hand ?? null, ...hit(cache) }, width, ic),
           ...(work.length === 0 ? [] : [shells(work, width, watches, ic)]),
           agents(counted(calls, running), width, ic),
           PLANS[key] === undefined ? noPlansCard({ oldPlans: 0 }, width, ic) : planOf(key, width, {}, ic),
@@ -967,7 +978,7 @@ test('the choices stay in the card once the run is dismissed, for the report nam
   assert.ok(!rows({ run: 'offer' }).some(row => row.includes('choice')));
 });
 
-const ASK = { plan: PATH, title: 'Export orders to CSV', left: leftWords(parsePlan(D1)), branch: 'feat/export-csv', revision: 'a1b2c3d4e5f60718', changes: 4, mode: 'auto', refused: null, ways: null, kind: null, sessions: 0, choices: [], unlisted: null, folders: {} };
+const ASK = { plan: PATH, title: 'Export orders to CSV', left: leftWords(parsePlan(D1)), branch: 'feat/export-csv', revision: 'a1b2c3d4e5f60718', changes: 4, landsBy: 'merge', into: 'main', mode: 'auto', refused: null, ways: null, kind: null, sessions: 0, choices: [], unlisted: null, folders: {} };
 const GO_ON = { ...ASK, ways: { here: false, fresh: true }, kind: 'closed', sessions: 2, choices: chosen(2) };
 const LONG_PLAN = parsePlan(
   THIRTY.replace(/ \(done\)/g, '').replace(/Session 1: .*/, [...Array.from({ length: 11 }, (_, i) => `Session ${i + 1}: phases ${i * 3 + 1}-${Math.min(30, i * 3 + 3)}`), 'Session 12: Verify'].join(' · ')),
@@ -1000,24 +1011,24 @@ test('the question with the other two sets of icons', () => {
 // ---- The settings and the pages behind them ----
 
 const [WINDOW, ALL] = [1_000_000, optionsFrom({ fetch: true })];
-const settingsAt = (stored, over = {}) => (room, ic) => settingsRows({ options: optionsFrom(stored), figures: { window: WINDOW, compact: 65 }, radios: RADIOS, hasHome: true, ...over }, room, ic);
+const settingsAt = (stored, over = {}) => (room, ic) => settingsRows({ options: optionsFrom(stored), figures: { window: WINDOW, compact: 650_000 }, radios: RADIOS, hasHome: true, ...over }, room, ic);
 const automaticAt = (options, over = {}) => room => automaticRows({ options, figures: { window: WINDOW, compact: null }, acted: {}, now: local(15, 0), paused: null, ...over }, room);
 const acted = {
   handOff: local(11, 20), keepWarm: local(14, 5), away: local(23, 10) - 86_400_000, carryOn: local(9, 0), defer: local(12, 41), holdShell: local(14, 31),
   checkPlan: local(10, 2), judgeReads: local(10, 15),
 };
-const AT_35 = { budget: 35 };
+const AT_350K = { budget: 350_000 };
 const PAGES = {
   T1: settingsAt({}),
-  T3: settingsAt({ budget: 20, hidden: ['repo'] }, { figures: { window: WINDOW, compact: null } }),
+  T3: settingsAt({ budget: 50_000, hidden: ['repo'] }, { figures: { window: WINDOW, compact: null } }),
   T4: resetRows,
-  T5: settingsAt({ budget: 90 }, { figures: { window: WINDOW, compact: 80 }, hasHome: false }),
-  S1: automaticAt(optionsFrom(AT_35), { acted }),
-  S1b: automaticAt({ ...ALL, ...AT_35, keepWarm: false, defer: false, land: false }, { paused: 'folded' }),
-  S1c: automaticAt(optionsFrom(AT_35), { figures: null }),
-  S1d: automaticAt(optionsFrom(AT_35), { figures: { window: WINDOW, compact: 40 } }),
-  D1F: automaticAt({ ...ALL, ...AT_35 }),
-  D1F2: automaticAt({ ...ALL, ...AT_35 }, { paused: 'hidden' }),
+  T5: settingsAt({ budget: 700_000 }, { figures: { window: WINDOW, compact: 250_000 }, hasHome: false }),
+  S1: automaticAt(optionsFrom(AT_350K), { acted }),
+  S1b: automaticAt({ ...ALL, ...AT_350K, keepWarm: false, defer: false, land: false }, { paused: 'folded' }),
+  S1c: automaticAt(optionsFrom(AT_350K), { figures: null }),
+  S1d: automaticAt(optionsFrom(AT_350K), { figures: { window: WINDOW, compact: 280_000 } }),
+  D1F: automaticAt({ ...ALL, ...AT_350K }),
+  D1F2: automaticAt({ ...ALL, ...AT_350K }, { paused: 'hidden' }),
   S2: room => iconsRows({ picked: 'picture' }, room),
   F2: (room, ic) => settingsAt({})({ ...room, isWhole: true }, ic),
 };
@@ -1034,7 +1045,7 @@ for (const key of Object.keys(PAGES)) {
 }
 
 test('Automatic in the app: when an act comes and when it last came share a row, where both fit whole', () => {
-  const page = (width, isApp) => automaticAt(optionsFrom(AT_35), { acted, isApp })({ width }).map(row => text(row).trimEnd());
+  const page = (width, isApp) => automaticAt(optionsFrom(AT_350K), { acted, isApp })({ width }).map(row => text(row).trimEnd());
   const [app, terminal] = [page(100, true), page(100, false)];
   assert.ok(app.includes('  at a phase end, or earlier if the next won’t fit · last: today 11:20'), app.join('\n'));
   assert.ok(app.every(row => !row.startsWith('  last: ')));
@@ -1065,10 +1076,12 @@ test('every row of the settings and of the pages behind them holds its words who
   }
 });
 
-test('before the first reply the settings make no figure of the window or its compaction, and the page Automatic counts in percent', () => {
+test('before the first reply the settings make no figure of the window or its compaction, and the page Automatic counts the default in percent', () => {
   const rows = settingsAt({}, { figures: null })({ width: 56 }).map(text);
   assert.deepEqual(rows.filter(row => /\dk|1M|compaction/.test(row)), []);
-  assert.equal(rows.length, settingsAt({})({ width: 56 }).length - 1);
+  assert.ok(rows.some(row => row.includes('half the window')), rows.join('\n'));
+  const known = settingsAt({}, { figures: { window: WINDOW, compact: null } })({ width: 56 });
+  assert.equal(rows.length, known.length - 1);
   // Past 85% there is no second line, whoever compacts.
   const lines = automaticAt(optionsFrom({ budget: 85 }), { figures: null })({ width: 56 }).map(text).slice(3, 8).map(row => row.trim().replace(/\s{2,}/g, ' '));
   assert.deepEqual([lines[0], ...lines.slice(3)], ['✓ Hand off at 85% on', '✓ Hand off inside a phase on', 'not here: the context is all but full by then']);
@@ -1076,7 +1089,7 @@ test('before the first reply the settings make no figure of the window or its co
 
 test('the settings count the switches that are on', () => {
   const count = stored => settingsAt(stored)({ width: 56 }).map(text).find(row => row.startsWith('Automatic'));
-  assert.deepEqual([{}, { keepWarm: false }, { fetch: true }].map(one => /\d+ of \d+ on/.exec(count(one))[0]), ['9 of 10 on', '8 of 10 on', '10 of 10 on']);
+  assert.deepEqual([{}, { keepWarm: false }, { fetch: true }].map(one => /\d+ of \d+ on/.exec(count(one))[0]), ['11 of 12 on', '10 of 12 on', '12 of 12 on']);
 });
 
 test('the question opens on Cancel, on Go on here, or on Back when it is refused', () => {
@@ -1132,7 +1145,7 @@ test('nothing to ask about, or a mode that cannot build, keeps the question as i
 
 test('what a picture has at one width or in one case holds in the others: a run that tries again says when, and what matters of a run is never cut', () => {
   const card = plans(D1, 52, { run: running({}, { retryAt: NOW + 15 * 60_000 }), now: NOW });
-  assert.deepEqual(rowTexts(card).slice(1, 3), [`🚀 auto run 2 of 3${' '.repeat(26)}[ Stop ]`, '   API error, tries again in 15m']);
+  assert.deepEqual(rowTexts(card).slice(1, 3), [`🚀 auto run session 2 of 3${' '.repeat(18)}[ Stop ]`, '   API error, tries again in 15m']);
   // A step under way in the place of the buttons of the row that was pressed; the longest words of a landing whole, their buttons under them.
   const long = 'Rework the importer so that large uploads stream to the queue in batches and never block the web tier';
   for (const width of [52, 36]) {
@@ -1140,6 +1153,41 @@ test('what a picture has at one width or in one case holds in the others: a run 
     const at = rows.findIndex(row => row.includes('[ '));
     assert.equal(rows.slice(0, at).map(row => row.slice(3)).join(' '), `${long} · not landed: a conflict in src/read.ts`, `${width}`);
   }
+});
+
+test('with no open plan the head says that a landing is on or waits, and a landing of this session has Stop alone (G3.455)', () => {
+  const lands = (landing, over = {}) => ({ piece: 'p', title: 'Export orders to CSV', landing, ...over });
+  const [on, asked, moved] = ['landing', 'asked', 'moved'].map(state => ({ state, by: 'merge', into: 'main' }));
+  const waits = { state: 'waiting', why: 'another session lands' };
+  const landed = { state: 'landed', by: 'merge', into: 'main' };
+  const headOf = (...landings) => noPlansCard({ oldPlans: 0, landings: landings.map((one, i) => lands(one, { piece: `p${i}` })) }, 52).headline.map(({ text, color }) => [text, color]);
+  for (const one of [on, asked, moved]) assert.deepEqual(headOf(landed, waits, one), [['landing', 'green']]);
+  assert.deepEqual(headOf(landed, waits), [['waits to land', 'yellow']]);
+  for (const list of [[], [landed], [{ state: 'kept', why: 'x' }]]) assert.equal(headOf(...list)[0][0], 'none');
+  const drawn = (width, over) => rowTexts(noPlansCard({ oldPlans: 0, landings: [lands(on, over)] }, width)).slice(2).map(row => row.trimEnd());
+  assert.deepEqual(drawn(52, {}), ['🔀 Export orders to CSV · landing: merge into main']);
+  assert.deepEqual(drawn(52, { canStop: true }).map(row => row.trim()), ['🔀 Export orders to CSV · landing: merge into main', '[ Stop ]']);
+  assert.deepEqual(drawn(36, { canStop: true }).map(row => row.trim()), ['🔀 Export orders to CSV · landing:', 'merge into main', '[ Stop ]']);
+  assert.deepEqual(buttonsOf(noPlansCard({ oldPlans: 0, landings: [lands(on, { canStop: true })] }, 52)), [['Stop', 'p']]);
+  // However many other plans wait for their owner, it is not among those left out.
+  const kept = [1, 2, 3, 4].map(n => lands({ state: 'kept', why: 'x' }, { piece: `k${n}`, title: `Kept ${n}` }));
+  const many = rowTexts(noPlansCard({ oldPlans: 0, landings: [...kept, lands(on, { canStop: true })] }, 52)).join('\n');
+  assert.deepEqual(['Kept 1', 'Kept 2', 'Kept 3', 'Export orders to CSV', 'Stop', '+2 more'].map(one => many.includes(one)), [true, true, false, true, true, true]);
+});
+
+test('what a part waits for stands under its Auto run in three rows at most, in a wide pane and a narrow one (C3.455)', () => {
+  const drawn = (width, waitsFor) => {
+    const rows = rowTexts(plans(D1u, width, { run: 'offer', waitsFor })).map(row => row.trimEnd());
+    return rows.slice(1, rows.findIndex(row => row.startsWith('─'))).map(row => row.replace(/ {2,}\[/, ' ['));
+  };
+  const first = '⏳ not started [ Auto run ]';
+  const long = 'Rework the importer so that large uploads stream to the queue in batches';
+  const three = [`1 ${long}`, `2 ${long} again`, `3 ${long} once more`];
+  assert.deepEqual(drawn(52, ['1 Kernels']), [first, '   Part "1 Kernels" has no report yet, and this one', '   depends on it.']);
+  assert.deepEqual(drawn(36, ['1 Kernels']), [first, '   Part "1 Kernels" has no report', '   yet, and this one depends on it.']);
+  assert.deepEqual(drawn(52, three), [first, '   Parts "1 Rework the importer so that large', '   uploads stream to the queue in batches", "2', '   Rework the importer so that large uploads stream…']);
+  assert.deepEqual(drawn(36, three), [first, '   Parts "1 Rework the importer so', '   that large uploads stream to the', '   queue in batches", "2 Rework the…']);
+  assert.deepEqual(drawn(36, []), [first]);
 });
 
 test('the question leaves out what the checkout or the host does not say', () => {
@@ -1152,15 +1200,23 @@ test('the question leaves out what the checkout or the host does not say', () =>
 
 test('the question before a run says only what holds: of the landing, of changes that there are, and the mode in words', () => {
   const said = over => askRows({ ...ASK, ...over }, 400).map(row => row.map(one => one.text).join('')).join('\n');
-  const [lands, leaves] = [/the branch lands as the plan's line says/, /left alone/];
+  const [lands, leaves] = [/after the report the branch is (?:merged into main on this machine|pushed and a pull request to main is opened)\./, /left alone/];
   assert.match(said(), lands);
   assert.match(said(), leaves);
   const held = said({ lands: 'its plan has no "Lands by" line' });
   assert.doesNotMatch(held, lands);
   assert.match(held, /None of them pushes or merges\.\n/);
   assert.match(held, /its branch will not land by itself/);
+  // A plan may allow a push: then it is not said that there is none.
+  assert.match(said({ steps: 9, landsBy: 'keep' }), /None of them pushes or merges, but for the 9 steps approved in the plan\.\n/);
+  assert.match(said({ steps: 1 }), /merges, but for the 1 step approved in the plan: after the report the branch is merged into main on this machine\./);
+  const later = said({ late: 'the main checkout is on fix/tax, not main' });
+  assert.match(later, lands);
+  assert.match(later, /▲ As things stand its landing waits: the main checkout is on fix\/tax, not main\./);
   for (const landsBy of ['keep', null]) assert.doesNotMatch(said({ landsBy }), lands);
-  for (const landsBy of ['merge', 'pull request']) assert.match(said({ landsBy }), lands);
+  assert.match(said({ landsBy: 'merge' }), /is merged into main on/);
+  assert.match(said({ landsBy: 'pull request' }), /a pull request to main is opened/);
+  assert.match(said({ into: null }), /merged into the default branch/);
   for (const changes of [0, null]) assert.doesNotMatch(said({ changes }), leaves);
   assert.match(said({ mode: 'bypassPermissions' }), /^bypass permissions mode$/m);
   assert.match(said({ mode: 'bypassPermissions' }), /In this mode no prompt stops a deletion, only a deny rule of your settings does\./);
@@ -1175,7 +1231,9 @@ test('leftWords: the phases still to build, Verify, and the sessions they take',
 });
 
 test('dueWords: after the current phase, inside it past the second line, before Verify and in it, and on no plan', () => {
-  assert.deepEqual([due(D1), due(D1, { isFar: true })], ['hand off after phase 3', 'hand off now, inside phase 3']);
+  assert.deepEqual([due(D1b), due(D1b, { isFar: true })], ['hand off after phase 3', 'hand off now, inside phase 3']);
+  // With none marked the last one has just ended.
+  assert.deepEqual([due(D1), due(D1, { isFar: true })], ['hand off now, before phase 3', 'hand off now, before phase 3']);
   assert.deepEqual([due(D1u), due(D1u, { isFar: true })], ['hand off after this phase', 'hand off now, inside this phase']);
   for (const isFar of [false, true]) {
     assert.deepEqual([due(D3a, { isFar }), due(D3a, { isFar, isVerifying: true }), due(null, { isFar })], ['hand off before Verify', 'hand off after this step', 'handoff due']);
@@ -1188,7 +1246,7 @@ test('Hand off at the end of its row, on the next in a narrow pane; the note bei
   const past = (words, width, tokens = 560_000) => context(tokens, width, hand(words, true));
   const lacks = (words, width, ic) => context(560_000, width, { hand: { lacks: words, hasButton: true } }, ic);
   const writing = { hand: { isWriting: true, hasButton: false } };
-  assertState('O1', width => ({ cards: [past(due(D1), width), past(due(D1, { isFar: true }), width, 610_000)] }));
+  assertState('O1', width => ({ cards: [past(due(D1b), width), past(due(D1b, { isFar: true }), width, 610_000)] }));
   assertState('O2', width => ({ cards: [past(due(D3a), width), past(due(D3a, { isVerifying: true }), width)] }));
   assertState('O4', width => ({ cards: [context(560_000, width, writing), context(240_000, width, writing)] }));
   assertState('O4b', width => ({ cards: [context(560_000, width, { ...writing, ...hit(95) })] }));
@@ -1218,28 +1276,28 @@ test('handKey: h presses with Context folded, says that a note is being written,
 });
 
 test('under the budget the words of a hand-off are not there; a note written by the command is, with no reading too', () => {
-  assert.equal(rowTexts(context(240_000, 52, hand(due(D1), true))).join().includes('hand off'), false);
-  const unread = contextCard({ context: null, effective: 50, hand: { isWriting: true, hasButton: false } }, 52);
-  assert.deepEqual(rowTexts(unread), ['Shown after the first reply.', '⏳ the session writes its note']);
+  assert.equal(rowTexts(context(240_000, 52, hand(due(D1b), true))).join().includes('hand off'), false);
+  const unread = contextCard({ context: null, line: 0, hand: { isWriting: true, hasButton: false } }, 52);
+  assert.deepEqual(rowTexts(unread), ['Shown after the next reply.', '⏳ the session writes its note']);
 });
 
 const rowTexts = card => card.rows.map(text);
 
 test('the context bar is the whole window with its size behind it: it marks the handoff alone, and compaction stands in the settings', () => {
-  const bar = (compactAt, effective, width = 52) => text(contextCard({ context: { tokens: 100_000, window: M, compactAt }, effective }, width).rows[0]);
+  const bar = (compactAt, percent, width = 52) => text(contextCard({ context: { tokens: 100_000, window: M, compactAt }, line: percent * 10_000 }, width).rows[0]);
   for (const compactAt of [null, 180_000, 930_000]) assert.deepEqual([bar(compactAt, 50).indexOf('┃'), bar(compactAt, 50)], [24, `▰▰▰▰▰${'▱'.repeat(19)}┃${'▱'.repeat(24)} 1M`]);
   assert.deepEqual([bar(null, 20).indexOf('┃'), bar(null, 90).indexOf('┃'), bar(null, 90, 36).indexOf('┃')], [9, 44, 29]);
-  const full = contextCard({ context: { tokens: 200_000, window: 200_000, compactAt: null }, effective: 75 }, 52);
+  const full = contextCard({ context: { tokens: 200_000, window: 200_000, compactAt: null }, line: 150_000 }, 52);
   assert.match(text(full.rows[0]), /^▰{35}┃▰{11} 200k$/);
   assert.match(text(context(999_000, 52).rows[0]), /▰▱ 1M$/, 'never full before the window is');
 });
 
 test('the cache hit: never rounded up, green from 80%, none before a request was counted, and kept after a compaction', () => {
   const row = spent => context(380_000, 52, { spent }).rows[1];
-  assert.deepEqual([4_050_000 / 42_000, 99.9, 80, 79.9, 0].map(cached => text(row({ input: 100, cached, output: 1 }))), ['🔥 96% cache hit', '🔥 99% cache hit', '🔥 80% cache hit', '🔥 79% cache hit', '🔥 0% cache hit']);
+  assert.deepEqual([4_050_000 / 42_000, 99.9, 80, 79.9, 0].map(cached => text(row({ input: 100, cached, output: 1 }))), ['🔥 96% cache hit', '🔥 99% cache hit', '🔥 80% cache hit', '🔥 79% cache hit, low', '🔥 0% cache hit, low']);
   assert.deepEqual([80, 79.9].map(cached => classOf(row({ input: 100, cached, output: 1 })[0])), ['green', 'yellow']);
   for (const spent of [null, undefined, { input: 0, cached: 0, output: 0 }, { input: 0, cached: 0, output: 5 }]) assert.equal(row(spent), undefined);
-  assert.deepEqual(rowTexts(contextCard({ context: { window: M }, effective: 50, ...hit(96) }, 52)), ['Shown after the first reply.', '🔥 96% cache hit']);
+  assert.deepEqual(rowTexts(contextCard({ context: { window: M }, line: 0, ...hit(96) }, 52)), ['Shown after the next reply.', '🔥 96% cache hit']);
 });
 
 test('more gates than a row holds wrap, every dot and the count kept', () => {
@@ -1264,7 +1322,8 @@ test('the report comes last of what is the plan\'s own, under its rule; what can
   assert.ok(note > 0 && note < bar && bar < gates && gates < other, rows.join('\n'));
   assert.equal(rows[bar - 1], '─'.repeat(52));
   assert.ok(!rows.some(row => row.startsWith('4/4')), 'the report counts, not the phases');
-  assert.match(shown({ report: { ...FAILED_GATE, gates: { pass: 1, fail: 2, ci: 0, none: 0 }, gateRows: [{ name: 'a', result: 'doubt', said: 'not run' }] } }).join('\n'), /gates ● × \? {2}1 of 3 pass, 1 in doubt/);
+  assert.match(shown({ report: { ...FAILED_GATE, gates: { pass: 1, fail: 2, ci: 0, none: 0 }, gateRows: [{ name: 'a', result: 'doubt', said: 'not run' }] } }).join('\n'), /gates ● × \? {2}1 of 3 pass, 1 not run/);
+  assert.match(shown({ report: { ...FAILED_GATE, gates: { pass: 1, fail: 3, ci: 0, none: 0 }, gateRows: [{ name: 'a', result: 'doubt', said: 'not run' }, { name: 'b', result: 'doubt', said: 'flaky' }] } }).join('\n'), /1 of 4 pass, 1 not run, 1 in doubt/);
 });
 
 test('every bar of the cockpit is the one small bar: ▰▱ after a label and a percent behind it, that of Context the window with its size', () => {
@@ -1275,7 +1334,7 @@ test('every bar of the cockpit is the one small bar: ▰▱ after a label and a 
 });
 
 test('a stale headline fits beside its title, the least of it dropped', () => {
-  const stale = (width, tokens, window = M) => contextCard({ context: { tokens, window, compactAt: null, isStale: true }, effective: 40 }, width);
+  const stale = (width, tokens, window = M) => contextCard({ context: { tokens, window, compactAt: null, isStale: true }, line: 0.4 * window }, width);
   assert.equal(text(stale(52, 450_000).headline), 'stale · ▲ 450k of 400k');
   assert.equal(text(stale(36, 450_000).headline), 'stale · ▲ 450k of 400k');
   assert.equal(text(stale(34, 450_000).headline), 'stale · ▲ 450k', 'the mark on the bar has the budget');
@@ -1335,8 +1394,8 @@ test('at every width from 36 to 100, with each set of icons, a card has its head
         assert.ok(cellWidth(card.title) >= 10, `${card.title}@${width}`);
       }
       assertFits(account(width, { account: accountFrom(null, 'D:/a/very/deep/folder/for/the/profile/of/an/api/key/.claude-api', HOME), limits: spent }, ic), width, 'Account with no login');
-      const old = { context: { tokens: 1_990_000, window: 2 * M, compactAt: null, isStale: true }, effective: 90, ...hit(100) };
-      for (const [what, hand] of [['nothing to do', null], ['on no plan', { words: due(null), hasButton: true }], ['due', { words: due(D1, { isFar: true }), hasButton: true }], ['writing', { words: due(null), isWriting: true, hasButton: false }], ['lacks', { words: due(null), lacks: 'the right commit, plugins/dforge/hooks/cockpit/register.test.tsx, the plan, +2 more', hasButton: true }]]) {
+      const old = { context: { tokens: 1_990_000, window: 2 * M, compactAt: null, isStale: true }, line: 1_800_000, ...hit(100) };
+      for (const [what, hand] of [['nothing to do', null], ['on no plan', { words: due(null), hasButton: true }], ['due', { words: due(D1b, { isFar: true }), hasButton: true }], ['writing', { words: due(null), isWriting: true, hasButton: false }], ['lacks', { words: due(null), lacks: 'the right commit, plugins/dforge/hooks/cockpit/register.test.tsx, the plan, +2 more', hasButton: true }]]) {
         const card = context(0, width, { ...old, hand }, ic);
         assertFits(card, width, `Context, ${what}`);
         assert.equal(card.rows.flat().filter(one => one.button).length, hand?.hasButton ? 1 : 0, `Context, ${what}@${width}`);
@@ -1500,6 +1559,8 @@ test('the handoff prompt stands alone on its line, whole, under a dim line that 
   // Where the cockpit can do it, its one line comes first.
   assert.deepEqual(promptRows(prompt, true), [{ text: RESUME_LINE, dim: true }, { text: 'Or by hand: /clear, then', dim: true }, { text: prompt, color: 'suggestion' }]);
   assert.deepEqual(resumeRows(), [{ text: 'Go on: Resume in the cockpit, or /dforge:cockpit resume', dim: true }]);
+  // Beside a stopped run its Go on is the way, and Resume another.
+  for (const [first] of [resumeRows(true), promptRows(prompt, true, true)]) assert.equal(first.text, 'Go on: Go on in the cockpit, or /dforge:cockpit run, builds on alone to the end. Resume builds one session with you.');
 });
 
 test('stopRows: why the run stopped, dim, then the way on in the suggestion color; the way alone where there is no why', () => {
@@ -1665,7 +1726,7 @@ test('while the run still works, with its report written, nothing says that it f
   const over = { run: running(), report: DF_GAP, landing: NOT_DONE, land: LAND, deferred: { own: 2, items: 2, plans: 1 } };
   const said = cardText(dfHere(52, over));
   assert.doesNotMatch(said, /finished|branch kept|Land it|\[ Merge \]/);
-  assert.match(said, /auto run 2 of 3/);
+  assert.match(said, /auto run session 2 of 3/);
   assert.match(said, /5\/6 ▰/);
   assert.match(said, /2 deferred items in 1 plan/);
   assert.doesNotMatch(cardText(dfHere(52, { run: running(), land: LAND })), /Land it/);
@@ -1731,16 +1792,16 @@ test('a card that is folded still warns of a branch that is not landed, and gree
 test("the prompt that goes on names a worktree's plan where it was built, and stands for no other plan's row (E3.165)", () => {
   const conflict = { state: 'not landed', why: 'main has a conflict in a.ts', isMendable: true };
   const there = cardText(wtPlans(200, { worktree: CHECKED, land: LAND, landing: conflict }));
-  assert.match(there, /🔔 not landed\n {3}Continue \.claude\/worktrees\/[^ ]+\/docs\/dforge\/work\/[^ ]+\/plan\.md: main has a conflict in a\.ts\n🌳/);
+  assert.match(there, /🔔 not landed\n {3}Say: Continue \.claude\/worktrees\/[^ ]+\/docs\/dforge\/work\/[^ ]+\/plan\.md: main has a conflict in a\.ts\n🌳/);
   // In the worktree's own cockpit the plan is this checkout's.
-  assert.match(cardText(wtPlans(200, { stands: 'here', report: DF_CLEAN, reportPath: placeOf(WT_PATH).report, land: LAND, landing: conflict })), / {3}Continue docs\/dforge\/work\//);
+  assert.match(cardText(wtPlans(200, { stands: 'here', report: DF_CLEAN, reportPath: placeOf(WT_PATH).report, land: LAND, landing: conflict })), / {3}Say: Continue docs\/dforge\/work\//);
   assert.doesNotMatch(cardText(none(200, { landings: [other('Import', conflict)] })), /Continue/);
 });
 
 test('a plan this checkout built keeps Land it while another branch is out', () => {
   const away = (over = {}) => cardText(dfPlans(52, { report: DF_CLEAN, reportPath: placeOf(DF_PATH).report, stands: 'elsewhere', land: LAND, ...over }, DF_TEXT.replace(/(\*\*Approved:\*\* \S+)/, '$1\n**Branch:** dforge/csv')));
   assert.equal(away().match(/Land it +\[ Merge \] {2}\[ Pull request \]/g)?.length, 1);
-  assert.match(away({ landing: NOT_DONE }), /🔔 branch kept\n {3}Continue [^:]+: ask 2\s+is not done\nLand it/);
+  assert.match(away({ landing: NOT_DONE }), /🔔 branch kept\n {3}Say: Continue [^:]+: ask 2\s+is not done\nLand it/);
   assert.match(away({ land: { kind: 'pull request' } }), /Merged on the remote\?/);
   assert.doesNotMatch(away({ land: null }), /Land it/);
 });
@@ -1780,15 +1841,48 @@ test('leftWords: a phase left out for an item is not still to build', () => {
   assert.equal(leftWords(parsePlan(D3a.replace(/(### Phase 4: [^\n(]+) \(done\)/, '$1 (deferred 1)'))), 'Verify · 1 session');
 });
 
-const item = (n, what, kind) => ({ n, what, kind });
+test('phases: the pane counts those before the window on top and those after it below, and the whole view has them all (G3.425)', () => {
+  const plan = parsePlan(phased(titled(D1), Array.from({ length: 20 }, (_, i) => `Step ${i + 1}${i < 9 ? ' (done)' : ''}`)));
+  const rows = isWhole => plansCard({ plan, path: PATH, note: null, error: null, last: null, now: NOW, isWhole }, 52).rows.map(text).map(row => row.trim()).filter(row => /Step|^\+/.test(row));
+  const own = rows(false);
+  assert.deepEqual([own[0], own[1], own.at(-2), own.at(-1), own.length], ['+6 before', '✓ 7 Step 7', '○ 13 Step 13', '+7 after', 9]);
+  assert.deepEqual([rows(true).length, rows(true).at(-1)], [20, '○ 20 Step 20']);
+});
+
+test("other plans' handoffs stand below what is the plan's own (G3.427)", () => {
+  const rows = plansCard({ plan: parsePlan(D1), path: PATH, note: { n: 2, step: 'Go on.', next: 'Go on.' }, noteEnd: 'main', others: 2, error: null, last: null, now: NOW, report: parseReport(REPORT_TEXT) }, 52).rows.map(text);
+  const at = pattern => rows.findIndex(row => pattern.test(row));
+  assert.ok(at(/handoff note 2/) < at(/gates/) && at(/gates/) < at(/\+2 other handoffs/), rows.join('\n'));
+});
+
+test("a branch's long name is cut in its middle in the pane, and whole in the whole view (G3.428)", () => {
+  const branch = 'feature/PROJ-1234-that-somebody-made-with-the-whole-title-of-the-ticket-in-it';
+  const named = isWhole => repo(40, { ...DIRTY, repo: { ...DIRTY.repo, branch } }, { isWhole }).rows.map(text);
+  assert.match(named(false)[0], /feature\/PROJ-1234.*….*ticket-in-it$/);
+  assert.ok(named(true).map(row => row.replace('🌿', '').trim()).join('').includes(branch));
+});
+
+test('a deferred item that is picked, and in the whole view each, says why it is left, what closes it, and the line that settles one with nothing to plan (G3.426)', () => {
+  const items = [{ n: 1, what: 'look on a phone', kind: 'your check', why: 'no phone here', closing: 'a look at the page' }, { n: 2, what: 'the store key', kind: 'only yours', why: 'nobody has it', closing: null }];
+  const said = over => cardText(deferredCard({ groups: [{ piece: 'x', title: 'X', isKept: false, items }], page: 0, picks: [], ...over }, 80));
+  assert.doesNotMatch(said({}), /Why/);
+  assert.match(said({}), /Pick one to read it/);
+  assert.match(said({ picks: [pickKey('x', 1)] }), /Why: no phone here[^]*Closing it takes: a look at the page[^]*Say: Deferred item 1 of x: I looked, it is fine\./);
+  assert.doesNotMatch(said({ picks: [pickKey('x', 1)] }), /nobody has it/);
+  assert.match(said({ isWhole: true }), /no phone here[^]*Why: nobody has it/);
+  assert.equal(said({ isWhole: true }).match(/Say:/g).length, 1);
+});
+
+const item = (n, what, kind) => ({ n, what, kind, why: 'x', closing: 'your word' });
+const EXPORTED = '2026-12-01-0900-export';
 const GROUPS = [
-  { piece: DP, title: 'Export CSV', isKept: false, items: [item(1, 'look at the file on a phone', 'your check'), item(2, 'delete the old exports', 'approval')] },
+  { piece: EXPORTED, title: 'Export CSV', isKept: false, items: [item(1, 'look at the file on a phone', 'your check'), item(2, 'delete the old exports', 'approval')] },
   { piece: '2026-12-21-import', title: 'Import', isKept: true, items: [item(1, 'the store key', 'only yours')] },
 ];
 const deferredList = (width, over = {}) => deferredCard({ groups: GROUPS, page: 0, picks: [], said: null, ...over }, width);
 
 test('the Deferred list, its picks, its pages and its messages', () => {
-  assertState('DF10', width => ({ cards: [deferredList(width, { picks: [pickKey(DP, 1)] })] }));
+  assertState('DF10', width => ({ cards: [deferredList(width, { picks: [pickKey(EXPORTED, 1)] })] }));
   assertState('DF11', width => ({ cards: [deferredList(width, { said: 'Pick an item first.' })] }));
   assertState('DF11b', width => ({ cards: [deferredList(width, { picks: [pickKey('2026-12-21-import', 1)], said: 'Items of a kept branch are planned by themselves.' })] }));
   assertState('DF11c', width => ({ cards: [deferredList(width, { groups: [] })] }));
@@ -1796,12 +1890,12 @@ test('the Deferred list, its picks, its pages and its messages', () => {
     { ...GROUPS[0], items: [GROUPS[0].items[0]] },
     { ...GROUPS[1], items: [...Array.from({ length: 4 }, (_, i) => item(i + 2, `item ${i}`, 'approval')), item(6, "compare the picture of the importer's settings with the mockup on a screen with 200% scaling", 'your check'), item(7, 'the store key', null)] },
   ];
-  assertState('DF10b', width => ({ cards: [deferredList(width, { groups: seven, page: 1, picks: [pickKey(DP, 1)] })] }));
+  assertState('DF10b', width => ({ cards: [deferredList(width, { groups: seven, page: 1, picks: [pickKey(EXPORTED, 1)] })] }));
   assert.equal(deferredPages(seven), 2);
   assert.equal(deferredPages(GROUPS), 1);
   assert.deepEqual(deferredList(52, { groups: seven, page: 2 }).rows, deferredList(52, { groups: seven, page: 0 }).rows, 'the last page leads to the first');
   const picks = deferredList(52).rows.flat().filter(one => one.button === 'Pick');
-  assert.deepEqual(picks.map(one => one.at), [pickKey(DP, 1), pickKey(DP, 2), pickKey('2026-12-21-import', 1)], 'each item is a button of its own');
+  assert.deepEqual(picks.map(one => one.at), [pickKey(EXPORTED, 1), pickKey(EXPORTED, 2), pickKey('2026-12-21-import', 1)], 'each item is a button of its own');
   const long = 'Rework the importer so that large uploads stream to the queue in batches';
   assert.match(cardText(deferredList(36, { groups: [{ ...GROUPS[1], title: long }] })), /(^|\n)Rewo[^\n]*… · on its kept branch\n/);
 });
@@ -1839,6 +1933,7 @@ test('the list of them, five to a page, and the parts that are left by their nam
   assertState('X17b', width => ({ cards: [designsCard({ designs: six, page: 1, now: NOW, said: 'Not planned: its design no longer waits for a plan.' }, width)] }));
   assert.deepEqual(buttonsOf(designsCard({ designs: six, page: 2, now: NOW }, 52)).slice(-2), [['Close list', 'designs'], ['More', 'designs']]);
   const many = { left: Array.from({ length: 12 }, (_, i) => `${i} x`), all: 12, next: '0' };
+  assert.match(cardText(designsCard({ designs: [{ ...GALLERY, open: 'asks 5, 8' }], page: 0, now: NOW }, 52)), /done but for asks 5, 8/);
   assert.match(cardText(designsCard({ designs: [aDesign('m', 'M', DAY, many)], page: 0, now: NOW }, 52)), /12 of 12 parts to plan: 0 x, 1 x, 2 x, 3 x, 4 x, and\s+7 more/);
 });
 
@@ -1890,11 +1985,13 @@ test("what no test kit raises, read in the mod: a letter with Ctrl or Alt stays 
 
 test('the mod draws its pane, its card and its row in the transcript, and no other place where a fact would stand twice (G3.82)', () => {
   const hooks = mod.split("on('ui.render', ").slice(1);
-  assert.deepEqual(hooks.map(one => /component: '(\w+)'/.exec(one.split('\n')[0])?.[1]).sort(), ['AbovePrompt', 'Pane', 'UserMessage', 'next']);
-  // The host's row of an ended task is only heard: the host draws it.
-  const heard = hooks.find(one => one.includes("component: 'UserMessage'")).split('\n  })')[0];
-  assert.match(heard, /return next\(e\)$/);
-  assert.doesNotMatch(heard, /ui\.resolve|return </);
+  assert.deepEqual(hooks.map(one => /component: '(\w+)'/.exec(one.split('\n')[0])?.[1]).sort(), ['AbovePrompt', 'Pane', 'UserMessage', 'Welcome', 'next']);
+  // The host's row of an ended task and its start screen are only heard: the host draws them.
+  for (const name of ['UserMessage', 'Welcome']) {
+    const heard = hooks.find(one => one.includes(`component: '${name}'`)).split('\n  })')[0];
+    assert.match(heard, /return next\(e\)$/, name);
+    assert.doesNotMatch(heard, /ui\.resolve|return </, name);
+  }
 });
 
 // ---- What the desktop app is offered ----
@@ -1937,7 +2034,7 @@ test('the app: in no state a button that needs a terminal, no blank row, none th
 
 test('the app: Stop leaves its way by hand under the words of the run, a prompt that did not go stands whole under why', () => {
   const plans = (state, columns, handed) => textsOf(inApp(state, columns, handed).find(one => one.key === 'plans').rows);
-  for (const columns of [56, 40]) assert.deepEqual(plans('M1', columns).slice(1, 3), ['🚀 auto run 2 of 4', '   Stop it with /dforge:cockpit stop']);
+  for (const columns of [56, 40]) assert.deepEqual(plans('M1', columns).slice(1, 3), ['🚀 auto run session 2 of 4', '   Stop it with /dforge:cockpit stop']);
   // Beside a button that stays, too, it is one row under the words above.
   for (const columns of [56, 40]) assert.deepEqual(plans('R5e', columns).filter(row => row.includes('/dforge:cockpit')), ['   Stop it with /dforge:cockpit stop'], `${columns}`);
   const line = 'Continue from /repo/docs/dforge/work/2026-12-23-0011-export-csv/handoff.md: Phase 5, upload to the test account';

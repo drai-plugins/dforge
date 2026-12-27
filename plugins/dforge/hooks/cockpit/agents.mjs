@@ -117,6 +117,10 @@ const PARTS = new Set(['\n', '&&', '||', '|', ';']);
 const BEFORE = new Set(['timeout', 'nohup', 'env', 'command', 'exec', 'sudo', 'nice', 'time', 'if', 'elif', 'while', 'until', 'then', 'do', 'else', '!', '&']);
 // What says nothing of the work where another command follows.
 const ASIDE = new Set(['cd', 'pushd', 'popd', 'set-location', 'export', 'set', 'unset', 'source', '.', 'for', 'case', 'trap', 'umask', 'echo', 'printf', 'sleep', 'mkdir', 'done', 'fi', 'esac']);
+// What only looks, lays a file or keeps the books: it names a command that does nothing else.
+const HELPERS = new Set(['cat', 'sed', 'awk', 'grep', 'rg', 'ls', 'head', 'tail', 'wc', 'diff', 'cmp', 'sort', 'find', 'rm', 'cp', 'mv', 'touch', 'chmod', 'tee', 'test', '[', '[[', 'pwd', 'read', 'kill', 'wait', 'true', 'csharpier', 'prettier']);
+const GIT_HELPERS = new Set(['add', 'status', 'diff', 'log', 'show', 'rev-parse', 'branch', 'checkout', 'switch', 'restore', 'stash', 'commit']);
+const SHELLS = new Set(['python', 'python3', 'node', 'bash', 'sh', 'pwsh']);
 const WORD = /^[A-Za-z][\w:.-]*$/;
 const WORDS = 3;
 
@@ -144,7 +148,9 @@ function fromProgram(words) {
   let at = 0;
   while (at < words.length) {
     const word = words[at];
-    if (BEFORE.has(word)) {
+    // A function that is defined first: its first command says what it does.
+    if (/^[\w-]+\(\)?\{?$/.test(word)) at += words[at + 1] === '{' ? 2 : 1;
+    else if (BEFORE.has(word)) {
       at += 1;
       while (/^(?:-|\d)/.test(words[at] ?? '')) at += 1;
     } else if (/^[A-Za-z_]\w*=/.test(word)) at += 1;
@@ -178,12 +184,20 @@ function wordsOf([first, ...rest]) {
   return words.length > 1 || other === null ? words : [...words, other];
 }
 
+// The text that a command lays into a file or a program is no command.
+const withoutTexts = command => command.replace(/<<-?\s*(["']?)(\w+)\1([^\n]*)\n[\s\S]*?(?:\n\s*\2(?=\n|$)|$)/g, '<<$3');
+
+const isHelper = ([first, second]) => {
+  const name = fileOf(first).toLowerCase().replace(/\.exe$/, '');
+  return HELPERS.has(name) || (name === 'git' && GIT_HELPERS.has(second)) || (SHELLS.has(name) && (second === undefined || second === '-' || second.startsWith('<')));
+};
+
 /** A background command's name: the description given with it, else its program and first words, by rule; no model is asked. */
 export function shellName({ description, command }) {
   const given = nameOf(description ?? '');
   if (given !== '') return given;
-  const programs = commandsIn(String(command ?? '').slice(0, READ)).map(fromProgram).filter(words => words.length > 0 && !ASIDE.has(words[0].toLowerCase()));
-  return nameOf(programs.length === 0 ? (command ?? '') : wordsOf(programs[0]).join(' ')) || 'a background command';
+  const programs = commandsIn(withoutTexts(String(command ?? '')).slice(0, READ)).map(fromProgram).filter(words => words.length > 0 && !ASIDE.has(words[0].toLowerCase()));
+  return nameOf(programs.length === 0 ? (command ?? '') : wordsOf(programs.find(one => !isHelper(one)) ?? programs[0]).join(' ')) || 'a background command';
 }
 
 // ---- A judge at work ----
@@ -337,12 +351,12 @@ export function waitingOf({ isTurnLive, isAsking, open, left, running, kept = 0 
 /**
  * What the Shells card names, the longest first: the `work` in the background
  * but the agents, while a turn runs too, and what is `open` in the foreground
- * for ten seconds.
+ * for ten seconds. One that an agent started says so: nobody else waits for it.
  */
 export const shellsOf = ({ work, open }, now) =>
   [...work, ...open.filter(one => now - one.since >= OPEN_MS)]
     .filter(one => kindOf(one.kind) !== 'agent')
-    .map(({ kind, name, since }) => ({ kind, name: nameOf(name), since }))
+    .map(({ kind, name, since, agentId }) => ({ kind, name: nameOf(agentId ? `agent: ${name}` : name), since }))
     .sort((a, b) => a.since - b.since);
 
 // ---- What only watches ----
@@ -408,7 +422,10 @@ const FENCED = /^ *(`{3,}|~{3,})[\s\S]*?(?:^ *\1[`~]* *$|$(?![\s\S]))/gm;
 const CODE = /(`+)[^`][\s\S]*?\1/g;
 const ASKS = /[^\s?？](?:？|\?+!*(?=$|[\s)\]"'*_”’».,:;…]))/u;
 
-const withoutCode = text => text.replace(FENCED, '').replace(CODE, 'x');
+// The table that a run's last message opens with: each question in it has its answer beside it.
+const CHOSEN = /^#+ *Choices made for the owner\b.*(?:\r?\n(?:[ \t]*\|.*|[ \t]*(?=\r?\n)))*/gim;
+
+const withoutCode = text => text.replace(CHOSEN, '').replace(FENCED, '').replace(CODE, 'x');
 
 /** An answer that asks its reader something: a question mark at the end of a word, outside code. */
 export const asksOwner = answer => ASKS.test(withoutCode(String(answer)));

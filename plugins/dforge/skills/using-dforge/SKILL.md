@@ -18,24 +18,25 @@ description: Use when starting, building, accepting, closing or merging any piec
 Also: dforge:debugging for a bug, dforge:game-development-studio for a game.
 
 What is left: each `docs/dforge/work/*/design.md` whose `**Status:**` is not or partly
-planned or `done but for` an ask, each plan there with no `verify.md`, and each
-`deferred.md`. Look in the folder itself: a search from the root skips what Git ignores.
+planned or `done but for` an ask, each plan there not closed (see below), reported or
+not, and each `deferred.md`. Look in the folder itself: a search skips what Git
+ignores.
 
 A small, obvious change (no open decision, no risk) needs no plan: build it under
 the rules, run the project's tests, say the command and its result with the word
 done, and set its design's status if it has one ([contract.md](contract.md)). One that
-turns out bigger stops and gets a plan.
+turns out bigger gets a plan.
 
 ## Rules for the build
 
 - **Build a plan where it lives.** Its `**Branch:**` line says where. When it
   names this branch, build. Else, before the first change, take
   [work-folder.md](work-folder.md), "Before you build" and "Start a build".
-- **Read a big file in the parts you need**, and not again what is already in the
-  conversation.
+- **Read a big file in the parts you need**, and not again what the
+  conversation has.
 - **Mark the phase you start**, before you read for it: end its heading with
   `(building from <sha7>)`, the commit its work starts from. The mark is not
-  committed by itself. Uncommitted changes at that moment are the owner's: log them
+  committed by itself. Uncommitted changes then are the owner's: log them
   as `Owner's files: <paths>`, ask before a phase changes one, and never stash, reset
   or clean them away.
 - **Phases in parallel** are built in order on Claude Code, and the plan's Log says
@@ -50,8 +51,9 @@ turns out bigger stops and gets a plan.
   problems (`Noticed: …`), fix none.
 - **The project's rules:** its `CLAUDE.md`, `AGENTS.md` and what the plan names.
 - **Short checks, each once.** The check that ends a phase takes at most about a
-  minute and runs only what the change can reach. A longer one belongs to the plan's
-  Gates, which Verify runs once. Both pass by their own exit code, read before the
+  minute and runs only what the change can reach. A longer one is one of the plan's
+  Gates: Verify runs it, or phases do and none waits when it is `behind`
+  ([behind.md](behind.md)). Both pass by their own exit code, read before the
   phase is marked: `| tail` hides it without `set -o pipefail`, and one that was cut
   off has not passed. The next phase starts once the check has passed, but for what
   was red before, and the phase is committed. A passed check is not run again until
@@ -64,19 +66,19 @@ turns out bigger stops and gets a plan.
   install, a CI run) starts in the background, and you go on with work that does not
   touch the files it reads. Never poll or sleep: the host wakes you when it ends.
   Where not, and in a subagent, which nothing wakes, run it in the foreground with a
-  time limit. In every session one in the background has an end: what can hang carries
-  a limit itself, `timeout -k 10 45m gh run watch …` ([commands.md](commands.md):
-  PowerShell, macOS, what gets none, what waits its turn, what to do when it runs out).
+  time limit. What can hang has a limit itself, `timeout -k 10 45m gh run watch …`. One that fills the machine or
+  measures time waits its turn among all sessions. How: [commands.md](commands.md).
 - **Decide what the plan left open**, and ask the owner only what is theirs, all at
   once, each with your recommendation first. A decision is a line of the plan's
   `## Log`, with its reason, and so is each rule the owner gives meanwhile, in their
   words. A change to an asked item, an acceptance line or a design decision is
   theirs: stop and ask (in an auto run, as dforge:handoff's auto-run.md says).
 - **`Try it` phases** stop as [try-it.md](try-it.md) says.
-- **Commit each phase**, and in the same commit put `(done)` in place of the
+- **Commit each phase**, and in it put `(done)` in place of the
   mark on the phase's heading, or `(deferred <n>)` when a step is left to an item.
   Its own files alone, by name: `git add -- <files> && git commit -- <files>`. At most
-  72 characters of subject, and 3 such lines of why.
+  72 characters of subject, 3 such lines of why, and no line that names an AI or
+  links a session.
 - **Hand off instead of filling the context.** At the end of a phase, when the
   plan's sessions break there or the context is past the handoff budget: half
   the window unless the cockpit's note names another, run dforge:handoff and
@@ -92,4 +94,4 @@ clean is closed without the line; with a `**From:**` line and a merge or a pull
 request in `**Lands by:**`, once it has its `**Landed:**` line. To land its branch,
 read dforge:planning's worktree.md and take the steps of "Close it" yourself: a
 bare `git merge` and `git worktree remove` lose the plan's ignored files. In a
-worktree never move or merge: the owner presses Merge, Pull request or Leave.
+worktree never move or merge: worktree.md has the way.

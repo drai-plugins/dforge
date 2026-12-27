@@ -6,25 +6,24 @@ description: Use when every phase of a plan is built, before calling the work do
 # Verifying
 
 Start the long gates first, in the background; the review and the UI go on beside
-them.
+them. With a report already: [after-report.md](after-report.md).
 
 ## 1. Review
 
 Write the diff to a file: `git diff --output=<file> <base>..HEAD -- ':!docs/dforge'`
-(base: the `**From:**` line or the Log). A plan with a `**Design:** … · part` line
+(base: the Log's `Built from`, else its `**From:**` line). A plan with a `**Design:** … · part` line
 takes [parts.md](../planning/parts.md)'s "Before its Verify" first: it merges the
 default branch in and names the base. One reviewer reads up to about 3,000 changed
 lines; more are split by area among several, sent in one message.
 
-The reviewer is `dforge:judge-opus`, or `dforge:judge-fable` when the plan's
-panel read it through the `risk` lens. Where one cannot run:
+The reviewer is `dforge:judge-opus-xhigh`. Where it cannot run:
 [no-agents.md](../planning/no-agents.md).
 
 Each reviewer gets [reviewer.md](reviewer.md), the plan's path, the diff file and
 its part. Then one judge (`dforge:judge-opus`) rules on the findings, by "The judge"
 there. Until each has answered, change no file of the checkout but in `evidence/`,
-not through a shell either. Fix each confirmed Blocker, High and Medium finding,
-commit, and send the fix's diff to the judge once, a red gate's with it: to the same
+nor by a shell. Fix each confirmed Blocker, High and Medium finding,
+commit, send the fix's diff to the judge once, a red gate's with it: to the same
 one within five minutes of its answer, else to a fresh one with the finding too. List
 each confirmed Low finding in the report and leave it.
 
@@ -38,9 +37,10 @@ not a pipe's. The report has a row for each, by its name there.
 - A fix waits until the gates that read its files have ended. Then run again only
   the gates those fixes can reach.
 - A gate that measures time runs alone, last.
+- One marked `behind`: [behind.md](../using-dforge/behind.md).
 - A gate CI runs on the push is not run here, nor a suite that cannot pass on this
-  machine: its row says `on CI` until its run is read.
-- Failures known before the work are listed by name, in the project's rules or
+  machine: `on CI` until its run is read.
+- Known failures are listed by name, in the project's rules or
   the plan's Gates. A gate with no others is `pass, known failures only`. Run any
   failure not on that list once at the base, in a `git worktree add --detach`
   removed after, never by stash or checkout: fix what the work broke, report the rest.
@@ -50,9 +50,9 @@ not a pipe's. The report has a row for each, by its name there.
 Drive each acceptance line marked `UI` in the running app, as the plan says and by
 keyboard too, at the mockups' sizes and with their data. Save a screenshot of each
 state in `evidence/`; after a fix drive again the flows it can reach. Look at each
-yourself beside its mockup and interaction lines. Then `dforge:judge-sonnet-high`
+beside its mockup and interaction lines. Then `dforge:judge-sonnet-high`
 does so, by "The pictures" in reviewer.md, told the paths and not what you saw. What
-differs is fixed, or its row says `no`. A flow you cannot drive goes on the owner's
+differs is fixed, or is a `no`. A flow you cannot drive goes on the owner's
 demo list with exact steps.
 
 ## 4. The report
@@ -70,9 +70,9 @@ Every asked item gets exactly one row:
 After an auto run every row that is not "done and checked" names its item, and the
 message lists the items: [deferred.md](../handoff/deferred.md), "At Verify".
 
-Hold every row against the item's words, not the plan's phases. Then tell the
+Hold every row against the item's words, not the plan's phases. Tell the
 owner: the outcome first, the rows that are not "done and checked",
-demo list, gates and findings. While such a row stands the work is not done:
+demo list, gates, findings. With such a row the work is not done:
 ask about each in the message, above `## Next`.
 
 End the report and the message with `## Next`: a numbered list, not bullets, of at
@@ -80,10 +80,10 @@ most three lines, the recommended first, each `<n>. <step> — <why> · ` and th
 the prompt or command that starts it, in backticks; the first step begins
 `**Recommended:**`. Draw them in order from what only the owner can settle to
 close the plan (a row left open, an `Owner choice`); a fix worth making before it
-lands (a confirmed Low that changes what the owner sees or reads); the next piece (the
+lands (a confirmed Low that the owner sees); the next piece (the
 design's next part, another open plan or design, a follow-up from "Not in scope,
 noticed"). Prompts take the skills' forms: `Plan <design.md> part <n> with
-dforge:planning.`, `Continue <plan.md>`, `Build <plan.md> (dforge:using-dforge).`, a
+dforge:planning.`, `Continue <plan.md>: <why>`, `Build <plan.md> (dforge:using-dforge).`, a
 `git` or `gh` command.
 
 Once the report is written, delete the plan's handoff note, and the questions note
@@ -93,12 +93,12 @@ in the background, but what the message names: `Stays: <its id> — <why>`. A cl
 report, every asked row done and checked, no gate failed or still `on CI`, closes the
 plan by itself, or once its branch has landed. For a plan built on a `dforge/…`
 branch, ask in the message's text, above `## Next`, how its branch lands: a merge, a
-pull request or leaving it; never in a dialog, which takes the message's place, and
+pull request or leaving it; not in a dialog of the same reply, which takes its place, and
 with the one of `**Lands by:**` recommended. An auto run asks nothing and lands
 nothing: the cockpit lands the branch after the report, by that line. On their
 answer, read dforge:planning's worktree.md and take the steps of "Close it" yourself:
 a bare `git merge` and `git worktree remove` lose the plan's ignored files. In a
-worktree never move or merge: with the cockpit have the owner press Merge, Pull
-request or Leave; else end with `cd '<the main checkout>'; claude 'Close <the plan's
+worktree never move or merge: with the cockpit have the owner press Merge or Pull
+request; else, and to leave the branch, end with `cd '<the main checkout>'; claude 'Close <the plan's
 absolute path in the worktree>: <landing>.'`, on another host the folder and the
 `Close …` prompt.

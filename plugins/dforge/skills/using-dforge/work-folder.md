@@ -86,10 +86,10 @@ out: a worktree (dforge:planning's worktree.md), finishing that one, or closing
 it. A build in hand always goes on, beside another one too, and a plan without a
 line stands in nobody's way. Phases in parallel are one build.
 
-**Its branch.** Build on the branch you are on, but make `dforge/<piece>` and
-switch to it on the default branch, on a detached head, on another piece's
-`dforge/…` branch (its plan open or closed), and on one that another open plan
-names. Make it from the present commit, but on another piece's `dforge/…` branch
+**Its branch** is the owner's pick ([start.md](../planning/start.md)), asked first.
+Where nothing can be asked, stay on this branch, but make `dforge/<piece>` on the
+default branch, a detached head, another piece's `dforge/…` branch and one that
+another open plan names. Make it from the present commit, but on another piece's `dforge/…` branch
 from the default branch, so that it has none of that piece's commits (a design's
 part stacked on that piece is made from its branch, as
 [parts.md](../planning/parts.md) says); bring this
@@ -99,8 +99,8 @@ uncommitted changes come along as they are; where Git refuses the switch for
 them, name the files and ask. Stash and commit nothing of theirs.
 
 Then write the line, and under it `**From:** <branch> at <sha7>`, what you made the
-branch from: only a branch made from the default branch lands by itself. A build on
-a branch of the owner's gets no such line: nothing of it lands. Its plan's Log gets
-`Built from <sha7>` instead, for Verify's diff begins there. Write the `**Where:**`
+branch from: only one from the default branch lands by itself. A build on a branch of
+the owner's gets that line only as start.md says; its Log gets `Built from <sha7>`,
+for Verify's diff begins there. Write the `**Where:**`
 line of a note that is there anew. A build in hand is never moved: it stays on the
 branch it is on, `main` too, and its line names that one.

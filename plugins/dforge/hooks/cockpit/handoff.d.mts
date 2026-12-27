@@ -27,6 +27,7 @@ export function workNamed(text: string, current?: string | null): string[]
 export function worksInWork(text: string): boolean
 export function madeWork(text: string, before: readonly string[], after: readonly string[]): string | null
 export function promptWork(text: string, root: string): string | null
+export function promptNote(text: string, root: string): string | null
 export function planIn(piece: string): string
 export function pieceOf(plan: string): string
 type Marked = { n: number; done: boolean; building: string | true | null }

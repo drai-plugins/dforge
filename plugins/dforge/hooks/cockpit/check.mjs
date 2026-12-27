@@ -2,8 +2,8 @@
 // of deferred items that the cockpit does not read whole: each problem with
 // its line and the right form. Pure: the mod hands it the text.
 import { KINDS as ITEM_KINDS, isItemHead, readItems, takesOf } from './deferred.mjs';
-import { approvalLines, approvalsOf, cutTo, neverLands, ranElsewhere, stepKey } from './landing.mjs';
-import { PLANS_FOLDER, REVIEW_LINES, WORK_FOLDER, asksWithoutPart, codeSpans, fieldAt, gatesUnreadIn, gatesWithoutRow, hasGates, headingAt, isReadByNobody, isSameCommit, isToLand, linesOf, needsIn, phaseWords, readPlan, readReport, reportProblems, section } from './model.mjs';
+import { approvalFrom, approvalLines, cutTo, neverLands, ranElsewhere, stepKey } from './landing.mjs';
+import { PLANS_FOLDER, REVIEW_LINES, WORK_FOLDER, asksWithoutPart, codeSpans, fieldAt, gatesUnreadIn, gatesWithoutRow, hasGates, headingAt, isPlaceholder, isReadByNobody, isSameCommit, isToLand, linesOf, needsIn, phaseWords, phasesUnreadIn, readPlan, readReport, reportProblems, section } from './model.mjs';
 
 const KINDS = { 'plan.md': 'plan', 'design.md': 'design', 'verify.md': 'verify', 'deferred.md': 'deferred' };
 
@@ -48,31 +48,14 @@ function labelProblems(top, fields) {
   });
 }
 
-const PHASE = /^#{1,6}\s+Phase\s+(\d+)/i;
-// A heading that ends as if it had a mark: a mark's words in brackets or behind a dash, or a tick, with a commit after them or not.
-const MARK = /(?:\((?:done|built|finished|completed?|in progress|deferred|building)\b[^()]*\)|\s[—–-]+\s*[*_`]*(?:done|built|finished|completed?|in progress|deferred))[^\p{L}]*(?:[0-9a-f]{7,40}\W*)?$|[✓✔✅☑]\W*$/iu;
-const MARK_READ = 200;
-
-// The marks that nobody reads: such a phase counts as not begun.
-function markProblems(rows, phases) {
-  if (phases === null) return [];
-  const start = headingAt(rows, 'Phases') + 1;
-  const heads = section(rows, 'Phases').flatMap((line, i) => (/^### Phase \d+:/.test(line) ? [{ line, at: start + i }] : []));
-  return heads.flatMap(({ line, at }, k) => {
-    const { n, done, building, deferred } = phases[k];
-    if (done || building !== null || deferred !== undefined || !MARK.test(line.slice(-MARK_READ))) return [];
-    return [{ at, words: `a mark that is not read, so phase ${n} counts as not begun: end its heading with "(done)", "(deferred 1)" or "(building from <sha7>)"` }];
-  });
-}
-
-function phaseProblems(rows, phases) {
-  const wrong = rows.flatMap((line, at) => {
-    const n = line[0] === '#' ? PHASE.exec(line)?.[1] : undefined;
-    return n === undefined || /^### Phase \d+:/.test(line) ? [] : [{ at, words: `a phase that is not read: write "### Phase ${n}: <name>", its number a whole one` }];
-  });
-  const isEmpty = phases !== null && phases.length === 0 && section(rows, 'Phases').some(line => line.trim() !== '');
-  if (wrong.length > 0 || !isEmpty) return phases === null ? [] : wrong;
-  return [{ at: headingAt(rows, 'Phases'), words: 'No phase read under "## Phases": write "### Phase 1: <name>"' }];
+// The phases that no session of the plan has, where any session is read: the start question counts the sessions.
+function sessionProblems(rows, { phases, sessions }) {
+  if (phases === null || sessions.length === 0) return [];
+  const given = new Set(sessions.flatMap(one => (one.phases === 'verify' ? [] : one.phases)));
+  const left = phases.map(one => one.n).filter(n => !given.has(n));
+  // Verify named alone, where the rest is in words of its own.
+  if (left.length === 0 || given.size === 0) return [];
+  return [{ at: headingAt(rows, 'Sessions'), words: `no session that is read has ${phaseWords(left)}: write "Session 1: phases 1-2 · Session 2: Verify", each session by its number` }];
 }
 
 // The Needs lines that name no phase of the plan.
@@ -84,8 +67,9 @@ function needsProblems(rows, phases) {
   return section(rows, 'Phases').flatMap((line, i) => {
     isIn ||= line.startsWith('### Phase ');
     const needs = isIn ? needsIn(line) : null;
-    if (needs === null || (needs.phases !== null && needs.phases.every(n => numbers.has(n)))) return [];
-    return [{ at: start + i, words: `"Needs: ${needs.said}" names no phase of this plan: write "Needs: phases 1, 3" or "Needs: none"` }];
+    if (needs === null) return [];
+    if (needs.phases === null || !needs.phases.every(n => numbers.has(n))) return [{ at: start + i, words: `"Needs: ${needs.said}" names no phase of this plan: write "Needs: phases 1, 3" or "Needs: none"` }];
+    return needs.others.length === 0 ? [] : [{ at: start + i, words: `"Needs: ${needs.said}" names "${needs.others.join('", "')}", which is no phase: name phases alone there` }];
   });
 }
 
@@ -119,11 +103,10 @@ function isTwo({ text }) {
 }
 
 // What stands under the Approvals and gives no step to count or to refuse: a run would take a rejected command for one that no line names. `isOwnerHere`: a line that gives one step of two is written anew only while they can answer both.
-function approvalProblems(text, rows, plan, isOwnerHere) {
+function approvalProblems(numbered, steps, rows, plan, isOwnerHere) {
   if (plan.closed !== null || plan.landed !== null) return [];
   const start = headingAt(rows, 'Approvals') + 1;
   const lines = section(rows, 'Approvals') ?? [];
-  const steps = approvalsOf(text);
   // The template's hint begins with a `<`.
   const isSaid = line => line.trim() !== '' && line[0] !== '<';
   const first = lines.findIndex(isSaid);
@@ -140,18 +123,21 @@ function approvalProblems(text, rows, plan, isOwnerHere) {
   const firsts = new Map([...steps].reverse().map(one => [stepKey(one), one]));
   return [
     ...loose,
-    ...(isOwnerHere ? approvalLines(text).filter(isTwo) : []).map(({ at, n }) => ({ at, words: `line ${n} of the Approvals names more than one command, and a run is held to the first alone: give each a line of its own` })),
+    ...(isOwnerHere ? numbered.filter(isTwo) : []).map(({ at, n }) => ({ at, words: `line ${n} of the Approvals names more than one command, and a run is held to the first alone: give each a line of its own` })),
     ...steps.filter(one => !isNamed(one)).map(({ at, n }) => ({ at, words: `line ${n} of the Approvals names no command in backticks, and a run is not held to it: ${STEP}` })),
     ...steps.filter(one => isNamed(one) && firsts.get(stepKey(one)) !== one).map(one => ({ at: one.at, words: `line ${one.n} of the Approvals is line ${firsts.get(stepKey(one)).n} once more, and both count as one: write there how often it runs, "\`${cutTo(one.command ?? one.tool, SAID)}\`, twice:", and take this one out` })),
   ];
 }
 
+// Headings of phases that stand where the reader looks for none.
+const strayPhases = (rows, phases) => (phases === null ? [] : phasesUnreadIn(rows).filter(one => !one.isInPlan));
+
 const ASK = 'ask the owner, never fill it in';
 
 // What only the owner can answer of an approved plan: how its branch lands, unless it is built on a branch of theirs or outside Git, and each step of its Approvals; and, before it is built, that nobody has read it.
-function ownerProblems(text, plan, fields, isInGit) {
+function ownerProblems(approvals, plan, fields, isInGit) {
   if (plan.approved === null || plan.closed !== null || plan.landed !== null) return [];
-  const steps = approvalsOf(text).filter(one => one.answer === null).map(one => ({ at: one.at, isOwners: true, words: `line ${one.n} of the Approvals ends in neither "approved" nor "rejected": ${ASK}` }));
+  const steps = approvals.filter(one => one.answer === null).map(one => ({ at: one.at, isOwners: true, words: `line ${one.n} of the Approvals ends in neither "approved" nor "rejected": ${ASK}` }));
   const panel = plan.panel !== null || plan.marked ? [] : [{ at: (fields.get('Panel') ?? fields.get('Approved')).at, isOwners: true, words: 'no reviewer has read this plan: say so to the owner before it is built' }];
   const never = plan.landsBy === null ? null : neverLands(plan);
   if (never !== null) return [{ at: fields.get('Lands by').at, isOwners: true, words: `"**Lands by:** ${plan.landsBy}" lands nothing: ${never}. Ask the owner for a pull request or keep` }, ...steps, ...panel];
@@ -163,10 +149,16 @@ function ownerProblems(text, plan, fields, isInGit) {
 function planProblems(text, { known, isOwnerHere, isInGit }) {
   const { rows, top, fields, plan, problems } = readPlan(text);
   const labels = labelProblems(top, fields);
+  // Read once for both that ask: a plan can hold thousands of lines there.
+  const numbered = plan.closed !== null || plan.landed !== null ? [] : approvalLines(text);
+  const steps = numbered.map(approvalFrom);
   // Asks that go unread for their label are told once, by the label.
   const isLabelled = one => one.words.startsWith('No asks read') && labels.some(label => label.words.includes('**Asked:**'));
-  return [...labels, ...problems.filter(one => !isLabelled(one)).map(one => ({ ...one, words: withForm(one.words) })), ...phaseProblems(rows, plan.phases), ...markProblems(rows, plan.phases), ...needsProblems(rows, plan.phases), ...takesProblems(fields, known), ...fromProblems(fields, plan), ...gatesProblems(rows), ...approvalProblems(text, rows, plan, isOwnerHere), ...(isOwnerHere ? ownerProblems(text, plan, fields, isInGit) : [])];
+  return [...labels, ...problems.filter(one => !isLabelled(one)).map(one => ({ ...one, words: withForm(one.words) })), ...strayPhases(rows, plan.phases), ...sessionProblems(rows, plan), ...needsProblems(rows, plan.phases), ...takesProblems(fields, known), ...fromProblems(fields, plan), ...gatesProblems(rows), ...approvalProblems(numbered, steps, rows, plan, isOwnerHere), ...(isOwnerHere ? ownerProblems(steps, plan, fields, isInGit) : [])];
 }
+
+// What contract.md has a design's status begin with.
+const STATUS = /^(?:(?:not |partly )?planned|done|built without a plan|dropped)\b/i;
 
 function designProblems(text) {
   const { rows, plan } = readPlan(text);
@@ -174,6 +166,7 @@ function designProblems(text) {
   const status = fieldAt(rows, 'Status');
   if (status === null) problems.push({ at: 0, words: 'No "**Status:**" line: write "**Status:** not planned" under the title' });
   else if (!rows[status.at].startsWith('**Status:**')) problems.push({ at: status.at, words: 'a label in another form: write "**Status:**" at the start of the line' });
+  else if (!isPlaceholder(status.value) && !STATUS.test(status.value)) problems.push({ at: status.at, words: `"**Status:** ${cutTo(status.value, SAID)}" is none of the forms, and the design is offered to nobody: write not planned, planned — plan.md, partly planned — <n> of <m> parts, done — <date>, built without a plan — <commit> or dropped — <why>` });
   if (plan.askNumbers.length === 0) problems.push({ at: Math.max(0, headingAt(rows, 'Asked')), words: 'No asks read: write "## Asked", and under it "1. …", one a line' });
   const left = asksWithoutPart(rows, plan.askNumbers);
   if (left.length > 0) problems.push({ at: headingAt(rows, 'Roadmap'), words: `no part of the roadmap takes ask ${left.join(', ')}: give each to one, or strike it out under "## Asked" with the reason` });
@@ -192,7 +185,7 @@ const ROW_WORDS = {
 /** How much of a cell is quoted: its right form has to stand behind it. */
 const SAID = 50;
 
-// The gates whose cell is in none of the forms there are, and a run of CI for another commit. A plan that lands nothing is not held to what a pass may say behind it.
+// The gates whose cell is in none of the forms there are, and a run of CI for another commit. A plan on the owner's own branch is not held to what a pass may say behind it.
 function gateProblems(plan, report, isLanding) {
   const PASSED = 'write "pass" or "pass, known failures only", with counts in brackets at most, "pass (run <id> on <sha7>)" for CI or "pass on retry: <test>"; the rest goes beside its command';
   const OTHER = 'begin it with "pass", "fail", "not run: <why>" or "on CI"; what more there is to say goes beside its command';
@@ -245,12 +238,13 @@ function reviewProblems({ review, head }, lines, heading) {
 const unjudged = n => `item ${n} is "your check", and no judge has confirmed it: at Verify the judge of the review does, as dforge:handoff's deferred.md says; then write "- Judged: dforge:judge-opus"; without it the branch is kept`;
 
 // What the report says against the marks of the plan's phases. `left`: the items beside it, null when they are not known.
-function phaseWhy({ phases }, left) {
+function phaseWhy({ phases, phasesUnread = [] }, left) {
   const unbuilt = (phases ?? []).filter(phase => !phase.done && phase.deferred === undefined);
   const isUnknown = phase => phase.deferred !== undefined && (phase.deferred.length === 0 || phase.deferred.some(n => !left.some(one => one.n === n)));
   const lost = left === null ? [] : (phases ?? []).filter(isUnknown);
   const named = list => phaseWords(list.map(phase => phase.n));
   return [
+    ...(phasesUnread.length === 0 ? [] : [`a phase of the plan is not read, "${cutTo(phasesUnread[0], SAID)}": write "### Phase <n>: <name>" there, with its mark, for the branch is kept until then`]),
     ...(unbuilt.length === 0 ? [] : [`neither "(done)" nor "(deferred <n>)" stands at ${named(unbuilt)} of the plan: build what is missing or set the mark, for the branch is kept until then`]),
     ...(lost.length === 0 ? [] : [`${named(lost)} of the plan left out for an item that deferred.md does not have: write it there, "## <n>. <what>", with that number in the phase's mark`]),
   ];
@@ -269,7 +263,8 @@ function itemWhy({ n, label, result, items = [] }, left, isOwnerHere) {
 
 function verifyProblems(text, plan, left, isOwnerHere) {
   const { report, at, items, gatesAt, headAt, reviewAt, reviewLines, uiAt, ui } = readReport(text);
-  const isLanding = plan !== null && isToLand(plan);
+  // A branch that is kept can land by a press later on, and this session is the last that knows what it meant.
+  const isLanding = plan !== null && (isToLand(plan) || (plan.from !== null && plan.landsBy === 'keep'));
   if ('error' in report) return [{ at, words: `${report.error} that can be read: write "| # | Asked | Result | Evidence or what is missing |", one row an ask` }];
   return [
     ...reportProblems(report, plan?.askNumbers ?? []).map(words => (words.startsWith('No gate') ? { at: gatesAt, words: `${words}: under "## Gates" a row for each, or one that says none` } : { at, words })),
@@ -278,7 +273,7 @@ function verifyProblems(text, plan, left, isOwnerHere) {
     ...(left === null ? [] : items.flatMap(one => itemWhy(one.row, left, isOwnerHere).map(words => ({ at: one.at, words })))),
     ...(plan === null ? [] : uiProblems(plan, report, ui, uiAt)),
     ...gateProblems(plan, report, isLanding).map(words => ({ at: gatesAt, words })),
-    // Only a plan that lands is held to these.
+    // Only a plan whose branch can land is held to these.
     ...(isLanding ? reviewProblems(report, reviewLines, reviewAt) : []),
     ...(isLanding && report.head === null ? [{ at: headAt, words: '"**Head:**" names no commit, and without one the branch does not land: write "**Head:** <sha7>", the commit the gates\' results hold for' }] : []),
     ...items.filter(one => one.unread !== null).map(one => ({ at: one.at, words: ROW_WORDS[one.unread](one) })),
@@ -298,8 +293,9 @@ function itemProblems(text, isOwnerHere) {
   const isWaitedFor = affects => affects !== null && affects.phases.length + affects.asks.length > 0;
   const firsts = new Map([...items].reverse().map(({ item }) => [item.n, item]));
   const told = item => {
-    const { n, kind, affects, judged, dropped } = item;
+    const { n, kind, affects, judged, dropped, state } = item;
     return [
+      ...(state === undefined ? [] : [`item ${n} has a State that ends nothing, "${cutTo(state, SAID)}": write "- State: dropped — settled: <what was said or done>" once it is over, else take the line out`]),
       ...(firsts.get(n) !== item ? [`a second item ${n}: number it on from the last, for a number names one item`] : []),
       ...(dropped === null && kind === null ? [`item ${n} has no kind that is read: write "- Kind: ", then one of ${ITEM_KINDS.join(', ')}, alone`] : []),
       ...(dropped === null && kind !== 'later' && affects === null ? [`item ${n} does not say what waits for it: write "- Affects: phases 5, 6; asked 2", "- Affects: asked 2, no later phase" or "- Affects: nothing"`] : []),

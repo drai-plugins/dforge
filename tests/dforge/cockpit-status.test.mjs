@@ -37,13 +37,13 @@ function drawnIn({ rows }) {
   };
 }
 
-const saidBy = ({ icon, look, words, why, say, did, refused, then, busy, buttons }) => ({
+const saidBy = ({ icon, look, long, why, say, or, did, refused, then, busy, buttons }) => ({
   icon,
   look: classOf(look),
-  words: bare(words),
+  words: bare(long),
   says: bare([say !== null && why !== null && say.endsWith(why) ? '' : (why ?? ''), refused ?? ''].join('')),
   copy: bare(say ?? ''),
-  dim: bare([did.join(' · '), then === null ? '' : `then: ${then}`].join('')),
+  dim: bare([or ?? '', did.join(' · '), then === null ? '' : `then: ${then}`].join('')),
   busy: busy ?? '',
   buttons: [...buttons],
 });
@@ -61,8 +61,11 @@ test('the status of every state is what its picture of Plans says', () => {
       const cards = (LAYOUT[key][outer] ?? []).filter(one => one.key === 'plans' && !one.collapsed);
       [given].flat().slice(0, cards.length).forEach((facts, i) => {
         const drawn = drawnIn(cards[i]);
-        const said = saidBy(statusOf(facts));
-        assert.deepEqual({ ...said, says: cutLike(said.says, drawn.says) }, drawn, `${key}@${outer}`);
+        const status = statusOf(facts);
+        const said = saidBy(status);
+        // The shorter words where the longer ones have no room.
+        const words = [status.long, status.words].map(bare).find(one => one === drawn.words) ?? said.words;
+        assert.deepEqual({ ...said, words, says: cutLike(said.says, drawn.says) }, drawn, `${key}@${outer}`);
       });
     }
   }
@@ -119,6 +122,36 @@ test('of the rules that hold the first says how a plan stands', () => {
   }
 });
 
+test('a plan is not called built while the heading of a phase cannot be read, and its run has no button (G3.442)', () => {
+  const { words, buttons, why } = statusWith({ plan: parsePlan(D3a.replace(/### Phase 2: ([^\n]*)/, '### Phase two - $1')), run: null });
+  assert.deepEqual([words, buttons], ['a phase is not read', []]);
+  assert.match(why, /^"### Phase two - /);
+});
+
+test('a plan that waits for its approval, for asks or for a report that can be read names the file or the line that goes on (G3.424)', () => {
+  assert.match(statusWith({ plan: { ...parsePlan(D1u), approved: null } }).why, /^say it is approved once you have read docs\/dforge\/\S+\.md$/);
+  assert.match(statusWith({ plan: parsePlan(D1), report: { error: 'No table' } }).say, /^Say: Continue \S+: its report cannot be read$/);
+  assert.match(statusWith({ plan: parsePlan(D1), report: parseReport(REPORT_TEXT.replace(/^\| 1 .*\n/m, '')) }).say, /^Continue docs\/dforge\/\S+\.md: /);
+});
+
+test('a part that waits for others says for which where its Auto run stands, and nowhere else (C3.455)', () => {
+  const offer = over => statusWith({ plan: parsePlan(D1u), note: null, run: 'offer', ...over });
+  const long = 'Rework the importer so that large uploads stream to the queue in batches';
+  const waits = [
+    [['1 Kernels'], 'Part "1 Kernels" has no report yet, and this one depends on it.'],
+    [['1 Kernels', '2 Hosts'], 'Parts "1 Kernels" and "2 Hosts" have no report yet, and this one depends on them.'],
+    [[long, long, '3 Net\u0007'], `Parts "${long}", "${long}" and "3 Net" have no report yet, and this one depends on them.`],
+    [[], null],
+    [undefined, null],
+  ];
+  for (const [waitsFor, why] of waits) {
+    const said = offer({ waitsFor });
+    assert.deepEqual([said.words, said.why, said.buttons, said.card], ['not started', why, ['Auto run'], 'Auto run']);
+  }
+  const waitsFor = ['1 Kernels'];
+  for (const over of [{ run: null }, { run: running() }, { isStarting: true }, { plan: { ...parsePlan(D1u), approved: null }, run: null }]) assert.doesNotMatch(offer({ waitsFor, ...over }).why ?? '', /Kernels/);
+});
+
 test('a plan that cannot be read keeps the buttons of its run, and says of a last reading only where there is one', () => {
   const lost = { plan: null, error: 'not found', last: null };
   assert.deepEqual(statusWith({ ...lost, run: running() }).buttons, ['Stop']);
@@ -161,9 +194,16 @@ test('the buttons of a run in each of its states, and the one that the card has'
   }
 });
 
+test('Escape is told as a stop of its owner, with what it ended, and not as one that needs them (G3.393)', () => {
+  const { words, why, icon, tiny } = statusWith({ run: stopped({ kind: 'interrupted' }) });
+  assert.deepEqual([words, why, icon, tiny], ['stopped by you', 'its turn was interrupted', 'wait', 'stopped']);
+});
+
 test('only a stop that waits for its owner says so; a full context goes on in a fresh session by itself', () => {
   assert.deepEqual(wordsOf(statusWith({ run: stopped({ kind: 'context', auto: true }) })), ['goes on in a fresh session', 'its context is full']);
   assert.deepEqual(wordsOf(statusWith({ run: stopped({ kind: 'context' }) })), ['stopped, needs you', 'its context is full']);
+  // Its owner had the session go on by hand: nothing waits for them.
+  assert.deepEqual(wordsOf(statusWith({ run: { ...stopped({ kind: 'context' }), isTurnRunning: true } })), ['run stopped, session at work', 'its context is full']);
   assert.deepEqual(wordsOf(statusWith({ run: stopped(RESET) })), ['stopped, needs you', '5-hour limit reached, resets in 2h10m']);
 });
 
@@ -171,13 +211,19 @@ test('what holds the next step back is told before a try after an API error, to 
   const run = running({}, { retryAt: NOW + 60_000 });
   const now = local(13, 0);
   const why = by => statusWith({ run, now, waits: { what: '1 agent', by } }).why;
-  assert.equal(why(local(14, 20)), 'waits for 1 agent, goes on by 14:20 at the latest');
-  assert.equal(why(local(14, 20) + 1), 'waits for 1 agent, goes on by 14:21 at the latest');
+  assert.equal(why(local(14, 20)), 'waits for 1 agent, or until 14:20');
+  assert.equal(why(local(14, 20) + 1), 'waits for 1 agent, or until 14:21');
 });
 
 test('a start that waits names the mode it waits for', () => {
   const { words, short, buttons } = statusWith({ startsAfter: 'dontAsk mode' });
   assert.deepEqual([words, short, buttons], ['starts once dontAsk mode is off', 'waits for dontAsk mode', ['Stop']]);
+});
+
+test('a run that a press began is told as starting in place of the button pressed, and other rows keep theirs (G3.391)', () => {
+  const at = facts => { const { buttons, busy, tiny, card } = statusWith({ ...facts, isStarting: true }); return [buttons, busy, tiny, card]; };
+  assert.deepEqual(at({}), [[], 'starting…', 'starting…', null]);
+  assert.deepEqual(at({ startsAfter: 'plan mode' }).slice(0, 2), [['Stop'], null]);
 });
 
 test("Codex's line keeps the date of another day, gives way to a run of its own, and ends with a report", () => {
@@ -242,8 +288,8 @@ test('a landing in each of its states, with and without items that only the owne
 
 test('the line that goes on with a branch kept names the plan where it is built', () => {
   const kept = { landing: { state: 'kept', why: 'no review on record' }, path: WT_PATH, plan: { ...PAUSED.plan, worktree: `.claude/worktrees/${WP}` } };
-  assert.equal(statusWith(kept).say, `Continue ${WT_PATH}: no review on record`);
-  assert.equal(statusWith({ ...kept, stands: 'elsewhere' }).say, `Continue .claude/worktrees/${WP}/${WT_PATH}: no review on record`);
+  assert.equal(statusWith(kept).say, `Say: Continue ${WT_PATH}: no review on record`);
+  assert.equal(statusWith({ ...kept, stands: 'elsewhere' }).say, `Say: Continue .claude/worktrees/${WP}/${WT_PATH}: no review on record`);
 });
 
 test('what a report leaves open: the asks by their numbers, then the gates', () => {
@@ -269,6 +315,17 @@ test('what a report leaves open: the asks by their numbers, then the gates', () 
   assert.deepEqual(told(reportOf(lint('not run: no such machine here'))), ['verified, 1 gate in doubt', 'the gate "Lint": not run: no such machine here']);
   assert.deepEqual(told(reportOf(lint('on CI')), leftToCi), ['verified, 1 gate on CI', 'the gate "Lint" is still on CI']);
   assert.deepEqual(told(reportOf(lint('on CI')), { ...leftToCi, land: LAND }), ['verified, not landed yet', null]);
+});
+
+test('a report that is not clean has its way on where no branch lands: the line that says why, and that it may be accepted', () => {
+  const plan = { ...parsePlan(D3a), from: null, landsBy: null };
+  const open = statusWith({ plan, note: null, run: null, report: DF_GAP });
+  assert.equal(open.say, `Continue ${PAUSED.path}: ${open.why}`);
+  assert.equal(open.or, 'or accept it as it is: say "close it, accepted"');
+  const far = statusWith({ plan: { ...plan, worktree: `.claude/worktrees/${WP}` }, path: WT_PATH, stands: 'elsewhere', worktree: { kind: 'report', summary: { ...CHECKED.summary, done: 4 } } });
+  assert.equal(far.say, `Continue .claude/worktrees/${WP}/${WT_PATH}: 2 asks open`);
+  const clean = statusWith({ plan, note: null, run: null, report: DF_CLEAN });
+  assert.deepEqual([clean.say, clean.or], [null, null]);
 });
 
 test('of a report in a worktree the counts say what is open, and what runs on CI is not', () => {

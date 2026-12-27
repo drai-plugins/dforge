@@ -22,5 +22,7 @@ export function modelName(id: string, isShort?: boolean): string
 export type Effort = string | number
 export function effortValue(value: unknown): Effort | null
 export function effortText(effort: Effort): string
+export function saidEffort(text: unknown): Effort | null
+export function setEffort(text: unknown): Effort | null
 export function startEffort(settings: unknown, model: string | null | undefined): Effort | null
 export function accountFrom(claudeJson: unknown, configDir: string, home: string): Account

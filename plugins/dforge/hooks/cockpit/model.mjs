@@ -11,7 +11,8 @@ const lines = text => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(
 // An item starts its line with -, * or 1.; an indented one belongs to the item above it.
 const item = line => /^(?:[-*]|\d+\.)\s+([^]*)$/.exec(line)?.[1];
 // A field nobody has filled yet: empty, a dash, or the template's hint, which a model may write without its <>.
-const isPlaceholder = value => /^[-–—]?$/.test(value) || /^<[^>]*>$/.test(value) || /^filled (after|at|when)\b/i.test(value);
+/** Whether a field stands as the template left it. */
+export const isPlaceholder = value => /^[-–—]?$/.test(value) || /^<[^>]*>$/.test(value) || /^filled (after|at|when)\b/i.test(value);
 
 // A pattern that starts anew at every character of a long run takes the square
 // of its length, and a plan is any text: these readers pass over a line once.
@@ -228,8 +229,9 @@ function parseWorktree(value) {
 }
 
 // The branch a plan is built on; null when its build has not started, outside Git, and in a plan of the older form.
+// Words may stand behind the name: "feat/x, cut from `main` at `1a2b3c4`".
 function parseBranch(value) {
-  const name = bare(value);
+  const name = /^(`?)([^\s`,;]+)\1(?=[,;]|\s+[(—–-])/.exec(value ?? '')?.[2] ?? bare(value);
   return isPlaceholder(name) ? null : name;
 }
 
@@ -287,18 +289,22 @@ function phaseFrom(n, heading) {
   return { n, name, done, building: done || left !== null || mark === null ? null : from, ...(left === null ? {} : { deferred: left.items }) };
 }
 
+const OTHER_NUMBER = /(?<!\w)(?!phases?\d)[A-Za-z]+\d\w*/gi;
+
 /**
  * What a line of a phase says that it needs: `Needs: phases 1, 3`, alone or
  * between ` · `. Its phases, none for `none`; null `phases` when it names no
- * phase, and null for a line without it.
+ * phase, and null for a line without it. `others`: the numbers of other things.
  */
 export function needsIn(line) {
   if (!line.includes('Needs:')) return null;
   const said = line.split(' · ').map(part => part.replace(/^\s*[-*]\s/, '').trim()).find(part => part.startsWith('Needs:'))?.slice('Needs:'.length).trim();
   if (said === undefined) return null;
-  if (/^none\b/i.test(said)) return { said, phases: [] };
-  const found = /^(?:phases?\s+)?(?=\d)/i.test(said) ? numbersOf(said) : [];
-  return { said, phases: found.length === 0 ? null : found };
+  if (/^none\b/i.test(said)) return { said, phases: [], others: [] };
+  // The number of a decision or of an acceptance line, `D3`, is no phase.
+  const others = said.match(OTHER_NUMBER) ?? [];
+  const found = /^(?:phases?\s+)?(?=\d)/i.test(said) ? numbersOf(said.replace(OTHER_NUMBER, ' ')) : [];
+  return { said, phases: found.length === 0 ? null : found, others };
 }
 
 function parsePhases(rows) {
@@ -312,6 +318,41 @@ function parsePhases(rows) {
     if (needs !== null && needs.phases !== null) phases.at(-1).needs ??= needs.phases;
   }
   return withWaits(phases, null);
+}
+
+const SPELLED = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const PHASE = new RegExp(`^(#{1,6})\\s+Phase\\s+(\\d+|(?:${SPELLED.join('|')})\\b)`, 'i');
+// A heading that ends as if it had a mark: a mark's words in brackets or behind a dash, or a tick, with a commit after them or not.
+const MARK = /(?:\((?:done|built|finished|completed?|in progress|deferred|building)\b[^()]*\)|\s[—–-]+\s*[*_`]*(?:done|built|finished|completed?|in progress|deferred))[^\p{L}]*(?:[0-9a-f]{7,40}\W*)?$|[✓✔✅☑]\W*$/iu;
+const MARK_READ = 200;
+
+/** The headings that name a phase in a form nobody reads. `isInPlan`: one that was to be a phase of the plan, under its Phases, or a heading of that rank behind it, which ends the section. */
+export function phasesUnreadIn(rows) {
+  const start = headingAt(rows, 'Phases');
+  const end = start < 0 ? -1 : start + 1 + (section(rows, 'Phases')?.length ?? 0);
+  return rows.flatMap((line, at) => {
+    const [, rank, n] = (line[0] === '#' ? PHASE.exec(line) : null) ?? [];
+    if (n === undefined || /^### Phase \d+:/.test(line)) return [];
+    return [{ at, line, isInPlan: start >= 0 && at > start && (at < end || rank.length < 3), words: `a phase that is not read: write "### Phase ${SPELLED.indexOf(n.toLowerCase()) + 1 || n}: <name>", its number a whole one` }];
+  });
+}
+
+// The marks that nobody reads: such a phase counts as not begun.
+function marksUnreadIn(rows, phases) {
+  const start = headingAt(rows, 'Phases') + 1;
+  const heads = section(rows, 'Phases').flatMap((line, i) => (/^### Phase \d+:/.test(line) ? [{ line, at: start + i }] : []));
+  return heads.flatMap(({ line, at }, k) => {
+    const { n, done, building, deferred } = phases[k];
+    if (done || building !== null || deferred !== undefined || !MARK.test(line.slice(-MARK_READ))) return [];
+    return [{ at, words: `a mark that is not read, so phase ${n} counts as not begun: end its heading with "(done)", "(deferred 1)" or "(building from <sha7>)"` }];
+  });
+}
+
+// What stands under the Phases and is not read as it was meant.
+function phaseProblems(rows, phases) {
+  const unread = phasesUnreadIn(rows);
+  if (unread.length === 0 && phases.length === 0 && section(rows, 'Phases').some(line => line.trim() !== '')) return [{ at: headingAt(rows, 'Phases'), words: 'No phase read under "## Phases": write "### Phase 1: <name>"' }];
+  return [...unread.filter(one => one.isInPlan).map(({ at, words }) => ({ at, words })), ...marksUnreadIn(rows, phases)];
 }
 
 const union = (...lists) => [...new Set(lists.flat())];
@@ -463,10 +504,16 @@ function planProblems(rows, fields, { askNumbers, phases, sessions }) {
     if (found !== null && !isPlaceholder(found.value) && dated(found.value) === null) problems.push({ at: found.at, words: `"**${name}:**" has no date: ${left}` });
   }
   if (phases === null) problems.push({ at: 0, words: 'No "## Phases" heading: phases not shown.' });
+  else problems.push(...phaseProblems(rows, phases));
   const hasText = (section(rows, 'Sessions') ?? []).some(row => row.trim() !== '');
   if (sessions.length === 0 && hasText) problems.push({ at: headingAt(rows, 'Sessions'), words: SESSIONS_NOT_READ });
   return problems;
 }
+
+const withPhasesUnread = rows => {
+  const unread = phasesUnreadIn(rows).filter(one => one.isInPlan);
+  return unread.length === 0 ? {} : { phasesUnread: unread.map(one => one.line) };
+};
 
 // A landing closes its plan first and merges then (dforge:planning's worktree.md, "Close it"): until the Landed line stands beside it, that line of its closes nothing.
 const isClosedToLand = plan => /^landed on the owner['’]s word\b/i.test(plan.closed?.why ?? '') && plan.landed === null && isToLand(plan);
@@ -494,6 +541,8 @@ export function readPlan(text) {
     landed: parseLanded(fieldOf('Landed')),
     from: parseFrom(fieldOf('From')),
     landsBy: parseLandsBy(fieldOf('Lands by')),
+    // The line stands in every plan of today's form, answered or not.
+    ...(fields.has('Lands by') ? { hasLandsBy: true } : {}),
     pullRequest: parseWords(fieldOf('Pull request')),
     takes: parseWords(fieldOf('Takes')),
     codexRun: parseCodexRun(fieldOf('Run')),
@@ -503,7 +552,8 @@ export function readPlan(text) {
     phases,
     marked: isMarked(phases),
     sessions,
-    problems: problems.map(one => one.words),
+    ...withPhasesUnread(rows),
+    problems: problems.map(({ words }) => words[0].toUpperCase() + words.slice(1)),
   };
   return { rows, top, fields, plan: isClosedToLand(plan) ? { ...plan, closed: null } : plan, problems };
 }
@@ -596,6 +646,10 @@ export function piecesIn(listings) {
   });
 }
 
+/** How many plans lie in plans/ in a form that is not read: Markdown with a date before its name that is no plan of dforge, no note, no mockup and no report. */
+export const unreadIn = ({ files, heads = {} }) =>
+  files.filter(({ name }) => /^\d{4}-\d{2}-\d{2}-.+\.md$/.test(name) && !/\.(?:handoff|verify|mockups)\.md$/.test(name) && !isPlan(name, heads[name] ?? '') && !/^\uFEFF?# Verification:/.test(heads[name] ?? '')).length;
+
 // A piece's folder begins with its date, and mostly its time: no part of its name to a reader.
 const withoutDate = name => name.replace(/^\d{4}-\d{2}-\d{2}-(?:\d{4}-)?(?=.)/, '');
 
@@ -608,12 +662,21 @@ function noteFile(name, names, isFlat) {
   return { planFile: `${asked ?? stem}.md`, isQuestions: asked !== undefined };
 }
 
+/** Whether a design has gone on into plans, one part or all, is done with every ask or was dropped: what a note beside it led to is behind it. */
+export const isDesignOver = text => /^(?:(?:partly )?planned|done(?! but for\b)|built|dropped)\b/i.test(field(topOf(linesOf(text)), 'Status') ?? '');
+
+/** Whether what a note of a plan led to is behind it: the plan is over, or its report was written since. One written after a report that is not clean holds what is left to mend. */
+export const isBehind = ({ isOver, reportedAt = null }, mtimeMs) => isOver || (reportedAt !== null && mtimeMs <= reportedAt);
+
 /**
  * The handoff notes in these folders, the newest first: of a plan, of a folder
  * with none, and the questions ones; in work/, in plans/ and in a folder of
- * plans/. `plans` says of each plan that could be read, by path, its title and
- * whether it is over, closed or with a report: the notes of one that is are left
- * out. `plan` is null where no plan's file stands.
+ * plans/. `plans` says of each plan that could be read, by path, its title,
+ * whether it is over, closed or with a clean report, and when a report beside it
+ * was written, null for none: the notes that isBehind tells are left out. So is
+ * that of a design alone which `plans` says is over, for its parts are
+ * planned, when the design was written after it. `plan` is null where no plan's
+ * file stands.
  */
 export function notesIn(listings, plans) {
   const found = listings.flatMap(({ folder, files }) => {
@@ -624,7 +687,9 @@ export function notesIn(listings, plans) {
       if (note === null) return [];
       const plan = names.has(note.planFile) ? `${folder}/${note.planFile}` : null;
       const known = plan !== null && Object.hasOwn(plans, plan) ? plans[plan] : null;
-      if (known?.isOver) return [];
+      if (known !== null && isBehind(known, mtimeMs)) return [];
+      const design = plan === null && !note.isQuestions ? files.find(one => one.name === 'design.md') : undefined;
+      if (design !== undefined && design.mtimeMs > mtimeMs && Object.hasOwn(plans, `${folder}/design.md`) && plans[`${folder}/design.md`].isOver) return [];
       const piece = isFlat ? note.planFile.replace(/\.md$/, '') : folder.split('/').pop();
       return [{ path: `${folder}/${name}`, mtimeMs, name: known?.title || withoutDate(piece), plan, isQuestions: note.isQuestions }];
     });
@@ -748,10 +813,16 @@ export function nextPrompt(answer) {
 
 const PLAN_LINE = /^Plan (.+\/design\.md)(?: part [\w.-]+)? with dforge:planning\.?$/;
 const BUILD_LINE = /^(?:Build|Continue) (.+\/plan\.md)(?: \(dforge:using-dforge\))?\.?$/;
+// The same of a plan of the old layout, which lies in plans/ under its own name.
+const OLD_BUILD_LINE = /^(?:Build|Continue) (.*docs\/dforge\/plans\/[^/`\s]+\.md)(?: \(dforge:using-dforge\))?\.?$/;
+/** Why a plan goes on that has its report: which of its steps the owner chose. */
+const MEND_LINE = /^Continue (.+?\/plan\.md): \S/;
 const COPIED = /^(?:Close|cd|git|gh) \S/;
 
 /** Whether a prompt reads as one of the forms, wherever its file is: most answers end in none. */
-export const hasForm = ({ text, isCode }) => PLAN_LINE.test(text) || BUILD_LINE.test(text) || (isCode && COPIED.test(text));
+export const hasForm = ({ text, isCode }) => PLAN_LINE.test(text) || BUILD_LINE.test(text) || OLD_BUILD_LINE.test(text) || MEND_LINE.test(text) || (isCode && COPIED.test(text));
+
+const OLD_PLAN = /^docs\/dforge\/plans\/(?!\.)(?![^/]+\.(?:handoff|verify|mockups|deferred)\.md$)[^/`]+\.md$/;
 
 /**
  * What can be done with such a prompt in the checkout at `root`: `plan` and
@@ -760,12 +831,12 @@ export const hasForm = ({ text, isCode }) => PLAN_LINE.test(text) || BUILD_LINE.
  * any other words. The whole text must be one of the forms.
  */
 export function promptForm({ text, isCode }, root) {
-  const found = PLAN_LINE.exec(text) ?? BUILD_LINE.exec(text);
+  const found = PLAN_LINE.exec(text) ?? BUILD_LINE.exec(text) ?? OLD_BUILD_LINE.exec(text) ?? MEND_LINE.exec(text);
   if (found === null) return isCode && COPIED.test(text) ? { kind: 'copy' } : null;
   const given = withDrive(found[1].replace(/\\/g, '/'), root);
   const isInRoot = isAbsolute(given) && folderKey(given).startsWith(`${folderKey(root)}/`);
   const path = isInRoot ? given.slice(slashed(root).length + 1) : given;
-  if (!/^docs\/dforge\/(?:work|plans)\/(?!\.+\/)[^/`]+\/(?:design|plan)\.md$/.test(path)) return null;
+  if (!/^docs\/dforge\/(?:work|plans)\/(?!\.+\/)[^/`]+\/(?:design|plan)\.md$/.test(path) && !OLD_PLAN.test(path)) return null;
   return { kind: text.startsWith('Plan ') ? 'plan' : 'build', path };
 }
 
@@ -893,8 +964,8 @@ function tablesIn(rows) {
 }
 
 const RESULTS = ['done and checked', 'not verified', 'gap'];
-// A cell's words, out of the bold or code they may be in.
-const plain = cell => (cell ?? '').replace(/[`*_]/g, '').trim();
+// A cell's words, out of the bold or code they may be in; an underscore inside a name, as in ssh_config, is the name's.
+const plain = cell => (cell ?? '').replace(/[`*]|(?<!\w)_+|_+(?!\w)/g, '').trim();
 
 // One row of the asked items: which ask it answers, and its result. One that is not exactly one of the three
 // words counts as not verified, but for a gap that says more; `unread` then says what is wrong with it.
@@ -931,14 +1002,14 @@ const ON_CI = /^[`*_]*on CI\b/i;
 // The same behind the gate's command, with nothing said of it but what a mark of punctuation begins: `on CI too` runs here as well.
 const THEN_ON_CI = /\s[—–-]+\s+[`*_]*on CI[`*_]*(?:\s+only)?\s*(?:$|[,.;:(])/i;
 
-const NO_GATE = /^[`*_]*(?:known|none|n\/a)\b/i;
+const NO_GATE = /^[`*_]*(?:known|none|n\/a)\b(?!-\w)/i;
 const NONE_ON_CI = /^[`*_]*on CI\b[\s:*,—–-]*(?:none|nothing|n\/a)\b[`*_]*\s*(?:$|[,.;:(—–-])/i;
 
 /**
  * The gates a plan names, `isCi` for one it leaves to CI, before its command or behind it: `- <name>: …`
  * or `- <name> — …`, and `On CI` for `- On CI, …`. The known failures and `none` are no gates, nor is
  * what stands under one. Any other item, a table and a line with a command have `name` null: a gate may
- * stand there that no report would be asked for. `at` is counted from the section's heading.
+ * stand there that no report would be asked for. `isBehind`: phases start it, and none waits. `at` is counted from the section's heading.
  */
 function gateLines(rows) {
   const lines = section(rows, 'Gates') ?? [];
@@ -957,14 +1028,15 @@ function gateLines(rows) {
     const end = colon >= 0 ? colon : text.indexOf(' — ');
     const name = text.slice(0, Math.max(0, end)).replace(/\*\*/g, '').trim();
     const rest = text.slice(end + 1);
-    return [name === '' ? { at, name: null, said: line.trim() } : { at, name, isCi: ON_CI.test(rest.replace(/^[\s*—–-]+/, '')) || THEN_ON_CI.test(rest) }];
+    const isBehind = /\bbehind (?:the )?phases?\b/i.test(rest.replace(/`[^`]*`/g, ''));
+    return [name === '' ? { at, name: null, said: line.trim() } : { at, name, isCi: ON_CI.test(rest.replace(/^[\s*—–-]+/, '')) || THEN_ON_CI.test(rest), ...(isBehind ? { isBehind } : {}) }];
   });
 }
 
 /** The lines of a plan's Gates that name no gate, `at` counted from 0. */
 export const gatesUnreadIn = rows => gateLines(rows).filter(one => one.name === null).map(({ at, said }) => ({ at: headingAt(rows, 'Gates') + 1 + at, said }));
 
-const gatesOf = rows => gateLines(rows).filter(one => one.name !== null).map(({ name, isCi }) => ({ name, isCi }));
+const gatesOf = rows => gateLines(rows).filter(one => one.name !== null).map(({ at, ...gate }) => gate);
 // Only a plan that has such lines carries them.
 const withUnread = said => (said.length === 0 ? {} : { gatesUnread: said });
 
@@ -1106,9 +1178,51 @@ const PART = /^(?:[Pp]art\s+)?([A-Za-z]{0,2}\d{1,3}[a-z]?(?!\w|\.\d)|[A-Z](?=[�
 // A capital letter with a blank behind it is a word as well, "A settings page": a label only beside parts that all have one.
 const MAYBE = /^[A-Z]\s+(?![\s—–:.-])/;
 
+/** The design that a plan takes its asks from and the parts of it that the plan is, by their numbers or letters; null for a plan of its own. */
+export function partOf(text) {
+  const said = field(topOf(linesOf(text)), 'Design');
+  const design = /docs\/dforge\/work\/[\w.-]+\/design\.md/.exec(said ?? '')?.[0];
+  if (design === undefined) return null;
+  const ids = /·\s*parts?\s+([^·;]{1,99}?)\s+of\s+\d/.exec(said)?.[1] ?? '';
+  return { design, ids: ids.split(/\W+/).filter(one => one !== '' && one !== 'and') };
+}
+
+// The parts of a design's roadmap, each by its number or label, what it needs, and whether it still has to be planned; null for a table that does not say it.
+function partsIn(rows) {
+  const body = section(rows, 'Roadmap') ?? [];
+  const heads = cellsOf(body.find(isTableRow) ?? '').map(cell => plain(cell).toLowerCase());
+  const [part, folder, needs] = ['part', 'folder', 'depends on'].map(one => heads.indexOf(one));
+  if (part < 0 || folder < 0) return null;
+  const [table] = tablesIn(body);
+  const labels = table.map(({ cells }) => plain(cells[part]));
+  // Struck out a part keeps its label; two with the same letter have none.
+  const marks = labels.map(one => PART.exec(one.replaceAll('~~', ''))?.[1]);
+  const isEach = marks.length > 1 && !marks.includes(undefined) && new Set(marks).size === marks.length;
+  return table.map(({ cells }, index) => {
+    const label = labels[index];
+    const isDropped = (cells[part] ?? '').includes('~~');
+    return {
+      label,
+      id: (isEach || !MAYBE.test(label) ? PART.exec(label)?.[1] : null) ?? String(index + 1),
+      isDropped,
+      isLeft: isPlaceholder(plain(cells[folder])) && !isDropped,
+      folder: /docs\/dforge\/work\/[\w.-]*\w/.exec(cells[folder] ?? '')?.[0] ?? null,
+      needs: (cells[needs] ?? '').replace(/\([^()]*\)/g, ' ').split(/\W+/),
+    };
+  });
+}
+
+/** The parts of a design that those in `ids` depend on, and the folder of each, null for one with no plan. Of two in one plan neither waits for the other, and nothing waits for one that was dropped. */
+export function partsBefore(text, ids) {
+  const parts = partsIn(linesOf(text)) ?? [];
+  const needed = new Set(parts.filter(one => ids.includes(one.id)).flatMap(one => one.needs));
+  return parts.filter(one => needed.has(one.id) && !ids.includes(one.id) && !one.isDropped).map(({ label, folder }) => ({ label, folder }));
+}
+
 /**
  * What a design says of its planning: a plan is still to be made only where
- * its `**Status:**` begins so. Of a roadmap the parts whose Folder is empty
+ * its `**Status:**` begins so, or says that it is done but for some asks, which
+ * are `open` then. Of a roadmap the parts whose Folder is empty
  * are left, and `next` is the first of them that needs none that is left, else
  * the first. One with no number or label of its own goes by its place in the
  * table.
@@ -1116,21 +1230,12 @@ const MAYBE = /^[A-Z]\s+(?![\s—–:.-])/;
 export function designOf(text) {
   const rows = linesOf(text);
   const name = rows.find(line => line.startsWith('# '))?.slice(2).trim() ?? '';
-  const isPlanned = !/^(?:not|partly) planned\b/i.test(field(topOf(rows), 'Status') ?? '');
-  const body = section(rows, 'Roadmap') ?? [];
-  const heads = cellsOf(body.find(isTableRow) ?? '').map(cell => plain(cell).toLowerCase());
-  const [part, folder, needs] = ['part', 'folder', 'depends on'].map(one => heads.indexOf(one));
-  if (part < 0 || folder < 0) return { name, isPlanned, parts: null };
-  const [table] = tablesIn(body);
-  const labels = table.map(({ cells }) => plain(cells[part]));
-  // Struck out a part keeps its label; two with the same letter have none.
-  const marks = labels.map(one => PART.exec(one.replaceAll('~~', ''))?.[1]);
-  const isEach = marks.length > 1 && !marks.includes(undefined) && new Set(marks).size === marks.length;
-  const all = table.map(({ cells }, index) => {
-    const label = labels[index];
-    const isLeft = isPlaceholder(plain(cells[folder])) && !(cells[part] ?? '').includes('~~');
-    return { label, id: (isEach || !MAYBE.test(label) ? PART.exec(label)?.[1] : null) ?? String(index + 1), isLeft, needs: (cells[needs] ?? '').replace(/\([^()]*\)/g, ' ').split(/\W+/) };
-  });
+  const status = field(topOf(rows), 'Status') ?? '';
+  const open = /^done but for\s+(\S.*?)\.?$/i.exec(status)?.[1];
+  if (open !== undefined) return { name, isPlanned: false, parts: null, open };
+  const isPlanned = !/^(?:not|partly) planned\b/i.test(status);
+  const all = partsIn(rows);
+  if (all === null) return { name, isPlanned, parts: null };
   const left = all.filter(one => one.isLeft);
   const ids = new Set(left.map(one => one.id));
   const next = left.find(one => !one.needs.some(id => id !== one.id && ids.has(id))) ?? left[0];
@@ -1364,11 +1469,11 @@ export function toRemove(worktrees, landed) {
 }
 
 /**
- * The switcher's order of the open plans: plans with a handoff note (newest note first),
+ * The switcher's order of the open plans: that of the branch which is checked out, then plans with a handoff note (newest note first),
  * then plans with no report (newest first), then the rest.
  */
 export function planOrder(plans) {
-  const rank = plan => (plan.noteMtimeMs !== undefined ? 0 : plan.report == null ? 1 : 2);
+  const rank = plan => (plan.isOwn === true ? -1 : plan.noteMtimeMs !== undefined ? 0 : plan.report == null ? 1 : 2);
   const time = plan => plan.noteMtimeMs ?? plan.mtimeMs;
   return [...plans].sort((a, b) => rank(a) - rank(b) || time(b) - time(a)).map(plan => plan.path);
 }

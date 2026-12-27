@@ -23,7 +23,7 @@ plan and without them.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/auto-run-terminal-dark.png">
-    <img src="docs/images/auto-run-terminal-light.png" width="860" alt="Claude Code in a terminal: on the left a session writes a test and a CSV writer for phase 3 of a plan; on the right the dforge cockpit shows the account's limits, 212k of 350k context, one running shell, the plan at 2 of 4 phases with auto run 2 of 3 and a Stop button, and the repository.">
+    <img src="docs/images/auto-run-terminal-light.png" width="860" alt="Claude Code in a terminal: on the left a session writes a test and a CSV writer for phase 3 of a plan; on the right the dforge cockpit shows the account's limits, 212k of 500k context, one running shell, the plan at 2 of 4 phases with auto run session 2 of 3 and a Stop button, and the repository.">
   </picture>
   <br>
   <sub>An auto run builds phase 3 of 4, with dforge's cockpit beside the chat. Real program; sample project, made-up account and answers.</sub>
@@ -122,7 +122,7 @@ above the input. In the Claude desktop app it is a pane. `/dforge:cockpit` opens
     <td width="60%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/card-terminal-dark.png">
-        <img src="docs/images/card-terminal-light.png" alt="A small terminal with Claude Code: above the input stands the dforge card with the plan Export orders to CSV at 2 of 4, phase 3 Streaming writer, auto run 2 of 3 with a Stop button, 212k of 350k context, the limits, the model and the branch.">
+        <img src="docs/images/card-terminal-light.png" alt="A small terminal with Claude Code: above the input stands the dforge card with the plan Export orders to CSV at 2 of 4, phase 3 Streaming writer, auto run 2 of 3 with a Stop button, 212k of 500k context, the limits, the model and the branch.">
       </picture>
     </td>
     <td width="40%" valign="top">

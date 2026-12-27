@@ -369,7 +369,7 @@ test('differWords: the file, and each option by its name with both values', () =
   const given = { budget: 35, openAtStart: 'never', hidden: ['agents', 'repo'], fetch: false, limits: false, collapsed: ['plans'] };
   assert.equal(
     differWords('/home/dev/.darkraise/dforge/settings.json', kept, given, ['budget']),
-    "this profile's own settings gave way to /home/dev/.darkraise/dforge/settings.json, which every profile shares now: handoff budget 50% (was 35%).",
+    "this profile's own settings gave way to /home/dev/.darkraise/dforge/settings.json, which every profile shares now: handoff budget 50% of the window (was 35% of the window).",
   );
   assert.equal(
     differWords('/s.json', kept, given, ['openAtStart', 'hidden', 'fetch', 'limits', 'collapsed']).split(': ').slice(1).join(': '),

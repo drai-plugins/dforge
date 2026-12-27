@@ -2,6 +2,7 @@
 // passes, a value that fails read as its default; and what dforge does by
 // itself, which most of them turn on and off. Pure.
 import { SETS } from './icons.mjs';
+import { kTokens, windowLabel } from './meter.mjs';
 
 export const OPEN_AT_START = ['never', 'with-plan', 'always'];
 
@@ -18,8 +19,8 @@ export function escapeStep(view) {
 export const CARDS = Object.freeze(['account', 'context', 'shells', 'agents', 'plans', 'repo']);
 /** Those that can be hidden: with Shells nothing would say what the session waits for. */
 export const HIDEABLE = Object.freeze(CARDS.filter(key => key !== 'shells'));
-/** The handoff budget, in percent of the context window. */
-export const BUDGET = Object.freeze({ least: 20, most: 90, step: 5, half: 50 });
+/** The handoff budget, in tokens; `half`, a share of the window in percent, holds until the owner sets one. */
+export const BUDGET = Object.freeze({ least: 50_000, most: 1_000_000, step: 25_000, half: 50 });
 
 /**
  * What dforge does with no press, group by group: each row by its key, with its
@@ -30,10 +31,11 @@ export const MECHANISMS = Object.freeze([
   {
     group: 'Context',
     rows: [
-      { key: 'handOff', name: ({ first }) => `Hand off at ${first}`, when: () => 'at a phase end, or earlier if the next won’t fit' },
+      { key: 'handOff', name: ({ first }) => `Hand off at ${first}`, when: ({ noFirst }) => noFirst ?? 'at a phase end, or earlier if the next won’t fit' },
       { key: 'handOffInside', name: ({ second }) => (second === null ? 'Hand off inside a phase' : `Hand off by ${second}`), when: ({ second, noSecond }) => (second === null ? noSecond : 'in the middle of a phase, with a note') },
       { key: 'offerHandoff', name: () => 'Offer a handoff without a plan', when: ({ first }) => `a talk or art session past ${first}` },
       { key: 'keepWarm', name: () => 'Keep the cache warm', when: () => 'idle 50 min with work running, 3 at most' },
+      { key: 'askDialog', name: () => 'Ask in a dialog', when: () => 'a question opens under its message' },
       { key: 'away', name: () => 'Hand off when you are away', when: () => 'a question open for 50 min' },
     ],
   },
@@ -45,7 +47,13 @@ export const MECHANISMS = Object.freeze([
       { key: 'land', name: () => 'Land as agreed in the plan', when: () => 'merge, pull request or keep the branch' },
     ],
   },
-  { group: 'Commands', rows: [{ key: 'holdShell', name: () => 'Hold a command to 2 minutes', when: () => 'a longer one goes on in the background' }] },
+  {
+    group: 'Commands',
+    rows: [
+      { key: 'holdShell', name: () => 'Hold a command to 2 minutes', when: () => 'a longer one goes on in the background' },
+      { key: 'noAttribution', name: () => 'Keep AI lines out of commits', when: () => 'and session links; pull requests too' },
+    ],
+  },
   {
     group: 'Safety',
     isAlways: true,
@@ -75,7 +83,9 @@ export const DEFAULT_OPTIONS = Object.freeze({
 export const OLDER_KEYS = Object.freeze(['hidden', 'limits', 'openAtStart', 'collapsed', 'budget', 'fetch']);
 
 const isSwitch = value => typeof value === 'boolean';
-const isBudget = value => Number.isInteger(value) && value >= BUDGET.least && value <= BUDGET.most && value % BUDGET.step === 0;
+const isTokens = value => Number.isInteger(value) && value >= BUDGET.least && value <= BUDGET.most;
+// A share: the default, or one that an older dforge kept, 20 to 90 percent in steps of 5.
+const isBudget = value => isTokens(value) || (Number.isInteger(value) && value >= 20 && value <= 90 && value % 5 === 0);
 
 /**
  * The options as stored, each one checked. `hidden` names the cards not shown,
@@ -119,7 +129,7 @@ const NAMES = { hidden: 'cards hidden', limits: 'usage limits', openAtStart: 'op
 function valueWords(value) {
   if (Array.isArray(value)) return value.length === 0 ? 'none' : value.join(', ');
   if (typeof value === 'boolean') return value ? 'on' : 'off';
-  if (typeof value === 'number') return `${value}%`;
+  if (typeof value === 'number') return isShare(value) ? `${value}% of the window` : `${windowLabel(value)} tokens`;
   return value === 'with-plan' ? 'with a plan' : value;
 }
 
@@ -133,39 +143,46 @@ export function differWords(path, options, given, differs) {
 export const unreadWords = (path, options) =>
   `${path} cannot be read. Until it can be, or you change a setting, ${same(options, DEFAULT_OPTIONS) ? 'the defaults hold' : 'this session keeps the settings it has'}.`;
 
-/** The budget moved `by` percent, or why it stays: it never leaves 20–90%. */
-export function stepBudget(budget, by) {
-  const next = budget + by;
-  if (next < BUDGET.least) return { refused: `${BUDGET.least}% is the least` };
-  if (next > BUDGET.most) return { refused: `${BUDGET.most}% is the most` };
+/** What an owner types for the budget: tokens, as in 300000, 300k or 0.5M, or `half`. Null for anything else. */
+export function budgetFrom(text) {
+  const said = text.trim().toLowerCase();
+  if (said === 'half') return BUDGET.half;
+  const [, n, unit] = /^(\d+(?:\.\d+)?)([km]?)$/.exec(said) ?? [];
+  const tokens = n === undefined ? NaN : Math.round(Number(n) * { k: 1000, m: 1_000_000, '': 1 }[unit]);
+  return isTokens(tokens) ? tokens : null;
+}
+
+/** The budget moved one step `up` or down, to a whole step, or why it stays. One that is still a share of the `window` becomes the tokens it stands for. */
+export function stepBudget(budget, isUp, window) {
+  const now = isShare(budget) ? (budget * window) / 100 : budget;
+  const steps = now / BUDGET.step;
+  const next = (isUp ? Math.floor(steps) + 1 : Math.ceil(steps) - 1) * BUDGET.step;
+  if (next < BUDGET.least) return { refused: `${kTokens(BUDGET.least)} is the least` };
+  if (next > BUDGET.most) return { refused: `${windowLabel(BUDGET.most)} is the most` };
   return { budget: next };
 }
 
-/**
- * The budget in force: the setting, held one step under the compaction point
- * (percent of the window) when that is known, and never under 20%.
- */
-export function effectiveBudget(budget, compactPct) {
-  if (typeof compactPct !== 'number' || !Number.isFinite(compactPct)) return budget;
-  const under = Math.ceil(compactPct / BUDGET.step) * BUDGET.step - BUDGET.step;
-  return Math.max(BUDGET.least, Math.min(budget, under));
-}
+/** A budget is the owner's own number of tokens; until they set one it is a share of the window. */
+export const isShare = budget => budget <= 100;
 
 /** How far past the budget a build stops inside its phase, in percent of the window. */
 const SECOND = 10;
+/** Where a session is told at the latest, in percent of the window, whatever the budget: past it a phase would run into a full context. */
+const LATEST = 90;
 /** From here on a full context has its own rule. */
 const NEARLY_FULL = 95;
 
 /**
- * The two lines, in percent of the window: the budget in force, where a
- * session is told to hand off, and the one where a build stops inside its
- * phase; null where auto-compaction comes first, or the window is all but full.
+ * The two lines, in tokens: the budget, where a session is told to hand off,
+ * and the one where a build stops inside its phase, null where the window is
+ * all but full by then. Where the host compacts moves neither: one that comes
+ * first keeps the context under them, and then nobody is told.
  */
-export function handoffLines(budget, compactPct) {
-  const first = effectiveBudget(budget, compactPct);
-  const second = first + SECOND;
-  const isCompacted = typeof compactPct === 'number' && Number.isFinite(compactPct) && compactPct <= second;
-  return { first, second: second >= NEARLY_FULL || isCompacted ? null : second };
+export function handoffLines(budget, window) {
+  const part = percent => Math.round((percent * window) / 100);
+  const first = Math.min(isShare(budget) ? part(budget) : budget, part(LATEST));
+  const second = first + part(SECOND);
+  return { first, second: second >= part(NEARLY_FULL) ? null : second };
 }
 
 /** When something was last done, seen from `now`: `today 11:20`, `yesterday 23:10`, `12-18 09:00`, or `never`. */

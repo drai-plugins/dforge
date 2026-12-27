@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { claimName, claimText, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, moreTurnWords, closeWhereWords } from './claims.mjs'
 import { landingName } from './landing.mjs'
 import { PALETTES, paint } from './palette.mjs'
-import { BACKGROUND_WHY, NUDGE, PLANNING_LINE } from './run.mjs'
+import { BACKGROUND_WHY, NUDGE, PLACED_LINE, PLANNING_LINE } from './run.mjs'
 import type { World, Given, Branch } from './register.fixture'
 import {
   lineAlone, norm, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, FINISHED_REPORT, CLOSED, UNMARKED, OTHER, D1, NOTE, REPORT, SECOND, HOME, detect, status, CLEAN,
@@ -16,7 +16,7 @@ import {
   oldRunSession, settles, runsOf, SPELLED, LIVE_THERE, claims, next, changes, starts, stopsWith, uncommitted, commits, presses, notes, without, asks,
   WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, WT_COPY, placedAt, LAND, MERGE_CLAIM, THEIRS, cardText, claimOf, closes,
   landing, pressKey, BUILT_OTHER, CHILD, RM_PIECE, RM_FOLDER, RM_BRANCH, RM_ASIDE, gits, gitSays, looseIn, removable, REMOVED, LANDED, PORCELAIN, told, lands, set_builtNo,
-  setRuns, linked, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT,
+  setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding,
 } from './register.fixture'
 
 
@@ -253,6 +253,26 @@ test('worktree: Where first: Where alone passes and starts nothing; Build alone 
   expect([w.clears, record(w).state]).toEqual([1, 'running'])
 })
 
+test('place: a plan of today is asked where it is built and how it lands before Build, once in a session, also when its lines are filled in already (D3.454)', async ($, on) => {
+  const today = UNMARKED.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Branch:** feat/export-csv\n**Lands by:** pull request')
+  const w = await runSession($, on, { files: { [D1]: today } })
+  const build = [{ question: QUESTION, header: 'Build', multiSelect: false, options: LABELS.map(optionOf) }]
+  const asks = async (questions: any[], answers: Record<string, string>) => {
+    w.dialog = { questions, answers }
+    return (await $.tool.call({ tool: 'AskUserQuestion', questions } as any)) as any
+  }
+  await says($, w, 'busy')
+  const back = await asks(build, { [QUESTION]: 'Auto run' })
+  expect([isSentBack(back, `- Header "Where", the question "${WHERE}"`), isSentBack(back, '- Header "Landing"')]).toEqual([true, true])
+  const landing = 'How should its branch land after the report?'
+  const both = [{ question: WHERE, header: 'Where', multiSelect: false, options: ['This checkout', 'New branch', 'New worktree', 'Background'].map(optionOf) }, { question: landing, header: 'Landing', multiSelect: false, options: ['keep', 'merge', 'pull request'].filter(one => back.deny.includes(`"${one}"`)).map(optionOf) }]
+  // A session that read the pages without the skill never heard what the cockpit carries out.
+  expect((await asks(both, { [WHERE]: 'This checkout', [landing]: 'keep' })).context).toEqual([PLACED_LINE])
+  expect((await asks(build, { [QUESTION]: 'Auto run' })).deny).toBe(undefined)
+  await turn($, w, 'Done.')
+  expect([w.clears, record(w).state]).toEqual([1, 'running'])
+})
+
 test('worktree: Where first: New session picked in a session opened in the worktree builds there', async ($, on) => {
   const w = await runSession($, on)
   makesWorktree(w)
@@ -321,7 +341,7 @@ test('background: Where and run <plan> — with CLAUDE_CONFIG_DIR set a start th
 
 for (const isBusy of [false, true]) {
   test(`background: Where and run <plan> — /dforge:cockpit run <plan> as a first prompt starts that plan's run with no model turn, the session ${isBusy ? 'idle only after it' : 'idle'}`, async ($, on) => {
-    const w = await runSession($, on)
+    const w = await runSession($, on, { env: { HOME, CLAUDE_CONFIG_DIR: '', CLAUDE_JOB_DIR: 'C:\\jobs\\1' } })
     if (isBusy) await says($, w, 'busy')
     expect(await answered($, `run ${D1}`)).toBe(`Auto run starting: ${D1}.`)
     await w.clock.advance(SETTLE)
@@ -339,7 +359,7 @@ test('background: Where and run <plan> — the command refuses as the pick does,
   const w = await runSession($, on, { files: { [D1]: UNMARKED.replace('**Approved:** 2026-12-10\n', '') } })
   expect(await answered($, `run ${D1}`)).toBe('Auto run not started: Not approved.')
   put(w, D1, CLOSED(UNMARKED, '2026-12-14 — given up'))
-  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: It is closed.')
+  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: It is closed, or finished with a clean report.')
   put(w, D1, UNMARKED)
   makesWorktree(w)
   // A plan a worktree of this main checkout builds starts its background session there.
@@ -349,7 +369,8 @@ test('background: Where and run <plan> — the command refuses as the pick does,
   expect(w.bgCalls.length).toBe(1)
   w.agentsList = []
   expect(await answered($, `run ${FOLDER}/2026-12-11-nothing.md`)).toBe(`Auto run not started: ${FOLDER}/2026-12-11-nothing.md cannot be read.`)
-  expect(await answered($, 'run notes.md')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | deferred]')
+  expect(await answered($, 'run notes.md')).toBe('Auto run not started: no plan here is named "notes.md". /dforge:cockpit run <plan> takes its path or its folder\'s name.')
+  expect(await answered($, 'run docs/notes.md')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
   await w.clock.advance(SETTLE)
   expect([w.clears, runsOf(w)]).toEqual([0, {}])
 })
@@ -369,7 +390,7 @@ test('background: Where and run <plan> — two sessions in two checkouts write t
     }
     return false
   }
-  expect(await answered($, `run ${D1}`)).toBe(`Auto run starting: ${D1}.`)
+  await runsBy($, w)
   await w.clock.advance(SETTLE)
   expect(isWritten).toBe(true)
   expect([recordAt(w, other)?.phasesDone, recordAt(w, other)?.owner, record(w)?.plan, record(w)?.state]).toEqual([3, 'other', D1, 'running'])
@@ -531,10 +552,12 @@ for (const [layout, first] of [['work', PIECE_PLAN], ['plans', D1]] as const) {
     const second = `${WORK}/2026-12-18-0900-second/plan.md`
     const w = await runSession($, on, { files: { [first]: { text: ON(HERE, PLAN_TEXT), mtimeMs: NOW - 9000 }, [second]: { text: OTHER('Second piece').replace(' (done)', ''), mtimeMs: NOW - 1000 } } })
     const why = `Auto run not started: ${IN_THE_WAY(CSV)}`
-    expect(await answered($, 'run')).toBe(why)
+    expect(await answered($, `run ${second}`)).toBe(why)
     await $.command.run(run())
     await w.clock.advance(1000)
     const pane = await paneOf($)
+    // The branch's own plan stands first.
+    await pane.press({ key: 'plan-next' })
     expect((await rowText(pane, 'plans'))[0]).toBe('Second piece')
     await pane.press({ key: 'run-ask' })
     expect(w.logs.at(-1)).toBe(why)
@@ -780,12 +803,18 @@ test('background: a refused clear leaves the dead run as it was, to be begun aga
 })
 
 for (const [files, asks] of [[[], false], [['src/half.ts'], true]] as [string[], boolean][])
-  test(`in the owner's own terminal a typed run asks whose the files are only where there are some: ${files.length}`, async ($, on) => {
+  test(`in the owner's own terminal a typed run asks before it goes on, and whose the files are only where there are some: ${files.length}`, async ($, on) => {
     const w = await runSession($, on, { status: files.length === 0 ? CLEAN : changed(...files) })
     setRuns(w, { '/repo': { ...DEAD, state: 'stopped', kind: 'closed', ownerFiles: [] } })
-    await answered($, `run ${D1}`)
+    expect(await answered($, `run ${D1}`)).toBe('Cockpit opened.')
     await w.clock.advance(SETTLE)
-    expect([w.clears, record(w).state]).toEqual(asks ? [0, 'stopped'] : [1, 'running'])
+    const pane = await paneOf($)
+    const isWhose = (await askText(pane)).join(' ').includes('src/half.ts')
+    expect([w.clears, record(w).state, isWhose]).toEqual([0, 'stopped', asks])
+    if (asks) return
+    await pane.press({ key: 'run-fresh' })
+    await w.clock.advance(SETTLE)
+    expect([w.clears, record(w).state]).toEqual([1, 'running'])
   })
 
 test('worktrees: after a New worktree pick the Stop moves this session in once and has it ask Build there; a failed move gives the line', async ($, on) => {
@@ -811,6 +840,63 @@ test('worktrees: a New worktree pick in Where asked alone, as planning §5 asks 
   expect([w.bgCalls, w.clears]).toEqual([[], 0])
 })
 
+test('worktrees: one made on the owner\'s own words, with no pick, moves this session in at the Stop too, however its plan came to name it', async ($, on) => {
+  const w = await runSession($, on, { shellAnswer: DONE })
+  w.dirs.add('/repo/.claude/worktrees')
+  // The model's own words for the folder stand in a variable of its shell.
+  const makes = 'git worktree add .claude/worktrees/$P -b dforge/$P 88f3d19'
+  w.onRun = () => makesWorktree(w)
+  const made = await shell($, { timeout: 1000, command: makes })
+  expect(made.context.filter((line: string) => line.includes('a cd takes the shell there and not the session'))).toHaveLength(1)
+  expect((await shell($, { timeout: 1000, command: `cd ${WORKTREE} && npm ci` })).context ?? []).toEqual([])
+  expect(undriven(await stopsWith($, [], 'Made.'))).toBe(`dforge: this session now stands in ${WORKTREE}: ask Build for ${WORKTREE}/${D1}, as dforge:planning §5 says.`)
+  expect([w.enters, await stopsWith($, [], 'Asked.')]).toEqual([[WORKTREE], undefined])
+})
+
+test('worktrees: where the install left the shell in the new worktree, it goes back first: the host lets no session enter the folder its shell stands in', async ($, on) => {
+  const w = await runSession($, on, { shellAnswer: DONE })
+  await picks($, w, 'New worktree', {}, 'Where', WHERE, PLACES)
+  makesWorktree(w)
+  w.shellAt = `${WORKTREE}/web`
+  // The mod's own call is the next command that runs.
+  w.onRun = () => (w.shellAt = null)
+  expect(await stopsWith($, [], 'Made.')).toContain(`this session now stands in ${WORKTREE}`)
+  expect([w.enters, w.ran.map(one => one.tool), w.shellAt]).toEqual([[WORKTREE], ['Bash'], null])
+})
+
+test('worktrees: one whose plan names it only after a later call is heard of then; one that no plan names, as a phase built apart has, moves nobody', async ($, on) => {
+  const w = await runSession($, on, { shellAnswer: DONE })
+  w.dirs.add('/repo/.claude/worktrees')
+  w.onRun = () => linked(w, WORKTREE)
+  expect((await shell($, { timeout: 1000, command: 'git worktree add .claude/worktrees/export-csv' })).context ?? []).toEqual([])
+  w.onRun = () => makesWorktree(w)
+  expect((await shell($, { timeout: 1000, command: 'python lines.py' })).context).toHaveLength(1)
+  expect(await stopsWith($, [], 'Made.')).toContain('this session now stands in')
+  w.onRun = () => linked(w, '/repo/.claude/worktrees/export-csv-p2')
+  expect((await shell($, { timeout: 1000, command: 'git worktree add .claude/worktrees/export-csv-p2' })).context ?? []).toEqual([])
+  expect([await stopsWith($, [], 'Merged.'), w.enters]).toEqual([undefined, [WORKTREE]])
+})
+
+test('worktrees: a plan that the owner turns to says at once who builds it, and a Refresh names Plans when only that has changed (G3.430)', async ($, on) => {
+  const w = await runSession($, on, { detect: MAIN_COPY, files: { [SECOND]: OTHER('Other plan') } })
+  inWorktree(w)
+  w.agentsList = [BG_SESSION]
+  await answered($, '')
+  const pane = await paneOf($)
+  await w.clock.advance(SETTLE)
+  const isThere = async () => (await rowText(pane, 'plans')).some(row => row.includes('5f3a9c1e'))
+  // From whichever is shown first to the other and back, within the five seconds of the last reading.
+  if (await isThere()) await pane.press({ key: 'plan-next' })
+  await w.clock.advance(5000)
+  expect(await isThere()).toBe(false)
+  await pane.press({ key: 'plan-next' })
+  await w.clock.advance(0)
+  expect(await isThere()).toBe(true)
+  setRuns(w, { [WORKTREE]: { ...RUN, owner: '5f3a9c1e-0000' } })
+  await pane.press({ key: 'pane-refresh' })
+  expect(w.toasts.at(-1)).toBe('Reread: Plans changed')
+})
+
 test('worktrees: the main checkout shows the run a background session builds, its session with no run, none, and its report', async ($, on) => {
   const w = await runSession($, on, { detect: MAIN_COPY })
   inWorktree(w)
@@ -819,13 +905,13 @@ test('worktrees: the main checkout shows the run a background session builds, it
   await answered($, '')
   const pane = await paneOf($)
   await w.clock.advance(SETTLE)
-  expect(await wtRows(pane)).toEqual(['🚀 auto run 2 of 3 in the background', 'claude attach 5f3a9c1e'])
+  expect(await wtRows(pane)).toEqual(['🚀 auto run session 2 of 3 in the background', 'claude attach 5f3a9c1e'])
   setRuns(w, { [WORKTREE]: { ...RUN, owner: '5f3a9c1e-0000', state: 'waiting', waitingFor: 'permission prompt' } })
   await w.clock.advance(5000)
   expect(await wtRows(pane)).toEqual(['🔔 waits for you', 'a permission prompt is open: answer it in', 'claude attach 5f3a9c1e'])
   setRuns(w, {})
   await w.clock.advance(5000)
-  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'why shows in', 'claude attach 5f3a9c1e'])
+  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'its run shows here once it began; to look in:', 'claude attach 5f3a9c1e'])
   // The session went away: listed again only after 30 s.
   w.agentsList = []
   await w.clock.advance(5000)
@@ -854,10 +940,10 @@ test('worktrees: Run in background starts the session as the pick does; its row 
   await w.clock.advance(0)
   expect(bgCall(w)).toEqual([[WT_ARGV('acceptEdits'), WORKTREE, {}, 30_000]])
   // `claude --bg` named it: no list has to.
-  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'why shows in', 'claude attach 5f3a9c1e'])
+  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'its run shows here once it began; to look in:', 'claude attach 5f3a9c1e'])
   w.agentsList = [BG_SESSION]
   await w.clock.advance(30_000)
-  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'why shows in', 'claude attach 5f3a9c1e'])
+  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'its run shows here once it began; to look in:', 'claude attach 5f3a9c1e'])
   w.agentsList = []
   w.bgAnswer = { exitCode: 1, stdout: '', stderr: 'error: not logged in' }
   await w.clock.advance(30_000)
@@ -1082,6 +1168,19 @@ test('worktrees: Merge in the worktree leaves it first, by ExitWorktree or after
   expect([...w.logs, ...w.toasts].filter(text => /EnterWorktree/.test(text))).toEqual([])
 })
 
+test("worktrees: a plan written and built in a worktree of the owner's, which the main checkout has no copy of, is landed by a press too (E3.456)", async ($, on) => {
+  const { w, pane } = await landing($, on, WORKTREE)
+  putLanding(w)
+  delete w.files[`/repo/${D1}`]
+  put(w, `${WORKTREE}/${D1}`, WT_MAIN().replace(/\*\*Worktree:.*\n/, '**From:** main at abc1234\n**Lands by:** pull request\n'), NOW + 5000)
+  await w.clock.advance(READ_AGAIN)
+  expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
+  await pressKey(pane, w, 'land-pr')
+  expect([w.sessionRoot, prompts(w)]).toEqual(['/repo', [LAND('pull request, before the push')]])
+  // From the main checkout its file alone says where it stands (E3.457).
+  expect(landingRecord(w).at).toBe(WORKTREE)
+})
+
 test('worktrees: Merge in a worktree this session entered leaves it by ExitWorktree alone', async ($, on) => {
   const { w, pane } = await landing($, on, WORKTREE)
   w.exitAnswer = { result: { restoredCwd: '/repo' } }
@@ -1168,8 +1267,8 @@ for (const [name, words, act] of [
     return w.clock.advance(READ_AGAIN)
   }],
   ['tracked changes', 'the main checkout has 4 uncommitted changes: modified-0, modified-1, added-0, and 1 more.', (w: World) => void (w.status = status({ modified: 2, added: 1, deleted: 1, untracked: 3 }, 0))],
-  ['a build in hand', 'the main checkout has a build in hand: "Other plan".', (w: World) => void (w.files[`/repo/${SECOND}`] = { text: BUILT_OTHER, mtimeMs: NOW + 5 })],
-  ['an auto run there, of a session of an older dforge', 'the main checkout has a build in hand: "Other plan".', (w: World) => {
+  ['a build in hand', 'the main checkout has a build in hand: "Other plan": finish or close it first.', (w: World) => void (w.files[`/repo/${SECOND}`] = { text: BUILT_OTHER, mtimeMs: NOW + 5 })],
+  ['an auto run there, of a session of an older dforge', 'the main checkout has a build in hand: "Other plan": finish or close it first.', (w: World) => {
     w.files[`/repo/${SECOND}`] = { text: OTHER('Other plan'), mtimeMs: NOW + 5 }
     w.stored.runs = { '/repo': { ...LIVE_THERE, stampedAt: w.clock.now() } }
   }],
@@ -1193,6 +1292,19 @@ test("worktrees: a committed plan that says, uncommitted, only where it is built
   expect([await cardText(pane, 'plans'), prompts(w)]).toEqual([expect.stringContaining(`× Not landed: the main checkout has 1 uncommitted change: ${other}.`), []])
   // The link of its pull request is dforge's line too, and stands there until that is merged.
   more = '+**Pull request:** https://github.com/o/r/pull/7\n'
+  await pressKey(pane, w, 'land-merge')
+  expect(prompts(w)).toEqual([LAND('merge')])
+})
+
+test('worktrees: an uncommitted design keeps no plan from landing, whatever planning a part wrote there; one that the branch changes too does (E3.357)', async ($, on) => {
+  const { w, pane } = await landing($, on, WORKTREE, { tokens: 400_000 })
+  const design = 'docs/dforge/work/2026-12-09-app/design.md'
+  let onBranch = `${design}\n`
+  w.status = uncommitted(design)
+  w.onProc = argv => (argv.includes('--name-only') ? { exitCode: 0, stdout: argv.at(-1) === design ? onBranch : '', stderr: '' } : undefined)
+  await pressKey(pane, w, 'land-merge')
+  expect([await cardText(pane, 'plans'), prompts(w)]).toEqual([expect.stringContaining(`× Not landed: the main checkout has 1 uncommitted change: ${design}.`), []])
+  onBranch = ''
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w)).toEqual([LAND('merge')])
 })
@@ -1248,11 +1360,11 @@ test('worktrees: a second press on Merge or Pull request while the first is at w
   answer()
   await Promise.all(presses)
   await w.clock.advance(0)
-  expect([closes(w), await buttonsOf(pane)]).toEqual([[LAND('merge')], ['Merge', 'Pull request']])
-  // Its prompt is in, its turn has made no request yet.
+  expect([closes(w), await buttonsOf(pane)]).toEqual([[LAND('merge')], ['Stop']])
+  // Its prompt is in, its turn has made no request yet: there is still nothing to press twice.
   await says($, w, 'busy')
-  await pressKey(pane, w, 'land-merge')
-  expect([closes(w).length, await cardText(pane, 'plans')]).toEqual([1, expect.stringContaining('× Not landed: this session is still working.')])
+  await w.clock.advance(5000)
+  expect([closes(w).length, await buttonsOf(pane)]).toEqual([1, ['Stop']])
 })
 
 test("worktrees: two presses at once over another session's claim are one: refused, and nothing is taken over (G3.46)", async ($, on) => {
@@ -1463,6 +1575,7 @@ test("worktrees: what the build and a landing do to a plan's two copies refuses 
   // The landing wrote the pull request's line here, an hour later, and took its own lines out of the live plan.
   put(w, `/repo/${D1}`, copy.replace('**Branch:**', '**Pull request:** https://github.com/acme/orders/pull/7\n**Branch:**'), NOW + 60 * MINUTE)
   put(w, `${WORKTREE}/${D1}`, w.files[`${WORKTREE}/${D1}`]!.text.replace(/\*\*(?:Branch|Worktree):\*\* [^\n]*\n/g, ''), NOW + 60 * MINUTE)
+  await turn($, w, 'Its pull request is open.')
   await w.clock.advance(5000)
   await pressKey(pane, w, 'land-merged')
   expect(prompts(w)).toEqual([LAND('merge'), LAND('pull request, merged')])
@@ -1550,6 +1663,7 @@ test('worktrees: a pull request opened and pushed shows It is merged; a failed p
   expect(await wtRows(pane)).toEqual(['🔀 branch pushed', 'open its pull request'])
   await pressKey(pane, w, 'land-merged')
   expect(prompts(w)).toEqual([LAND('pull request, merged')])
+  await turn($, w, 'It is not merged there yet.')
   w.git = 'origin/dforge/export-csv\tgone\n'
   await w.clock.advance(5000)
   expect(await buttonsOf(pane)).toEqual(['It is merged'])
@@ -1757,6 +1871,20 @@ test('worktrees: a stopped session that never lets go of the folder is told afte
   expect(gits(w)).toEqual(Array(10).fill(move))
 })
 
+test('worktrees: a folder that this session was started in and left is held by its own process, and the row says so (G3.397)', async ($, on) => {
+  let isIn = true
+  const there = detect({ root: RM_FOLDER, mainRoot: '/repo', branch: RM_BRANCH })
+  const { w, pane } = await removable($, on, { 'worktree move': { exitCode: 1, stderr: `fatal: failed to move '${RM_FOLDER}': Permission denied` } }, { OS: 'Windows_NT' }, { files: { [D1]: LANDED(UNMARKED), [`${RM_FOLDER.slice(6)}/.git`]: 'gitdir: x' }, sessionRoot: RM_FOLDER, detect: (at: string) => (isIn && at.includes('worktrees') ? there : detect({ mainRoot: '/repo' })) })
+  // Leave: the session stands in the main checkout again.
+  isIn = false
+  w.sessionRoot = '/repo'
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, `remove-${RM_PIECE}`)
+  await pressKey(pane, w, 'remove')
+  expect(await cardText(pane, 'repo')).toContain('In use: this session was started there. End it, and remove the folder from a new one.')
+  expect((await buttonsOf(pane)).includes('Retry')).toBe(false)
+})
+
 test('worktrees: with untracked or changed files the second button is Force remove, and git is told --force', async ($, on) => {
   const { w, pane } = await removable($, on)
   w.status = status({ untracked: 1, modified: 1 }, 0)
@@ -1951,7 +2079,7 @@ test("worktrees: Remove's two questions to git see untracked files whatever the 
   await pressKey(pane, w, LOOK)
   await pressKey(pane, w, 'remove')
   const asked = w.procs.filter(one => /^git .*(?:status --porcelain|worktree remove)/.test(one.argv.join(' ')))
-  expect(asked.map(one => one.argv.slice(0, 5))).toEqual([['git', '-c', 'status.showUntrackedFiles=normal', '--no-optional-locks', 'status'], ['git', '-c', 'status.showUntrackedFiles=normal', '--no-optional-locks', 'status'], ['git', '-c', 'status.showUntrackedFiles=normal', '-c', 'core.longpaths=true']])
+  expect(asked.map(one => one.argv.slice(0, 7))).toEqual([['git', '-c', 'status.showUntrackedFiles=normal', '-c', 'core.longpaths=true', '--no-optional-locks', 'status'], ['git', '-c', 'status.showUntrackedFiles=normal', '-c', 'core.longpaths=true', '--no-optional-locks', 'status'], ['git', '-c', 'status.showUntrackedFiles=normal', '-c', 'core.longpaths=true', 'worktree', 'remove']])
   expect(w.procs.filter(one => 'GIT_CONFIG_COUNT' in one.env)).toEqual([])
 })
 

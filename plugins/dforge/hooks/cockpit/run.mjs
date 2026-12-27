@@ -141,11 +141,13 @@ const slashed = path => String(path).replace(/\\/g, '/').replace(/\/+$/, '');
  */
 export function claudeLines(folder, args, profile) {
   const isSame = bashQuoted(folder) === psQuoted(folder) && args(bashQuoted) === args(psQuoted);
-  if (!profile && isSame) return [`cd '${folder}'; claude ${args(bashQuoted)}`];
+  // In PowerShell the brackets of a folder's name are a pattern to `cd`: it finds none, and claude would start where the shell stood.
+  const isPattern = /[[\]]/.test(folder);
+  if (!profile && isSame && !isPattern) return [`cd '${folder}'; claude ${args(bashQuoted)}`];
   const dir = profile ? slashed(profile) : null;
   return [
     `cd ${bashQuoted(folder)} && ${dir === null ? '' : `CLAUDE_CONFIG_DIR=${bashQuoted(dir)} command `}claude ${args(bashQuoted)}`,
-    `cd ${psQuoted(folder)}; ${dir === null ? 'claude' : `$env:CLAUDE_CONFIG_DIR=${psQuoted(dir)}; claude.exe`} ${args(psQuoted)}`,
+    `${isPattern ? 'Set-Location -LiteralPath' : 'cd'} ${psQuoted(folder)}; ${dir === null ? 'claude' : `$env:CLAUDE_CONFIG_DIR=${psQuoted(dir)}; claude.exe`} ${args(psQuoted)}`,
   ];
 }
 
@@ -221,6 +223,20 @@ const IDLE_CUTS = 2;
 /** The plan's own usage windows: a run waits for their reset by itself, once. A spend limit is never waited out. */
 const WAITED = ['five_hour', 'seven_day'];
 const CONTEXT_EXCEEDED = 'model_context_window_exceeded';
+const TOO_LONG = 'prompt_too_long';
+
+/**
+ * How the host names a failed request (a StopFailure), but for one refused
+ * because the conversation is too long: to the host that is any invalid
+ * request, and only its words tell. One of an agent's counts for that alone,
+ * since the host's own compaction runs as one; when it fails so, the main
+ * loop's turn ends with an error and no failure of its own. Null for any other
+ * of an agent's.
+ */
+export function failureIn({ error, agent_id, error_details, last_assistant_message }) {
+  if (error === 'invalid_request' && /\bprompt is too long\b/i.test(`${error_details ?? ''}\n${last_assistant_message ?? ''}`)) return TOO_LONG;
+  return agent_id === undefined ? error : null;
+}
 
 // What no waiting mends, as the host names a failure (ModelApiError): the first one stops the run, with its cause.
 const HOPELESS = {
@@ -323,8 +339,8 @@ export function decide(run, seen) {
   if (seen.isClosed) return { act: 'over' };
   if (seen.reason === 'aborted') return { act: 'stop', kind: 'interrupted' };
   if (seen.reason === 'refusal') return { act: 'stop', kind: 'refused' };
-  // A step stopped by a full window, or a request refused at 95 % of it.
-  const isFull = seen.stopReason === CONTEXT_EXCEEDED || (seen.reason !== 'answer' && seen.failure === 'invalid_request' && seen.isContextFull);
+  // A step stopped by a full window, or a request refused as too long, or refused at 95 % of it.
+  const isFull = seen.stopReason === CONTEXT_EXCEEDED || (seen.reason !== 'answer' && (seen.failure === TOO_LONG || (seen.failure === 'invalid_request' && seen.isContextFull)));
   if (seen.reason !== 'answer') {
     if (seen.limit !== null) return limitStop(run, seen.limit, carriesOn);
     if (seen.isMoved) return MOVED;
@@ -519,6 +535,9 @@ function rulesFrom(skills, defers) {
   return skills === null ? rules : `${rules} The skills' files are in \`${skills}\`: read no other version's.`;
 }
 
+// Which of them a fresh session needs at its start: told only where they are, sessions of a real run read all of handoff/ and more, 23 to 55 KB of them.
+const READ_FIRST = ' Read there at the start `using-dforge/SKILL.md`, `handoff/SKILL.md` and `handoff/auto-run.md`, and any other only once one of these or the plan sends you to it for the step in hand.';
+
 /** What a run's session hears once the owner has turned deferring off or on since its prompt. */
 export const deferWords = defers => `dforge: ${defers ? `the owner turned deferring on again. ${DEFERS}` : STOPS_THERE}`;
 /** What goes behind a refusal that speaks of deferring, while that is off. */
@@ -579,6 +598,14 @@ export function rulesAgain(run, { approvals = null, skills = null, isAlone = tru
   ].join('\n');
 }
 
+// Told by their ids alone: what they are the model wrote, and it stands in the note.
+const runsOnRow = ids =>
+  `Still running from an earlier session of this run: ${ids.map(codeOf).join(', ')}. The note says what ${ids.length === 1 ? 'it' : 'each'} is. The host wakes you when ${ids.length === 1 ? 'it' : 'one'} ends: start nothing that waits for it, and hand off without waiting. What to do with a check's result: dforge:using-dforge's behind.md.`;
+
+// In a long plan the gate's mark alone was passed over: three sessions of four waited for the check.
+const BEHIND_ROW =
+  "The plan has a gate that runs `behind` the phases: after your commit start it as dforge:using-dforge's behind.md says, and hand off at once. Wait neither for it nor for the one before it, nor when a push is due after it: the first session that finds it ended reads it, mends what is red and makes that push. Only Verify waits.";
+
 /**
  * The first prompt of a fresh session: from the note, or from the plan when
  * there is none; `isClean`, a stop judged clean at Go on. `approvals`: the
@@ -586,15 +613,19 @@ export function rulesAgain(run, { approvals = null, skills = null, isAlone = tru
  * one that a plan with no branch is to get, `built` the default branch when
  * phases of it stand there already, and the commit before them. `skills`: the
  * folder of this version's skills. `defers`: false where the owner turned
- * deferring off.
+ * deferring off. `runsOn`: the ids of the commands that an earlier session named
+ * as staying, whose end wakes this one. `isBehind`: the plan has a gate that
+ * runs behind the phases.
  */
-export function freshPrompt(run, note, isClean = false, approvals = null, branch = null, built = null, skills = null, defers = true) {
+export function freshPrompt(run, note, isClean = false, approvals = null, branch = null, built = null, skills = null, defers = true, runsOn = [], isBehind = false) {
   const rows = [
-    `${note === null ? `Build ${run.plan} as an auto run (dforge:using-dforge; dforge:handoff, "In an auto run").` : `Continue from ${note} as an auto run (dforge:handoff, "Resume" and "In an auto run").`} ${rulesFrom(skills, defers)}`,
+    `${note === null ? `Build ${run.plan} as an auto run (dforge:using-dforge; dforge:handoff, "In an auto run").` : `Continue from ${note} as an auto run (dforge:handoff, "Resume" and "In an auto run").`} ${rulesFrom(skills, defers)}${skills === null ? '' : READ_FIRST}`,
   ];
   if (branch !== null) rows.push(withoutControls(built === null ? makeBranch(branch) : takeAlong(branch, built)));
   if (run.state === 'stopped' && run.why === 'away') rows.push(lookFirst(run.stray));
   rows.push(...heldRows(run, approvals, defers));
+  if (isBehind) rows.push(BEHIND_ROW);
+  if (runsOn.length > 0) rows.push(runsOnRow(runsOn));
   if (run.cutFiles !== undefined) rows.push(...cutRows(run, note));
   // Taken back from aside, its own commits end where it was set aside.
   const { back } = run;
@@ -639,16 +670,18 @@ const [STEPS_SAID, STEP_SAID] = [3, 80];
  * What the owner reads once as a run starts: what it takes for their word, on
  * what it builds, how much of the week's limit is used, and that the checkout is
  * the run's meanwhile. What could not be read is left out. `against`: what keeps
- * its branch from landing by itself as things stand, null for nothing known.
+ * its branch from landing by itself as things stand, `late` what its landing
+ * would wait for; null for nothing known.
  */
-export function startWords({ approvals, landsBy, against = null, model, effort, week }) {
+export function startWords({ approvals, landsBy, against = null, late = null, model, effort, week }) {
   const steps = (approvals ?? []).map(({ command, tool, left }) => `"${cutText(withoutControls(command ?? tool), STEP_SAID)}"${left === null ? ', as often as needed' : left === 1 ? '' : `, ${left} times`}`);
   const named = [...steps.slice(0, STEPS_SAID), ...(steps.length > STEPS_SAID ? [`and ${steps.length - STEPS_SAID} more`] : [])].join('; ');
   const takes = approvals === null ? null : steps.length === 0 ? 'may take no destructive or paid step' : `may take ${steps.length} approved step${steps.length === 1 ? '' : 's'}: ${named}`;
-  const lands = against === null ? LANDS_BY[landsBy] ?? 'lands nothing by itself' : `lands nothing by itself as things stand: ${against}`;
+  const waits = late === null || against !== null || LANDS_BY[landsBy] === undefined ? '' : `, and waits with that as long as ${late}`;
+  const lands = against === null ? `${LANDS_BY[landsBy] ?? 'lands nothing by itself'}${waits}` : `lands nothing by itself as things stand: ${against}`;
   const builds = model === null ? [] : [`It builds on ${modelName(model)}${effort === null ? '' : ` at ${effortText(effort)}`}`];
   const goes = [...builds, ...(week === null ? [] : [`${Math.round(week)}% of the 7-day limit is used`])].join('; ');
-  return `this run ${lands}${takes === null ? '' : against === null ? ` and ${takes}` : `. It ${takes}`}.${goes === '' ? '' : ` ${goes}.`} Leave this checkout alone while it builds.`;
+  return `this run ${lands}${takes === null ? '' : against === null && waits === '' ? ` and ${takes}` : `. It ${takes}`}.${goes === '' ? '' : ` ${goes}.`} Leave this checkout alone while it builds.`;
 }
 
 /** The first prompt of the attended build the start question's New session starts. */
@@ -657,14 +690,17 @@ export const newSessionPrompt = plan => `Build ${plan} (dforge:using-dforge).`;
 const PICKS = { 'Auto run': 'auto', 'This session': 'here', 'New session': 'new' };
 // Where another plan is being built in the checkout, Not now stands in the place of This checkout.
 // Background is a new worktree too, built there by a background session.
-const PLACES = { 'This checkout': false, 'New worktree': true, Background: true, 'Not now': null };
+const PLACES = { 'This checkout': false, 'New branch': false, 'New worktree': true, Background: true, 'Not now': null };
 
 /** Background's description, which the cockpit holds and a main checkout's Where gives word for word. */
 export const BACKGROUND_WHY =
-  "A new worktree, built there by a background session as an auto run to the verification report, with no more questions. Its sessions never push or merge: after the report the branch lands as the plan's line says. They take the recommended option on a choice that is the owner's and report it. It runs in this session's permission mode, never a wider one, and waits at each prompt that mode raises until you answer it in claude attach; under bypassPermissions only its rules stop a deletion.";
+  "A new worktree, built there by a background session as an auto run to the verification report, with no more questions. Its sessions push or merge only what the plan approves: after the report the branch lands as the plan's line says. They take the recommended option on a choice that is the owner's and report it. It runs in this session's permission mode, never a wider one, and waits at each prompt that mode raises until you answer it in claude attach; under bypassPermissions only its rules stop a deletion.";
 
 /** The cockpit's line under dforge:planning: what it carries out, and the one description a dialog is sent back for. */
 export const PLANNING_LINE = `The dforge cockpit is on in this session: it carries out \`Auto run\` and \`New session\`, and when the turn that made a worktree ends it starts \`Background\`'s session there or moves this session into a \`New worktree\`. In a main checkout \`Where\` also offers \`Background\`, with this description, word for word: "${BACKGROUND_WHY}"`;
+
+/** Beside the answer to where a plan is built and how it lands: also for a session that read the pages without the skill, and so had no line of the cockpit's. */
+export const PLACED_LINE = 'dforge: write both answers into the plan as dforge:planning\'s start.md says, then ask "Build". The dforge cockpit is on in this session: it carries out `Auto run` and `New session`, so offer them.';
 
 const isBackground = option => labelOf(option?.label ?? '') === 'Background' && String(option?.description ?? '').replace(/\s+/g, ' ').trim() === BACKGROUND_WHY;
 // A model adds "(Recommended)" to the option it puts first, as its tool tells it to.
@@ -739,6 +775,18 @@ export function worktreePick(input, result) {
   return questionPlan(input);
 }
 
+const LANDING_WAYS = ['keep', 'merge', 'pull request'];
+const LANDING_ASK = 'How should its branch land after the report?';
+const landingOf = input => input?.questions?.find(one => one.header === 'Landing');
+
+/** The plan whose place and landing a dialog's answers settle; null for Not now, a question without its answer and any other dialog. */
+export function placedPick(input, result) {
+  const [where, landing] = [input?.questions?.find(one => one.header === 'Where'), landingOf(input)];
+  if (where === undefined || landing === undefined || !isAnswered(result)) return null;
+  const [place, way] = [result.answers[where.question], result.answers[landing.question]].map(answer => labelOf(answer ?? ''));
+  return place === '' || way === '' || PLACES[place] === null ? null : questionPlan(input);
+}
+
 // The modes a background session's line takes as they are; any other, or none, is manual: never wider than this session's.
 const LINE_MODES = new Set(['acceptEdits', 'auto', 'bypassPermissions']);
 const pieceOf = plan => (plan.endsWith('/plan.md') ? plan.split('/').at(-2) : plan.split('/').at(-1).replace(/\.md$/, ''));
@@ -789,6 +837,10 @@ export const landingPrompt = (planPath, landing, { rules = null, isAfterRun = fa
 export const landingAsk = (planPath, rules) =>
   `The landing of ${planPath} ended without one of the four last lines of §4 of \`${rules}\` (dforge:verifying's landing.md), or without the line that goes with it in the plan. Look at what was done and finish what is half done, as that file says; nobody is at the prompt. Then end with that line alone.`;
 
+/** What the session of a landing is asked, once, when the plan says that it landed and Git says that it did not. */
+export const landingFalse = (planPath, against, rules) =>
+  `Nothing has landed yet: ${against}, though the Landed line of ${planPath} says so. Take that line out, put back the plan's Branch and Worktree lines if they went with it, then finish the landing or end it, as \`${rules}\` (dforge:verifying's landing.md) says; nobody is at the prompt. End with one of the four last lines of its §4 alone.`;
+
 /**
  * The plan and landing of a Close prompt that merges into the main checkout,
  * by its first line; null for any other text, and for `leave the branch`.
@@ -800,6 +852,9 @@ export function closeOf(text) {
   const landing = Object.keys(LANDINGS).find(key => LANDINGS[key] === found[2]);
   return PLAN_PATH.test(plan) ? { plan, landing } : null;
 }
+
+/** The word after `run` that is no path: a plan's folder by its name; null for anything else. */
+export const runNameOf = args => /^run\s+(['"`]?)([\w.-]+)\1$/.exec(String(args ?? '').trim())?.[2] ?? null;
 
 /** `/dforge:cockpit run <plan>`'s plan, its path as it was written: planAt says whose it is. Undefined for other words, null for a path that is no plan's. */
 export function runPlanOf(args) {
@@ -826,7 +881,7 @@ export function standsWords({ stands, worktree, branch = null, path }) {
 }
 
 // What a second start in a checkout is refused with: `blocker` is the title of the plan being built in it.
-const BLOCKED = ' is being built in this checkout. Build this one in a worktree, or finish or close that one first.';
+const BLOCKED = ' is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.';
 const blockedWords = blocker => (blocker === null ? null : `"${withoutControls(blocker)}"${BLOCKED}`);
 
 /** That the plan is on in Codex, by its Run line. */
@@ -843,19 +898,30 @@ export const codexWords = (line, isResume = false) => `${isResume ? 't' : 'T'}${
 export const refusalWords = why => (why.endsWith(BLOCKED) || why.startsWith("The plan's Run line") ? `Auto run not started: ${why}` : why);
 
 /** Why no session can build a plan here, however it is started; null when one can. */
-export const cannotBuild = plan => (plan.isClosed ? 'It is closed.' : (standsWords(plan) ?? blockedWords(plan.blocker ?? null)));
+export const cannotBuild = plan => (plan.isClosed ? 'It is closed, or finished with a clean report.' : (standsWords(plan) ?? blockedWords(plan.blocker ?? null)));
+
+/** That a part waits for others of its design, by their names: for the refusal of a start, and beside the button of one. */
+export const waitsWords = parts => {
+  const names = parts.map(one => `"${withoutControls(one)}"`);
+  const last = names.pop();
+  return names.length === 0 ? `Part ${last} has no report yet, and this one depends on it.` : `Parts ${names.join(', ')} and ${last} have no report yet, and this one depends on them.`;
+};
 
 /**
  * Why a first auto run cannot start on a plan, in the command's words; null
  * when it can. `building` is the phases marked so: a run would take the
- * half-built files for the owner's.
+ * half-built files for the owner's. `waitsFor`: the parts of its design that it
+ * depends on and that have no report, by their names. `phasesUnread`: the
+ * headings of phases that nobody reads, which would count as built.
  */
-export function cannotRun({ isTerminal, path, approved, isClosed, hasReport, building, stands, worktree, branch = null, blocker = null }) {
+export function cannotRun({ isTerminal, path, approved, isClosed, hasReport, building, stands, worktree, branch = null, blocker = null, waitsFor = [], phasesUnread = [] }) {
   if (!isTerminal) return 'Only in the terminal.';
   const why = cannotBuild({ isClosed, stands, worktree, branch, path });
   if (why !== null) return why;
   if (approved === null) return 'Not approved.';
   if (hasReport) return 'It has a report.';
+  if (phasesUnread.length > 0) return `A phase of the plan is not read, so a run would leave it out: "${cutText(withoutControls(phasesUnread[0]), STATUS_REASON)}". Write "### Phase <n>: <name>" there.`;
+  if (waitsFor.length > 0) return waitsWords(waitsFor);
   if (blocker !== null) return blockedWords(blocker);
   if (building.length === 0) return null;
   const words = phaseWords(building);
@@ -922,6 +988,8 @@ const strayWords = ({ on, plan }) => (plan === null ? `its commits stand on ${br
 
 const limitName = run => LIMITS[run.limit] ?? 'usage limit';
 
+/** That a run stopped: Escape is a stop of its owner's too, for nobody else interrupts a turn. */
+const stoppedAs = run => (run.kind === 'interrupted' ? 'stopped by you' : 'stopped');
 /** Why a run stopped, in one line; a limit counts down to its reset. */
 export function stopWords(run, now) {
   if (run.kind === 'session' || run.kind === 'stuck') return run.reason;
@@ -977,7 +1045,7 @@ export function stopRow(run, now, root) {
   if (run.kind === 'owner') return { why: '', way: 'Auto run stopped by you. Go on: /dforge:cockpit run' };
   if (run.kind === 'session') return { why: '', way: WAY };
   // A limit's countdown would be wrong a minute later.
-  const why = `Auto run stopped: ${run.kind === 'limit' ? `${limitName(run)} reached` : stopWords(run, now)}.`;
+  const why = `Auto run ${stoppedAs(run)}: ${run.kind === 'limit' ? `${limitName(run)} reached` : stopWords(run, now)}.`;
   if (run.kind === 'branch' && run.stray) return strayRow(run, why);
   if (run.kind === 'stuck') return { why, way: `First ${decideWords(run)}go on: ${KEYS}` };
   return { why, way: run.kind === 'moved' ? `Go on from ${withoutControls(root)}: /dforge:cockpit run` : WAY };
@@ -987,7 +1055,7 @@ export function stopRow(run, now, root) {
 export function stoppedWords(run, title, now, isTerminal) {
   // A limit's countdown would be wrong a minute later.
   const why = run.kind === 'owner' ? ' by you' : `: ${cutText(run.kind === 'limit' ? `${limitName(run)} reached` : stopWords(run, now), STATUS_REASON)}`;
-  return `the auto run of "${title}" stopped${why}${isTerminal ? goOnWords(run) : ' · /dforge:cockpit shows it'}`;
+  return `the auto run of "${title}" ${stoppedAs(run)}${why}${isTerminal ? goOnWords(run) : ' · /dforge:cockpit shows it'}`;
 }
 
 /** Whether a stopped run waits for a usage limit's reset, to go on by itself. */
@@ -1018,10 +1086,10 @@ export function statusText(run, choices, now, retryAt = null, then = null, waits
   if (run.state === 'waiting') return run.waitingFor === 'you' ? TALKING : `dforge auto run waits for you: ${waitWords(run)}`;
   const follows = then === null ? '' : ` · then "${withoutControls(then)}"`;
   if (isLimitWait(run)) return `dforge auto run ${limitWaitWords(run, now).join(' · ')}`;
-  if (run.state === 'stopped') return run.kind === 'owner' ? `dforge auto run stopped by you${follows}` : `dforge auto run stopped: ${cutText(stopWords(run, now), STATUS_REASON)}${follows}${goOnWords(run)}`;
+  if (run.state === 'stopped') return run.kind === 'owner' ? `dforge auto run stopped by you${follows}` : `dforge auto run ${stoppedAs(run)}: ${cutText(stopWords(run, now), STATUS_REASON)}${follows}${goOnWords(run)}`;
   if (run.state === 'finished') return `dforge auto run finished${choices > 0 ? ` · ${choiceWords(choices)} made for you, in the report` : ''}`;
   // To the next full minute: what it says is the latest.
-  if (waits !== null) return `dforge auto run waits for ${waits.what} · goes on by ${clockWords(Math.ceil(waits.by / 60_000) * 60_000, now)} at the latest`;
+  if (waits !== null) return `dforge auto run waits for ${waits.what}, or until ${clockWords(Math.ceil(waits.by / 60_000) * 60_000, now)}`;
   if (retryAt !== null) return `dforge auto run · ${retryWords(retryAt, now)}`;
   return `dforge auto run · ${sessionWords(run)}${choices > 0 ? ` · ${choiceWords(choices)}` : ''}`;
 }
@@ -1087,7 +1155,9 @@ export function checkQuestion(input, facts, denials = 0) {
   const inTheWay = noBuild !== null ? null : facts.blocker !== null ? `"${withoutControls(facts.blocker)}" is being built in this checkout.` : facts.liveElsewhere !== null ? `An auto run of "${withoutControls(facts.liveElsewhere)}" is on in another session in this checkout.` : null;
   const startsAny = offers('Auto run') || offers('New session');
   const where = input.questions.find(one => one.header === 'Where');
-  const hasBuild = input.questions.some(one => one !== where);
+  const { needsPlace = false, canPush = true } = facts;
+  const landing = landingOf(input);
+  const hasBuild = input.questions.some(one => one !== where && one !== landing);
   const whereLabels = new Set((where?.options ?? []).map(option => labelOf(option.label)));
   // A main checkout's Where offers Background too, in the cockpit's words.
   const isMain = !facts.isLinked;
@@ -1098,7 +1168,7 @@ export function checkQuestion(input, facts, denials = 0) {
   const firstWhy = !isMain ? null : inTheWay !== null ? BACKGROUND_FIRST_WAY : facts.isPart ? BACKGROUND_FIRST_PART : null;
   const isFirst = labelOf(where?.options?.[0]?.label ?? '') === 'Background';
   const described = `"Background" with the description "${BACKGROUND_WHY}", word for word.`;
-  const placesWords = firstWhy !== null ? `"Background" first, the recommended one; ${described}` : `the recommended one first, as dforge:planning §5 says: "Background" with uncommitted changes; ${described}`;
+  const placesWords = firstWhy !== null ? `"Background" first, the recommended one; ${described}` : `the recommended one first, as dforge:planning's start.md says: "Background" with uncommitted changes; ${described}`;
   // Where is asked first and alone, in a main checkout or with another plan in the way; Build only after This checkout.
   const whereRow =
     inTheWay !== null
@@ -1107,6 +1177,20 @@ export function checkQuestion(input, facts, denials = 0) {
         ? `- Header "Where", the question "Where should ${path} be built?", the options ${quoted(firstWhy !== null ? ['Background', 'This checkout', 'New worktree'] : ['This checkout', 'New worktree', 'Background'])}, ${placesWords}`
         : null;
   const isUnreadable = where === undefined && startsAny && !isReadable(input);
+  // Where and Landing stand in one dialog, ahead of Build: in every checkout, for a plan whose owner has not said yet.
+  const places = isMain ? (firstWhy !== null ? ['Background', 'This checkout', 'New branch', 'New worktree'] : ['This checkout', 'New branch', 'New worktree', 'Background']) : ['This checkout', 'New branch', 'New worktree'];
+  const ways = canPush ? LANDING_WAYS : LANDING_WAYS.slice(0, 2);
+  const placeRows = [
+    inTheWay !== null ? whereRow : `- Header "Where", the question "Where should ${path} be built?", the options ${quoted(places)}, ${isMain ? placesWords : 'the recommended one first, as dforge:planning\'s start.md says.'}`,
+    `- Header "Landing", the question "${LANDING_ASK}", the options ${quoted(ways)}, the recommended one first, each with its description from dforge:planning's start.md.`,
+  ];
+  const landingLabels = new Set((landing?.options ?? []).map(option => labelOf(option.label)));
+  const isWholePlace =
+    where !== undefined && !hasBuild && landingLabels.size === ways.length && ways.every(label => landingLabels.has(label)) && (inTheWay !== null ? isWayOut : hasBackground && whereLabels.size === places.length && places.every(label => whereLabels.has(label))) && (firstWhy === null || isFirst);
+  if (needsPlace && noBuild === null && (where !== undefined || startsAny)) {
+    if (isWholePlace) return null;
+    return sentBack(`${inTheWay === null ? '' : `${inTheWay} `}${where === undefined ? 'the owner has not said yet where it is built and how its branch lands: that is asked first, whatever the plan\'s lines say.' : 'where it is built and how its branch lands are asked in one dialog, in the words below.'} Ask it at once, with no word of this to the owner. Write their answers as start.md says, then ask "Build".\n${placeRows.join('\n')}`);
+  }
   const whys = [];
   let asksWhere = false;
   if (noBuild !== null) {
@@ -1130,7 +1214,7 @@ export function checkQuestion(input, facts, denials = 0) {
   const picks = noBuild !== null ? ['This session', 'Not now'] : noRun !== null ? ['This session', 'New session'] : LABELS_OF_BUILD;
   const rows = asksWhere
     ? [whereRow]
-    : [`- Header "Build", the question "How should ${path} be built?", the options ${quoted(picks)}${picks === LABELS_OF_BUILD ? ' with their descriptions from dforge:planning §5, the recommended one first.' : `; the description of "This session" says why there is no "Auto run": ${noRun}`}`];
+    : [`- Header "Build", the question "How should ${path} be built?", the options ${quoted(picks)}${picks === LABELS_OF_BUILD ? " with their descriptions from dforge:planning's start.md, the recommended one first." : `; the description of "This session" says why there is no "Auto run": ${noRun}`}`];
   if (isUnreadable && !asksWhere) rows.push(`A reason of yours goes in the "Auto run" option's description, never in the question.`);
   return sentBack(`${whys.join(' ')} Ask it again at once as below, with no word of it to the owner.\n${rows.join('\n')}`);
 }
@@ -1160,7 +1244,7 @@ export function oldRunAsk(run, oldTitle, newTitle, now, files = 0) {
   const name = oldTitle === null ? run.plan : `"${withoutControls(oldTitle)}"`;
   const short = oldTitle === null ? pieceName(run.plan) : shortTitle(oldTitle);
   const next = `"${withoutControls(newTitle)}"`;
-  const state = isLive ? `is on in this session, ${sessionWords(run)}` : run.kind === 'owner' ? 'was stopped by you' : `stopped: ${stopWords(run, now).replace(/\.$/, '')}`;
+  const state = isLive ? `is on in this session, ${sessionWords(run)}` : run.kind === 'owner' ? 'was stopped by you' : `${stoppedAs(run)}: ${stopWords(run, now).replace(/\.$/, '')}`;
   const opening = `The auto run of ${name} ${state}${oldTitle === null ? '; its plan cannot be read here.' : '. Its plan stays open.'}`;
   const keeps = `${short} keeps its run${files > 0 ? ` and its ${fileWords(files)}` : ''} and goes on when you pick Auto run for it.`;
   const aside = isLive ? `Set it aside: it stops, and ${next} starts once this turn ends; ${keeps}` : `Set it aside: ${next} starts now; ${keeps}`;

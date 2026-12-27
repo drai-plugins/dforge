@@ -8,7 +8,7 @@ import {
   SETTLE, says, turn, builds, started, answered, asked, SHELL, turnWith, clockOf, fullAt, failsWith, WAIT_LINE, askText, BUSY, always, TRIES,
   diskIsBack, MIDWAY, RUN, paneOf, ON, HERE, put, WAY, stopRowsOf, next, starts, stopsWith, writesWhole, MEND, LANDS, TO_BUILD, rm, told,
   LANDING_VIEW, endsRun, lands, putLanded, set_stepNo, SECOND, CSV, GREEN, MERGE_CLAIM, OWN_CLOSE, NOT_LANDED, TO_MEND, MERGED_SAID, claimOf, claimsIt, closes,
-  shell, branchIs, edits, uncommitted, pressKey, cardText,
+  shell, branchIs, edits, uncommitted, pressKey, cardText, runsBy, runSession, picks, makesWorktree, WHERE, PLACES, WORKTREE,
 } from './register.fixture'
 
 /** What was done with the run, as its record has it: each with its kind and why, without its time. */
@@ -392,12 +392,12 @@ test('loaded anew: between two turns, with a gate still running: the run waits f
   const by = w.clock.now() + 50 * MINUTE
   await passes(w, 10 * MINUTE)
   await loadsAnew($, w)
-  expect(w.line).toBe(`dforge auto run waits for 1 shell · goes on by ${clockOf(w, by)} at the latest`)
+  expect(w.line).toBe(`dforge auto run waits for 1 shell, or until ${clockOf(w, by)}`)
   // Plans says it too, not that the run works.
   await answered($, '')
   const pane = await paneOf($)
   await passes(w, 1000)
-  expect(await cardText(pane, 'plans')).toContain(`auto run 1 of 3 waits for 1 shell, goes on by ${clockOf(w, by)} at the latest`)
+  expect(await cardText(pane, 'plans')).toContain(`auto run session 1 of 3 waits for 1 shell, or until ${clockOf(w, by)}`)
   await passes(w, 38 * MINUTE)
   expect([record(w).state, w.prompts.length, w.notices]).toEqual(['running', 1, []])
   // The gate never ends: its session is asked at the time that it would have been.
@@ -411,7 +411,7 @@ test('loaded anew: three times in a row, the run has lost nothing (B3.118)', asy
   await $.classic.Stop({ stop_hook_active: false, background_tasks: [SHELL] } as any)
   await turnEnd($, { ...TURN, answer: 'The gate runs.' })
   await says($, w, 'idle')
-  const line = `dforge auto run waits for 1 shell · goes on by ${clockOf(w, w.clock.now() + 50 * MINUTE)} at the latest`
+  const line = `dforge auto run waits for 1 shell, or until ${clockOf(w, w.clock.now() + 50 * MINUTE)}`
   for (let n = 0; n < 3; n += 1) await loadsAnew($, w)
   expect(w.line).toBe(line)
 })
@@ -460,7 +460,7 @@ test('loaded anew: before it is through with the end of a turn that left a gate 
   const by = w.clock.now() + 50 * MINUTE
   await loadsInTheEnd($, w, host, 'The gate runs.')
   await w.clock.advance(SETTLE)
-  expect([w.line, record(w).state, w.prompts.length]).toEqual([`dforge auto run waits for 1 shell · goes on by ${clockOf(w, by)} at the latest`, 'running', 1])
+  expect([w.line, record(w).state, w.prompts.length]).toEqual([`dforge auto run waits for 1 shell, or until ${clockOf(w, by)}`, 'running', 1])
 })
 
 test('loaded anew: before it is through with a turn that an API error ended, the turn is tried again at its time (B3.118)', async ($, on) => {
@@ -654,7 +654,7 @@ test("loaded anew: by the host's own command, once the owner has stopped a landi
   await turnEnd($, { ...TURN, answer: 'I landed nothing.' })
   await says($, w, 'idle')
   await reloads($, w)
-  expect(await answered($, `run ${SECOND}`)).toBe(`Auto run starting: ${SECOND}.`)
+  await runsBy($, w, SECOND)
   await w.clock.advance(SETTLE)
   expect([record(w).plan, record(w).state]).toEqual([SECOND, 'running'])
 })
@@ -1157,4 +1157,41 @@ test('agents: nothing is told of a run that waits for its owner, for its own com
     await passes(w, minutes * MINUTE)
   }
   expect([record(w).state, w.notices]).toEqual(['running', []])
+})
+
+// ---- A fresh load between a pick in the start question and the turn's end (B3.454) ----
+
+test('loaded anew: between a pick of Auto run and the end of that turn, the run starts all the same, and once (B3.454)', async ($, on) => {
+  const w = await runSession($, on)
+  await picks($, w, 'Auto run')
+  await loadsAnew($, w)
+  expect([w.clears, record(w)]).toEqual([0, null])
+  await turn($, w, 'The cockpit starts it.')
+  expect([w.clears, record(w).state]).toEqual([1, 'running'])
+  await loadsAnew($, w)
+  await w.clock.advance(SETTLE)
+  expect([w.clears, record(w).sessions.length]).toEqual([1, 1])
+})
+
+test('loaded anew: a pick that its owner took back, by Escape or a stop, starts nothing later (B3.454)', async ($, on) => {
+  const w = await runSession($, on)
+  await picks($, w, 'Auto run')
+  await turn($, w, '', 'aborted')
+  await loadsAnew($, w)
+  await turn($, w, 'Something else.')
+  await picks($, w, 'Auto run')
+  await answered($, 'stop')
+  await loadsAnew($, w)
+  await turn($, w, 'Something else.')
+  expect([w.clears, record(w)]).toEqual([0, null])
+})
+
+test('loaded anew: between a pick of New worktree and the end of that turn, the session still moves in (B3.454)', async ($, on) => {
+  const w = await runSession($, on)
+  await picks($, w, 'New worktree', {}, 'Where', WHERE, PLACES)
+  await loadsAnew($, w)
+  makesWorktree(w)
+  await stopsWith($, [], 'Made.')
+  await stopsWith($, [], 'Asked.')
+  expect(w.enters).toEqual([WORKTREE])
 })

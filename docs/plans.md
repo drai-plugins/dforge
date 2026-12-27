@@ -12,6 +12,7 @@ For what happens between approval and report with nobody at the prompt, see [Aut
 - [A stop to try the product](#a-stop-to-try-the-product)
 - [Phases built at once](#phases-built-at-once)
 - [Heavy checks](#heavy-checks)
+- [Checks behind the work](#checks-behind-the-work)
 - [The report](#the-report)
 - [Closing a plan](#closing-a-plan)
 
@@ -20,7 +21,7 @@ For what happens between approval and report with nobody at the prompt, see [Aut
 | Step | Skill | What happens |
 |---|---|---|
 | Talk it through, when what to build is not settled | `dforge:brainstorming` | The agent reads the code first and says plainly what it thinks. It asks in rounds, with a recommended answer to each question, and shows the ways there are, the smallest one among them. The talk ends with your numbered asks, in chat and in a short `design.md`, or with "not worth building". |
-| Plan | `dforge:planning` | One short plan: your asks, the design decisions, questions for you, phases that each end with a check of a minute at most, and for each ask how you will see that it is done. One reviewer reads the plan for missing asks, design, feasibility and checks, and for risk and screens where they apply. One judge rules on what the reviewer found. You approve once. |
+| Plan | `dforge:planning` | One short plan: your asks, the design decisions, questions for you, phases that each end with a check of a minute at most, and for each ask how you will see that it is done. One reviewer reads the plan for missing asks, design, feasibility and checks, and for risk and screens where they apply. Where the work touches security, data, money or a migration, a second one on another model reads it too, without knowing of the first. One judge rules on what they found. You approve once. |
 | Mock up | `dforge:ui` | For work with a user interface: a picture of each screen in each state, with the interactions beside it. You approve them with the plan. |
 | Build | `dforge:using-dforge` | Phase by phase: a test first where one is cheap, the simplest code that does it, a short check, then one commit with the phase's own files. |
 | Verify | `dforge:verifying` | A reviewer who did not build it reads the change against the plan, and a judge rules on the findings. What is Medium or worse is fixed, the rest is listed. The long checks run once. Each screen is driven in the running app and compared with its mockup, a second time by an agent that did not drive it. Then the report. |
@@ -66,7 +67,8 @@ That is yours to choose, and each way has a cost:
 ## Approving a plan
 
 The agent gives you the plan's path and, in short, your asks, the main decisions and the questions.
-A plain yes approves the plan, takes the recommended answer to each question, and approves every
+In Claude Code its question dialog then opens under that message, the
+recommended answer first. A plain yes approves the plan, takes the recommended answer to each question, and approves every
 command listed under Approvals. Name the ones you want otherwise.
 
 **How the branch lands** is one of the questions of every plan in Git: `merge` into your default
@@ -88,15 +90,53 @@ delete:
   else the count is an instruction to the agent. Keep your host's permission prompts on where a
   mistake would hurt.
 
-**Where and how.** After your yes the agent asks where to build: `This checkout`, `New worktree` (a
-second working folder of the same repository) or, with the cockpit, `Background`; see
-[Worktrees](worktrees.md). Then it asks how:
+**Where, how it lands, and who builds it.** After your yes the agent asks three things, each time and in
+every checkout, whatever the plan recommends. The first two come in one dialog:
+
+| Where | What it does |
+|---|---|
+| `This checkout` | Builds on the branch you are on. |
+| `New branch` | Makes `dforge/<the plan's folder>` here, from the present commit. |
+| `New worktree` | The same branch in a second working folder; this one stays free. See [Worktrees](worktrees.md). |
+| `Background` | With the cockpit, from the main checkout: a background session builds it in a worktree. |
+
+| Landing | What happens after the report |
+|---|---|
+| `keep` | Nothing is merged or pushed. |
+| `merge` | The branch is merged into your default branch on this machine; nothing is pushed. |
+| `pull request` | The branch is pushed and a pull request opened. You merge it. |
+
+On a branch of your own, `merge` and `pull request` take all of its commits along, also those from
+before the plan; the dialog says how many. A pull request also carries what your local default branch
+has and the remote one lacks. Your own branch is never deleted.
+
+Then it asks who builds it:
 
 | Choice | What it does |
 |---|---|
 | `Auto run` | Fresh sessions one after another up to the report, with no more questions. Recommended for a plan of more than one session. |
 | `This session` | Builds here, with you. |
 | `New session` | Builds with you in a clean conversation. |
+
+## Which effort
+
+Plan at `xhigh`, build at `medium`. `/effort` sets it for the session, and an auto run builds at
+what is set when it starts. So once the plan is approved, close the question of how to build with
+Escape, type `/effort medium`, and press `Auto run` in Plans.
+
+This was measured on one real project with Opus 5.6, each case tried once, so take it as a
+hint and not as a law:
+
+| | medium | high | xhigh |
+|---|---|---|---|
+| **The same plan, written three times:** real faults it found in the code it builds on | 1 | 3 | 14 |
+| its cost at list price | $28 | $38 | $49 |
+| **The same phase, built three times from one plan:** planted faults caught by its tests, of 15 | 15 | 15 | 15 |
+| its cost at list price | $3.78 | $3.98 | $6.57 |
+
+The build was that even because the plan named each rule, case and fault. Where a plan leaves
+more open, or you build without one, a higher effort may well pay. The agents that review a
+plan and the finished work have an effort of their own, whatever you set.
 
 ## While it is built
 
@@ -125,8 +165,10 @@ A design too big for one plan is split into parts. Each part is a plan of its ow
 alone. The design's roadmap names each part's asks, the areas it changes, the parts it depends on
 and its folder.
 
-- The reviewer and the judge read the whole design once, before its first part is planned.
-- A part is planned in your main checkout. It starts once every part it depends on has its report.
+- The reviewers and the judge read the whole design once, before its first part is planned.
+- A part is planned in your main checkout. It starts once every part it depends on has its report:
+  before that the cockpit starts no auto run of it, and names the part that is missing under the
+  plan's `Auto run`, before you press it.
 - A part that starts before its parent has landed is made from the parent's branch, and lands after
   it.
 - Before its report a part takes in the default branch, and is reviewed against it.
@@ -169,6 +211,28 @@ in, with its own output and exit code.
   more.
 - It needs Node 18 or newer. Without it a check runs as it is.
 
+## Checks behind the work
+
+Some checks are too slow for the end of a phase, yet what they find is dear to find late: a whole test
+suite, a native build, the CI run of a push. A plan marks such a check `behind` and names its phases:
+
+```
+- Guards: `bash guards.sh` — budget 420 s, behind phases 4-9, in its own checkout
+```
+
+**Nobody waits for it.** It starts after a phase's commit, and the session builds on or hands off at
+once. The next session is told what still runs, and the host wakes it at the end.
+
+- **It checks a commit,** on CI or in a second checkout that only it uses, so that work on the next
+  phase changes nothing under it.
+- **One at a time.** A phase that ends while one runs starts none; the next one covers both.
+- **What it finds is mended at once,** by the session that is there when it ends: as a commit of its
+  own, before that session commits its phase.
+- **Nothing counts by default.** One that was cut off has no result and starts again. The report needs
+  a good one of the last commit, and only for that does a session wait.
+
+The second checkout stands under `git worktree list` until the report is written.
+
 ## The report
 
 `verify.md` has a row for each item you asked for, and the agent's message tells you the same:
@@ -182,7 +246,7 @@ in, with its own output and exit code.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="images/report-terminal-dark.png">
-    <img src="images/report-terminal-light.png" width="860" alt="The end of an auto run in Claude Code: a table of five asks, four done and checked and one not verified, then the next step for you; the card below says finished, branch kept, and names one deferred item.">
+    <img src="images/report-terminal-light.png" width="860" alt="The end of an auto run in Claude Code: a table of five asks, four done and checked and one not verified, then the next step for you; the cockpit beside it says finished, branch kept, and has the buttons Merge, Pull request and Deferred.">
   </picture>
   <br>
   <sub>The end of an auto run. Real program; sample project, made-up account and answers.</sub>
@@ -191,6 +255,12 @@ in, with its own output and exit code.
 Below that stand the plan's long checks with their results, the screens beside their mockups, the
 review with every finding that was not fixed, and at most three next steps, each with the prompt that
 starts it. A report after an auto run opens with the choices that were made for you.
+
+**While something in it is open**, a row, a check that failed or one that CI still runs, the plan goes
+on by a line that names the step, such as
+`Continue docs/dforge/work/2026-05-02-0930-export/plan.md: fix F3`. The session does that one step,
+has a fix judged, and brings the same report up to date. With the cockpit `Resume` sends the line
+when it is the first next step, and Plans shows one for what is open.
 
 ## Closing a plan
 

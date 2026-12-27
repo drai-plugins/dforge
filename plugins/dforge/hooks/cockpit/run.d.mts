@@ -66,6 +66,7 @@ export function runFrom(value: unknown, now: number): Run | null
 export function isUnderWay(run: Run | null): boolean
 export function isTurnElsewhere(run: Run, now: number): boolean
 export function fullLimit(limits: readonly { kind: string; percent: number; resetsAt: number | null }[], now?: number): { kind: string; resetsAt: number | null } | null
+export function failureIn(failed: { error: string; agent_id?: string; error_details?: string; last_assistant_message?: string }): string | null
 export function decide(run: Run, seen: Seen): Step
 export function isInside(run: Run, seen: Pick<Seen, 'isCut' | 'isBuilt' | 'phasesDone' | 'phase'>): boolean
 export function withoutUnset<T extends object>(record: T): T
@@ -88,7 +89,7 @@ export function advance(run: Run, step: Step | OwnerStep, now: number, at?: { se
 export function goOn(run: Run, seen: { isTurnRunning: boolean; isSessionOpen: boolean }): 'unstop' | { here: boolean; fresh: true } | null
 /** What a run's session hears again after a compaction: `isAlone`, its owner has not written into its turn. */
 export function rulesAgain(run: Run, over?: { approvals?: readonly (Approval & { left: number | null })[] | null; skills?: string | null; isAlone?: boolean; defers?: boolean }): string
-export function freshPrompt(run: Run, note: string | null, isClean?: boolean, approvals?: readonly (Approval & { left: number | null })[] | null, branch?: string | null, built?: { on: string; before: string | null } | null, skills?: string | null, defers?: boolean): string
+export function freshPrompt(run: Run, note: string | null, isClean?: boolean, approvals?: readonly (Approval & { left: number | null })[] | null, branch?: string | null, built?: { on: string; before: string | null } | null, skills?: string | null, defers?: boolean, runsOn?: readonly string[], isBehind?: boolean): string
 export function deferWords(defers: boolean): string
 export const NOT_DEFERRED: string
 export function cutText(text: string, length: number): string
@@ -101,7 +102,7 @@ export function herePrompt(run: Run, edits?: readonly string[]): string
 export function withOwnerEdits(run: Run, now: readonly string[], head?: string | null): Run
 export function theirFiles(run: Run): { since: string | null; files: string[] }[]
 export function unknownFiles(run: Run, now: readonly string[]): string[]
-export function startWords(input: { approvals: readonly { command: string | null; tool: string | null; left: number | null }[] | null; landsBy: LandsBy | null; against?: string | null; model: string | null; effort: Effort | null; week: number | null }): string
+export function startWords(input: { approvals: readonly { command: string | null; tool: string | null; left: number | null }[] | null; landsBy: LandsBy | null; against?: string | null; late?: string | null; model: string | null; effort: Effort | null; week: number | null }): string
 export function newSessionPrompt(plan: string): string
 export function startPick(input: unknown, result: unknown): { pick: 'auto' | 'new'; plan: string; isWorktree: boolean } | null
 export function missedPick(input: unknown, result: unknown): 'auto' | 'new' | null
@@ -109,9 +110,11 @@ export function missedPick(input: unknown, result: unknown): 'auto' | 'new' | nu
 export const BACKGROUND_WHY: string
 /** The cockpit's line under dforge:planning. */
 export const PLANNING_LINE: string
+export const PLACED_LINE: string
 export function backgroundPick(input: unknown, result: unknown): string | null
 export function worktreePick(input: unknown, result: unknown): string | null
 export function backgroundWords(given: { mainRoot: string; plan: string; mode: string | undefined; profile: string | null }, said?: string): string
+export function runNameOf(args: string | undefined): string | null
 export function runPlanOf(args: string | undefined): string | null | undefined
 /** A plan's path from its checkout's root, and the folder of another checkout than `root`'s; null when it is no plan's. */
 export function planAt(path: string, root: string): { plan: string; folder: string | null } | null
@@ -126,7 +129,8 @@ export function cannotBuild(plan: Start): string | null
 export function refusalWords(why: string): string
 export function codexSays(line: string): string
 export function codexWords(line: string, isResume?: boolean): string
-export function cannotRun(plan: Start & { isTerminal: boolean; approved: string | null; hasReport: boolean; building: readonly number[] }): string | null
+export function waitsWords(parts: readonly string[]): string
+export function cannotRun(plan: Start & { isTerminal: boolean; approved: string | null; hasReport: boolean; building: readonly number[]; waitsFor?: readonly string[]; phasesUnread?: readonly string[] }): string | null
 export function modeRefusal(mode: string | undefined): string | null
 export function holdsPlan(path: string, plan: string): boolean
 export function ownerFilesOf(changes: readonly { path: string }[] | undefined, plan: string): string[]
@@ -140,10 +144,12 @@ export function retryWords(retryAt: number, now: number): string
 export function sessionWords(run: Run): string
 export function choiceWords(n: number): string
 export function statusText(run: Run, choices: number, now: number, retryAt?: number | null, then?: string | null, waits?: { what: string; by: number } | null): string
-/** What the checkout tells of the plan a start dialog names: `liveElsewhere` the title of a run live in another session here, `aside` whether the plan has a run here a pick goes on with, stopped or set aside, `folder` the other checkout that the dialog's path names. */
-export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; folder?: string | null }
+/** What the checkout tells of the plan a start dialog names: `needsPlace` whether its owner has still to say where it is built and how it lands, `canPush` whether there is a remote, `liveElsewhere` the title of a run live in another session here, `aside` whether the plan has a run here a pick goes on with, stopped or set aside, `folder` the other checkout that the dialog's path names. */
+export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; needsPlace?: boolean; canPush?: boolean; folder?: string | null; waitsFor?: readonly string[] }
 export function questionPlan(input: unknown): string | null
 export function checkQuestion(input: unknown, facts: QuestionFacts, denials?: number): { deny: string } | null
+/** The plan whose place and landing a dialog's answers settle; null for Not now, a question without its answer and any other dialog. */
+export function placedPick(input: unknown, result: unknown): string | null
 export function countDenials(counts: Readonly<Record<string, number>>, path: string, isDenied: boolean): Record<string, number>
 export function oldRunAsk(run: Run, oldTitle: string | null, newTitle: string, now: number, files?: number): { question: string; options: string[] }
 export function withThen(run: Run, plan: string): Run
@@ -160,4 +166,5 @@ export function backgroundArgv(seen: { piece: string; mode: string | null | unde
 export type Landing = 'merge' | 'pr' | 'pr-merged'
 export function landingPrompt(planPath: string, landing: Landing, more?: { rules?: string | null; isAfterRun?: boolean; moved?: string | null; branch?: string | null }): string
 export function landingAsk(planPath: string, rules: string): string
+export function landingFalse(planPath: string, against: string, rules: string): string
 export function closeOf(text: string | null | undefined): { plan: string; landing: Landing } | null

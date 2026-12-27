@@ -49,12 +49,15 @@ const judgedBy = value => {
 
 const listAfter = (text, word) => [...text.matchAll(word)].flatMap(match => numbersOf(match[1]));
 
+const PHASES_ALONE = /^(?:(?:but|only)\s+)*phases?\s+(?:[\d\s,–—-]|and|to)+\.?$/i;
+
 // The phases and asks an Affects line names; null when it names neither and does not say nothing.
 function affectsOf(value) {
   if (value === null) return null;
-  // "nothing later; asked 2": no phase waits, and the ask does.
+  // "nothing later; asked 2": no phase waits, and the ask does. "no ask; phases 2, 3": a part that is phases alone names them all the same.
   const isNothing = /^(?:nothing|none|no\s)/i.test(value);
-  const phases = isNothing ? [] : listAfter(value, /\bphases?\s+((?:[\d\s,–—-]|and|to)+)/gi);
+  const said = isNothing ? value.split(/[;,]\s*(?=(?:only\s+)?phase)|\s(?=but\s)/i).slice(1).filter(part => PHASES_ALONE.test(part)).join('; ') : value;
+  const phases = listAfter(said, /\bphases?\s+((?:[\d\s,–—-]|and|to)+)/gi);
   const asks = listAfter(value, /\bask(?:ed|s)?\s+((?:[\d\s,–—-]|and|to)+)/gi);
   return !isNothing && phases.length + asks.length === 0 ? null : { phases, asks };
 }
@@ -73,7 +76,7 @@ export function readItems(text) {
     const field = fieldsIn(rows.slice(at + 1, ends[k] ?? rows.length));
     const state = /^dropped\b[\s—–:-]*([^]*)$/i.exec(field('state') ?? '');
     const dropped = state !== null ? state[1] || 'no reason given' : line.includes('~~') ? 'struck out' : null;
-    return { at, item: { n, what: what.replaceAll('~~', '').trim(), kind: kindOf(field('kind')), why: field('why'), affects: affectsOf(field('affects')), closing: field('closing'), judged: judgedBy(field('judged')), dropped } };
+    return { at, item: { n, what: what.replaceAll('~~', '').trim(), kind: kindOf(field('kind')), why: field('why'), affects: affectsOf(field('affects')), closing: field('closing'), judged: judgedBy(field('judged')), dropped, ...(dropped === null && field('state') !== null ? { state: field('state') } : {}) } };
   });
 }
 
@@ -174,7 +177,7 @@ export function deferredGroups(plans, places, old) {
   if (old.length > 0) sources.push({ piece: OLD_PIECE, title: OLD_LIST, list: OLD_LIST, isKept: false, branch: null, folder: null, isBuilt: true, items: old });
   const takers = plans.filter(one => one.plan.takes !== null).map(one => takerOf(pieceName(one.path), one.plan, one.report));
   return itemStates(sources, takers)
-    .map(group => ({ ...group, items: group.items.filter(one => one.state === 'open').map(({ n, what, kind }) => ({ n, what, kind })) }))
+    .map(group => ({ ...group, items: group.items.filter(one => one.state === 'open').map(({ n, what, kind, why, closing }) => ({ n, what, kind, why, closing })) }))
     .filter(group => group.items.length > 0)
     .sort((a, b) => (a.piece < b.piece ? -1 : 1));
 }

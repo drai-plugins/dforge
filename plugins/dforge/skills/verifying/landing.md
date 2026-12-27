@@ -7,7 +7,7 @@ no other. Nobody is at the prompt: ask nothing. Where dforge:planning's
 [worktree.md](../planning/worktree.md) says to ask or to stop, end with `Not landed:
 <why>`.
 
-In no case: never push the default branch, merge no pull request, force nothing,
+Never push the default branch, merge no pull request, force nothing,
 stash or commit nothing of the owner's, and delete a branch by `git branch -d`
 alone, never `-D`. Commit by path, `git commit -- <files>`: else all that is staged
 goes along.
@@ -21,13 +21,13 @@ plan's `**From:**` line). `<branch>` is the plan's own.
 
 ## 1. Where to stand
 
-Read the plan and its report whole now: where Git tracks their folder, a switch
+Read the plan and its report whole: where Git tracks their folder, a switch
 takes them off the disk until the merge.
 
-- A plan in a worktree: you stand in the main checkout, on `<default>`, and run what
-  is the branch's own in the plan's folder.
+- A plan in a worktree: stand in the main checkout, on `<default>`, and run what is
+  the branch's own in the plan's folder.
 - A plan in this checkout: stand on `<branch>`. From another branch `git switch` to
-  it, but never while an open plan without a report names the branch you are on.
+  it, but never while an open plan without a report names this branch.
 
 Where Git refuses a switch or a merge for a file of the owner's, change nothing and
 end: `Not landed: src/export.ts has an uncommitted change in the way`.
@@ -73,16 +73,18 @@ this branch is not built`.
 Take the steps of "Close it" in [worktree.md](../planning/worktree.md), with these
 differences:
 
-- **The merge** is `git merge --ff-only <branch>`, never one without `--ff-only`; with
+- **The merge** is `git merge --ff-only <branch>`, with
   a remote `git merge-base --is-ancestor origin/<default> <branch> && git merge
   --ff-only <branch>`. When either says that `<branch>` lacks something, put back
   what you moved aside, go back to `<branch>` and to section 2; a file in the way
-  ends the landing as section 1 says.
+  ends the landing, as in 1.
 - **`merge`, the plan in a worktree:** steps 1 to 3. Not step 4: its folder and its
-  branch stay for the owner's Remove.
+  branch stay for the owner's Remove. On a branch of the owner's, not `dforge/…`, then
+  `git -C <the worktree> merge --ff-only <default>`: its plan
+  lacks the `**Landed:**` line, and looks open.
 - **`merge`, the plan in this checkout:** as its last paragraph says. When the merge
-  does not go, `git switch` back to `<branch>`. When `git branch -d` refuses, the
-  plan has landed all the same: say that the branch is still there.
+  does not go, `git switch` back to `<branch>`. Delete only a `dforge/…` branch; where
+  `-d` refuses, the plan has landed all the same.
 - **`pull request, before the push`:** first look through what the branch adds under
   `docs/dforge` and through the request's body for keys and tokens; one ends the
   landing: `Not landed: a key in <file>`. What `git log --oneline
@@ -90,22 +92,21 @@ differences:
   in the request and in the last message. After `git push -u origin <branch>` open it:
   `gh pr create --base <default> --head <branch>`, with the plan's title and a body
   that has, a line each, its asks with their rows of the report, its design decisions
-  with their reasons, what is left open (Low findings, deferred items, choices made for
-  the owner) or none, and the gates left to CI, files named from the repository's root,
-  as the project's rules want it. Take an open one. Where `gh` cannot, the owner does:
-  `<link>` is the one the push printed, else the branch. Write `**Pull request:**
-  <link>` under `**Approved:**` in the plan, and in the main checkout's copy of a
+  with their reasons, what is left open (Low findings, deferred items, choices
+  made for the owner) or none, and the gates left to CI, files named from the
+  repository's root. Take an open one. Where `gh` cannot, the owner does: `<link>` is
+  the one the push printed. Write `**Pull request:** <link>` under `**Approved:**` in the plan, and in the main checkout's copy of a
   worktree's; where Git tracks the folder commit it on `<branch>` and push that too.
-  Closed without a merge: take that line out, and give a worktree's copy its
+  Closed without a merge: take that line out; a worktree's copy gets its
   `**Worktree:**` line back.
 
 ## 4. The last line
 
-Say in a line or two what was done, end with one of these, alone:
+Say what was done, end with one of these, alone:
 
 - `Landed: <commit>`, on the default branch, once the plan has its `**Landed:**` line
 - `Pull request: <link>`, once the plan has that line; above it say that its checks
-  run now, and that `/steward`, typed in a session on its branch, watches them;
-  with none open, that the owner opens it
+  run now, and that `/steward`, typed on its branch, watches them; with none open,
+  that the owner opens it
 - `Brought up to date: <commit>`
 - `Not landed: <why>`: a few words that name the file or the gate, the branch kept

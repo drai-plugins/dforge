@@ -109,6 +109,7 @@ test('in a turn it waits only for a call open in the foreground for ten seconds,
 
 test('Shells names what runs beside the session, in a turn too, the longest first: the background without its agents, and a call in the foreground after ten seconds', () => {
   const runs = over => shellsOf({ work: [], open: [], ...over }, NOW);
+  assert.deepEqual(runs({ work: [{ kind: 'shell', name: 'cat limits.cs', since: NOW - 5, agentId: 'a1' }, { kind: 'shell', name: 'npm test', since: NOW - 4, agentId: null }] }).map(one => one.name), ['agent: cat limits.cs', 'npm test']);
   assert.deepEqual(runs({}), []);
   const work = [shell('npm run build', 45 * SEC), { kind: 'workflow', name: 'review', since: NOW - MIN, id: 'w1' }, { kind: 'subagent', name: 'Build 3', since: NOW - 5 * MIN }];
   assert.deepEqual(runs({ work }), [{ kind: 'workflow', name: 'review', since: NOW - MIN }, shell('npm run build', 45 * SEC)]);
@@ -158,6 +159,17 @@ test('idleStep: work is waited for with three wake-ups, then a question that sta
 test('asksOwner: a question mark at the end of a word, outside code', () => {
   for (const answer of ['Comma or semicolon?', 'Which one? I recommend the comma.', '1. **Where from?**\n2. Print it.', 'Is it (the file)?', 'Do you want "both"?', 'Really?!', 'Dùng dấu phẩy à?', '用逗号吗？', 'Keep `out.csv`?']) assert.equal(asksOwner(answer), true, answer);
   for (const answer of ['Done.', '', 'It is at https://example.com/a?b=1 now.', 'Run `grep -E "a?"` first.', 'Added:\n\n```js\nconst a = b ? c : d; // why?\n```\n', '~~~\nready?\n~~~', 'An open fence:\n```\nready?', 'The ? key opens help.']) assert.equal(asksOwner(answer), false, answer);
+});
+
+test('asksOwner: the questions in the table of choices made for the owner are answered there, any other in the message is open (B3.453)', () => {
+  const table = '## Choices made for the owner\n\n| # | Choice | The question, and why this option |\n|---|---|---|\n| 1 | A POST alone | Shall a PATCH stay unsent too? It can go out twice |\n';
+  for (const text of [table, table.replaceAll('\n', '\r\n'), `${table}\nThe part is finished.\n`]) {
+    assert.equal(asksOwner(text), false, text);
+    assert.equal(asksAbove(`${text}\nContinue from docs/note.md`), false, text);
+  }
+  assert.equal(asksOwner(`${table}\nShall I push it?`), true);
+  assert.equal(asksOwner(`Shall I push it?\n\n${table}`), true);
+  assert.equal(asksOwner(table.replace('## Choices made for the owner', '## Choices')), true, 'another table asks');
 });
 
 test('asksAbove: of a hand-off, what stands above its last line asks, and not what is only quoted there (B3.35)', () => {
@@ -251,6 +263,16 @@ test('name: without a description, the program and its first words, with no fold
     ["claude --bg 'a long prompt; with words'", 'claude --bg'],
     ["echo \"it's done\" && npm publish --token s3cret", 'npm publish'],
     ['sleep 60; gh pr checks 103', 'gh pr checks'],
+  ]) assert.equal(shellName({ command }), name, command);
+  // A command that does its work after some helpers has the work's name, not theirs.
+  for (const [command, name] of [
+    ['git status --short && timeout -k 10 45m bash docs/evidence/before_push.sh', 'bash before_push.sh'],
+    ['cat > "C:/x/hunt.py" <<\'E\'\nimport os\nrun = "npm test"\nE\ntimeout 580 python "C:/x/hunt.py" 14', 'python hunt.py'],
+    ["python - <<'E'\nprint(1); dotnet = 2\nE\ntools/check.sh --windows", 'check.sh --windows'],
+    ["sed -i 's/a/b/' src/a.cs; csharpier format .; tools/check.sh", 'check.sh'],
+    ['b(){ dotnet build "$@"; }; b src', 'dotnet build'],
+    ['git add -A && git commit -m x', 'git add'],
+    ['cat notes.txt', 'cat notes.txt'],
   ]) assert.equal(shellName({ command }), name, command);
 });
 

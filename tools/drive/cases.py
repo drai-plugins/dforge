@@ -317,15 +317,16 @@ READY = [{'until': '❯', 'limit': 40}, {'quiet': 1.5, 'limit': 20}]
 PLAN = f'{FOLDER}/plan.md'
 DOCK = {'type': '/dforge:cockpit', 'enter': True}
 WHOLE = [{'type': '/dforge:cockpit full', 'enter': True}, {'quiet': 1.5}, {'snap': 'whole'}]
-RUN = {'type': f'/dforge:cockpit run {PLAN}', 'enter': True}
+# A run that is named asks first, as every other does.
+RUN = [{'type': f'/dforge:cockpit run {PLAN}', 'enter': True}, {'until': '[ Start ]', 'limit': 20}, {'click': 'Start'}]
 
 CASES = {
     'open': Case('an approved plan of four phases, none built (2.1.357)', lambda shop: shop.export(), nothing,
                  [*READY, {'type': 'hello', 'enter': True}, {'until': 'nothing of it is built'}, {'quiet': 1.5}, {'snap': 'card'}, DOCK, {'quiet': 1.5}, {'snap': 'pane'}, *WHOLE]),
     'half': Case('two of four phases built, and a handoff note that waits (2.1.357)', lambda shop: shop.export(2), nothing, [*READY, {'snap': 'card'}, DOCK, {'quiet': 1.5}, {'snap': 'pane'}, *WHOLE]),
     'run': Case('an auto run that ends phase 2 and builds phase 3, with a long check beside it (2.1.358)', lambda shop: shop.export(1), runs,
-                [*READY, RUN, {'until': 'Meanwhile I hold', 'limit': 60}, {'wait': 6}, {'click': 'Refresh', 'soft': True}, {'wait': 2}, {'snap': 'run'}], '160x45'),
+                [*READY, *RUN, {'until': 'Meanwhile I hold', 'limit': 60}, {'wait': 6}, {'click': 'Refresh', 'soft': True}, {'click': '❯', 'soft': True}, {'wait': 2}, {'snap': 'run'}], '160x45'),
     'report': Case('an auto run that writes its report, with one ask left to the owner (2.1.358)', lambda shop: shop.export(4), reports,
-                   [*READY, RUN, {'until': 'press Download CSV on the orders page', 'limit': 60}, {'quiet': 3}, {'snap': 'report'}]),
+                   [*READY, *RUN, {'until': 'press Download CSV on the orders page', 'limit': 60}, {'quiet': 3}, {'click': '❯', 'soft': True}, {'wait': 1}, {'snap': 'report'}]),
     'landed': Case('a plan that has landed, whose worktree is still there, beside an open one (2.1.357)', lambda shop: (shop.landed(), shop.export()), nothing, [*READY, DOCK, {'quiet': 1.5}, {'snap': 'pane'}, *WHOLE]),
 }

@@ -14,8 +14,8 @@ test('options: the icons are one of three sets, each switch true or false; anyth
   }
 });
 
-test('what dforge does by itself: ten switches, each an option, on but for the fetch; each row by its own key, and those under Safety are no option', () => {
-  assert.deepEqual(SWITCHES, ['handOff', 'handOffInside', 'offerHandoff', 'keepWarm', 'away', 'carryOn', 'defer', 'land', 'holdShell', 'fetch']);
+test('what dforge does by itself: twelve switches, each an option, on but for the fetch; each row by its own key, and those under Safety are no option', () => {
+  assert.deepEqual(SWITCHES, ['handOff', 'handOffInside', 'offerHandoff', 'keepWarm', 'askDialog', 'away', 'carryOn', 'defer', 'land', 'holdShell', 'noAttribution', 'fetch']);
   const keys = MECHANISMS.flatMap(one => one.rows.map(row => row.key));
   assert.equal(new Set(keys).size, keys.length);
   assert.deepEqual(MECHANISMS.filter(one => one.isAlways).map(one => one.group), ['Safety']);

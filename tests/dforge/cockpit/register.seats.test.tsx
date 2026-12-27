@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Given, World } from './register.fixture'
 import {
-  ACCOUNT_FILE, attended, BAND, D1, GREEN, LANDING_VIEW, LANDS, MIDWAY, NOTE_TEXT, NOT_LANDED, ON, OTHER, OTHER_PIECE, PANE, PIECE_NOTE, PLAN_TEXT, READY, READ_AGAIN, REPORT, RUN,
+  ACCOUNT_FILE, attended, BAND, D1, DEFERRED, GREEN, ITEM_FILE, LANDING_VIEW, LANDS, MIDWAY, NOTE_TEXT, NOT_LANDED, ON, OTHER, OTHER_PIECE, PANE, PIECE_NOTE, PLAN_TEXT, READY, READ_AGAIN, REPORT, RUN,
   SECOND, SETTINGS, SETTLE, START, TURN, UNMARKED, clock, detect, eachSecond, endsRun, hasKey, itemRowsOf, mainStep, mergedItems, noteTurn, paneOf, picks, presses as pressesHandOff, putLanding, real, record, rowText,
   run, runsIn, setOptions, setRuns, stopRowsOf, told, turn, turnEnd, uncommitted, without, world,
 } from './register.fixture'
@@ -402,6 +402,25 @@ test('whole view: by the command; a typed word takes its keys, and the card is b
   expect([await hasKey(pane, 'settings-back'), await hasKey(pane, 'plans')]).toEqual([false, true])
 })
 
+test('whole view: with words in the input the card opens nothing and says so, for the host would show a few rows of it (G3.421)', async ($, on) => {
+  const w = await sits($, on, { given: { files: { [D1]: UNMARKED } } })
+  w.draft = 'and then'
+  const [label] = await buttonsIn()
+  await presses(w, label === 'Open' ? 'open' : 'run-ask')
+  expect([await seatOf(w), w.logs]).toEqual(['card', ['Cockpit not opened: the input holds text you have not sent. Send or clear it first.']])
+  w.draft = ''
+  await presses(w, label === 'Open' ? 'open' : 'run-ask')
+  expect(await seatOf(w)).toBe('whole')
+})
+
+test('whole view: b steps back from a list there, as in the dock (G3.422)', async ($, on) => {
+  const w = await sits($, on, { given: { files: { [D1]: PLAN_TEXT, [ITEM_FILE]: DEFERRED([1, 'look at the file on a phone', 'your check']) } } })
+  await types($, w, 'full')
+  const pane = await $.ui.mount(WHOLE())
+  await pane.press({ key: 'deferred' })
+  expect((await pane.find({ key: 'deferred-close' }))?.props.hotkey).toBe('b')
+})
+
 test('whole view: where a pane docks the host puts it back in its dock, and there it stays', async ($, on) => {
   const w = await sits($, on, { columns: 160 })
   expect(await types($, w, 'full')).toBe('Cockpit opened.')
@@ -593,5 +612,18 @@ test('line: what waits here is told once the seat is decided and closed, never b
   await drawn(w)
   await eachSecond(w, 10_000)
   expect(w.logs).toEqual(['1 handoff waits here · /dforge:cockpit resume'])
+})
+
+test("line: what waits here is told again after the owner's /clear, which no start follows, and after no other end", async ($, on) => {
+  const w = await sits($, on, { columns: 160, open: 'never' })
+  await eachSecond(w, 10_000)
+  const line = '1 handoff waits here · /dforge:cockpit resume'
+  expect([await seatOf(w), w.logs]).toEqual(['closed', [line]])
+  await $.session.end({ reason: 'clear', sessionId: w.sessionId, resume: { id: w.sessionId } } as any)
+  await eachSecond(w, 10_000)
+  expect(w.logs).toEqual([line, line])
+  await $.session.end({ reason: 'other', sessionId: w.sessionId, resume: { id: w.sessionId } } as any)
+  await eachSecond(w, 10_000)
+  expect(w.logs).toEqual([line, line])
 })
 const buttonsIn = async () => (await cardOf()).flat().flatMap((one: any) => (Array.isArray(one) ? [] : [one.button]))

@@ -5,7 +5,7 @@ import type { World } from './register.fixture'
 import {
   D1, HALF_BUILT, HERE, HOME, MIDWAY, MINUTE, NOTE, NOTE_TEXT, NOW, OLD_RUN, ON, OTHER, PIECE_PLAN, PLAN_TEXT, REPORT_TEXT, ROW, SECOND, SETTLE, START, START_PROMPT, UNMARKED, VERIFIED, WORKTREE,
   answered, asked, attended, bgCall, buttonsOf, builds, cardText, claims, fullAt, inWorktree, next, noteTurn, oldRunSession, paneOf, passes, picks, presses, prompts, put,
-  record, resumes, runSession, sessionStart, setOptions, setRuns, settles, started, turn, world, WT_MAIN,
+  record, resumes, runSession, sessionStart, setOptions, setRuns, settles, started, turn, world, WT_MAIN, runsBy,
 } from './register.fixture'
 
 const SINCE = 'auto run in Codex since 2026-12-15 11:58'
@@ -52,7 +52,7 @@ test('codex: the command and a pick in the start question are refused as the pre
   const again = 'auto run in Codex since 2026-12-15 14:05'
   writesLine(w, again)
   expect(await answered($, `run ${D1}`)).toBe(NOT_STARTED(again))
-  expect(await answered($, `run ${D1}`)).toBe(`Auto run starting: ${D1}.`)
+  await runsBy($, w)
   await w.clock.advance(SETTLE)
   expect([record(w)?.state, w.clears]).toEqual(['running', 1])
 })
@@ -66,7 +66,7 @@ test('codex: a phase that Codex has in hand is told as that, and as half built o
   expect([await answered($, named), await answered($, named)]).toEqual([NOT_STARTED('auto run in Codex since 2026-12-15 13:20'), `Auto run not started: ${HALF}`])
   // What holds for good comes first, and does not spend the press.
   writes(w, D1, inCodex(UNMARKED.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Closed:** 2026-12-16 — done')))
-  expect(await answered($, named)).toBe('Auto run not started: It is closed.')
+  expect(await answered($, named)).toBe('Auto run not started: It is closed, or finished with a clean report.')
 })
 
 for (const line of ['stopped 2026-12-15 13:10 — it needs a key', 'finished 2026-12-15 14:00', `${SINCE}, stopped 2026-12-15 13:10 — it needs a key`]) {

@@ -236,7 +236,7 @@ const NAMED_MOST = 8;
 export function workNamed(text, current = null) {
   const all = String(text).replace(/\\+/g, '/');
   const work = [...all.matchAll(WORK_NAMED)].map(([, name]) => `${WORK_FOLDER}/${name}`).filter(one => !/\/\.+$/.test(one));
-  const plans = [...all.matchAll(PLAN_NAMED)].map(([, name]) => `${PLANS_FOLDER}/${name.replace(/(?:\.questions)?\.handoff$|\.verify$/, '')}.md`);
+  const plans = [...all.matchAll(PLAN_NAMED)].map(([, name]) => `${PLANS_FOLDER}/${name.replace(/(?:[.-]questions)?\.handoff$|\.verify$/, '')}.md`);
   if (current !== null && new RegExp(`(?:^|[^\\w.-])${(current.endsWith('.md') ? current.split('/').at(-1) : '(?:plan|design|handoff|verify|deferred).md').replace(/\./g, '\\.')}(?![\\w-])`).test(all)) (current.endsWith('.md') ? plans : work).push(current);
   return [...new Set([...work, ...plans])].slice(0, NAMED_MOST);
 }
@@ -260,9 +260,19 @@ export function promptWork(text, root) {
     if (name === undefined) return null;
     return hour === undefined ? `${PLANS_FOLDER}/${name}.md` : `${WORK_FOLDER}/${name}`;
   }
-  const before = withDrive(found[1].replace(/^["'`]/, ''), root);
-  if (!['', './'].includes(before) && folderKey(before) !== folderKey(root)) return null;
-  return workNamed(found[2])[0] ?? null;
+  return isUnder(found[1], root) ? (workNamed(found[2])[0] ?? null) : null;
+}
+
+// Whether what stands before `docs/dforge/` in a prompt is this checkout, or nothing.
+function isUnder(written, root) {
+  const before = withDrive(written.replace(/^["'`]/, ''), root);
+  return ['', './'].includes(before) || folderKey(before) === folderKey(root);
+}
+
+/** The note such a prompt goes on from, by its path from the root: a plan's handoff, or the one that holds questions; null for any other words. */
+export function promptNote(text, root) {
+  const found = /^`?Continue from (.*?)(docs\/dforge\/(?:work|plans)\/[\w./-]*handoff\.md)(?![\w-])/.exec(String(text).replace(/\\/g, '/'));
+  return found !== null && isUnder(found[1], root) ? found[2] : null;
 }
 
 /** The file of a piece as workNamed gives it. */
@@ -362,7 +372,7 @@ export function budgetWords({ tokens, line, plan, isVerify = false, others = [],
   return `${past} If you are building or verifying ${plansWords(others)}, finish the phase in hand (or the Verify step), commit it, run dforge:handoff and stop. If not, ${isOffered ? plain : NOT_OFFERED}`;
 }
 
-/** What it is told at the budget plus 10% of the window: a build stops inside its phase. */
+/** What it is told at the budget and 10% of the window more: a build stops inside its phase. */
 export function secondWords({ tokens, line, plan, isVerify = false, others = [], isTerminal, isAttended, isOffered = true }) {
   const past = `dforge: the context is far past the handoff budget ${pastWords(tokens, line)}.`;
   const stop = isVerify
