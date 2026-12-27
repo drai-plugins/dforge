@@ -900,9 +900,13 @@ export const refusalWords = why => (why.endsWith(BLOCKED) || why.startsWith("The
 /** Why no session can build a plan here, however it is started; null when one can. */
 export const cannotBuild = plan => (plan.isClosed ? 'It is closed, or finished with a clean report.' : (standsWords(plan) ?? blockedWords(plan.blocker ?? null)));
 
-/** That a part waits for others of its design, by their names: for the refusal of a start, and beside the button of one. */
+/** That a part waits for others of its design, by their names, or one that has landed in another branch, by that one's too: for the refusal of a start, and beside the button of one. */
 export const waitsWords = parts => {
-  const names = parts.map(one => `"${withoutControls(one)}"`);
+  const away = parts.flatMap(one => (typeof one === 'string' ? [] : [`Part "${withoutControls(one.label)}" has landed in ${withoutControls(one.landedIn)}, which this one is not built on, and this one depends on it.`]));
+  const names = parts.flatMap(one => (typeof one === 'string' ? [`"${withoutControls(one)}"`] : []));
+  return [...(names.length === 0 ? [] : [reportsWords(names)]), ...away].join(' ');
+};
+const reportsWords = ([...names]) => {
   const last = names.pop();
   return names.length === 0 ? `Part ${last} has no report yet, and this one depends on it.` : `Parts ${names.join(', ')} and ${last} have no report yet, and this one depends on them.`;
 };
@@ -911,7 +915,8 @@ export const waitsWords = parts => {
  * Why a first auto run cannot start on a plan, in the command's words; null
  * when it can. `building` is the phases marked so: a run would take the
  * half-built files for the owner's. `waitsFor`: the parts of its design that it
- * depends on and that have no report, by their names. `phasesUnread`: the
+ * depends on and that have no report, by their names, or that have landed in
+ * another branch than its own. `phasesUnread`: the
  * headings of phases that nobody reads, which would count as built.
  */
 export function cannotRun({ isTerminal, path, approved, isClosed, hasReport, building, stands, worktree, branch = null, blocker = null, waitsFor = [], phasesUnread = [] }) {

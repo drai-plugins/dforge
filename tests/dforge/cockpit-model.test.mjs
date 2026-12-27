@@ -1485,6 +1485,12 @@ test('partOf and partsBefore: the parts a plan takes of its design, and those th
   assert.deepEqual(partsBefore('# A design\n', ['1']), []);
 });
 
+test('designOf: a part that a plan elsewhere takes is not left; with none left the design waits for nothing (A3.466)', () => {
+  const text = design('**Status:** partly planned — 1 of 3 parts', roadmap(['1 One', '-', '`docs/dforge/work/a`'], ['2 Two', '3', ''], ['3 Three', '1', '']));
+  assert.deepEqual(designOf(text, ['3']).parts, { left: ['2 Two'], all: 3, next: '2' });
+  assert.deepEqual(designOf(text, ['2', '3']), { name: 'Gallery characters', isPlanned: true, parts: null });
+});
+
 test('designOf: no text freezes it', () => {
   for (const [shape, text] of Object.entries({ ...HOSTILE, brackets: '('.repeat(MB), 'a word': 'a'.repeat(MB) })) {
     const cell = text.replaceAll('\n', ' ');

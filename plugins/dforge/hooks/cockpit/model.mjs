@@ -1232,9 +1232,10 @@ export function partsBefore(text, ids) {
  * are `open` then. Of a roadmap the parts whose Folder is empty
  * are left, and `next` is the first of them that needs none that is left, else
  * the first. One with no number or label of its own goes by its place in the
- * table.
+ * table. `taken`: the parts that a plan in another checkout takes, which are
+ * not left either.
  */
-export function designOf(text) {
+export function designOf(text, taken = []) {
   const rows = linesOf(text);
   const name = rows.find(line => line.startsWith('# '))?.slice(2).trim() ?? '';
   const status = field(topOf(rows), 'Status') ?? '';
@@ -1243,7 +1244,7 @@ export function designOf(text) {
   const isPlanned = !/^(?:not|partly) planned\b/i.test(status);
   const all = partsIn(rows);
   if (all === null) return { name, isPlanned, parts: null };
-  const left = all.filter(one => one.isLeft);
+  const left = all.filter(one => one.isLeft && !taken.includes(one.id));
   const ids = new Set(left.map(one => one.id));
   const next = left.find(one => !one.needs.some(id => id !== one.id && ids.has(id))) ?? left[0];
   return { name, isPlanned: isPlanned || (all.length > 0 && left.length === 0), parts: left.length === 0 ? null : { left: left.map(one => one.label), all: all.length, next: next.id } };

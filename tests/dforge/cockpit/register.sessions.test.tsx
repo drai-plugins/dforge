@@ -21,7 +21,7 @@ import {
   buildsPhase, tooBig, compacts, clearedTo, uncommitted, NAMES_FILE, commits, HAND_SAID, TALK, TALK_NOTE, PRESS, attended, handRow, handButtons, presses,
   notes, noteTurn, LACKS, WHERE_LINE, without, asks, told, lands, set_stepNo, setOptions, optionsSet, setRuns, pickedOf, setSizes, cachedBy, buttonsOf, NO_STEP,
   listedHandoffs, pressKey, pickItem, MAIN_COPY, ROADMAP,
-  HALF_BUILT, ON_CI, PIECE_ROW, buildAsked, runsBy, norm, shownOf,
+  HALF_BUILT, ON_CI, PIECE_ROW, buildAsked, runsBy, norm, shownOf, FEAT, inFeat, placedFeat,
 } from './register.fixture'
 
 
@@ -1166,6 +1166,27 @@ test('run: a part of a design is not started before those it depends on have the
   expect([w.logs, record(w)?.plan]).toEqual([[], PIECE_PLAN])
 })
 
+test("run: a part whose parent has landed in another branch than its own waits, by that branch's name, until its own has the commit; the design is read where the part stands (C3.467)", async ($, on) => {
+  const LIST = `${WORK}/2026-12-01-0900-remote/design.md`
+  const FIRST = `${WORK}/2026-12-01-0901-kernels`
+  const PARTS = (folder: string) => `# Remote\n\n**Status:** partly planned — 2 of 2 parts\n\n## Asked\n\n1. a\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n| 1 Kernels | 1 | a | - | ${folder} |\n| 2 Terminal | 1 | b | 1 | \`${WORK}/${PIECE}\` |\n`
+  const part = STUDIO(UNMARKED).replace('**Approved:**', `**Design:** ${LIST} · part 2 of 2\n**Approved:**`)
+  const first = OTHER('Kernels').replace('**Approved:** 2026-12-01', '**Approved:** 2026-12-01\n**From:** feat/x at abc1234\n**Landed:** 2026-12-02 def5678, from aaa1111')
+  const w = await runSession($, on, {
+    detect: (path: string) => detect(norm(path).startsWith('/main') ? { root: '/main', mainRoot: '/main', branch: 'main' } : { mainRoot: '/main', branch: 'feat/y' }),
+    files: { [PIECE_PLAN]: part, [LIST]: PARTS(`\`${FIRST}\``), [`/main/${LIST}`]: PARTS(''), [`${FIRST}/plan.md`]: first, [`${FIRST}/verify.md`]: REPORT_TEXT },
+  })
+  let exitCode = 1
+  const asked: string[] = []
+  w.onProc = argv => (argv.includes('--is-ancestor') ? (asked.push(argv.slice(-2).join(' ')), { exitCode, stdout: '', stderr: '' }) : undefined)
+  expect(await answered($, `run ${PIECE_PLAN}`)).toContain('Part "1 Kernels" has landed in feat/x, which this one is not built on, and this one depends on it.')
+  expect(asked[0]).toBe('def5678 refs/heads/feat/y')
+  exitCode = 0
+  await runsBy($, w, PIECE_PLAN)
+  await w.clock.advance(SETTLE)
+  expect(record(w)?.plan).toBe(PIECE_PLAN)
+})
+
 test('run: a part that waits for another says so under its Auto run before anybody presses, and no longer once the report is there (C3.455)', async ($, on) => {
   const LIST = `${WORK}/2026-12-01-0900-remote/design.md`
   const FIRST = `${WORK}/2026-12-01-0901-kernels`
@@ -1654,7 +1675,7 @@ test('resume: after a finish: the press clears and sends exactly the text in the
   expect([w.clears, w.logs]).toEqual([1, ['not resumed: the design it names is gone.']])
 })
 
-test('resume: only two forms: a line to copy, a file that is not there, more words, a closed plan, another branch and a worktree give none', async ($, on) => {
+test('resume: only two forms: a line to copy, a file that is not there, more words, a closed plan and another branch give none', async ($, on) => {
   const w = await runSession($, on, { files: { [PIECE_PLAN]: STUDIO(PLAN_TEXT), [DESIGN]: '# A list\n' } })
   const NONE = 'No handoff note here.'
   const BUILD = `Continue ${PIECE_PLAN} (dforge:using-dforge)`
@@ -1666,8 +1687,6 @@ test('resume: only two forms: a line to copy, a file that is not there, more wor
   expect(await next($, w, VERIFIED(BUILD))).toBe(NONE)
   plan(text => ON('feat/other', text))
   expect(await next($, w, VERIFIED(BUILD))).toBe(NONE)
-  w.detect = detect({ mainRoot: '/main' })
-  expect(await next($, w, VERIFIED(PLAN_NEXT))).toBe(NONE)
   expect(w.clears).toBe(0)
   // Here and open, it goes in; a plain answer after it would have taken it away.
   w.detect = detect()
@@ -1677,6 +1696,30 @@ test('resume: only two forms: a line to copy, a file that is not there, more wor
   expect(await next($, w, VERIFIED(BUILD))).toBe(`Clearing, then: ${BUILD}`)
   expect(prompts(w)).toEqual([BUILD])
 })
+
+test("resume: a Plan step in a worktree of the owner's goes in there (A3.465)", async ($, on) => {
+  const w = await runSession($, on, { files: { [DESIGN]: '# A list\n' }, detect: detect({ mainRoot: '/main' }) })
+  expect(await next($, w, VERIFIED(PLAN_NEXT))).toBe(`Clearing, then: ${PLAN_NEXT}`)
+  expect([w.clears, prompts(w), w.enters]).toEqual([1, [PLAN_NEXT], []])
+})
+for (const [name, exitTo, home] of [["the owner's worktree, where its plan was made", FEAT, FEAT], ['the main checkout, where its plan was made', '/repo', '/repo']] as [string, string, string][]) {
+  test(`resume: a Plan step in a worktree that was made for one plan goes in at ${name} (A3.465)`, async ($, on) => {
+    const w = await runSession($, on, {})
+    inFeat(w)
+    placedFeat(w, WORKTREE)
+    put(w, '/repo/.git/worktrees/feat/gitdir', `${FEAT}/.git\n`)
+    // A plan of the worktree's own name: with its Worktree line where it was made, an old copy without one in the other.
+    const own = `${FOLDER}/export-csv.md`
+    for (const at of [FEAT, '/repo']) put(w, `${at}/${own}`, at === home ? w.files[`${FEAT}/${D1}`]!.text : UNMARKED)
+    Object.assign(w, { exitAnswer: { result: {} }, exitTo, onEnter: () => (w.sessionRoot = w.enters.at(-1)!) })
+    // The worktree has its copy to read; where the plan was made is what counts.
+    put(w, `${WORKTREE}/${DESIGN}`, '# A list\n')
+    expect(await next($, w, VERIFIED(PLAN_NEXT))).toBe('No handoff note here.')
+    put(w, `${home}/${DESIGN}`, '# A list\n')
+    expect(await next($, w, VERIFIED(PLAN_NEXT))).toBe(`Clearing, then: ${PLAN_NEXT}`)
+    expect([w.clears, prompts(w), w.sessionRoot]).toEqual([1, [PLAN_NEXT], home])
+  })
+}
 
 test('resume: after a finish: a step on the plan itself goes in with its reason while the report is not clean, and not once it is', async ($, on) => {
   const w = await runSession($, on, { files: { [PIECE_PLAN]: BUILT(STUDIO(PLAN_TEXT)), [PIECE_REPORT]: REPORT_TEXT } })

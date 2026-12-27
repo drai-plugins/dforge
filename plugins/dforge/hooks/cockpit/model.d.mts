@@ -81,7 +81,7 @@ export function asksWithoutPart(rows: readonly string[], askNumbers: readonly nu
 export function partOf(text: string): { design: string; ids: string[] } | null
 export function partsBefore(text: string, ids: readonly string[]): { label: string; folder: string | null }[]
 /** `open`: the asks that a design is done but for. */
-export function designOf(text: string): { name: string; isPlanned: boolean; parts: { left: string[]; all: number; next: string } | null; open?: string }
+export function designOf(text: string, taken?: readonly string[]): { name: string; isPlanned: boolean; parts: { left: string[]; all: number; next: string } | null; open?: string }
 /** A problem of a file, by line from 0. */
 export type Unread = { at: number; words: string }
 export function fieldsAt(rows: readonly string[]): Map<string, { at: number; value: string }>

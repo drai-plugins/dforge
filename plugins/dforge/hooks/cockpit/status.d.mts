@@ -1,5 +1,5 @@
 // Types for status.mjs.
-import type { CockpitNote, CockpitWaiting } from '../../types'
+import type { CockpitAwaited, CockpitNote, CockpitWaiting } from '../../types'
 import type { Account } from './account.mjs'
 import type { IconName } from './icons.mjs'
 import type { Choice, Handoff, Plan, Report, Stands } from './model.mjs'
@@ -36,7 +36,7 @@ export type StatusFacts = {
   deferred?: DeferredCount | null
   startsAfter?: string | null
   isStarting?: boolean
-  waitsFor?: readonly string[]
+  waitsFor?: readonly CockpitAwaited[]
   waits?: { what: string; by: number } | null
   then?: string | null
   worker?: string | null

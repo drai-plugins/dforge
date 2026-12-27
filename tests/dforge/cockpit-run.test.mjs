@@ -598,6 +598,8 @@ test('what cannot run, a plan with a phase that is not read among it, and the tw
   assert.equal(cannotRun({ ...fine, hasReport: true }), 'It has a report.');
   assert.equal(cannotRun({ ...fine, waitsFor: [] }), null);
   assert.equal(cannotRun({ ...fine, waitsFor: ['1 Kernels'] }), 'Part "1 Kernels" has no report yet, and this one depends on it.');
+  assert.equal(cannotRun({ ...fine, waitsFor: [{ label: '1 Kernels', landedIn: 'feat/x\u0007' }] }), 'Part "1 Kernels" has landed in feat/x, which this one is not built on, and this one depends on it.');
+  assert.equal(cannotRun({ ...fine, waitsFor: [{ label: '1 Kernels', landedIn: 'feat/x' }, '2 Hosts'] }), 'Part "2 Hosts" has no report yet, and this one depends on it. Part "1 Kernels" has landed in feat/x, which this one is not built on, and this one depends on it.');
   assert.equal(cannotRun({ ...fine, waitsFor: ['1 Kernels', 'B\u0007 — Net'] }), 'Parts "1 Kernels" and "B — Net" have no report yet, and this one depends on them.');
   assert.equal(cannotRun({ ...fine, isClosed: true, hasReport: true }), 'It is closed, or finished with a clean report.');
   assert.equal(cannotRun({ ...fine, phasesUnread: [] }), null);

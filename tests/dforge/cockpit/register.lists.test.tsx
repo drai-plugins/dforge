@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
-  CLOSED, D1, IN_PIECE, NOTE, NOTE_TEXT, OTHER, PLAN_TEXT, ROADMAP, RUN, SECOND, SETTLE, TURN, WORKTREE, answered, buttonsOf, cardText, defers, headline, mainStep, place, placedAt, pressKey, prompts, put, rowText, says, setRuns, turnEnd,
+  CLOSED, D1, FEAT, IN_PIECE, NOTE, NOTE_TEXT, OTHER, PLAN_TEXT, ROADMAP, RUN, SECOND, SETTLE, TURN, WORKTREE, answered, buttonsOf, cardText, defers, headline, mainStep, place, placedAt, placedFeat, pressKey, prompts, put, rowText, says, setRuns, turnEnd,
 } from './register.fixture'
 
 const design = (title: string, status: string, ...rows: string[]) =>
@@ -53,7 +53,53 @@ test('designs: one that is done but for some asks waits with them, a plan beside
   expect(prompts(w)).toEqual([PLAN_GALLERY])
 })
 
-test('designs: none where its plan stands beside it, and none in a linked worktree, where nothing is planned', async ($, on) => {
+/** The owner's worktree, by Git's record of it. */
+const FEAT_TREE = { [`${FEAT}/.git`]: 'gitdir: /repo/.git/worktrees/feat\n', '/repo/.git/worktrees/feat/commondir': '../..\n', '/repo/.git/worktrees/feat/gitdir': `${FEAT}/.git\n` }
+const inTree = (files: Record<string, string>) => Object.fromEntries(Object.entries(files).map(([path, text]) => [`${FEAT}/${path}`, text]))
+const PART_3 = PLAN_TEXT.replace('**Approved:**', `**Design:** ${PROGRAMME} · part 3 of 3\n**Approved:**`)
+
+test("designs: an owner's worktree lists its own, one of dforge's none; its Plan is sent there (A3.465)", async ($, on) => {
+  const { w, pane } = await defers($, on, { ...FEAT_TREE, ...inTree(DESIGNS), [`${WORKTREE}/${GALLERY}`]: DESIGNS[GALLERY]!, [`${WORKTREE}/.git`]: 'gitdir: /repo/.git/worktrees/export-csv\n', '/repo/.git/worktrees/export-csv/commondir': '../..\n' })
+  expect(await designs(pane)).toEqual([])
+  placedFeat(w, FEAT)
+  await turnEnd($, TURN)
+  await w.clock.advance(30_000)
+  expect(await designs(pane)).toEqual(['📐 Gallery characters · not planned', '📐 The programme · 2 parts to plan'])
+  await pressKey(pane, w, `plan-${PROGRAMME}`)
+  expect([prompts(w), w.sessionRoot, w.enters]).toEqual([[`Plan ${PROGRAMME} part 3 with dforge:planning.`], FEAT, []])
+  await turnEnd($, TURN)
+  await says($, w, 'idle')
+  placedAt(w, WORKTREE)
+  await turnEnd($, TURN)
+  await w.clock.advance(30_000)
+  expect(await designs(pane)).toEqual([])
+})
+
+test("designs: a part that a plan in another checkout takes is passed over, in the owner's worktree and in the main checkout; one that was given up is not (A3.466)", async ($, on) => {
+  const plan = IN_PIECE('2026-12-22-0900-layout')
+  const { w, pane } = await defers($, on, { ...FEAT_TREE, ...DESIGNS, ...inTree({ [PROGRAMME]: DESIGNS[PROGRAMME]!, [plan]: PART_3 }) })
+  expect((await designs(pane))[1]).toBe('📐 The programme · 1 part to plan')
+  await pressKey(pane, w, `plan-${PROGRAMME}`)
+  expect(prompts(w)).toEqual([`Plan ${PROGRAMME} part 2 with dforge:planning.`])
+  await turnEnd($, TURN)
+  await says($, w, 'idle')
+  put(w, `${FEAT}/${plan}`, CLOSED(PART_3, '2026-12-23 — given up'), w.clock.now())
+  await w.clock.advance(31_000)
+  await pressKey(pane, w, `plan-${PROGRAMME}`)
+  expect(prompts(w).at(-1)).toBe(`Plan ${PROGRAMME} part 3 with dforge:planning.`)
+  // The other way round.
+  delete w.files[`${FEAT}/${plan}`]
+  put(w, `/repo/${plan}`, PART_3, w.clock.now())
+  await turnEnd($, TURN)
+  await says($, w, 'idle')
+  placedFeat(w, FEAT)
+  await turnEnd($, TURN)
+  await w.clock.advance(31_000)
+  await pressKey(pane, w, `plan-${PROGRAMME}`)
+  expect(prompts(w).at(-1)).toBe(`Plan ${PROGRAMME} part 2 with dforge:planning.`)
+})
+
+test('designs: none where its plan stands beside it, and none in a worktree that was made for one plan', async ($, on) => {
   const { w, pane } = await defers($, on, { ...DESIGNS, [IN_PIECE(GALLERY_PIECE)]: PLAN_TEXT, [`${WORKTREE}/${GALLERY}`]: DESIGNS[GALLERY]!, [`${WORKTREE}/${D1}`]: PLAN_TEXT, [`${WORKTREE}/.git`]: 'gitdir: /repo/.git/worktrees/export-csv\n' })
   expect(await designs(pane)).toEqual(['📐 1 design to plan'])
   placedAt(w, WORKTREE)

@@ -12,8 +12,7 @@ dforge:planning gives, word for word.
 
 1. **A part waits for its parents.** A design's part starts only when every part it
    `Depends on` has its report. Its report is its `verify.md` in its live folder:
-   the worktree its main-checkout copy names in `**Worktree:**` while it has one,
-   else the main checkout. A part that waits gets no worktree; say which part it
+   the worktree its `**Worktree:**` line names, else where it was planned. A part that waits gets no worktree; say which part it
    waits for and where its report will be, and end there.
 2. **The worktree.** Take [worktree.md](worktree.md)'s "Make it", steps 1-4, as
    for `New worktree`.

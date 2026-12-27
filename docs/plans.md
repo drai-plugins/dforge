@@ -170,8 +170,8 @@ alone. The design's roadmap names each part's asks, the areas it changes, the pa
 and its folder.
 
 - The reviewers and the judge read the whole design once, before its first part is planned.
-- A part is planned in your main checkout. It starts once every part it depends on has its report:
-  before that the cockpit starts no auto run of it, and names the part that is missing under the
+- A part is planned where you ask for it, see [below](#where-a-plan-stays). It starts once every part it
+  depends on has its report, and one that landed in another branch than yours does not count: before that the cockpit starts no auto run of it, and names the part that is missing under the
   plan's `Auto run`, before you press it.
 - A part that starts before its parent has landed is made from the parent's branch, and lands after
   it.
@@ -179,6 +179,18 @@ and its folder.
 - The last part to land runs the plans' long checks once on the base branch and looks up each ask
   of the design in the parts' reports. The design is then `done`, or `done but for` the asks it
   tells you of.
+
+## Where a plan stays
+
+A plan stays in the checkout you made it in: your main one, or a worktree of yours. Its report, its
+deferred items and the design's roadmap stay beside it, also after its branch has landed. In a worktree the
+session copies the design there first when it is missing, and tells you.
+
+- **To move one** to the main checkout, say so. Nothing else moves it.
+- **The design in your main checkout does not show** a part that you planned in a worktree as planned; the
+  cockpit passes over it all the same when you press `Plan`. The worktree's copy comes over once its branch
+  lands in the main checkout.
+- **Where Git ignores `docs/dforge/`,** deleting that worktree by hand deletes its plans and reports.
 
 ## A stop to try the product
 

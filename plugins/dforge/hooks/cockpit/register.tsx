@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, TurnUsage } from 'claude-code'
 
-import type { CockpitAgents, CockpitAsk, CockpitAway, CockpitCarried, CockpitClosing, CockpitContext, CockpitDeferred, CockpitDesign, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHandoff, CockpitInner, CockpitKnown, CockpitNext, CockpitNote, CockpitOptions, CockpitOwnLanding, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitSeen, CockpitSeenEntry, CockpitShells, CockpitShown, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree, OpenAtStart, CockpitHanded } from '../../types'
+import type { CockpitAgents, CockpitAsk, CockpitAwaited, CockpitAway, CockpitCarried, CockpitClosing, CockpitContext, CockpitDeferred, CockpitDesign, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHandoff, CockpitInner, CockpitKnown, CockpitNext, CockpitNote, CockpitOptions, CockpitOwnLanding, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitSeen, CockpitSeenEntry, CockpitShells, CockpitShown, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree, OpenAtStart, CockpitHanded } from '../../types'
 import { accountFrom, effortValue, modelName, saidEffort, setEffort, startEffort } from './account.mjs'
 import type { Account } from './account.mjs'
 import { NO_AGENTS, addAgent, addUse, agentName, agentTotals, agentsFrom, asksAbove, asksOwner, awayText, endAgent, idleStep, sessionsIn, isHeldFile, isJudge, isWatch, keepRunning, leftoverRows, leftoverText, nameOf, plainPath, readingJudge, readingWords, settleLeftover, shellName, shellsOf, waitAge, waitingOf, wakeText, watchText, workWords } from './agents.mjs'
@@ -162,7 +162,7 @@ const closingAtom = atom({ plugin: 'dforge', key: 'closing' } as const, null as 
 const startsAtom = atom({ plugin: 'dforge', key: 'starts' } as const, null as { plan: string; mode: string } | null)
 const workerAtom = atom({ plugin: 'dforge', key: 'worker' } as const, null as { plan: string; id: string } | null)
 /** The parts that the plan on show waits for, read only while an auto run of it is offered. */
-const awaitedAtom = atom({ plugin: 'dforge', key: 'awaited' } as const, null as { path: string; parts: string[] } | null)
+const awaitedAtom = atom({ plugin: 'dforge', key: 'awaited' } as const, null as { path: string; parts: CockpitAwaited[] } | null)
 /** The plan whose run a press in the question begins, until it is there or was refused. */
 const startingAtom = atom({ plugin: 'dforge', key: 'starting' } as const, null as string | null)
 /** What the owner picked in the start question, until it is carried out or taken back: a fresh load of the plugin before that turn's end forgets the rest, and starts it by this. */
@@ -783,13 +783,12 @@ const lostRunOf = (shownRun: CockpitShownRun | null, snapshot: CockpitSnapshot |
   shownRun === null || snapshot === null || snapshot.isStale || shownRun.run.state === 'finished' || snapshot.plans.includes(shownRun.run.plan) ? null : { name: pieceName(shownRun.run.plan), isOn: isUnderWay(shownRun.run) }
 
 /**
- * The designs in these folders that no plan takes up yet, the newest first.
- * None in a linked worktree: one plan is built there, and a part is planned
- * in the main checkout alone.
+ * The designs in these folders that no plan takes up yet, the newest first, nor
+ * one in another checkout. None in a worktree under `.claude/worktrees/`, which
+ * was made for one plan; a worktree of the owner's has its own.
  */
 async function readDesigns($: any, at: string, listings: Listing[], failed: Set<string>): Promise<CockpitDesign[]> {
-  const common = await commonOf($, at)
-  if (common !== null && common !== `${at}/.git`) return []
+  if (isPieceTree(at, await mainOf($, at))) return []
   const found = await Promise.all(
     listings.map(async ({ folder, files }): Promise<CockpitDesign[]> => {
       const file = folder.startsWith(`${WORK_FOLDER}/`) ? files.find(one => one.name === 'design.md') : undefined
@@ -799,9 +798,11 @@ async function readDesigns($: any, at: string, listings: Listing[], failed: Set<
         failed.add(path)
         return ''
       })
-      const { name, isPlanned, parts, open } = designOf(text)
+      if (designOf(text).isPlanned) return []
+      const taken = (await takenElsewhere($, at, LIST_MS)).get(path) ?? []
+      const { name, isPlanned, parts, open } = designOf(text, taken)
       // The plan beside it is its own, though the line was not written anew.
-      if (isPlanned || (parts === null && open === undefined && files.some(one => one.name === 'plan.md'))) return []
+      if (isPlanned || (parts === null && open === undefined && (taken.includes(WHOLE) || files.some(one => one.name === 'plan.md')))) return []
       return [{ path, mtimeMs: file.mtimeMs, name: name || pieceName(path), parts, ...(open === undefined ? {} : { open }) }]
     }),
   )
@@ -4092,7 +4093,7 @@ function isLeftHalf(shownRun: CockpitShownRun | null, shown: CockpitShown, start
 }
 
 /** What of the cockpit's state says how the plan on show stands. */
-type PlanSeen = { shown: CockpitShown; shownRun: CockpitShownRun | null; asides: Record<string, CockpitRun>; startedAt: number | undefined; now: number; worktree: CockpitWorktree | null; sending: string | null; begins: string | null; closes: CockpitClosing | null; starts: { plan: string; mode: string } | null; worker: { plan: string; id: string } | null; awaited: { path: string; parts: string[] } | null }
+type PlanSeen = { shown: CockpitShown; shownRun: CockpitShownRun | null; asides: Record<string, CockpitRun>; startedAt: number | undefined; now: number; worktree: CockpitWorktree | null; sending: string | null; begins: string | null; closes: CockpitClosing | null; starts: { plan: string; mode: string } | null; worker: { plan: string; id: string } | null; awaited: { path: string; parts: CockpitAwaited[] } | null }
 
 /** The facts of the plan on show, for statusOf, Plans and the card above the input alike: put together here alone, so that no two of them say different things of it. */
 function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending, begins, closes, starts, worker, awaited }: PlanSeen): StatusFacts {
@@ -5279,14 +5280,28 @@ async function codexAt($: any, at: string, path: string, isResume = false): Prom
  * whose owner closed it, or that landed, is waited for no more, and a design
  * that cannot be read holds nothing up.
  */
-async function partsAwaited($: any, at: string, plan: PlanAt): Promise<string[]> {
+async function partsAwaited($: any, at: string, plan: PlanAt): Promise<CockpitAwaited[]> {
   if (settledPhases(plan.plan.phases).length > 0) return []
   const main = await mainRootOf($, at)
-  const roots = [...new Set([main, at])]
+  const roots = [...new Set([await planHome($, at, main), main, at])]
+  const parents = await parentsOf($, at, plan)
+  if (parents.length === 0) return []
+  const copy = await $.vcs.detect({ path: main }).catch(() => null)
+  const on = plan.plan.from === null ? ((await readBranch($, at)) ?? null) : null
+  const base = on === null || on.startsWith('dforge/') ? baseOf(plan.plan, copy) : on
   const awaited = await Promise.all(
-    (await parentsOf($, at, plan)).map(async ({ label, path, copies }) => {
+    parents.map(async ({ label, path, copies }): Promise<CockpitAwaited[]> => {
       if (path === null) return [label]
-      if (copies.some(copy => copy.closed !== null || copy.landed !== null)) return []
+      const landed = copies.find(one => one.landed !== null)
+      if (landed !== undefined) {
+        // Landed in another branch than this part's, its code is here only once that one has the commit too.
+        const into = landed.from === null ? null : baseOf(landed, copy)
+        const commit = /\b(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b|\b\d{7,40}\b/.exec(landed.landed ?? '')?.[0]
+        if (into === null || base === null || into === base || commit === undefined) return []
+        const ran = await gitAt($, main, ['merge-base', '--is-ancestor', commit, `refs/heads/${base}`])
+        return ran.exitCode === 1 ? [{ label, landedIn: into }] : []
+      }
+      if (copies.some(one => one.closed !== null)) return []
       const places = [...new Set([...roots, ...copies.flatMap(({ worktree }) => (worktree === null ? [] : [worktreeFolder({ worktree }, main)]))])]
       const has = await Promise.all(places.map(place => $.fs.exists(`${place}/${placeOf(path).report}`).catch(() => true)))
       return has.includes(true) ? [] : [label]
@@ -5295,17 +5310,20 @@ async function partsAwaited($: any, at: string, plan: PlanAt): Promise<string[]>
   return awaited.flat()
 }
 
-/** The parts of its design that a plan depends on, each with the plan it has in the main checkout and in the one at `at`; none for a plan that is no part. */
+/** The parts of its design that a plan depends on, each with the plan it has where this one was made, in the main checkout and in the one at `at`; none for a plan that is no part. */
 async function parentsOf($: any, at: string, { plan, text }: Pick<PlanAt, 'plan' | 'text'>): Promise<{ label: string; path: string | null; copies: Plan[] }[]> {
   const own = plan.isPart ? partOf(text) : null
   if (own === null || own.ids.length === 0) return []
   const main = await mainRootOf($, at)
-  const design = await $.fs.read(`${main}/${own.design}`).catch(() => $.fs.read(`${at}/${own.design}`)).catch(() => '')
+  // The roadmap where the plan was made knows its parts; a worktree made for the plan has a copy from that day.
+  const roots = [...new Set([await planHome($, at, main), main, at])]
+  let design = ''
+  for (const root of roots) if (design === '') design = await $.fs.read(`${root}/${own.design}`).catch(() => '')
   return Promise.all(
     partsBefore(design, own.ids).map(async ({ label, folder }) => {
       if (folder === null) return { label, path: null, copies: [] }
       const path = `${folder}/plan.md`
-      const copies = await Promise.all([...new Set([main, at])].map(root => $.fs.read(`${root}/${path}`).then(parsePlan, () => null)))
+      const copies = await Promise.all(roots.map(root => $.fs.read(`${root}/${path}`).then(parsePlan, () => null)))
       return { label, path, copies: copies.filter((copy): copy is Plan => copy !== null) }
     }),
   )
@@ -8224,9 +8242,53 @@ async function pressDesign($: any, label: string, at: string | undefined, mayCle
 
 /** Plan: the prompt that plans the design at `path`, or the next of its parts, by the file as it stands now; why it was not sent, null once it was. */
 async function planDesign($: any, path: string): Promise<string | null> {
-  const { isPlanned, parts } = designOf(await $.fs.read(`${await currentRoot($)}/${path}`))
-  if (isPlanned) return 'its design no longer waits for a plan.'
-  return sendPlan($, { branch: null, folder: null }, () => `Plan ${path}${parts === null ? '' : ` part ${parts.next}`} with dforge:planning.`)
+  const here = await currentRoot($)
+  const taken = (await takenElsewhere($, here, 0)).get(path) ?? []
+  const { isPlanned, parts, open } = designOf(await $.fs.read(`${here}/${path}`), taken)
+  if (isPlanned || (parts === null && open === undefined && taken.includes(WHOLE))) return 'its design no longer waits for a plan.'
+  return sendPlan($, { branch: null, folder: await planHome($, here, await mainOf($, here)) }, () => `Plan ${path}${parts === null ? '' : ` part ${parts.next}`} with dforge:planning.`)
+}
+
+/** Whether a checkout is a worktree under `.claude/worktrees/`, which was made for one plan and goes with it. */
+const isPieceTree = (folder: string, mainRoot: string): boolean => folderKey(folder).startsWith(`${folderKey(`${mainRoot}/.claude/worktrees`)}/`)
+
+/** The checkout that a plan made by a session at `here` stays in: that one; for a worktree made for one plan, which Remove takes, the one where that plan was made. */
+async function planHome($: any, here: string, mainRoot: string): Promise<string> {
+  if (!isPieceTree(here, mainRoot)) return here
+  const piece = here.slice(here.lastIndexOf('/') + 1)
+  const having: string[] = []
+  for (const at of [mainRoot, ...(await ownersTrees($, mainRoot))]) {
+    const plan = await pieceAt($, at, piece)
+    if (plan === null) continue
+    if (plan.worktree !== null && folderKey(worktreeFolder({ worktree: plan.worktree }, mainRoot)) === folderKey(here)) return at
+    having.push(at)
+  }
+  return having[0] ?? mainRoot
+}
+
+/** Stands among the parts that are taken for a design with no roadmap, whose plan stands beside it there. */
+const WHOLE = ''
+let takenSeen: { of: string; at: number; parts: Map<string, string[]> } | null = null
+/** The parts of each design that plans in the other checkouts take, the main one and the owner's worktrees, by the design's path; read again past `maxAgeMs`. One that was given up takes none. */
+async function takenElsewhere($: any, here: string, maxAgeMs: number): Promise<Map<string, string[]>> {
+  const now = await $.clock.now()
+  if (takenSeen !== null && takenSeen.of === here && now - takenSeen.at < maxAgeMs) return takenSeen.parts
+  const mainRoot = await mainOf($, here)
+  const parts = new Map<string, string[]>()
+  for (const folder of [mainRoot, ...(await ownersTrees($, mainRoot))].filter(one => folderKey(one) !== folderKey(here))) {
+    const pieces = ((await $.fs.list(`${folder}/${WORK_FOLDER}`).catch(() => [])) as { name: string; kind: string }[]).filter(one => one.kind === 'dir')
+    await Promise.all(pieces.map(async ({ name }) => {
+      const file = `${folder}/${WORK_FOLDER}/${name}/plan.md`
+      const text = await $.fs.stat(file).then((one: any) => textOf($, file, Number(one.mtimeMs))).catch(() => null)
+      const plan = text === null ? null : parsePlan(text)
+      if (plan === null || (plan.closed !== null && plan.landed === null)) return
+      const own = partOf(text)
+      const design = own?.design ?? `${WORK_FOLDER}/${name}/design.md`
+      parts.set(design, [...(parts.get(design) ?? []), ...(own?.ids ?? [WHOLE])])
+    }))
+  }
+  takenSeen = { of: here, at: now, parts }
+  return parts
 }
 
 /** The main checkout of the one at `here`: only a linked worktree asks the engine for it. */
@@ -8360,8 +8422,7 @@ async function ownersTrees($: any, mainRoot: string): Promise<string[]> {
     const record = `${common}/worktrees/${name}`
     return recordedFolder(await $.fs.read(`${record}/gitdir`).catch(() => null), record)
   }))
-  const own = `${folderKey(`${mainRoot}/.claude/worktrees`)}/`
-  return folders.filter((folder): folder is string => folder !== null && !folderKey(folder).startsWith(own)).map(slash)
+  return folders.filter((folder): folder is string => folder !== null && !isPieceTree(folder, mainRoot)).map(slash)
 }
 
 /** The first of `folders` that has the plan of `piece`, with its report; null for none. */
@@ -9228,8 +9289,9 @@ async function stepRefusal($: any, at: string, kind: 'plan' | 'build', path: str
   const own = slash(copy?.root ?? at)
   const mainRoot = slash(copy?.mainRoot ?? own)
   if (kind === 'plan') {
-    if (folderKey(mainRoot) !== folderKey(own)) return 'this is a worktree: a part is planned in the main checkout.'
-    return (await $.fs.exists(`${at}/${path}`).catch(() => false)) ? null : 'the design it names is gone.'
+    const home = await planHome($, own, mainRoot)
+    if (!(await $.fs.exists(`${home}/${path}`).catch(() => false))) return 'the design it names is gone.'
+    return folderKey(home) === folderKey(own) ? null : runRefusal($, home)
   }
   const found = await planAlone($, at, path)
   return planRefusal(found) ?? standsWords({ ...placed({ path, plan: found!.plan, stands: await standsAt($, at, found!.plan, copy?.branch) }) })
@@ -9343,6 +9405,18 @@ async function resume($: any, due: Resumed, step: Step, lead = NOT_RESUMED): Pro
   }
   const why = isStarting(step) ? START_DUE : ((await resumeRefusal($, await currentRoot($), due)) ?? ((await isBusyNow()) ? WORKING : null))
   if (why !== null) return refuse(why)
+  if (due.target.kind === 'plan') {
+    // Where the design is planned: a worktree that was made for one plan goes with it.
+    const here = await currentRoot($)
+    const mainRoot = await mainOf($, here)
+    const home = await planHome($, here, mainRoot)
+    const left = await goHome($, home, mainRoot)
+    if (left !== null) return refuse(left)
+    if (folderKey(home) !== folderKey(here)) {
+      due = { ...due, target: { ...due.target, root: home, text: due.target.text.replace(/^Plan .+?\.md/, `Plan ${due.target.path}`) } }
+      void readRepo($, true).catch(() => undefined)
+    }
+  }
   const taken = due.target.kind === 'note' ? await takeNote($, due.target) : null
   if (taken !== null && 'why' in taken) return refuse(taken.why)
   const session = await clearConversation($, isOver)

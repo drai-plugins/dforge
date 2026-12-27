@@ -457,6 +457,9 @@ export type CockpitCarried = {
   files: string[]
 }
 
+/** A part that another one waits for: its name while it has no report, or with the branch that it has landed in, where that is not the other's. */
+export type CockpitAwaited = string | { label: string; landedIn: string }
+
 /** The landing that a session carries out for the run it finished: from the report until it has ended, however it ended. */
 export type CockpitOwnLanding = {
   /** Where the run built its plan, the plan's path and title there, and the main checkout. */
@@ -682,8 +685,8 @@ declare module 'claude-code' {
       closing: CockpitClosing | null
       /** The other session that works on the phase marked in the plan on show, by its short id. */
       worker: { plan: string; id: string } | null
-      /** The parts without a report that the plan at `path` depends on. */
-      awaited: { path: string; parts: string[] } | null
+      /** The parts that the plan at `path` depends on and waits for. */
+      awaited: { path: string; parts: CockpitAwaited[] } | null
       aside: Record<string, CockpitRun>
       known: Shaped<CockpitKnown | null>
       carried: Shaped<CockpitCarried | null>

@@ -35,7 +35,7 @@ cd '<the worktree>'; claude 'Ask how <the plan> is built (dforge:planning §5).'
 It works in PowerShell and in bash. A session under a profile of its own (`CLAUDE_CONFIG_DIR`) sets
 that in the line, because a plain `claude` opens your default profile, with another account.
 
-A plan belongs to one place. A copy of it in another checkout is not taken for a second build: a
+A plan belongs to one place, and [stays where you made it](plans.md#where-a-plan-stays). A copy of it in another checkout is not taken for a second build: a
 session there builds nothing and says which branch and folder the plan belongs to.
 
 ## Ignored files: `.worktreeinclude`
