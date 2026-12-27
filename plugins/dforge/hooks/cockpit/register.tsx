@@ -4531,6 +4531,20 @@ async function carryOn($: any): Promise<void> {
   if (acting === null) wake($)
 }
 
+// How Claude Code's own prompt after a usage limit begins.
+const HOST_GOES_ON = 'Your claude.ai usage limit has reset'
+/**
+ * Whether `text` is Claude Code's own go-on after the limit that stopped this
+ * session's run. Its turn would go on in a conversation that the run has ended,
+ * with none of the run's rules and nobody there. For the owner who typed since
+ * the stop the session is theirs, and so is what goes on in it.
+ */
+async function isPastLimit($: any, text: string): Promise<boolean> {
+  if (held === null || hasOwnerTyped || !text.startsWith(HOST_GOES_ON)) return false
+  const run = await readRun($, held.root)
+  return run?.state === 'stopped' && run.kind === 'limit' && run.owner === held.owner && typeof run.resetsAt === 'number' && run.resetsAt <= (await $.clock.now())
+}
+
 /** The owner typed in the session of a run that waits for a limit: from then on the stop is theirs, and its record says so, whatever becomes of this process. The conversation they talk in is not cleared at the reset. */
 async function leaveWait($: any): Promise<void> {
   if (held === null) return
@@ -10368,6 +10382,10 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('prompt.submit', async ($, e, next) => {
+    if (e.origin?.kind === 'auto-continuation' && (await isPastLimit($, e.text).catch(() => false))) {
+      later($, () => carryOn($))
+      return { drop: 'dforge: this conversation was an auto run, and a run goes on in a fresh session.' }
+    }
     if (e.origin?.kind !== 'plugin') actsHere()
     const beside: string[] = []
     const isOwners = e.origin === undefined || OWNER_ORIGINS.includes(e.origin.kind)

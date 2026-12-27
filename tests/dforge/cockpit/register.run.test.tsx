@@ -1183,6 +1183,55 @@ test('limit: waited out, the owner typed in the session since the stop: the rese
   expect(w.notices.length).toBe(1)
 })
 
+// Claude Code goes on by itself too, up to a minute ahead of the cockpit's own look (F3.471).
+const RESET_TEXT = 'Your claude.ai usage limit has reset. Continue the task you were working on when the limit was reached; do not repeat work that is already complete.'
+const engineContinues = ($: any, text = RESET_TEXT) => $.prompt.submit({ text, origin: { kind: 'auto-continuation' } })
+/** A run that a limit stopped, just past its reset and ahead of the next look at it. */
+async function pastReset($: any, on: any, given: Given = {}) {
+  const w = await started($, on, given)
+  fullAt(w, 'five_hour', 90_000)
+  await turn($, w, '', 'error', () => (builds(w), commits(w)))
+  await passes(w, 91_000)
+  expect([record(w).state, record(w).kind, record(w).resetsAt < w.clock.now(), w.clears, prompts(w).length]).toEqual(['stopped', 'limit', true, 1, 1])
+  return w
+}
+
+test("limit: waited out, Claude Code's own continue starts no turn in the old conversation: one fresh session goes on, at once (F3.471)", async ($, on) => {
+  const w = await pastReset($, on)
+  expect((await engineContinues($)).drop).toContain('auto run')
+  await w.clock.advance(SETTLE)
+  expect([record(w).state, record(w).sessions.length, w.clears, prompts(w).length]).toEqual(['running', 2, 2, 2])
+  expect(prompts(w).at(-1)).toContain(NEXT_PROMPT)
+  await passes(w, 3 * MINUTE)
+  expect([record(w).sessions.length, w.clears, prompts(w).length]).toEqual([2, 2, 2])
+})
+
+test("limit: with Carry on by itself off Claude Code's own continue starts no turn either, and nothing goes on (F3.471)", async ($, on) => {
+  const w = await pastReset($, on, { options: { carryOn: false } })
+  expect((await engineContinues($)).drop).toContain('auto run')
+  await passes(w, 3 * MINUTE)
+  expect([record(w).state, w.clears, prompts(w).length]).toEqual(['stopped', 1, 1])
+})
+
+for (const [name, act, text] of [
+  ['once the owner has typed in the session', ownerTypes, RESET_TEXT],
+  ["that is another follow-up of the owner's", () => undefined, 'Continue with the plan you approved.'],
+] as [string, ($: any) => unknown, string][]) {
+  test(`limit: a continue of Claude Code's ${name} goes in (F3.471)`, async ($, on) => {
+    await pastReset($, on)
+    await act($)
+    expect(await engineContinues($, text)).toEqual({ text })
+  })
+}
+
+test("limit: Claude Code's own continue goes in in a session that builds no run, and in a run that goes on (F3.471)", async ($, on) => {
+  const w = await runSession($, on)
+  expect(await engineContinues($)).toEqual({ text: RESET_TEXT })
+  await answered($, 'run')
+  await w.clock.advance(SETTLE)
+  expect(await engineContinues($)).toEqual({ text: RESET_TEXT })
+})
+
 test('limit: waited out, held while the composer has words or the session works; taken up once they go', async ($, on) => {
   const w = await started($, on)
   fullAt(w, 'seven_day', 4 * MINUTE)
