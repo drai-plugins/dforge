@@ -8,12 +8,12 @@
 //     validate   `claude plugin validate`
 //     types      the cockpit's types, where Claude Code has laid its own
 //     tests      the node tests
-//     cockpit    the cockpit's own tests, in three shards side by side
+//     cockpit    the cockpit's own tests, in three shards side by side, six with room for them
 //   node scripts/check.mjs --installed [--marketplace <source>] [--version <tag>]
 //                                          after a release: both apps install the plugin from the marketplace
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -199,7 +199,9 @@ async function tests({ isWhole }) {
 
 async function cockpit({ isWhole }) {
   if (!hasClaude()) return needsClaude(isWhole);
-  const ran = await Promise.all([1, 2, 3].map(k => run(process.execPath, ['scripts/test-mod.mjs', '--shard', `${k}/3`], { limit: 380 })));
+  // Three are what CI's machines have the processors for; a big one runs six, of the same tests.
+  const count = availableParallelism() >= 24 ? 6 : 3;
+  const ran = await Promise.all(Array.from({ length: count }, (_, k) => run(process.execPath, ['scripts/test-mod.mjs', '--shard', `${k + 1}/${count}`], { limit: 380 })));
   return { faults: ran.flatMap(one => outcome(one).faults), saw: `${ran.reduce((sum, { said }) => sum + Number(/^Ran (\d+) tests?\b/m.exec(said)?.[1] ?? 0), 0)} tests` };
 }
 
