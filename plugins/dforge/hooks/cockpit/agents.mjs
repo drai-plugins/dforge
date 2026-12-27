@@ -422,7 +422,10 @@ const FENCED = /^ *(`{3,}|~{3,})[\s\S]*?(?:^ *\1[`~]* *$|$(?![\s\S]))/gm;
 const CODE = /(`+)[^`][\s\S]*?\1/g;
 const ASKS = /[^\s?？](?:？|\?+!*(?=$|[\s)\]"'*_”’».,:;…]))/u;
 
-const withoutCode = text => text.replace(FENCED, '').replace(CODE, 'x');
+// The table that a run's last message opens with: each question in it has its answer beside it.
+const CHOSEN = /^#+ *Choices made for the owner\b.*(?:\r?\n(?:[ \t]*\|.*|[ \t]*(?=\r?\n)))*/gim;
+
+const withoutCode = text => text.replace(CHOSEN, '').replace(FENCED, '').replace(CODE, 'x');
 
 /** An answer that asks its reader something: a question mark at the end of a word, outside code. */
 export const asksOwner = answer => ASKS.test(withoutCode(String(answer)));

@@ -161,6 +161,17 @@ test('asksOwner: a question mark at the end of a word, outside code', () => {
   for (const answer of ['Done.', '', 'It is at https://example.com/a?b=1 now.', 'Run `grep -E "a?"` first.', 'Added:\n\n```js\nconst a = b ? c : d; // why?\n```\n', '~~~\nready?\n~~~', 'An open fence:\n```\nready?', 'The ? key opens help.']) assert.equal(asksOwner(answer), false, answer);
 });
 
+test('asksOwner: the questions in the table of choices made for the owner are answered there, any other in the message is open (B3.453)', () => {
+  const table = '## Choices made for the owner\n\n| # | Choice | The question, and why this option |\n|---|---|---|\n| 1 | A POST alone | Shall a PATCH stay unsent too? It can go out twice |\n';
+  for (const text of [table, table.replaceAll('\n', '\r\n'), `${table}\nThe part is finished.\n`]) {
+    assert.equal(asksOwner(text), false, text);
+    assert.equal(asksAbove(`${text}\nContinue from docs/note.md`), false, text);
+  }
+  assert.equal(asksOwner(`${table}\nShall I push it?`), true);
+  assert.equal(asksOwner(`Shall I push it?\n\n${table}`), true);
+  assert.equal(asksOwner(table.replace('## Choices made for the owner', '## Choices')), true, 'another table asks');
+});
+
 test('asksAbove: of a hand-off, what stands above its last line asks, and not what is only quoted there (B3.35)', () => {
   const line = '`Continue from docs/x/handoff.md: phase 3, answer "what now?" in the export?`';
   const ends = [line, line.replaceAll('`', ''), `**${line.replaceAll('`', '')}**`, `\`\`\`\n${line.replaceAll('`', '')}\n\`\`\`\n`];
