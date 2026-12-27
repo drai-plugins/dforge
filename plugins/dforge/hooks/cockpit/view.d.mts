@@ -103,8 +103,8 @@ export type LandingView =
   /** `isUnopened`: the branch is pushed, and no request is open yet. */
   | { state: 'pull request'; isUnopened?: true }
   | { state: 'left' }
-/** Another plan's landing: `items`, how many of its own are deferred; a refusal of a press under it. */
-export type OtherLanding = { piece: string; title: string; landing: LandingView; items?: number; refusal?: string | null; isSending?: boolean }
+/** Another plan's landing: `items`, how many of its own are deferred; a refusal of a press under it; `canStop`: this session carries it out. */
+export type OtherLanding = { piece: string; title: string; landing: LandingView; items?: number; refusal?: string | null; isSending?: boolean; canStop?: boolean }
 /** The items deferred here, in how many plans, and `own` of them of the plan on show. */
 export type DeferredCount = { own?: number; items: number; plans: number }
 /** The open items of one plan, `isKept` when its branch has not landed. */

@@ -813,7 +813,7 @@ function otherLandingRows(landings, width, ic, shown = null) {
   const sorted = [...landings].sort((a, b) => LANDING_ORDER.indexOf(a.landing.state) - LANDING_ORDER.indexOf(b.landing.state));
   const rows = sorted.slice(0, LANDINGS_SHOWN).flatMap(one => {
     const { icon, words, look } = withoutControls(otherPlan(one.title === shown || hasTwin(landings, one) ? { ...one, title: `${one.title} (${one.piece})` } : one));
-    const keys = one.isSending ? [SENDING] : (LANDING_KEYS[one.landing.state] ?? []).map(label => button(label, one.piece));
+    const keys = one.isSending ? [SENDING] : (one.canStop ? ['Stop'] : (LANDING_KEYS[one.landing.state] ?? [])).map(label => button(label, one.piece));
     return [...besideRows(icon, look, words, keys, width, ic), ...(one.refusal == null || one.isSending ? [] : saidRows('× ', loud('red'), `Not landed: ${one.refusal}`, width))];
   });
   return sorted.length > LANDINGS_SHOWN ? [...rows, [dim(`  +${sorted.length - LANDINGS_SHOWN} more`)]] : rows;
@@ -901,6 +901,13 @@ export function plansCard(input, width, ic = iconsOf()) {
 const lostRunRows = (lost, width) =>
   lost === null ? [] : [...saidRows('▲ ', loud('yellow'), `The auto run of "${lost.name}" ${lost.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, width), ...keyRows([button(lost.isOn ? 'Stop' : 'Dismiss')], width)];
 
+// The head with no open plan: that a landing is on, for its plan's files are aside meanwhile, else that one waits.
+function noPlanHead(landings) {
+  const isIn = (...states) => landings.some(({ landing }) => states.includes(landing.state));
+  if (isIn('landing', 'asked', 'moved')) return [run('landing', loud('green'))];
+  return isIn('waiting') ? [run('waits to land', loud('yellow'))] : 'none';
+}
+
 /** The Plans card with no open plan, naming plans left in docs/plans, and those of another form in docs/dforge/plans; `lostRun`: a run whose plan file is gone; `notPlanned`: why a design's Plan sent nothing; the rest as plansCard's. */
 export function noPlansCard({ oldPlans, unread = 0, lostRun = null, others = 0, next = null, landings = [], deferred = null, designs = [], notPlanned = null, notResumed = null }, width, ic = iconsOf()) {
   const rows = lostRun === null ? [[dim('Say what you want to build.')]] : lostRunRows(lostRun, width);
@@ -910,7 +917,7 @@ export function noPlansCard({ oldPlans, unread = 0, lostRun = null, others = 0, 
   if (beside.length > 0) rows.push(rule('magenta', width), ...beside);
   if (next !== null) rows.push(...nextRows(next, width, ic));
   rows.push(...notResumedRows(notResumed, width));
-  return card('plans', 'none', rows, width, COLORS.plans, ic('plans'));
+  return card('plans', noPlanHead(landings), rows, width, COLORS.plans, ic('plans'));
 }
 
 const itemsIn = groups => groups.flatMap(group => group.items.map(item => ({ group, item })));

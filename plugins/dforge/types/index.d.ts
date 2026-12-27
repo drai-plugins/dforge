@@ -95,8 +95,8 @@ export type Report =
 export type CockpitView = 'cards' | 'settings' | 'reset' | 'icons' | 'automatic' | 'run'
 
 /** The auto run's question: start on a plan, or go on with a stopped run, or why neither can be. */
-/** The landing that this session carries out by a press or a typed line, while its turn is on. */
-export type CockpitClosing = { piece: string; by: 'merge' | 'pull request'; into: string }
+/** The landing that this session carries out by a press or a typed line, while its turn is on; `title`: its plan's, '' for one that was never read. */
+export type CockpitClosing = { piece: string; title: string; by: 'merge' | 'pull request'; into: string }
 
 export type CockpitAsk = {
   plan: string
@@ -590,7 +590,7 @@ export type CockpitLandingView =
   | { state: 'left' }
 
 /** Another plan's landing, a row of its own; `refusal`: why the last press on it landed nothing. */
-export type CockpitLanding = { piece: string; title: string; landing: CockpitLandingView; items?: number; refusal?: string | null }
+export type CockpitLanding = { piece: string; title: string; landing: CockpitLandingView; items?: number; refusal?: string | null; canStop?: boolean }
 
 /** What the main checkout's Plans shows of a plan a worktree builds: its run, its session, one that starts, none, a list of sessions that could not be read, or its report; `said`, why the last start came to nothing. For any plan on a branch of dforge's: what it offers for its landing. */
 export type CockpitWorktree = {

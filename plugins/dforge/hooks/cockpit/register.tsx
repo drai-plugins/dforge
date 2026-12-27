@@ -2665,11 +2665,12 @@ async function tick($: any): Promise<void> {
     lastFilesAt = now
     await readPlans($)
   }
+  // Right behind them, ahead of what starts processes: a plan whose landing has its files aside has its row here.
+  await readLandings($, isIdle ? IDLE_REPO_MS : REPO_MS).catch(() => undefined)
   await readWorktree($).catch(() => undefined)
   await readAwaited($).catch(() => undefined)
   await readWorker($).catch(() => undefined)
   await readCompaction($).catch(() => undefined)
-  await readLandings($, isIdle ? IDLE_REPO_MS : REPO_MS).catch(() => undefined)
   await lookInWay($).catch(() => undefined)
   await readDeferred($, isIdle ? IDLE_REPO_MS : REPO_MS).catch(() => undefined)
   await showHand($).catch(() => undefined)
@@ -2901,7 +2902,7 @@ async function leaveWhole($: any): Promise<void> {
 
 /** What the card says, from what the cockpit has read, and the note or step that its Resume sends. */
 async function glanceNow($: any): Promise<{ facts: GlanceFacts; shelf: Shelf }> {
-  const [snapshot, shown, shelf, options, context, account, engine, usage, hand, shownRun, waiting, landings, groups, repo, now] = await Promise.all([
+  const [snapshot, shown, shelf, options, context, account, engine, usage, hand, shownRun, waiting, landings, closes, pressed, groups, repo, now] = await Promise.all([
     read($, snapshotAtom),
     factsNow($),
     shelfNow($),
@@ -2914,6 +2915,8 @@ async function glanceNow($: any): Promise<{ facts: GlanceFacts; shelf: Shelf }> 
     read($, runAtom),
     read($, waitingAtom),
     read($, landingsAtom),
+    read($, closingAtom),
+    read($, sendingAtom),
     read($, deferredAtom),
     read($, repoAtom),
     read($, minuteAtom),
@@ -2930,7 +2933,7 @@ async function glanceNow($: any): Promise<{ facts: GlanceFacts; shelf: Shelf }> 
     notes: snapshot?.notes ?? [],
     items: groups.filter(one => one.piece === piece).flatMap(words),
     left: groups.flatMap(words),
-    landings,
+    landings: landingsDrawn({ landings, closes, sending: pressing.has('send') ? pressed : null, shown: snapshot?.shown?.path ?? null }),
     deferred: deferredCount(groups, piece),
     designs: snapshot?.designs.length ?? 0,
     account,
@@ -6115,7 +6118,7 @@ async function readWorktree($: any, isForced = false): Promise<void> {
   const before = await read($, worktreeAtom)
   let value: CockpitWorktree | null = null
   // Only a plan on a branch of dforge's asks where this checkout stands: no other reading pays for it.
-  const here = shown === null || plan === null || plan.branch === null || (plan.worktree === null && plan.from === null) || shown.stands === 'gone' ? null : await currentRoot($)
+  const here = shown === null || plan === null || (plan.from === null && (plan.branch === null || plan.worktree === null)) || shown.stands === 'gone' ? null : await currentRoot($)
   const mainRoot = here === null ? null : await mainRootOf($, here)
   if (shown !== null && plan !== null && mainRoot !== null && shown.stands === 'elsewhere' && plan.worktree !== null) {
     const folder = worktreeFolder({ worktree: plan.worktree }, mainRoot)
@@ -6146,6 +6149,8 @@ async function readWorktree($: any, isForced = false): Promise<void> {
     const landed = await landOf($, mainRoot, null, { plan, report: shown.report, items: await itemsAt($, here, shown.path) }, before, shown.path)
     value = landed.land === null && landed.landing === null ? null : { path: shown.path, view: null, said: null, ...landed }
   }
+  // A merge may bring the plan without its Branch line: its landing is still told, and there is no branch for a press to land.
+  if (value !== null && plan?.branch === null) value = { ...value, land: null }
   if (no === worktreeReads && !same(before, value)) await update($, worktreeAtom, () => value)
 }
 
@@ -6426,7 +6431,9 @@ async function readLandings($: any, everyMs = 0): Promise<void> {
     records.push(seen(record) === record ? record : ((await changeLanding($, file, one => (one === null ? undefined : seen(one))).catch(() => null)) ?? record))
   }
   const path = (await read($, snapshotAtom))?.shown?.path
-  const rows = otherLandings(records, { root: here, shown: path === undefined ? null : pieceName(path), now })
+  // The cockpit's own landing after a run is this session's to stop.
+  const own = ownLanding !== null && folderKey(ownLanding.mainRoot) === folderKey(here) ? pieceName(ownLanding.path) : null
+  const rows: OtherLanding[] = otherLandings(records, { root: here, shown: path === undefined ? null : pieceName(path), now }).map(one => (own === one.piece && isLandingOn(one.landing) ? { ...one, canStop: true } : one))
   if (root !== here) return
   const before = await read($, landingsAtom)
   // The refusal of a press stands while its row says the same.
@@ -6878,12 +6885,30 @@ async function showClosing($: any): Promise<void> {
   if (now === null || ownLanding !== null) return
   const plan = await planText($, now.main)
   const into = plan?.from?.branch ?? (await $.vcs.detect({ path: now.mainRoot }).catch(() => null))?.defaultBranch ?? 'the default branch'
-  if (closing?.path === now.path) await update($, closingAtom, () => ({ piece: pieceName(now.path), by: now.landing === 'merge' ? 'merge' : 'pull request', into }))
+  const piece = pieceName(now.path)
+  if (closing?.path !== now.path) return
+  await update($, closingAtom, (last): CockpitClosing => {
+    // With the plan's files aside for the merge, what was read of it before stands.
+    const known = plan === null && last?.piece === piece ? last : { title: plan === null ? '' : plan.title || piece, into }
+    return { piece, title: known.title, by: now.landing === 'merge' ? 'merge' : 'pull request', into: known.into }
+  })
 }
 
 /** What stands in the place of the buttons of `piece` while this session lands it. After a reload none is in hand, whatever the state still says. */
 const closingRow = (closes: CockpitClosing | null, piece: string, sending: string | null): { landing: LandingView } | null =>
   closes !== null && closing !== null && sending === null && closes.piece === piece ? { landing: { state: 'landing', by: closes.by, into: closes.into } } : null
+
+/** The other plans' landings as they are drawn, in the pane and on the card above the input alike: those of `landingsAtom`, the one in this session's hands as `closingRow` has it, also where its plan is neither on show nor told of there, for a merge moves the plan's files aside. One whose plan was never read has no row. `shown`: the path of the plan on show. */
+function landingsDrawn({ landings, closes, sending, shown }: { landings: readonly OtherLanding[]; closes: CockpitClosing | null; sending: string | null; shown: string | null }): OtherLanding[] {
+  const rowOf = (piece: string) => {
+    const own = closingRow(closes, piece, sending)
+    return own === null ? null : { ...own, canStop: true }
+  }
+  const rows = landings.map(one => ({ ...one, ...rowOf(one.piece) }))
+  if (closes === null || closes.title === '' || (shown !== null && pieceName(shown) === closes.piece) || landings.some(one => one.piece === closes.piece)) return rows
+  const own = rowOf(closes.piece)
+  return own === null ? rows : [...rows, { piece: closes.piece, title: closes.title, ...own }]
+}
 
 /** A plan that landed by its owner's word is told in a row of its own, as after a run: the pane goes on to another plan, and no other word stays. */
 async function keepLanded($: any, { mainRoot, main, path }: Closing): Promise<void> {
@@ -7033,7 +7058,14 @@ async function giveMerge($: any): Promise<void> {
   const done = closing
   if (done !== null) {
     const isLanded = await hasLanded($, done.main)
-    if (isLanded && ownLanding === null) await keepLanded($, done).catch(() => undefined)
+    if (isLanded && ownLanding === null) {
+      await keepLanded($, done).catch(() => undefined)
+      // Its row says that it is merged before the one of its landing goes.
+      if (await isShown($).catch(() => false)) {
+        await readFiles($, true).catch(() => undefined)
+        await readLandings($).catch(() => undefined)
+      }
+    }
     if (closing === done && (isLanded || (done.isLast === true && turnsBegun >= done.turn))) closing = null
   }
   // One typed in the middle of a turn has its own still to come.
@@ -7722,9 +7754,10 @@ async function stopClose($: any): Promise<string | null> {
   if (now === null || !isTurnLive || turnsBegun < now.turn) return null
   isHalted = true
   closing = null
-  const plan = await planText($, now.main).catch(() => null)
+  const [plan, closes] = await Promise.all([planText($, now.main).catch(() => null), read($, closingAtom)])
   await giveMerge($).catch(() => undefined)
-  const title = titleOf(plan?.title ?? now.path)
+  // While the plan's files are aside its row has the title.
+  const title = titleOf(plan?.title ?? ((closes?.piece === pieceName(now.path) && closes.title) || now.path))
   return `${plan?.landed ? `Too late to stop the landing of "${title}": its plan says that it has landed.` : `The landing of "${title}" is stopped, its branch is kept.`} This session still finishes its turn.`
 }
 
@@ -8737,8 +8770,8 @@ function landingDrawn(facts: StatusFacts | null): string | null {
 let stopPressedAt = -Infinity
 const SECOND_PRESS_MS = 1000
 
-/** A press on a button of Plans, or of the run's question. */
-async function pressRun($: any, label: string, inWhole = false): Promise<void> {
+/** A press on a button of Plans, or of the run's question. `piece`: the plan beside whose landing Stop stands, in a row of its own. */
+async function pressRun($: any, label: string, inWhole = false, piece?: string): Promise<void> {
   if (label === 'Stop' || label === 'Go on') {
     const now = await $.clock.now()
     const isSecond = label === 'Go on' && now - stopPressedAt < SECOND_PRESS_MS
@@ -8752,7 +8785,7 @@ async function pressRun($: any, label: string, inWhole = false): Promise<void> {
   if (last?.notStarted !== undefined) await update($, askAtom, () => ({ ...last, notStarted: undefined }))
   if (label === 'Dismiss' && (await dismissAside($))) return
   if (label === 'Stop' || label === 'Dismiss') {
-    const landing = label === 'Stop' ? landingDrawn(await factsNow($)) : null
+    const landing = label === 'Stop' ? (piece ?? landingDrawn(await factsNow($))) : null
     const said = await stopRun($, label === 'Stop' && landing === null ? 'stop' : 'dismiss', false, landing)
     if (label === 'Stop') stopPressedAt = await $.clock.now()
     // One whose turn never began has nothing to stop, and its row goes all the same.
@@ -10301,7 +10334,7 @@ export const register: Register = on => {
     const itemsOf = (piece: string) => groups.find(one => one.piece === piece)?.items.length ?? 0
     // After a reload no press is at work, whatever the state still says.
     const sending = pressing.has('send') ? pressed : null
-    const landed = landings.map(one => ({ ...one, ...closingRow(closes, one.piece, sending), items: itemsOf(one.piece), isSending: sending === one.piece }))
+    const landed = landingsDrawn({ landings, closes, sending, shown: shown?.path ?? null }).map(one => ({ ...one, items: itemsOf(one.piece), isSending: sending === one.piece }))
 
     const totals = agentTotals(agents)
     const kept = waiting?.kept ?? 0
@@ -10365,7 +10398,7 @@ export const register: Register = on => {
     return drawPage(
       table,
       (isWhole ? wholeHeaderRows : (...given: Parameters<typeof headerRow>) => [headerRow(...given)])({ version, index, count, isList }, columns).map((row, line) => drawRow(table, line === 0 ? 'header' : `header-${line}`, row, label => pressHead($, label))),
-      cards.map(card => drawCard(table, card, isFolded(card.key as CardKey), isWhole || isHidden(card.key as CardKey) ? null : () => toggleCollapsed($, card.key as CardKey), (label, at) => (label === 'Hand off' ? onHand($) : label === 'Run in background' ? pressBackground($) : label === 'Leave' ? pressOnce('send', () => pressLeave($)) : label === 'Copy' || label === 'Copy path' ? pressCopy($, e.surface) : HAND_BUTTONS.includes(label) ? pressOnce('hand', () => pressHanded($, label, at ?? '', promptAt(at ?? ''), e.surface)) : label in LANDINGS_OF ? pressOnce('send', () => pressLanding($, label, at), canResume) : label === 'Dismiss' && at !== undefined ? dismissLanding($, at) : REMOVE_LABELS.includes(label) ? pressOnce('remove', () => pressRemove($, label, at)) : label === 'Plan' || at === DESIGNS_LIST ? pressDesign($, label, at, canResume) : at === HANDOFFS_LIST ? pressHandoff($, label, undefined) : DEFERRED_BUTTONS.includes(label) || (label === 'More' && picking !== null) ? pressDeferred($, label, at, canResume) : HANDOFF_BUTTONS.includes(label) ? pressHandoff($, label, shelf.resumes.get(at ?? '')) : pressRun($, label)))),
+      cards.map(card => drawCard(table, card, isFolded(card.key as CardKey), isWhole || isHidden(card.key as CardKey) ? null : () => toggleCollapsed($, card.key as CardKey), (label, at) => (label === 'Hand off' ? onHand($) : label === 'Run in background' ? pressBackground($) : label === 'Leave' ? pressOnce('send', () => pressLeave($)) : label === 'Copy' || label === 'Copy path' ? pressCopy($, e.surface) : HAND_BUTTONS.includes(label) ? pressOnce('hand', () => pressHanded($, label, at ?? '', promptAt(at ?? ''), e.surface)) : label in LANDINGS_OF ? pressOnce('send', () => pressLanding($, label, at), canResume) : label === 'Dismiss' && at !== undefined ? dismissLanding($, at) : REMOVE_LABELS.includes(label) ? pressOnce('remove', () => pressRemove($, label, at)) : label === 'Plan' || at === DESIGNS_LIST ? pressDesign($, label, at, canResume) : at === HANDOFFS_LIST ? pressHandoff($, label, undefined) : DEFERRED_BUTTONS.includes(label) || (label === 'More' && picking !== null) ? pressDeferred($, label, at, canResume) : HANDOFF_BUTTONS.includes(label) ? pressHandoff($, label, shelf.resumes.get(at ?? '')) : pressRun($, label, false, at)))),
       'md',
     )
   })

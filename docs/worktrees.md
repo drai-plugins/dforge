@@ -103,8 +103,10 @@ main checkout. A press is your word on the report as it stands.
   then `Merge` and `Pull request` are there again. So they are when a landing broke off half way, with the
   reason beside them.
 
-From the press to the end of that turn the plan's row says `landing · merge into main` with a `Stop`. When
-the turn ends with nothing landed the buttons are back; a branch that landed has its own row for a day.
+From the press to the end of that turn the plan's row says `landing · merge into main` with a `Stop`. The
+merge moves the plan's files aside for a while: then the landing has a row of its own, with its `Stop`,
+and with no other plan open the card's head says `landing`. When the turn ends with nothing landed the
+buttons are back; a branch that landed has its own row for a day.
 
 Before it lands anything the session looks at the branch, and asks you about what Plans has not told you,
 such as code committed after the report.

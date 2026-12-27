@@ -7,7 +7,7 @@ import { PALETTES, paint } from './palette.mjs'
 import { BACKGROUND_WHY, NUDGE, PLANNING_LINE } from './run.mjs'
 import type { World, Given, Branch } from './register.fixture'
 import {
-  HOME, TIP, CLEAN, WHERE, BG_PLACES, makesWorktree, askText, inWorktree, recordAt, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, FINISHED_REPORT, BUILT, UNMARKED, OTHER, D1, REPORT, SECOND, detect, status, START, TURN, sessionStart, turnEnd, run,
+  itemRowsOf, HOME, TIP, CLEAN, WHERE, BG_PLACES, makesWorktree, askText, inWorktree, recordAt, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, FINISHED_REPORT, BUILT, UNMARKED, OTHER, D1, REPORT, SECOND, detect, status, START, TURN, sessionStart, turnEnd, run,
   PANE, WIDTHS, merged, words, rowText, headline, label, place, expectCard, opened, start, DAY, passes, spawns, ends, background, leaves, moved, past,
   noted, CSV, mainStep, working, opens, DONE, shell, ownerTypes, READY, record, prompts, SETTLE, runSession, says, turn, builds, picks, started, answered,
   asked, CI, changed, named, RUN, paneOf, WORKTREE, stands, WORK, PIECE, PIECE_PLAN, PIECE_NOTE, STUDIO, ON, HERE, put, buttonsOf, sends, next, changes,
@@ -128,6 +128,133 @@ test('landing: Stop in the row of a pressed landing stops that landing, and the 
   expect([w.logs.at(-1), claimOf(w), await buttonsOf(pane)]).toEqual([`${STOPPED} This session still finishes its turn.`, null, ['Merge', 'Pull request']])
 })
 
+/** What Plans says at each of the next seconds, the same thing once: its head, its landing's rows, its buttons. */
+async function saysMeanwhile(w: World, pane: any, seconds = 7): Promise<unknown[]> {
+  const said = new Map<string, unknown>()
+  for (let i = 0; i < seconds; i += 1) {
+    await w.clock.advance(1000)
+    const rows = (await cardText(pane, 'plans')).match(/[🔀⏳✅🔔] Export orders to CSV · .*?(?= \[|$)/u)?.[0].trim() ?? null
+    const one = [await headline(pane, 'plans'), rows, (await itemRowsOf(pane, 'plans-row-')).flat().flatMap(item => (Array.isArray(item) ? [] : [item.button]))]
+    said.set(JSON.stringify(one), one)
+  }
+  return [...said.values()]
+}
+/** The merge moves the plan's files aside. */
+const movesAside = (w: World) => {
+  for (const path of [D1, REPORT]) delete w.files[`/repo/${path}`]
+}
+const LANDING_ROW = '🔀 Export orders to CSV · landing: merge into main'
+const MERGED_ROW = '✅ Export orders to CSV · merged into main'
+const pressesMerge = async ($: any, w: World, pane: any) => {
+  await pressKey(pane, w, 'land-merge')
+  await says($, w, 'busy')
+  await mainStep($)
+}
+
+for (const hasFile of [true, false]) {
+  test(`landing: while a pressed landing has the plan's files aside, and once its Landed line is back, Plans says that it lands until the turn ends, ${hasFile ? 'with' : 'without'} a file of its landing (G3.455)`, async ($, on) => {
+    const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+    if (hasFile) putLanding(w)
+    await pressesMerge($, w, pane)
+    movesAside(w)
+    expect(await saysMeanwhile(w, pane)).toEqual([['landing', LANDING_ROW, ['Stop']]])
+    putLanded(w)
+    put(w, REPORT, FINISHED_REPORT, NOW + 2000)
+    expect(await saysMeanwhile(w, pane)).toEqual([['landing', LANDING_ROW, ['Stop']]])
+    await turnEnd($, { ...TURN, answer: 'Landed: def5678' })
+    // In the same moment, not at the next look.
+    expect([await headline(pane, 'plans'), (await cardText(pane, 'plans')).includes(MERGED_ROW)]).toEqual(['none', true])
+    await says($, w, 'idle')
+    expect(await saysMeanwhile(w, pane)).toEqual([['none', MERGED_ROW, ['Dismiss']]])
+  })
+}
+
+test('landing: Stop on the row of a landing whose plan is aside stops it, and the plan is back once its files are (G3.455)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  await pressesMerge($, w, pane)
+  movesAside(w)
+  await w.clock.advance(2000)
+  await pressKey(pane, w, `run-stop-${CSV_PIECE}`)
+  expect([w.logs.at(-1), claimOf(w), await saysMeanwhile(w, pane, 2)]).toEqual([`${STOPPED} This session still finishes its turn.`, null, [['none', null, []]]])
+  put(w, D1, LANDS('merge'), NOW + 3000)
+  put(w, REPORT, FINISHED_REPORT, NOW + 3000)
+  await w.clock.advance(READ_AGAIN)
+  expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
+})
+
+test('landing: one that ends with nothing landed gives the plan back with its buttons, and no row of it stays (G3.455)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  await pressesMerge($, w, pane)
+  movesAside(w)
+  await w.clock.advance(3000)
+  put(w, D1, LANDS('merge'), NOW + 3000)
+  put(w, REPORT, FINISHED_REPORT, NOW + 3000)
+  await w.clock.advance(1000)
+  await turnEnd($, { ...TURN, answer: 'A conflict in src/a.ts: nothing has landed.' })
+  await says($, w, 'idle')
+  await w.clock.advance(READ_AGAIN)
+  expect([await buttonsOf(pane), (await cardText(pane, 'plans')).includes('landing')]).toEqual([['Merge', 'Pull request'], false])
+})
+
+test('landing: a Close typed with a path that holds no plan draws no row (G3.455)', async ($, on) => {
+  const { w, pane } = await landsHere($, on, {})
+  await ownerTypes($, `Close /repo/${WORK}/2026-12-01-0900-nowhere/plan.md: merge.`)
+  await says($, w, 'busy')
+  await mainStep($)
+  expect(await saysMeanwhile(w, pane, 3)).toEqual([['none', null, []]])
+})
+
+test("landing: beside another open plan its card stands as it is, with the landing's row and Stop under it (G3.455)", async ($, on) => {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
+  put(w, SECOND, OTHER('Other plan').replace(' (done)', ''), NOW - 5000)
+  setPicked(w, { '/repo': D1 })
+  await w.clock.advance(READ_AGAIN)
+  await pressesMerge($, w, pane)
+  movesAside(w)
+  await w.clock.advance(2000)
+  const text = await cardText(pane, 'plans')
+  expect([text.startsWith('Other plan'), text.includes(LANDING_ROW), /none|landing/.test((await headline(pane, 'plans')) ?? '')]).toEqual([true, true, false])
+  expect(await pane.find({ key: `run-stop-${CSV_PIECE}` })).not.toBe(undefined)
+})
+
+for (const loses of [false, true]) {
+  test(`landing by itself: from the report to the outcome Plans says that it lands, its files aside${loses ? ' and back without the Branch line' : ''}: never none, never verified (G3.455)`, async ($, on) => {
+    const w = await endsRun($, on)
+    await answered($, '')
+    const pane = await paneOf($)
+    await says($, w, 'busy')
+    await mainStep($)
+    await w.clock.advance(2 * READ_AGAIN)
+    if (loses) {
+      put(w, D1, LANDS('merge').replace(/\*\*Branch:\*\* .*\n/, ''), NOW + 1500)
+      for (const [head, , buttons] of (await saysMeanwhile(w, pane)) as [string, unknown, string[]][]) expect([head === 'none', buttons]).toEqual([false, ['Stop']])
+      expect(await cardText(pane, 'plans')).toMatch(/landing +(· )?merge into main/)
+    }
+    movesAside(w)
+    expect(await saysMeanwhile(w, pane)).toEqual([['landing', LANDING_ROW, ['Stop']]])
+    putLanded(w)
+    // Its Landed line is the outcome, told ahead of the turn's end.
+    await w.clock.advance(READ_AGAIN)
+    expect(await saysMeanwhile(w, pane)).toEqual([['none', MERGED_ROW, ['Dismiss']]])
+    await turnEnd($, { ...TURN, answer: 'Merged.\n\nLanded: def5678' })
+    await says($, w, 'idle')
+    await w.clock.advance(SETTLE)
+    expect(await saysMeanwhile(w, pane)).toEqual([['none', MERGED_ROW, ['Dismiss']]])
+  })
+}
+
+test('landing by itself: Stop on its row, the files aside, stops it (G3.455)', async ($, on) => {
+  const w = await endsRun($, on)
+  await answered($, '')
+  const pane = await paneOf($)
+  await says($, w, 'busy')
+  await mainStep($)
+  movesAside(w)
+  await w.clock.advance(2000)
+  await pressKey(pane, w, `run-stop-${CSV_PIECE}`)
+  expect([told(w), claimOf(w), await headline(pane, 'plans')]).toEqual([{ state: 'not landed', why: 'you stopped it' }, null, 'none'])
+})
+
 test('landing: a refusal for a build in hand names the way out of it in one row of title, and goes once that build does (G3.396)', async ($, on) => {
   const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: FINISHED_REPORT })
   setPicked(w, { '/repo': D1 })
@@ -194,8 +321,8 @@ test("landing: a press on another plan's row says so in that row alone, and a pr
   await Promise.all(presses)
   await w.clock.advance(0)
   expect(closes(w)).toEqual([`Close /repo/${WORK}/import/plan.md: merge.`])
-  // The one that lands has none while it does.
-  expect([(await rowText(pane, 'plans')).join(' ').includes('Import · landing: merge into '), (await buttonsOf(pane)).length]).toEqual([true, 3])
+  // The one that lands has Stop alone while it does.
+  expect([(await rowText(pane, 'plans')).join(' ').includes('Import · landing: merge into '), await buttonsOf(pane)]).toEqual([true, ['Merge', 'Pull request', 'Dismiss', 'Stop']])
   await turn($, w, 'Nothing has landed yet.')
   expect((await buttonsOf(pane)).length).toBe(6)
 })

@@ -1155,6 +1155,22 @@ test('what a picture has at one width or in one case holds in the others: a run 
   }
 });
 
+test('with no open plan the head says that a landing is on or waits, and a landing of this session has Stop alone (G3.455)', () => {
+  const lands = (landing, over = {}) => ({ piece: 'p', title: 'Export orders to CSV', landing, ...over });
+  const [on, asked, moved] = ['landing', 'asked', 'moved'].map(state => ({ state, by: 'merge', into: 'main' }));
+  const waits = { state: 'waiting', why: 'another session lands' };
+  const landed = { state: 'landed', by: 'merge', into: 'main' };
+  const headOf = (...landings) => noPlansCard({ oldPlans: 0, landings: landings.map((one, i) => lands(one, { piece: `p${i}` })) }, 52).headline.map(({ text, color }) => [text, color]);
+  for (const one of [on, asked, moved]) assert.deepEqual(headOf(landed, waits, one), [['landing', 'green']]);
+  assert.deepEqual(headOf(landed, waits), [['waits to land', 'yellow']]);
+  for (const list of [[], [landed], [{ state: 'kept', why: 'x' }]]) assert.equal(headOf(...list)[0][0], 'none');
+  const drawn = (width, over) => rowTexts(noPlansCard({ oldPlans: 0, landings: [lands(on, over)] }, width)).slice(2).map(row => row.trimEnd());
+  assert.deepEqual(drawn(52, {}), ['🔀 Export orders to CSV · landing: merge into main']);
+  assert.deepEqual(drawn(52, { canStop: true }).map(row => row.trim()), ['🔀 Export orders to CSV · landing: merge into main', '[ Stop ]']);
+  assert.deepEqual(drawn(36, { canStop: true }).map(row => row.trim()), ['🔀 Export orders to CSV · landing:', 'merge into main', '[ Stop ]']);
+  assert.deepEqual(buttonsOf(noPlansCard({ oldPlans: 0, landings: [lands(on, { canStop: true })] }, 52)), [['Stop', 'p']]);
+});
+
 test('the question leaves out what the checkout or the host does not say', () => {
   const rows = over => askRows({ ...ASK, ...over }, 56).map(row => row.map(one => one.text).join(''));
   assert.deepEqual(rows({ branch: null, revision: null, changes: null, mode: null, left: null }).slice(0, 4), ['', 'Export orders to CSV', '', 'It builds phase by phase, hands off to fresh sessions,']);
