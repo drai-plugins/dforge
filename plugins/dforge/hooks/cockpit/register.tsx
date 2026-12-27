@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Register, TurnUsage } from 'claude-code'
 
 import type { CockpitAgents, CockpitAsk, CockpitAway, CockpitCarried, CockpitClosing, CockpitContext, CockpitDeferred, CockpitDesign, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHandoff, CockpitInner, CockpitKnown, CockpitNext, CockpitNote, CockpitOptions, CockpitOwnLanding, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitSeen, CockpitSeenEntry, CockpitShells, CockpitShown, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree, OpenAtStart, CockpitHanded } from '../../types'
-import { accountFrom, effortValue, modelName, saidEffort, startEffort } from './account.mjs'
+import { accountFrom, effortValue, modelName, saidEffort, setEffort, startEffort } from './account.mjs'
 import type { Account } from './account.mjs'
 import { NO_AGENTS, addAgent, addUse, agentName, agentTotals, agentsFrom, asksAbove, asksOwner, awayText, endAgent, idleStep, sessionsIn, isHeldFile, isJudge, isWatch, keepRunning, leftoverRows, leftoverText, nameOf, plainPath, readingJudge, readingWords, settleLeftover, shellName, shellsOf, waitAge, waitingOf, wakeText, watchText, workWords } from './agents.mjs'
 import type { Settled, Task, Work } from './agents.mjs'
@@ -9963,6 +9963,18 @@ export const register: Register = on => {
     const ran = await next(e)
     isAccountDue = true
     later($, () => heardOwners($))
+    return ran
+  }).catch(($, e, next) => next(e))
+
+  // An effort set between two turns, before a run's start above all: no request has told of it yet.
+  on('command.run', { command: 'effort' }, async ($, e, next) => {
+    const ran = await next(e)
+    const effort = setEffort(ran.text)
+    const engine = effort === null ? null : await read($, engineAtom)
+    if (engine?.model != null) {
+      heardEffort = { model: modelName(engine.model), effort }
+      await update($, engineAtom, () => ({ model: engine.model, effort }))
+    }
     return ran
   }).catch(($, e, next) => next(e))
 

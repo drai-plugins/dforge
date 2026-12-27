@@ -309,6 +309,21 @@ test('Account: a session started at another effort than the settings keep shows 
   expect(await effort()).toBe('max') // it is kept outside the state that a /clear empties
 })
 
+test('Account: an effort the owner sets by /effort shows at once, before the next request (G3.454)', async ($, on) => {
+  world(on, { settings: KEPT_EFFORT() })
+  let said: string | undefined = 'Set effort level to medium (saved as your default for new sessions): Balanced approach'
+  on('command.run', { command: 'effort' }, () => ({ text: said }) as any)
+  const pane = await opened($)
+  const effort = async () => /⚡ (\w+)/.exec((await rowText(pane, 'account'))[0]!)?.[1]
+  await stepTurn($, { ...STEP, model: 'claude-opus-5-5', effort: 'xhigh' })
+  expect(await effort()).toBe('xhigh')
+  await $.command.run({ command: 'effort', args: 'medium' } as any)
+  expect(await effort()).toBe('medium')
+  said = 'Invalid argument: hihg. Valid options are: low, medium, high'
+  await $.command.run({ command: 'effort', args: 'hihg' } as any)
+  expect(await effort()).toBe('medium')
+})
+
 test('Account: with no start screen the effort is what CLAUDE_CODE_EFFORT_LEVEL names', async ($, on) => {
   world(on, { settings: KEPT_EFFORT(), env: { HOME, CLAUDE_CODE_EFFORT_LEVEL: 'medium' } })
   expect((await rowText(await opened($), 'account'))[0]).toBe('Opus 5.5   ⚡ medium   📡 remote on')

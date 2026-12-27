@@ -12,7 +12,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **A change that drops or changes a constraint** changes its line in the same commit, and gives the number and the reason
   in the message. A renamed test or a reworded sentence changes its line too. What nothing shows does not stand here.
 - **A number** is given once and never again; two on one line were found apart and are the same. `C3.62` in a comment or a
-  test means the line here. This list holds 638 numbers, and whoever adds or
+  test means the line here. This list holds 639 numbers, and whoever adds or
   takes out one changes that too, so that none goes by itself. `node --test tests/dforge/constraints.test.mjs` holds the list to the repository.
 - **Words:** the *owner* is the person who works with dforge, the *host* the program a session runs in (Claude Code,
   Codex). The *cockpit* is the mod in `plugins/dforge/hooks/cockpit/`, with its *pane* beside the chat. A *run* or *auto
@@ -543,6 +543,7 @@ plans or reviews a change of dforge holds it against the lines it touches.
 - **G3.440** [middle] An item that is settled is off the count of deferred items within seconds, also in the middle of a turn and at a plan that is over. — test `deferred: an item that the session settles is off the count while its turn still goes on, at a plan that is over too (G3.440)`
 - **G3.441** [middle] No auto run starts on a plan that has a phase the cockpit cannot read: the refusal shows the heading and the form to write, since the run would leave that phase out. — test `what cannot run, a plan with a phase that is not read among it, and the two modes that refuse it (G3.441)`
 - **G3.442** [middle] No plan is called built while the heading of one of its phases cannot be read: its state says that instead, with the heading. — test `a plan is not called built while the heading of a phase cannot be read, and its run has no button (G3.442)`
+- **G3.454** [middle] An effort set by the host's own command is the one the cockpit names from then on, at a run's start too, before a request has told of it. — test `Account: an effort the owner sets by /effort shows at once, before the next request (G3.454)`
 
 ## Screens
 
