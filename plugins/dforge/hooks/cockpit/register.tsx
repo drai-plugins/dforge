@@ -7106,9 +7106,10 @@ const DESIGN_PATH = /^docs\/dforge\/work\/[\w.-]+\/design\.md$/
  * plan of `branch` from no landing, for dforge writes there and nobody commits
  * it on the owner's branch. In a plan, where it is built: lines that a
  * committed one gets as its worktree is made, and that of its pull request as
- * it is opened. In a design, anything, for each part that is planned writes
- * into its roadmap: but not when the branch changes that design too, over which
- * Git refuses the merge.
+ * it is opened; and the owner's answers, where it was committed before them. In
+ * a design, anything, for each part that is planned writes into its roadmap:
+ * but not when the branch changes that design too, over which Git refuses the
+ * merge.
  */
 async function isNotInWay($: any, mainRoot: string, path: string, branch: string | null): Promise<boolean> {
   if (DESIGN_PATH.test(path)) {

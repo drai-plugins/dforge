@@ -189,6 +189,7 @@ have not sent.
 
 **The checkout it lands in is busy** when a plan was built in a worktree and that checkout, the main one or
 a worktree of yours, has uncommitted changes, another branch out or a build in hand.
+What dforge wrote into a plan you had committed, your answers among it, does not count as a change.
 The landing then waits, for a day at most: you get one notice, Plans says what it waits for, and the branch
 lands by itself once that is over. The session has to stay open. Where another plan is to follow the run,
 the landing ends at once and the branch is kept, so that the next plan can start.

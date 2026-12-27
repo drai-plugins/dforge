@@ -571,12 +571,39 @@ const STEP = /\bgit(?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|\s+--[\w-]+(?:=\S+)?)*\
 export const isLandingStep = line => isText(line) && STEP.test(line);
 
 const PLACE = /^\*\*(?:Branch|From|Worktree|Landing|Pull request):\*\*/;
-/** Whether a diff without context adds lines that say where a plan is built, or where its pull request is, and does nothing else. */
+// A line of a plan's head that the template leaves empty until its owner answers.
+const EMPTY = /^(\*\*(?:Lands by|Approved|Panel):\*\* )-$/;
+const ANSWERS = [' — approved', ' — rejected'];
+/** Whether `now` is the plan's line `was` with the answer it lacked: a field that stood empty, or a step of the Approvals. One that had an answer is changed, not filled in. */
+function fillsIn(was, now) {
+  const field = EMPTY.exec(was)?.[1];
+  if (field !== undefined) return now.startsWith(field) && !/^-?\s*$/.test(now.slice(field.length));
+  return LINE.test(was) && answerOf(was).answer === null && ANSWERS.some(answer => now === `${was}${answer}`);
+}
+
+/**
+ * Whether a diff without context adds lines that say where a plan is built, or
+ * where its pull request is, and fills in what the plan was committed without,
+ * its owner's answers, and does nothing else.
+ */
 export function addsPlaceOnly(diff) {
   const rows = String(diff ?? '').split(/\r?\n/);
   const from = rows.findIndex(row => row.startsWith('@@'));
-  const changes = from === -1 ? [] : rows.slice(from).filter(row => /^[+-]/.test(row));
-  return changes.length > 0 && changes.every(row => row[0] === '+' && PLACE.test(row.slice(1)));
+  if (from === -1) return false;
+  const hunks = [];
+  for (const row of rows.slice(from)) {
+    if (row.startsWith('@@')) hunks.push({ gone: [], came: [] });
+    else if (row[0] === '-') hunks.at(-1).gone.push(row.slice(1));
+    else if (row[0] === '+') hunks.at(-1).came.push(row.slice(1));
+  }
+  return hunks.some(({ gone, came }) => gone.length + came.length > 0) && hunks.every(({ gone, came }) => {
+    const rest = [...came];
+    // Each line that went came back filled in, and what came beside those says a place.
+    return gone.every(was => {
+      const at = rest.findIndex(now => fillsIn(was, now));
+      return at !== -1 && rest.splice(at, 1).length === 1;
+    }) && rest.every(row => PLACE.test(row));
+  });
 }
 
 // The four last lines of a landing's message (dforge:verifying's landing.md §4).

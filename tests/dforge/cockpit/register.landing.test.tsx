@@ -1716,6 +1716,16 @@ for (const [name, act, why] of [
   })
 }
 
+test('landing by itself: a plan that was committed before its answers, "Lands by" and a step of its Approvals among them, waits for nothing (E3.470)', async ($, on) => {
+  const answers = '-**Lands by:** -\n+**Lands by:** merge\n@@ -40 +40 @@\n-1. `rm -rf old`: the old exports\n+1. `rm -rf old`: the old exports — approved\n'
+  const w = await reportsThere($, on, one => {
+    one.status = uncommitted(D1)
+    const { onProc } = one
+    one.onProc = argv => (argv.includes('diff') && argv.at(-1) === D1 ? { exitCode: 0, stdout: `diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -6 +6 @@\n${answers}`, stderr: '' } : onProc?.(argv))
+  })
+  expect([closes(w).length, w.sessionRoot]).toEqual([1, '/repo'])
+})
+
 const WAITS_FOR_MAIN = (why: string) => `"${CSV}" waits to land: ${why}. It lands by itself once that is over, within a day.`
 for (const [name, act, why] of [
   ['stands on another branch', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax' })), 'the main checkout is on fix/tax, not main'],

@@ -1374,6 +1374,31 @@ test('a diff that only says where a plan is built is told from any other (E3.346
   for (const none of ['', null, undefined, 'Binary files a/x and b/x differ']) assert.equal(addsPlaceOnly(none), false);
 });
 
+test("a diff that fills in what a plan was committed without, its owner's answers, is told from one that changes an answer (E3.470)", () => {
+  const diff = (...hunks) => ['diff --git a/x/plan.md b/x/plan.md', '--- a/x/plan.md', '+++ b/x/plan.md', ...hunks.flatMap(rows => ['@@ -3,2 +3,6 @@ # Export', ...rows]), ''].join('\n');
+  const step = '1. `rm -rf old`, twice: the old exports; at most 3 files';
+  const head = ['-**Panel:** -', '-**Approved:** -', '+**Panel:** all by judge-fable; 0 refuted', '+**Approved:** 2026-12-28, as recommended', '+**Branch:** dforge/x', '+**From:** main at abc1234'];
+  const lands = ['-**Lands by:** -', '+**Lands by:** merge'];
+  const steps = [`-${step}`, '-2. `npm run push`: the site', `+${step} — approved`, '+2. `npm run push`: the site — rejected'];
+  for (const hunks of [[lands], [head], [steps], [head, lands, steps]]) assert.equal(addsPlaceOnly(diff(...hunks)), true, hunks.join('\n'));
+  for (const rows of [
+    ['-**Lands by:** pull request', '+**Lands by:** merge'],
+    ['-**Lands by:** merge', '+**Lands by:** -'],
+    ['-**Closed:** -', '+**Closed:** 2026-12-28 — given up'],
+    ['-**Lands by:** -'],
+    ['-**Lands by:** -', '+**Approved:** 2026-12-28'],
+    ['+**Lands by:** merge'],
+    [...lands, '+**Lands by:** keep'],
+    [`-${step}`, '+1. `rm -rf new`, twice: the old exports; at most 3 files — approved'],
+    [`-${step}`, `+${step}, all of them — approved`],
+    [`-${step} — rejected`, `+${step} — approved`],
+    [`-${step} — rejected`, `+${step} — rejected — approved`],
+    [`-${step} — approved`, `+${step}`],
+    [`+${step} — approved`],
+    [`-- Out of scope: other formats`, '+- Out of scope: other formats — approved'],
+  ]) assert.equal(addsPlaceOnly(diff(head, rows)), false, rows.join('\n'));
+});
+
 test("a landing's end is the last line of its message, one of four, and nothing else counts", () => {
   const end = text => endOfLanding(text);
   assert.deepEqual(end('Merged into main.\n\nLanded: 1a2b3c4'), { said: 'landed', what: '1a2b3c4' });
