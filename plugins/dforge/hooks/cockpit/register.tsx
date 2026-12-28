@@ -16,7 +16,7 @@ import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNext
 import type { NoteGap, PlanSizes } from './handoff.mjs'
 import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseOf, baseWhy, closeLookWords, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, requestInto, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
 import type { CloseLooks, Landing } from './landing.mjs'
-import { actedFrom, checkoutName, cockpitFile, cockpitFrom, cockpitUnreadWords, copyFile, goneWords, isInUse, isOnlyStamped, joinRuns, lostWords, olderCockpit, olderUnreadWords, runsFile, runsUnreadWords, splitRuns, standIn, staysThere, withOlderCockpit } from './kept.mjs'
+import { actedFrom, checkoutName, cockpitFile, cockpitFrom, cockpitUnreadWords, copyFile, goneWords, isInUse, isOnlyStamped, joinRuns, lostWords, olderCockpit, olderUnreadWords, runsFile, runsUnreadWords, splitRuns, standIn, startsFile, staysThere, withOlderCockpit } from './kept.mjs'
 import type { Joined, Origin } from './kept.mjs'
 import { iconsOf, setOn } from './icons.mjs'
 import type { IconSet } from './icons.mjs'
@@ -38,6 +38,8 @@ import { Refused, WRITE_TRIES, changeKept, errnoOf, homeOf, lastKept, lookKept, 
 import type { Values } from './storage'
 import { FOLDER_COUNTED, TITLES, accountCard, agentsCard, askFocus, askRows, builtCard, escapeList, GO_ON_LINE, RESUME_LINE, contextCard, deferredCard, deferredKey, deferredPages, DESIGNS_LIST, HANDOFFS_LIST, SAID, designsCard, dueWords, escapeKeeps, handKey, handoffPages, needsForce, handoffsCard, headKey, headerRow, leftWords, noPlansCard, plansCard, promptRows, repoCard, resumeRows, changedSince, shellsCard, staysWords, stopRows, HAND_BUTTONS, notFilledWords, rowsInApp, saidRows, wholeHeaderRows } from './view.mjs'
 import { glanceOf, statusOf } from './status.mjs'
+import { entriesFrom, hasBegun, jobId } from './subs.mjs'
+import type { SubEntry } from './subs.mjs'
 import type { GlanceFacts, StatusFacts } from './status.mjs'
 import { isFramed, stripRows } from './strip.mjs'
 import type { AutoRun, LandingView, NextStep, NoteEnd, OtherLanding, WorktreeView } from './view.mjs'
@@ -49,7 +51,7 @@ import type { AutoRun, LandingView, NextStep, NoteEnd, OtherLanding, WorktreeVie
 // their settings, its claims on handoff notes and, for each plan, its
 // owner's answers with the uses of what they approved and how its landing
 // went; and in the project's `.dforge/`, which Git does not see, the auto
-// runs of its checkouts, the picked plans, the sizes of built phases, the time
+// runs of its checkouts, the background sessions started for them, the picked plans, the sizes of built phases, the time
 // of the last fetch and when each thing it does by itself last came. Under an answer that left a handoff note and not
 // the prompt to go on with, it shows that prompt. It acts in ten cases only:
 // for an auto run the owner started it clears the conversation and submits
@@ -5102,6 +5104,7 @@ async function nextSession($: any, isOver: () => boolean, { at, from, note, join
   // Before it goes in: its first step may come before this does.
   await heardDefer($, defers)
   await drive($, freshPrompt(from, note, isClean, approvals, branch, built, skillsOf($), defers, stayingWork().map(one => one.id), isBehind))
+  later($, () => recordOwn($, at, from.plan))
   return true
 }
 
@@ -6100,18 +6103,73 @@ async function askAgents($: any): Promise<unknown[] | null> {
   }
 }
 
-/** `isUnknown`: it may have started all the same. `lands`: that its branch will not land by itself, and why; empty for nothing known. */
-type Started = { isStarted: boolean; isUnknown?: boolean; id: string | null; why: string | null; mode: string; worktree: string; lands: string }
+/** `isStarted`: its session is there. `hasBegun`: so is its run, by its record. `isKept`: the start is on record, so that the cockpit can say later what became of it. `isUnknown`: it may have started all the same. `lands`: that its branch will not land by itself, and why; empty for nothing known. */
+type Started = { isStarted: boolean; hasBegun?: boolean; isKept?: boolean; isUnknown?: boolean; id: string | null; why: string | null; mode: string; worktree: string; lands: string }
 const firstLine = (text: unknown): string => String(text ?? '').split(/\r?\n/).map(line => line.trim()).find(line => line !== '' && !/^Starting background service/i.test(line)) ?? ''
 /** What an error that was caught says for itself, in one line. */
 const causeOf = (error: unknown): string => firstLine((error as { message?: unknown } | null)?.message ?? error)
+
+/** How long a start waits for its run's record, and how often it looks: of a hook's own 10 s the rest is for the disk. */
+const BEGIN_MS = 5000
+const BEGIN_STEP_MS = 500
+const ENTRY_WAITS = [250]
+
+/**
+ * Changes what is on record of the background start in the worktree at `at`:
+ * `change` answers the entry anew, or undefined to leave it. Whether it stands
+ * there as asked; a disk that refuses costs what is told of the run, and
+ * nothing else. Only a start of the owner's writes anew a file that cannot be
+ * read.
+ */
+async function changeEntry($: any, at: string, change: (entry: SubEntry | null) => SubEntry | undefined, isPress = false): Promise<boolean> {
+  try {
+    const { main, name } = await spotOf($, at)
+    const path = startsFile(main)
+    await readyState($, main)
+    await changeKept(
+      $,
+      path,
+      value => {
+        const next = change(entriesFrom(value)[name] ?? null)
+        return next === undefined ? undefined : { ...value, [name]: next }
+      },
+      ENTRY_WAITS,
+      isPress ? () => lastKept(path) ?? {} : undefined,
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Whether the run of the session just started in `worktree` has begun, as its record says within BEGIN_MS. */
+async function waitsForRun($: any, worktree: string, plan: string, from: number): Promise<boolean> {
+  for (let waited = 0; ; waited += BEGIN_STEP_MS) {
+    if (hasBegun(await readRun($, worktree).catch(() => null), plan, from)) return true
+    if (waited >= BEGIN_MS) return false
+    await $.clock.sleep(BEGIN_STEP_MS)
+  }
+}
+
+/** The run that this background session builds is on record as one of those, also where the owner started the session by hand: no other session knows of it then. */
+let isOnRecord = false
+async function recordOwn($: any, at: string, plan: string): Promise<void> {
+  if (isOnRecord || !(await isBackground($))) return
+  const id = jobId(await $.env.get('CLAUDE_JOB_DIR').catch(() => ''))
+  const title = titleOf((await planText($, `${at}/${plan}`))?.title ?? plan)
+  const [profile, now] = [await profileOf($), await $.clock.now()]
+  // The start's own entry stands: one of another session of this plan is of a run that is over.
+  isOnRecord = await changeEntry($, at, entry => (entry?.plan === plan && (id === null || entry.id === id) ? undefined : { plan, title, worktree: at, id, profile, by: null, at: now, told: 'begun' }))
+}
 
 /**
  * Starts the plan's background session in its worktree: `claude --bg` with the
  * worktree as its folder, this session's mode never wider and its profile.
  * Nothing starts outside a terminal session, from a background session, while
  * a session stands there, or beside a Codex run that the owner was not told of
- * yet.
+ * yet. The session is there once the call answers; its run is only once its
+ * record says so (H3.04): a session without dforge would else stand idle under
+ * a word that its plan is built.
  */
 async function startBackground($: any, plan: string, worktree: string): Promise<Started> {
   const mode = backgroundArgv({ piece: '', mode: await permissionMode($), plan })[5]!
@@ -6140,8 +6198,12 @@ async function startBackground($: any, plan: string, worktree: string): Promise<
     // The list has it from now on, until it is asked for anew.
     if (told !== null) agentsSeen = { at: await $.clock.now(), list: Promise.resolve([...list, { id, sessionId: id, kind: 'background', cwd: worktree }]) }
     const live = await planText($, `${worktree}/${plan}`)
+    const entry: SubEntry = { plan, title: titleOf(live?.title ?? plan), worktree, id, profile, by: await $.session.id(), at: from, told: 'none' }
+    const isKept = await changeEntry($, worktree, () => entry, true)
     const { not, late } = live === null ? NOTHING_AGAINST : await landsSoFar($, worktree, plan, live)
-    return { isStarted: true, id, why: null, mode, worktree, lands: not !== null ? ` ${landsNotWords(live!.title, not)}` : late !== null ? ` ${landsLateWords(live!.title, late)}` : '' }
+    const begun = await waitsForRun($, worktree, plan, from)
+    if (begun) await changeEntry($, worktree, now => (now?.id === id && now.at === from ? { ...now, told: 'begun' } : undefined))
+    return { isStarted: true, hasBegun: begun, isKept, id, why: null, mode, worktree, lands: not !== null ? ` ${landsNotWords(live!.title, not)}` : late !== null ? ` ${landsLateWords(live!.title, late)}` : '' }
   }
   if (ran === null && !isCut) return refused('claude could not start')
   const said = firstLine(ran?.stderr) || firstLine(ran?.stdout)
@@ -6161,10 +6223,12 @@ function startOnce($: any, plan: string, worktree: string): Promise<Started> {
   return ended
 }
 
-/** What the owner reads of a start: the session, where its run shows, how to see and stop it; or why nothing started, or is not known to have. */
+/** What the owner reads of a start: the session, where its run shows, how to see and stop it, or that its run has not begun; or why nothing started, or is not known to have. */
 const startedWords = (started: Started): string =>
   started.isStarted
-    ? `Background session ${started.id} started in ${started.worktree}, in ${started.mode} mode: its run shows in the Plans card; claude attach ${started.id} shows it, claude stop ${started.id} stops it.${started.lands}`
+    ? started.hasBegun
+      ? `Background session ${started.id} started in ${started.worktree}, in ${started.mode} mode: its run is on and shows in the Plans card; claude attach ${started.id} shows it, claude stop ${started.id} stops it.${started.lands}`
+      : `Background session ${started.id} is there, and its run has not begun yet: ${started.isKept ? 'the cockpit says here when it has, or that it has not' : `look in with claude attach ${started.id}`}.${started.lands}`
     : started.isUnknown
       ? `It is not known whether the background session started: ${started.why}. The Plans card shows it if it comes; if not, start it again.`
       : `Background session not started: ${started.why}.`
@@ -6178,7 +6242,7 @@ async function startAtStop($: any, start: { kind: 'background' | 'move'; plan: s
   const profile = await profileOf($)
   if (started.isStarted) {
     const named = profile === null ? '' : ` claude attach and claude stop need this session's profile, ${slash(profile)}, set as CLAUDE_CONFIG_DIR.`
-    return `dforge: ${startedWords(started)}${named} Tell the owner so in a few lines, and give no line to paste.`
+    return `dforge: ${startedWords(started)}${named} Tell the owner so in a few lines${started.hasBegun ? '' : ', not that the plan is being built'}, and give no line to paste.`
   }
   if (started.isUnknown) return `dforge: ${startedWords(started)} Tell the owner so in a few lines, with /dforge:cockpit run ${start.plan} as the way to start it again, and give no other line.`
   if (started.id !== null) return `dforge: nothing was started: ${started.why}. Tell the owner so: claude attach ${started.id} shows it.`

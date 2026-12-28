@@ -17,8 +17,10 @@ dforge:planning gives, word for word.
 2. **The worktree.** Take [worktree.md](worktree.md)'s "Make it", steps 1-4, as
    for `New worktree`.
 3. **The message.** End that turn with one line that the worktree is made. The
-   message comes after the cockpit's words: say that the plan is built in the
-   background, then:
+   message comes after the cockpit's words, and says of the run what they say:
+   that the plan is being built in the background only when they say that its run
+   is on. When it has not begun yet, say so, and that the cockpit tells here how
+   it goes on. Then:
    - the profile, when the cockpit names one: the lines start that profile's
      `claude`; a plain `claude` may start another, and the run with it:
      `claude agents`, `claude attach` and `claude stop` too need that profile,

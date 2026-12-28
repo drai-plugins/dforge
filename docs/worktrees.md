@@ -66,6 +66,8 @@ background session there. That session builds the plan as an [auto run](auto-run
 and then its branch [lands as the plan says](auto-run.md#after-the-report). It goes on when you close
 the terminal.
 
+- **It has started once its run has begun.** The cockpit waits up to 5 seconds for the run's own record. Until
+  that is there you read that the session is there and its run has not begun yet.
 - **Several at once.** Each plan has its own worktree and its own run. They share the usage limits of
   one account.
 - **Watch them** in Plans in the main checkout, or with `claude agents`.

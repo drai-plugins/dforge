@@ -14,6 +14,8 @@ export const STATE_FOLDER = '.dforge';
 export const cockpitFile = mainRoot => `${mainRoot}/${STATE_FOLDER}/cockpit.json`;
 /** The auto runs of the checkout that goes by `name`. */
 export const runsFile = (mainRoot, name) => `${mainRoot}/${STATE_FOLDER}/runs/${name}.json`;
+/** The background sessions that were started for the project's plans. */
+export const startsFile = mainRoot => `${mainRoot}/${STATE_FOLDER}/background.json`;
 /** Beside it the same as of its last change: what a power cut hits is the stamp of each minute. */
 export const copyFile = path => path.replace(/\.json$/, '.last.json');
 
