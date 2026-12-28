@@ -30,7 +30,7 @@ import type { Fetch, FileStat, Track } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
-import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, backgroundWords, cannotBuild, cannotRun, checkQuestion, mendQuestion, mendedWords, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
+import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, pluginFolder, backgroundWords, cannotBuild, cannotRun, checkQuestion, mendQuestion, mendedWords, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
 import type { Bases, QuestionFacts, Stop } from './run.mjs'
 import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, budgetFrom, differWords, escapeStep, givenOptions, handoffLines, isShare, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
 import type { CardKey, Safety, Switch } from './settings.mjs'
@@ -6041,7 +6041,7 @@ const AGENTS_MS = 15_000
 async function backgroundSaid($: any, plan: string, said?: string): Promise<string> {
   const here = await currentRoot($)
   const profile = await profileOf($)
-  return backgroundWords({ mainRoot: await mainRootOf($, here), plan, mode: await permissionMode($), profile }, said)
+  return backgroundWords({ mainRoot: await mainRootOf($, here), plan, mode: await permissionMode($), profile, plugin: pluginFolder($.plugin.root, { profile, home: await homeOf($) }) }, said)
 }
 
 /** Whether this session is itself a background one. */
@@ -6128,7 +6128,7 @@ async function startBackground($: any, plan: string, worktree: string): Promise<
   if (codex !== null) return refused(codex.replace(/\.$/, ''))
   const from = await $.clock.now()
   const profile = await profileOf($)
-  const argv = backgroundArgv({ piece: pieceName(plan), mode: await permissionMode($), plan: `${worktree}/${plan}` })
+  const argv = backgroundArgv({ piece: pieceName(plan), mode: await permissionMode($), plan: `${worktree}/${plan}`, plugin: pluginFolder($.plugin.root, { profile, home: await homeOf($) }) })
   const ran = await $.process.run(argv, { cwd: worktree, timeoutMs: START_MS, ...(profile === null ? {} : { env: { CLAUDE_CONFIG_DIR: profile } }) }).catch(() => null)
   // The host rejects at once what cannot run at all, and at its limit what it cuts then.
   const isCut = ran === null && (await $.clock.now()) - from >= START_MS

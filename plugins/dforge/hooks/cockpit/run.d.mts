@@ -113,7 +113,7 @@ export const PLANNING_LINE: string
 export const PLACED_LINE: string
 export function backgroundPick(input: unknown, result: unknown): string | null
 export function worktreePick(input: unknown, result: unknown): string | null
-export function backgroundWords(given: { mainRoot: string; plan: string; mode: string | undefined; profile: string | null }, said?: string): string
+export function backgroundWords(given: { mainRoot: string; plan: string; mode: string | undefined; profile: string | null; plugin?: string | null }, said?: string): string
 export function runNameOf(args: string | undefined): string | null
 export function runPlanOf(args: string | undefined): string | null | undefined
 /** A plan's path from its checkout's root, and the folder of another checkout than `root`'s; null when it is no plan's. */
@@ -167,7 +167,8 @@ export function asideRuns<T>(runs: Readonly<Record<string, T>>, root: string): R
 export function setAside(runs: Readonly<Record<string, unknown>>, root: string, next: Run, head?: string | null): Record<string, unknown>
 export function takeBack(runs: Readonly<Record<string, unknown>>, root: string, plan: string, head?: string | null): Record<string, unknown> | null
 export function clockWords(at: number, now: number): string
-export function backgroundArgv(seen: { piece: string; mode: string | null | undefined; plan: string }): string[]
+export function backgroundArgv(seen: { piece: string; mode: string | null | undefined; plan: string; plugin?: string | null }): string[]
+export function pluginFolder(root: string | null | undefined, at: { profile: string | null; home: string }): string | null
 export type Landing = 'merge' | 'pr' | 'pr-merged'
 export function landingPrompt(planPath: string, landing: Landing, more?: { rules?: string | null; isAfterRun?: boolean; moved?: string | null; branch?: string | null }): string
 export function landingAsk(planPath: string, rules: string): string

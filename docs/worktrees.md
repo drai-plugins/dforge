@@ -82,6 +82,7 @@ the terminal.
   it started. You get no line then, because a second session could come of it.
 - **With a profile of its own** (`CLAUDE_CONFIG_DIR`) the session starts under that profile, and
   `claude agents`, `claude attach` and `claude stop` need it too.
+- **With dforge from a folder** (`claude --plugin-dir`) the session loads it from the same folder.
 
 `claude rm` is yours to use, and so is `claude stop`, but for a background session in a worktree that
 you [remove](#removing-a-worktree).

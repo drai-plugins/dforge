@@ -794,12 +794,13 @@ const BACKGROUND_SAID =
   "dforge: nothing starts in this session. Unless a part this plan's design says it Depends on has no report (dforge:planning's background.md), make the worktree as worktree.md says, steps 1-4, then end your message with";
 
 /** What the model reads after a Background pick: the line that starts the plan's background session in its worktree, or the two of claudeLines. */
-export function backgroundWords({ mainRoot, plan, mode, profile }, said = BACKGROUND_SAID) {
+export function backgroundWords({ mainRoot, plan, mode, profile, plugin = null }, said = BACKGROUND_SAID) {
   const piece = pieceOf(plan);
   const worktree = `${slashed(mainRoot)}/.claude/worktrees/${piece}`;
   // The plan's whole path: a `cd` that failed starts nothing in another folder.
-  const [, bg, name, , flag, wide, prompt] = backgroundArgv({ piece, mode, plan: `${worktree}/${plan}` });
-  const lines = claudeLines(worktree, quote => `${bg} ${name} ${quote(piece)} ${flag} ${wide} ${quote(prompt)}`, profile);
+  const [, bg, name, , flag, wide, ...rest] = backgroundArgv({ piece, mode, plan: `${worktree}/${plan}`, plugin });
+  const prompt = rest.pop();
+  const lines = claudeLines(worktree, quote => [bg, name, quote(piece), flag, wide, ...rest.map(one => (one === plugin ? quote(one) : one)), quote(prompt)].join(' '), profile);
   const named = profile
     ? `, the profile too: this session's is ${slashed(profile)}, which the lines start; a plain claude may start another profile, and the run with it; claude agents, claude attach and claude stop too need that profile, set as the lines set it`
     : '';
@@ -809,9 +810,20 @@ export function backgroundWords({ mainRoot, plan, mode, profile }, said = BACKGR
 /**
  * The call that starts a plan's background session in its worktree, run
  * with the worktree as its folder: the same as the line backgroundWords
- * gives. `plan` is the plan's path there.
+ * gives. `plan` is the plan's path there, `plugin` what pluginFolder says.
  */
-export const backgroundArgv = ({ piece, mode, plan }) => ['claude', '--bg', '--name', piece, '--permission-mode', LINE_MODES.has(mode) ? mode : 'manual', `/dforge:cockpit run ${plan}`];
+export const backgroundArgv = ({ piece, mode, plan, plugin = null }) => ['claude', '--bg', '--name', piece, '--permission-mode', LINE_MODES.has(mode) ? mode : 'manual', ...(plugin === null ? [] : ['--plugin-dir', plugin]), `/dforge:cockpit run ${plan}`];
+
+/**
+ * The folder that a background session has to be given for dforge, `root` being
+ * this session's: null when it is installed in the profile, whose sessions all
+ * load it. One from a folder (`--plugin-dir`) no other session has: there the
+ * run's command would be unknown, and the session stand idle.
+ */
+export function pluginFolder(root, { profile, home }) {
+  const at = slashed(root ?? '');
+  return at === '' || folderKey(at).startsWith(`${folderKey(profile || `${slashed(home)}/.claude`)}/plugins/`) ? null : at;
+}
 
 // A Close prompt's landings (worktree.md, "Close it"), by their key.
 const LANDINGS = { merge: 'merge', pr: 'pull request, before the push', 'pr-merged': 'pull request, merged' };

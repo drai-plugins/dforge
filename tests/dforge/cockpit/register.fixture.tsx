@@ -1996,14 +1996,14 @@ export async function startedThere($: any, on: any) {
 
 // Background, a third answer to Where, and /dforge:cockpit run <plan>.
 export const BG_PIECE = '2026-12-10-export-csv'
-export const BG_REST = (mode: string) => `--bg --name '${BG_PIECE}' --permission-mode ${mode} '/dforge:cockpit run /repo/.claude/worktrees/${BG_PIECE}/${D1}'`
+export const BG_REST = (mode: string) => `--bg --name '${BG_PIECE}' --permission-mode ${mode} --plugin-dir '…' '/dforge:cockpit run /repo/.claude/worktrees/${BG_PIECE}/${D1}'`
 export const BG_HEAD = "dforge: nothing starts in this session. Unless a part this plan's design says it Depends on has no report (dforge:planning's background.md), make the worktree as worktree.md says, steps 1-4, then end the turn with one line that it is made."
 // What the model reads after a Background pick: the cockpit starts the session at the turn's end.
 export const BG_CONTEXT = `${BG_HEAD} When the turn ends the cockpit starts the plan's background session there and tells you what to say; give no line to paste.`
 // The words a start that failed leads the line with.
 export const BG_FAILED = (why: string) => `dforge: the background session did not start: ${why}. Give the owner the line that starts it: end your message with`
 // The kit may hand a Windows folder: the line is compared without its drive letter.
-export const undriven = (said: unknown) => String(said).replace(/(cd '|run )[A-Za-z]:\//g, '$1/')
+export const undriven = (said: unknown) => String(said).replace(/(cd '|run )[A-Za-z]:\//g, '$1/').replace(/(--plugin-dir ')[^'\n]+'/g, "$1…'")
 export const BG_PLACES = ['Background (Recommended)', 'This checkout', 'New worktree']
 
 // ---- A piece of work in a folder and on a branch of its own ----
@@ -2430,9 +2430,9 @@ export const asks = "The note is written. Comma or semicolon?\n\n`Continue from 
 
 // ---- Background and New worktree start by themselves ----
 
-export const WT_ARGV = (mode: string) => ['claude', '--bg', '--name', '2026-12-10-export-csv', '--permission-mode', mode, `/dforge:cockpit run ${WORKTREE}/${D1}`]
+export const WT_ARGV = (mode: string) => ['claude', '--bg', '--name', '2026-12-10-export-csv', '--permission-mode', mode, '--plugin-dir', '…', `/dforge:cockpit run ${WORKTREE}/${D1}`]
 export const WT_STARTED = (mode: string) => `Background session 5f3a9c1e started in ${WORKTREE}, in ${mode} mode: its run shows in the Plans card; claude attach 5f3a9c1e shows it, claude stop 5f3a9c1e stops it.`
-export const bgCall = (w: World) => w.bgCalls.map(one => [one.argv.map(undriven), one.cwd, one.env, one.timeoutMs])
+export const bgCall = (w: World) => w.bgCalls.map(one => [one.argv.map((word, i) => (one.argv[i - 1] === '--plugin-dir' ? '…' : undriven(word))), one.cwd, one.env, one.timeoutMs])
 
 // The main checkout's copy of a plan a worktree of dforge's builds: its Branch line too.
 export const WT_MAIN = (text = UNMARKED) => IN_WORKTREE(text).replace(`**Worktree:** ${BUILT_IN}`, `**Branch:** dforge/export-csv\n**Worktree:** ${BUILT_IN}`)

@@ -13,7 +13,7 @@ import { claimFrom, claimText, isMergeStale, landingHereWords, mergeClaimName, m
 import { closeLookWords } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
 import { insideOf, isClosed, isOver, landingState, parsePlan, parseReport, ownersLines, toRemove } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { LOOSE_FILES, SEES_ALL, committedArgs, committedFrom, ignoredIn, recordedFolder, statusFrom, trackFrom, unreadArgs } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
-import { BACKGROUND_WHY, backgroundArgv, backgroundWords, closeOf, landingAsk, landingPrompt } from '../../plugins/dforge/hooks/cockpit/run.mjs';
+import { BACKGROUND_WHY, backgroundArgv, backgroundWords, closeOf, landingAsk, landingPrompt, pluginFolder } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { changedSince, goesWith, sizeText, staysWords } from '../../plugins/dforge/hooks/cockpit/view.mjs';
 
 const fixture = name => fs.readFileSync(fileURLToPath(new URL(`fixtures/cockpit/${name}`, import.meta.url)), 'utf8');
@@ -234,6 +234,21 @@ test('backgroundArgv: the call the cockpit makes, the same as the line it gives'
   const words = backgroundWords({ mainRoot: 'C:/src/orders', plan: 'docs/dforge/work/2026-12-21-0930-export-csv/plan.md', mode: 'bypassPermissions', profile: null });
   const line = words.split('\n').at(-1);
   assert.equal(line, `cd 'C:/src/orders/.claude/worktrees/2026-12-21-0930-export-csv'; claude --bg --name '2026-12-21-0930-export-csv' --permission-mode bypassPermissions '/dforge:cockpit run ${plan}'`);
+});
+
+test('a dforge that this session has from a folder goes along with the background session, which has no other', () => {
+  const [plan, folder] = ['docs/dforge/work/2026-12-21-0930-export-csv/plan.md', 'D:/src/dforge/plugins/dforge'];
+  const argv = backgroundArgv({ piece: 'x', mode: 'auto', plan, plugin: folder });
+  assert.deepEqual(argv.slice(4), ['--permission-mode', 'auto', '--plugin-dir', folder, `/dforge:cockpit run ${plan}`]);
+  const line = backgroundWords({ mainRoot: 'C:/src/orders', plan, mode: 'auto', profile: null, plugin: folder }).split('\n').at(-1);
+  assert.ok(line.includes(` --permission-mode auto --plugin-dir '${folder}' '/dforge:cockpit run `), line);
+
+  // Installed, it lies under the profile's plugins, and each session of the profile loads it.
+  assert.equal(pluginFolder('C:\\Users\\me\\.claude\\plugins\\cache\\drai\\dforge\\1.1.0', { profile: null, home: 'C:/Users/me' }), null);
+  assert.equal(pluginFolder('C:/Users/me/.claude-work/plugins/cache/drai/dforge/1.1.0', { profile: 'c:\\Users\\me\\.claude-work\\', home: 'C:/Users/me' }), null);
+  assert.equal(pluginFolder('D:\\src\\dforge\\plugins\\dforge', { profile: null, home: 'C:/Users/me' }), folder);
+  assert.equal(pluginFolder('/home/me/src/dforge/', { profile: null, home: '/home/me' }), '/home/me/src/dforge');
+  assert.equal(pluginFolder('', { profile: null, home: '/home/me' }), null, 'not known: the line stays as it was');
 });
 
 test("BACKGROUND_WHY: it runs in this session's mode", () => {
