@@ -101,7 +101,9 @@ export type LandView = { kind: 'land' | 'pull request'; isUnopened?: boolean; re
 /** Where a plan's landing stands: under way, `asked` again how it ended, `moved` while its gates run again after the default branch was merged in; over; or its branch kept, `open` for a gate that is not passed, `left` by its own line. `isMendable`: a session can mend what kept it from landing, and the owner's press alone does not. */
 export type LandingView =
   | { state: 'landing' | 'asked' | 'moved' | 'landed'; by: LandsBy; into: string }
-  | { state: 'waiting' | 'kept' | 'open'; why: string }
+  /** `promptAt`: since when its session stands at a prompt of its own; absent for every other wait. */
+  | { state: 'waiting'; why: string; promptAt?: number }
+  | { state: 'kept' | 'open'; why: string }
   | { state: 'not landed'; why: string; isMendable?: true; falseLine?: string }
   /** `isUnopened`: the branch is pushed, and no request is open yet. */
   | { state: 'pull request'; isUnopened?: true }

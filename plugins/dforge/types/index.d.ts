@@ -599,7 +599,9 @@ export type CockpitStrays = { base: string; isHere: boolean; isFetched: boolean;
 /** Where a plan's landing stands. */
 export type CockpitLandingView =
   | { state: 'landing' | 'asked' | 'moved' | 'landed'; by: 'merge' | 'pull request' | 'keep'; into: string }
-  | { state: 'waiting' | 'kept' | 'open'; why: string }
+  /** `promptAt`: since when its session stands at a prompt of its own; absent for every other wait. */
+  | { state: 'waiting'; why: string; promptAt?: number }
+  | { state: 'kept' | 'open'; why: string }
   /** `isMendable`: a session can mend what kept it from landing. */
   | { state: 'not landed'; why: string; isMendable?: true }
   /** `isUnopened`: the branch is pushed, and no request is open yet. */

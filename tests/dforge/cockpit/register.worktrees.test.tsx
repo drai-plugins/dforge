@@ -1,12 +1,13 @@
 import type { CommandRunInput } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { claimName, claimText, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, moreTurnWords, closeWhereWords } from './claims.mjs'
+import { checkoutName, keptText } from './kept.mjs'
 import { landingName } from './landing.mjs'
 import { PALETTES, paint } from './palette.mjs'
 import { BACKGROUND_WHY, NUDGE, PLACED_LINE, PLANNING_LINE } from './run.mjs'
 import type { World, Given, Branch } from './register.fixture'
 import {
-  lineAlone, norm, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, FINISHED_REPORT, CLOSED, UNMARKED, OTHER, D1, NOTE, REPORT, SECOND, HOME, detect, status, CLEAN,
+  STATE, keptIn, lineAlone, norm, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, FINISHED_REPORT, CLOSED, UNMARKED, OTHER, D1, NOTE, REPORT, SECOND, HOME, detect, status, CLEAN,
   actsOf, world, START, TURN, clock, sessionStart, turnEnd, run, PANE, SURFACES, WIDTHS, real, merged, words, itemRowsOf, rowText, headline, label, place, opened,
   expectState, start, DAY, passes, ends, background, leaves, moved, shownTitle, past, remind, remindPlain, CSV, mainStep, crossesAgain, MINUTE, shell,
   ownerTypes, FIRST_PROMPT, NEXT_PROMPT, READY, LABELS, QUESTION, record, prompts, SETTLE, runSession, says, turn, builtNo, builds, wholeNote, picks,
@@ -210,12 +211,14 @@ test('worktree: Where first: Auto run picked in a session opened in the worktree
   expect([w.clears, prompts(w)]).toEqual([1, [FIRST_PROMPT]])
   expect(recordAt(w, WORKTREE)).toMatchObject({ plan: D1, owner: 'n1', state: 'running', planned: 3 })
   expect(record(w)).toBe(null)
-  // Its hand-off stays there.
+  // Its hand-off stays there. The start of a background session that built it before is over: this run is seen here.
   await turn($, w, READY, 'answer', () => {
+    put(w, `${STATE}/background.json`, keptText({ [checkoutName('/repo', WORKTREE)]: { plan: D1, title: CSV, worktree: WORKTREE, id: '5f3a9c1e', profile: null, by: 's0', at: NOW - 600_000, told: 'stopped:1:session:0' } }), NOW)
     w.files[`${WORKTREE}/${D1}`] = { text: IN_WORKTREE(PLAN_TEXT), mtimeMs: NOW + 50 }
     w.files[`${WORKTREE}/${NOTE}`] = { text: wholeNote(w, D1, WORKTREE), mtimeMs: NOW + 30 * DAY }
   })
   expect([prompts(w).at(-1), recordAt(w, WORKTREE).owner]).toEqual([NEXT_PROMPT, 'n2'])
+  expect(keptIn(w, `${STATE}/background.json`)).toEqual({})
 })
 
 test('worktree: Where first: Build and Where together go back as Where alone; a pick of New worktree that passes sets no wish and starts nothing', async ($, on) => {

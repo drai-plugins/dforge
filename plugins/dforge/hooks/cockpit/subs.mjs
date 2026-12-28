@@ -47,6 +47,9 @@ const LATE_MS = 60_000;
 /** A begun run whose record has gone so soon was put back as it began; one that goes later was dismissed, or its plan is over. */
 const PUT_BACK_MS = 5 * 60_000;
 
+/** The stops that an old stamp alone makes of a run that was under way. */
+const GUESSED = new Set(['closed', 'limit', 'context']);
+
 const deeds = record => (Array.isArray(record.did) ? record.did : []);
 /** When the run was last gone on with, 0 where nothing says so: a stop after that is another one than the last told. */
 const wentOnAt = record => deeds(record).findLast(one => one?.act !== 'stop')?.at ?? 0;
@@ -56,11 +59,12 @@ const stoppedAt = record => deeds(record).findLast(one => one?.act === 'stop')?.
  * How a background run stands, by what lies on the disk. `landing`: what is told
  * of its branch, and since when. `listed`: whether its session is in the list
  * of sessions, null where nobody looked or could. `isClosed`: its plan was
- * closed. `wokeAt`: when a look came late, as after the machine slept: for as
- * long as a stamp counts, a session that seems gone may only not have stamped
- * yet.
+ * closed. `report`: that of a finished run whose branch no landing takes, null
+ * for any other. `wokeAt`: when a look came late, as after the machine slept: for
+ * as long as a stamp counts, a session that seems gone may only not have stamped
+ * yet, which is `unsure` and no news.
  */
-export function subState({ entry, record, landing = null, listed = null, isClosed = false, wokeAt = null, now }) {
+export function subState({ entry, record, landing = null, listed = null, isClosed = false, report = null, wokeAt = null, now }) {
   const age = now - entry.at;
   const own = record !== null && record.plan === entry.plan && record.stampedAt >= entry.at ? record : null;
   const wasTold = entry.told !== 'none' && entry.told !== 'late';
@@ -75,15 +79,19 @@ export function subState({ entry, record, landing = null, listed = null, isClose
   }
   const isStopped = run?.state === 'stopped';
   if (view !== null && (!isStopped || landing.at >= stoppedAt(run))) {
+    // Its session stands at a prompt of its own: that is the owner's, as in the run.
+    if (view.state === 'waiting' && Number.isFinite(view.promptAt)) return { kind: 'waits', since: view.promptAt, isLong: now - view.promptAt >= LATE_MS, why: withoutControls(view.why) };
     if (view.state === 'waiting') return { kind: 'waits to land', view };
     return ['landing', 'asked', 'moved'].includes(view.state) ? { kind: 'landing' } : { kind: 'landed', view };
   }
   if (isClosed) return { kind: 'done' };
   if (isStopped) {
-    if (run.kind === 'closed' && wokeAt !== null && now - wokeAt < STALE_MS) return { kind: 'running', record: run };
-    return { kind: 'stopped', why: stoppedFor(run, now), isOwn: run.kind === 'owner' || run.kind === 'interrupted', isGone: run.kind === 'closed', key: `${run.sessions.length}:${run.kind}:${wentOnAt(run)}`, record: run };
+    const key = `${run.sessions.length}:${run.kind}:${wentOnAt(run)}`;
+    const isGuess = GUESSED.has(run.kind) && now - run.stampedAt > STALE_MS && entry.told !== `stopped:${key}`;
+    if (isGuess && wokeAt !== null && now - wokeAt < STALE_MS) return { kind: 'unsure', record: run };
+    return { kind: 'stopped', why: run.kind === 'closed' ? ': its session was closed' : stoppedFor(run, now), isOwn: run.kind === 'owner' || run.kind === 'interrupted', isGone: run.kind === 'closed', key, record: run };
   }
-  if (run !== null) return { kind: 'done' };
+  if (run !== null) return report === null ? { kind: 'done' } : { kind: 'finished', report };
   if (wasTold && (entry.told !== 'begun' || age >= PUT_BACK_MS)) return { kind: 'done' };
   return age >= LATE_MS ? { kind: 'late', listed } : { kind: 'starting' };
 }
@@ -116,6 +124,11 @@ export function newsOf(entry, state, seenFor) {
       return news(`stopped:${state.key}`, `${run} stopped${state.why}. Go on: ${state.isGone ? start : `${attach}, then /dforge:cockpit run${under}`}`, state.isOwn);
     case 'waits to land':
       return news('landing:waiting', `"${entry.title}" waits to land: ${withoutControls(state.view.why).replace(/\.$/, '')}.`);
+    // It goes on: when it waits again that is told again.
+    case 'landing':
+      return entry.told === 'landing:waiting' ? news('begun', '', true) : null;
+    case 'finished':
+      return news('finished', `${run} is finished, and its branch is kept. How it went: ${withoutControls(state.report)}`);
     case 'landed':
       return news(`landing:${state.view.state}`, landingWords(entry.title, state.view, `${entry.worktree}/${entry.plan}`));
     default:
@@ -129,6 +142,7 @@ export function newsOf(entry, state, seenFor) {
 function standsAs(state, status) {
   switch (state.kind) {
     case 'running':
+    case 'unsure':
       return { mark: 'on', words: `auto run · ${sessionWords(state.record)}` };
     case 'talks':
       return { mark: 'on', words: 'you talk with it' };

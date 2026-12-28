@@ -14,8 +14,9 @@ import {
   reportsThere, reportsFeat, inFeat, placedFeat, FEAT, FROM_FEAT, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS,
   IN_TREE, gitKeeps, KEPT_IMPORT, listRows, defers, pickItem, PLAN_THEM, STAND_IN, NOT_ALONE, IN_TREE_PROMPT, setOptions, setRuns, setPicked, LAND, BUILT_IN,
   compacts, SHELL, GATE, taskEnds, wokenTurn, runsBy, linked, CLOSED_FIRST, waited, NOT_SENT, denied, OWNERS_COMMITS, ALONG, LATER, AFTER, SWEPT, TWO_PLANS, followed,
-  STOPPED, asksNow,
+  STOPPED, asksNow, STATE,
 } from './register.fixture'
+import { keptText } from './kept.mjs'
 
 // ---- What every Close is told of its branch ----
 
@@ -811,8 +812,25 @@ test('landing by itself: gates that run in the background are no end: the claim 
 })
 
 test('landing by itself: past three quarters of the budget the conversation is cleared first', async ($, on) => {
-  const w = await endsRun($, on, { act: w => (w.tokens = 400_000) })
+  // What this session said of a run in the background goes with the clear, and is said again after it.
+  const stopped = 'The auto run of "Print" stopped: phase 3 was cut three times. Go on: claude attach 5f3a9c1e, then /dforge:cockpit run'
+  const w = await started($, on, { files: { [D1]: LANDS('merge', UNMARKED) }, tokens: 100_000, detect: detect({ mainRoot: '/repo' }) })
+  branchIs(w)
+  await says($, w, 'busy')
+  makesWorktree(w)
+  const plan = 'docs/dforge/work/2026-12-11-print/plan.md'
+  put(w, `${STATE}/background.json`, keptText({ 'print-00000000': { plan, title: 'Print', worktree: WORKTREE, id: '5f3a9c1e', profile: null, by: w.sessionId, at: NOW - 600_000, told: 'begun' } }), NOW)
+  setRuns(w, { '/repo': record(w), [WORKTREE]: { ...RUN, plan, owner: 'bg', stampedAt: w.clock.now(), state: 'stopped', kind: 'session', reason: 'phase 3 was cut three times', at: w.clock.now(), sessions: [{ id: 'bg', startedAt: NOW - 599_000 }] } })
+  await w.clock.advance(10_000)
+  expect(w.logs).toEqual([stopped])
+  await turn($, w, 'Verified.', 'answer', () => {
+    put(w, D1, LANDS('merge'), NOW + 1000)
+    put(w, REPORT, GREEN, NOW + 1000)
+    w.tokens = 400_000
+  })
+  await w.clock.advance(SETTLE)
   expect([w.clears, closes(w), told(w)]).toEqual([2, [OWN_CLOSE()], LANDING_VIEW])
+  expect(w.logs.filter(line => line === stopped).length).toBe(2)
   await lands($, w, 'Landed: def5678', () => putLanded(w))
   expect(told(w).state).toBe('landed')
 })
@@ -889,7 +907,7 @@ test('landing by itself: a landing that lasts is stamped each minute; a clear or
   expect([told(w), claimOf(w)]).toEqual([NOT_LANDED('its conversation was left'), null])
 })
 
-const AT_PROMPT = { state: 'waiting', why: 'a permission prompt is open' }
+const AT_PROMPT = { state: 'waiting', why: 'a permission prompt is open', promptAt: expect.any(Number) }
 for (const [name, given, view] of [
   ['as it lands', {}, LANDING_VIEW],
   ['as it brings the branch up to date', { refs: { lacks: ['refs/heads/main'] } }, { state: 'moved', by: 'merge', into: 'main' }],
@@ -900,11 +918,14 @@ for (const [name, given, view] of [
     await mainStep($)
     expect(told(w)).toEqual(view)
     await says($, w, 'waiting', 'permission prompt')
+    const { promptAt } = told(w)
     expect([told(w), w.notices]).toEqual([AT_PROMPT, ['dforge auto run finished']])
     await w.clock.advance(60_000)
     expect([told(w), w.notices.slice(1)]).toEqual([AT_PROMPT, [`"${CSV}" waits to land: a permission prompt is open.`]])
     await w.clock.advance(5 * 60_000)
     expect(w.clock.now() - landingRecord(w).landing.at).toBeLessThanOrEqual(60_000)
+    // The stamp of each minute makes no other prompt of it.
+    expect(told(w).promptAt).toBe(promptAt)
     await says($, w, 'busy')
     await w.clock.advance(60_000)
     expect([told(w), w.notices.length]).toEqual([view, 2])

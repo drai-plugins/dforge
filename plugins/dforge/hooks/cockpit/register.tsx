@@ -4281,7 +4281,6 @@ function letGo($: any): void {
   held = null
   ended = null
   isRunOn = false
-  subsAgain.length = 0
   cancelRetry()
   waitTimer?.cancel()
   waitTimer = null
@@ -6195,10 +6194,15 @@ async function waitsForRun($: any, worktree: string, plan: string, from: number)
   }
 }
 
-/** The run that this background session builds is on record as one of those, also where the owner started the session by hand: no other session knows of it then. */
+/**
+ * The run that this background session builds is on record as one of those, also
+ * where the owner started the session by hand: no other session knows of it then.
+ * One that is taken up in the open leaves that record: its owner sees it there.
+ */
 let isOnRecord = false
 async function recordOwn($: any, at: string, plan: string): Promise<void> {
-  if (isOnRecord || !(await isBackground($))) return
+  if (!(await isBackground($))) return void (await changeEntry($, await spotOf($, at), entry => (entry?.plan === plan ? null : undefined)))
+  if (isOnRecord) return
   const id = jobId(await $.env.get('CLAUDE_JOB_DIR').catch(() => ''))
   const title = titleOf((await planText($, `${at}/${plan}`))?.title ?? plan)
   // From its session's start on: a later moment would make this very run one from before.
@@ -6244,7 +6248,7 @@ async function startBackground($: any, plan: string, worktree: string): Promise<
   if (id !== null) {
     // The list has it from now on, until it is asked for anew.
     if (told !== null) {
-      agentsHeard = { list: [...list, { id, sessionId: id, kind: 'background', cwd: worktree }] }
+      agentsHeard = { list: [...list, { id, sessionId: id, kind: 'background', cwd: worktree, startedAt: from }] }
       agentsSeen = { at: await $.clock.now(), list: Promise.resolve(agentsHeard.list) }
     }
     const live = await planText($, `${worktree}/${plan}`)
@@ -6325,9 +6329,13 @@ async function stateOf($: any, main: string, entry: SubEntry, now: number): Prom
   const view = toldIn(file, now)
   const given = { entry, record, landing: view === null || !file?.landing ? null : { view, at: file.landing.at }, wokeAt, now }
   const state = subState(given)
-  if (state.kind !== 'stopped' && state.kind !== 'late') return state
-  const isClosed = ((await planText($, `${entry.worktree}/${entry.plan}`))?.closed ?? null) !== null
-  return isClosed ? subState({ ...given, isClosed }) : state
+  const isOver = state.kind === 'done' && record?.state === 'finished' && entry.told !== 'finished'
+  if (!isOver && state.kind !== 'stopped' && state.kind !== 'late') return state
+  const plan = await planText($, `${entry.worktree}/${entry.plan}`)
+  if ((plan?.closed ?? null) !== null) return subState({ ...given, isClosed: true })
+  // No landing follows, so none tells of its end.
+  const isKept = isOver && plan !== null && plan.landed === null && (plan.landsBy === null || plan.landsBy === 'keep')
+  return isKept ? subState({ ...given, report: `${entry.worktree}/${placeOf(entry.plan).report}` }) : state
 }
 
 /** One start: what is news of it is claimed in its entry, and who claims it says it, so that it is told once. */
@@ -6657,7 +6665,7 @@ async function readWorktree($: any, isForced = false): Promise<void> {
       const sessions = sessionsIn(list ?? [], folder)
       const one = sessions.find(session => session.kind === 'background') ?? sessions[0]
       const record = await readRun($, folder).catch(() => null)
-      view = one !== undefined ? (record !== null ? { kind: 'run', record, id: one.id, now: 0 } : { kind: 'session', id: one.id, ...(now - sinceIn(list, one.sessionId) >= MINUTE_MS ? { isLate: true } : {}) }) : list === null ? { kind: 'unlisted' } : { kind: 'none', said }
+      view = one !== undefined ? (record !== null ? { kind: 'run', record, id: one.id, now: 0 } : { kind: 'session', id: one.id, ...(one.kind === 'background' && now - sinceIn(list, one.sessionId) >= MINUTE_MS ? { isLate: true } : {}) }) : list === null ? { kind: 'unlisted' } : { kind: 'none', said }
     }
     const live = isReadable(report) ? await planText($, `${folder}/${shown.path}`) : null
     const landed = live === null ? NO_LANDING : await landOf($, mainRoot, plan, { plan: live, report: report as Report, items: await itemsAt($, folder, shown.path) }, before, shown.path)
@@ -7406,6 +7414,9 @@ async function clearPastLine($: any, isPressed = true): Promise<string | null> {
   // A landing that this was done for is the new conversation's.
   await keepLanding($).catch(() => undefined)
   await leaveRun($, 'cleared').catch(() => undefined)
+  // The clear took them along; nobody saw it but for a press.
+  const again = subsAgain.splice(0)
+  if (!isPressed) for (const words of again) say($, words)
   return null
 }
 
@@ -7753,7 +7764,7 @@ const hideClosing = async ($: any): Promise<void> => {
 /** The landing this session carries out, with what this process alone can hold of it. */
 type OwnLanding = CockpitOwnLanding & {
   /** Its session stands at a prompt: where the landing stood before it, and what tells the owner after a minute. */
-  prompted: { view: LandingView; timer: { cancel: () => void } } | null
+  prompted: { view: LandingView; at: number | null; timer: { cancel: () => void } } | null
   /** Since when a step of it is in hand. */
   stepSince: number | null
 }
@@ -7948,8 +7959,11 @@ async function heardAtPrompt($: any): Promise<void> {
   own.prompted = null
   if (landingTurn() === null || !isTurnLive || doing.status !== 'waiting') return before === null ? undefined : showLanding($, own, before.view)
   const why = waitWords(doing)
-  own.prompted = { view: before?.view ?? own.view, timer: $.clock.after(MINUTE_MS, () => void (ownLanding === own && tellOwner($, `"${own.title}" waits to land: ${why}.`, own.at, own.path))) }
-  await showLanding($, own, { state: 'waiting', why })
+  // On hand before anything is waited for: the next word of the host's cancels this very timer.
+  const prompt = { view: before?.view ?? own.view, at: before?.at ?? null, timer: $.clock.after(MINUTE_MS, () => void (ownLanding === own && tellOwner($, `"${own.title}" waits to land: ${why}.`, own.at, own.path))) } as NonNullable<OwnLanding['prompted']>
+  own.prompted = prompt
+  prompt.at ??= await $.clock.now()
+  if (ownLanding === own && own.prompted === prompt) await showLanding($, own, { state: 'waiting', why, promptAt: prompt.at! })
 }
 
 /** Whether the owner stopped this landing in another session, which its plan's file says: it ends here then. */
@@ -10673,6 +10687,7 @@ export const register: Register = on => {
   on('session.load', async ($, e, next) => {
     const loaded = await next(e)
     if (!isOwnClear && loaded.id !== undefined) {
+      subsAgain.length = 0
       await leaveRun($, 'cleared').catch(() => undefined)
       await leaveLanding($, 'its conversation was left').catch(() => undefined)
     }

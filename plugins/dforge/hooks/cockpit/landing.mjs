@@ -735,7 +735,7 @@ export function landingOffer(plan, report, view, items) {
 }
 
 const viewOf = ({ at: _, isDismissed: __, ...view }) => view;
-const isSameView = (a, b) => a === b || (a !== null && b !== null && a.state === b.state && a.isUnopened === b.isUnopened && FIELDS[a.state].every(name => a[name] === b[name]));
+const isSameView = (a, b) => a === b || (a !== null && b !== null && a.state === b.state && a.isUnopened === b.isUnopened && a.promptAt === b.promptAt && FIELDS[a.state].every(name => a[name] === b[name]));
 
 const LOST = { state: 'not landed', why: 'its session ended in the middle of it' };
 // One under way is stamped each minute by the session that carries it out: with no stamp for a claim's ten minutes that session has died.

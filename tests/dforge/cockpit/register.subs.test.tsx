@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
-  BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, RUN, STATE, WHERE, WORKTREE, WT_STARTED, answered, background, builds, cardText, detect, headline,
+  BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, REPORT, RUN, STATE, WHERE, WORKTREE, WT_STARTED, answered, background, builds, cardText, detect, headline,
   inWorktree, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
 } from './register.fixture'
 import { keptText } from './kept.mjs'
@@ -41,7 +41,7 @@ test('subs: a session whose run does not begin is called started by no start: no
   const press = pane.press({ key: 'run-background' })
   await w.clock.advance(5000)
   await press
-  expect([/its run has not begun yet · 5f3a9c1e/.test(await cardText(pane, 'subs')), w.bgCalls.length, w.logs.filter(line => /started|is on/.test(line))]).toEqual([true, 3, []])
+  expect([/Export orders to CSV [3-9]s its run has not begun yet · 5f3a9c1e/.test(await cardText(pane, 'subs')), w.bgCalls.length, w.logs.filter(line => /started|is on/.test(line))]).toEqual([true, 3, []])
 })
 
 test('subs: one whose run begins 3 s after the answer is called started, and the start waits no longer (H3.04)', async ($, on) => {
@@ -149,6 +149,9 @@ test('subs: a run that has not begun is said below the message of the turn that 
   setRuns(w, {})
   delete w.files[Object.keys(w.files).find(path => path.includes('/.dforge/runs/export-csv'))!]
   await turn($, w, 'It is there.')
+  // Its conversation is cleared, which gives the session another id: it started the run all the same.
+  await $.command.run({ command: 'clear' } as any)
+  expect(w.sessionId === entryOf(w).by).toBe(false)
   w.agentsList = [{ id: '5f3a9c1e', kind: 'background', cwd: WORKTREE, sessionId: '5f3a9c1e-0000', name: '2026-12-10-export-csv', startedAt: NOW, status: 'idle' }]
   const asked: string[] = []
   w.holdProc = argv => void asked.push(argv.slice(0, 2).join(' '))
@@ -179,6 +182,13 @@ test('subs: another session of the main checkout says it after two minutes, once
   w.onWrite = () => putsEntry(w, { by: 's0', told: `stopped:1:session:${later - 1}` })
   await w.clock.advance(150_000)
   expect([saidOf(w).length, w.onWrite, entryOf(w).told]).toEqual([1, null, `stopped:1:session:${later - 1}`])
+  // Its plan keeps the branch, so no landing tells of the end.
+  const kept = w.files[`${WORKTREE}/${D1}`]!.text.replace('**Branch:** dforge/export-csv', '**Branch:** dforge/export-csv\n**From:** main at abc1234\n**Lands by:** keep')
+  put(w, `${WORKTREE}/${D1}`, kept, NOW + 9000)
+  runs(w, { state: 'finished' })
+  await w.clock.advance(6000)
+  await w.clock.advance(130_000)
+  expect(saidOf(w).slice(1)).toEqual([`${THE_RUN} is finished, and its branch is kept. How it went: ${WORKTREE}/${REPORT}`])
 })
 
 test('subs: a background session says nothing of another run', async ($, on) => {
@@ -257,6 +267,10 @@ test('subs: the section stands between Context and Shells with a row a session, 
   expect((await titles(pane)).slice(0, 4)).toEqual(['account', 'context', 'subs', 'shells'])
   expect(await section(pane)).toMatch(/2 running.*Export orders to CSV 10m auto run · session 1 of \d · 5f3a9c1e ● Fix the flaky upload test 5m no auto run · busy · 9c0b7dfd/)
   expect(await plans(pane)).toContain(POINTER)
+  // Four that are there for longer: its row is the fifth and not drawn, so Plans has the state.
+  w.agentsList = [LISTED, ...[1, 2, 3, 4].map(n => ({ ...HAND, id: `9c0b7df${n}`, sessionId: `9c0b7df${n}-0000`, startedAt: NOW - 700_000 }))]
+  await w.clock.advance(35_000)
+  expect([(await section(pane)).includes('Export orders'), (await plans(pane)).includes(POINTER), (await plans(pane)).includes('in the background')]).toEqual([false, false, true])
   w.agentsList = [{ ...LISTED, sessionId: w.sessionId }, HAND]
   runs(w, { state: 'stopped', kind: 'session', reason: 'phase 3 was cut three times', at: w.clock.now() })
   await w.clock.advance(35_000)
@@ -282,6 +296,14 @@ test('subs: folded, Plans has the state again; hidden, the section asks for no l
   setOptions(w, { hidden: ['subs'] })
   await w.clock.advance(6000)
   expect(await plans(pane)).toContain('in the background')
+  // With no run a background session needs the owner after a minute; one they opened there themselves does not.
+  setRuns(w, {})
+  delete w.files[Object.keys(w.files).find(path => path.includes('/.dforge/runs/export-csv'))!]
+  await w.clock.advance(35_000)
+  expect(await plans(pane)).toContain('its run has not begun')
+  w.agentsList = [{ ...LISTED, id: undefined, kind: 'interactive' }]
+  await w.clock.advance(35_000)
+  expect(await plans(pane)).not.toContain('has not begun')
 })
 
 test('subs: the list of sessions is asked for each 30 s at most while the section is in sight, no row waits for one that is still out, and none is asked for where nothing runs in the background (A3.340)', async ($, on) => {

@@ -758,7 +758,7 @@ test('loaded anew: at a permission prompt of the landing its owner is told after
   await says($, w, 'waiting', 'permission prompt')
   await loadsAnew($, w)
   await w.clock.advance(MINUTE)
-  expect([told(w), w.notices.at(-1)]).toEqual([{ state: 'waiting', why: 'a permission prompt is open' }, `"${CSV}" waits to land: a permission prompt is open.`])
+  expect([told(w), w.notices.at(-1)]).toEqual([{ state: 'waiting', why: 'a permission prompt is open', promptAt: expect.any(Number) }, `"${CSV}" waits to land: a permission prompt is open.`])
   await says($, w, 'busy')
   await w.clock.advance(MINUTE)
   expect(told(w)).toEqual(LANDING_VIEW)

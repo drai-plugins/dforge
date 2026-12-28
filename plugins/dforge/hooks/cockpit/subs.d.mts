@@ -25,16 +25,19 @@ export type Listed = 'there' | 'gone' | null
 export type SubState =
   | { kind: 'starting' | 'landing' | 'done' }
   | { kind: 'late'; listed: Listed }
-  | { kind: 'running' | 'talks'; record: CockpitRun }
-  /** `isLong`: for a minute, which counts as news. */
-  | { kind: 'waits'; since: number | null; isLong: boolean; why: string; record: CockpitRun }
+  /** `unsure`: its session has not stamped since the machine slept. */
+  | { kind: 'running' | 'talks' | 'unsure'; record: CockpitRun }
+  /** At a prompt, in the run or in the turn that lands it. `isLong`: for a minute, which counts as news. */
+  | { kind: 'waits'; since: number | null; isLong: boolean; why: string; record?: CockpitRun }
+  /** With no landing to follow: its branch is kept, or is the owner's to land. */
+  | { kind: 'finished'; report: string }
   | { kind: 'limit'; resetsAt: number; limit: string; until: string; record: CockpitRun }
   /** `why` follows the word "stopped"; `isOwn`: by the owner's hand; `isGone`: with its session. */
   | { kind: 'stopped'; why: string; isOwn: boolean; isGone: boolean; key: string; record: CockpitRun }
   | { kind: 'waits to land'; view: Extract<LandingView, { why: string }> }
   | { kind: 'landed'; view: LandingView }
 
-export function subState(given: { entry: SubEntry; record: CockpitRun | null; landing?: { view: LandingView; at: number } | null; listed?: Listed; isClosed?: boolean; wokeAt?: number | null; now: number }): SubState
+export function subState(given: { entry: SubEntry; record: CockpitRun | null; landing?: { view: LandingView; at: number } | null; listed?: Listed; isClosed?: boolean; report?: string | null; wokeAt?: number | null; now: number }): SubState
 export function newsOf(entry: SubEntry, state: SubState, seenFor: number): { told: string; text: string; isQuiet: boolean } | null
 export function hasBegun(record: CockpitRun | null, plan: string, from: number): boolean
 export function entriesFrom(value: unknown): Record<string, SubEntry>
