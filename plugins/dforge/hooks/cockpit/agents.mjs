@@ -468,3 +468,14 @@ export function sessionsIn(agentsJson, folder) {
     .filter(one => typeof one?.cwd === 'string' && typeof one.sessionId === 'string' && insideOf(one.cwd, folder) !== null)
     .map(one => ({ id: typeof one.id === 'string' && one.id !== '' ? one.id : one.sessionId.slice(0, 8), sessionId: one.sessionId, kind: String(one.kind ?? ''), status: String(one.status ?? ''), cwd: one.cwd }));
 }
+
+/**
+ * The background session that builds the plan of the worktree at `folder` and
+ * stands in its main checkout, `main`, since it landed the plan there. It goes
+ * by the name that backgroundArgv gives it. On Windows it holds the folder that
+ * it was started in to its end, wherever it stands.
+ */
+export function startedFor(list, folder, main) {
+  const piece = folder.split(/[\\/]/).at(-1);
+  return sessionsIn((Array.isArray(list) ? list : []).filter(one => one?.kind === 'background' && one.name === piece), main);
+}

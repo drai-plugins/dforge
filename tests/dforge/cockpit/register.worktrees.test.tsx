@@ -2025,6 +2025,16 @@ test('worktrees: Remove stops the background session there, checks the hold, rem
   expect(gits(w).length).toBe(REMOVED)
 })
 
+test("worktrees: Remove stops the plan's own background session too, which its landing took to the main checkout (B3.14)", async ($, on) => {
+  const { w, pane } = await removable($, on)
+  w.agentsList = [{ id: '0fa8bd30', name: RM_PIECE, cwd: '/repo', kind: 'background', sessionId: '0cdb42ae-0000', status: 'idle' } as any, { id: '11111111', name: 'mine', cwd: '/repo', kind: 'background', sessionId: '2222-0000', status: 'idle' } as any]
+  await pressKey(pane, w, `remove-${RM_PIECE}`)
+  expect(await cardText(pane, 'repo')).toContain('background session 0fa8bd30 will be stopped')
+  await pressKey(pane, w, 'remove')
+  expect(w.procs.filter(one => one.argv[1] === 'stop').map(one => one.argv.join(' '))).toEqual(['claude stop 0fa8bd30'])
+  expect(gits(w).length).toBe(REMOVED)
+})
+
 test('worktrees: what the cockpit kept of a removed one goes with it, its auto runs with their copy and its pick, and all else stays', async ($, on) => {
   const { w, pane } = await removable($, on)
   linked(w, RM_FOLDER)

@@ -44,3 +44,4 @@ export function watchText(watches: readonly Task[]): string | null
 /** A Claude session as claude agents --json lists it; `id` is its short id. */
 export type Listed = { id: string; sessionId: string; kind: string; status: string; cwd: string }
 export function sessionsIn(agentsJson: string | readonly unknown[], folder: string): Listed[]
+export function startedFor(list: readonly unknown[] | null, folder: string, main: string): Listed[]

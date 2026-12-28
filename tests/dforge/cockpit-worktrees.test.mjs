@@ -8,7 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { sessionsIn } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
+import { sessionsIn, startedFor } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
 import { claimFrom, claimText, isMergeStale, landingHereWords, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, MERGE_STALE_MS, moreAgainWords, moreTurnWords, moreWords, staleClaims } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
 import { closeLookWords } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
 import { insideOf, isClosed, isOver, landingState, parsePlan, parseReport, ownersLines, toRemove } from '../../plugins/dforge/hooks/cockpit/model.mjs';
@@ -300,6 +300,14 @@ test('sessionsIn: the sessions that stand in a folder, in both spellings', () =>
   assert.deepEqual(sessionsIn('{}', 'C:/x'), []);
   // A parsed list too; one without a cwd is nowhere, and one in a worktree is not in the main checkout around it.
   assert.deepEqual(sessionsIn(JSON.parse(json), 'C:/src/orders').map(one => one.id), ['99999999']);
+});
+
+test('startedFor: the background session of a worktree after its landing, which took it to the main checkout', () => {
+  // Claude Code 2.1.358, after a run that landed: its cwd is the main checkout, and on Windows its host still holds the worktree.
+  const one = (over = {}) => ({ id: '0fa8bd30', cwd: 'C:\\src\\orders', kind: 'background', sessionId: '0cdb42ae-aaaa', name: '2026-12-28-1050-export', status: 'idle', ...over });
+  const found = (...list) => startedFor(list, 'c:/src/orders/.claude/worktrees/2026-12-28-1050-export', 'C:/src/orders').map(each => each.id);
+  assert.deepEqual(found(one(), one({ id: '7', name: '2026-12-28-1050-import' }), one({ id: '8', kind: 'interactive' }), one({ id: '9', cwd: 'C:/src/other' }), one({ id: '10', cwd: 'C:/src/orders/.claude/worktrees/x' })), ['0fa8bd30']);
+  assert.deepEqual(startedFor(null, 'C:/a/.claude/worktrees/x', 'C:/a'), []);
 });
 
 test('sessionsIn: a background session goes by the short id claude agents gives it, which outlives its conversation', () => {
