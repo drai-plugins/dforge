@@ -112,10 +112,10 @@ a note to the next session, and five skills for [games](docs/games.md).
 
 ## The cockpit
 
-*Claude Code only.* The cockpit shows your usage limits, how full the context is, running commands
-and agents, the plan with its phases, and the repository. It opens when a session starts: beside the
-chat when Claude Code is in fullscreen mode and at least 144 columns wide, otherwise as a small card
-above the input. In the Claude desktop app it is a pane. `/dforge:cockpit` opens or closes it.
+*Claude Code only.* The cockpit shows your usage limits, how full the context is, background
+sessions, running commands and agents, the plan with its phases, and the repository. It opens when a
+session starts: beside the chat when Claude Code is in fullscreen mode and at least 144 columns wide,
+otherwise as a small card above the input. In the Claude desktop app it is a pane. `/dforge:cockpit` opens or closes it.
 
 <table>
   <tr>

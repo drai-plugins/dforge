@@ -1152,6 +1152,7 @@ export function words(items: Item[]): unknown[] {
   )
 }
 
+/** The cards of a session with everything but one in the background: Sub-Sessions has tests of its own. */
 export const CARD_KEYS = ['account', 'context', 'shells', 'agents', 'plans', 'repo']
 
 export async function rowsOf(pane: any, key: string): Promise<Cell[][]> {
@@ -2442,7 +2443,7 @@ export const asks = "The note is written. Comma or semicolon?\n\n`Continue from 
 // ---- Background and New worktree start by themselves ----
 
 export const WT_ARGV = (mode: string) => ['claude', '--bg', '--name', '2026-12-10-export-csv', '--permission-mode', mode, '--plugin-dir', '…', `/dforge:cockpit run ${WORKTREE}/${D1}`]
-export const WT_STARTED = (mode: string) => `Background session 5f3a9c1e started in ${WORKTREE}, in ${mode} mode: its run is on and shows in the Plans card; claude attach 5f3a9c1e shows it, claude stop 5f3a9c1e stops it.`
+export const WT_STARTED = (mode: string) => `Background session 5f3a9c1e started in ${WORKTREE}, in ${mode} mode: its run is on and shows in the cockpit; claude attach 5f3a9c1e shows it, claude stop 5f3a9c1e stops it.`
 export const bgCall = (w: World) => w.bgCalls.map(one => [one.argv.map((word, i) => (one.argv[i - 1] === '--plugin-dir' ? blanked(word) : undriven(word))), one.cwd, one.env, one.timeoutMs])
 
 // The main checkout's copy of a plan a worktree of dforge's builds: its Branch line too.

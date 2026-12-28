@@ -2,9 +2,10 @@
 // whether one has begun, how it stands, and what of that is news for the owner,
 // with what is kept of each start. Pure: the mod hands in the entries, the
 // runs' records, the landings and the time.
+import { sessionsIn } from './agents.mjs';
 import { landingWords } from './landing.mjs';
 import { withoutControls } from './meter.mjs';
-import { STALE_MS, clockWords, isLimitWait, isUnderWay, limitName, stoppedFor, waitWords } from './run.mjs';
+import { STALE_MS, clockWords, isLimitWait, isUnderWay, limitName, sessionWords, stoppedFor, waitWords } from './run.mjs';
 
 const ID = /^[0-9a-f]{6,}$/;
 
@@ -120,4 +121,68 @@ export function newsOf(entry, state, seenFor) {
     default:
       return null;
   }
+}
+
+// ---- The section: one row a session ----
+
+/** What a row says of its run: `on` goes on, `need` waits for the owner, `done` is over. `short`: the same for a narrow pane. */
+function standsAs(state, status) {
+  switch (state.kind) {
+    case 'running':
+      return { mark: 'on', words: `auto run · ${sessionWords(state.record)}` };
+    case 'talks':
+      return { mark: 'on', words: 'you talk with it' };
+    case 'limit':
+      return { mark: 'on', words: `waits for the ${state.limit} until ${state.until}`, short: `waits for the limit until ${state.until}` };
+    case 'starting':
+      return { mark: 'on', words: 'its run has not begun yet' };
+    case 'landing':
+      return { mark: 'on', words: 'landing its branch' };
+    case 'waits':
+      return { mark: 'need', words: `waits for you: ${state.why}` };
+    case 'late':
+      return { mark: 'need', words: 'its run has not begun' };
+    case 'stopped':
+      return { mark: 'need', words: `stopped${state.why}` };
+    // Whether its branch has landed, and why not, stands in Plans.
+    default:
+      return { mark: 'done', words: `done, ${status}` };
+  }
+}
+
+const ORDER = ['need', 'on', 'done'];
+
+/**
+ * The background sessions of a project, those that need the owner first, then
+ * the longest there. `list`: what claude agents lists, null where it cannot be
+ * read; `folders`: the project's checkouts; `entries` and `states`: the starts
+ * on record and how each stands, by the name of their checkout; `own`: the
+ * ids of the session that this is drawn in, which has its run in Plans. A session that
+ * the list lacks is gone. One of another profile is in no list of this one, and
+ * goes by its record, as all do where there is no list.
+ */
+export function subRows({ entries, states, list, folders, own, profile }) {
+  const there = (list ?? []).filter(one => one?.kind === 'background' && !own.includes(one.sessionId) && !own.includes(one.id) && folders.some(folder => sessionsIn([one], folder).length > 0));
+  const nameIn = one => withoutControls(String(one.name ?? '')).trim();
+  const idOf = one => sessionsIn([one], one.cwd)[0].id;
+  const taken = new Set();
+  const rows = [];
+  for (const [name, entry] of Object.entries(entries)) {
+    const isListed = list !== null && entry.profile === profile;
+    const isIts = one => (entry.id !== null ? idOf(one) === entry.id : sessionsIn([one], entry.worktree).length > 0 || nameIn(one) === entry.worktree.split(/[\\/]/).pop());
+    const session = isListed ? there.find(one => !taken.has(one) && isIts(one)) : undefined;
+    const state = states[name];
+    if (state === undefined || own.includes(entry.id) || (isListed && session === undefined)) continue;
+    // With no list only what its record still says of a session shows that there is one.
+    if (!isListed && (['done', 'landed', 'waits to land'].includes(state.kind) || state.isGone === true)) continue;
+    if (session !== undefined) taken.add(session);
+    const id = entry.id ?? (session === undefined ? null : idOf(session));
+    rows.push({ ...standsAs(state, String(session?.status ?? '')), title: entry.title, id, since: session?.startedAt ?? null, plan: entry.plan, profile: entry.profile === profile ? null : (entry.profile ?? 'of your home folder') });
+  }
+  for (const one of there) {
+    if (taken.has(one)) continue;
+    const [id, isWaiting] = [idOf(one), one.status === 'waiting'];
+    rows.push({ mark: isWaiting ? 'need' : 'on', words: `no auto run · ${isWaiting ? 'waits for you' : withoutControls(String(one.status ?? ''))}`, title: nameIn(one) || `session ${id}`, id, since: one.startedAt ?? null, plan: null, profile: null });
+  }
+  return rows.sort((a, b) => ORDER.indexOf(a.mark) - ORDER.indexOf(b.mark) || (a.since ?? Infinity) - (b.since ?? Infinity));
 }

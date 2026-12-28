@@ -396,7 +396,7 @@ test('background: Where and run <plan> — the command refuses as the pick does,
   put(w, D1, UNMARKED)
   makesWorktree(w)
   // A plan a worktree of this main checkout builds starts its background session there.
-  expect(undriven(await answered($, `run ${D1}`))).toBe(`Background session 5f3a9c1e started in ${WORKTREE}, in auto mode: its run is on and shows in the Plans card; claude attach 5f3a9c1e shows it, claude stop 5f3a9c1e stops it.`)
+  expect(undriven(await answered($, `run ${D1}`))).toBe(`Background session 5f3a9c1e started in ${WORKTREE}, in auto mode: its run is on and shows in the cockpit; claude attach 5f3a9c1e shows it, claude stop 5f3a9c1e stops it.`)
   w.agentsList = [{ cwd: WORKTREE, kind: 'background', sessionId: '5f3a9c1e-0000', status: 'busy' }]
   expect(undriven(await answered($, `run ${D1}`))).toBe(`Auto run not started: session 5f3a9c1e already stands in ${WORKTREE}.`)
   expect(w.bgCalls.length).toBe(1)
@@ -953,6 +953,7 @@ test('worktrees: one whose plan names it only after a later call is heard of the
 
 test('worktrees: a plan that the owner turns to says at once who builds it, and a Refresh names Plans when only that has changed (G3.430)', async ($, on) => {
   const w = await runSession($, on, { detect: MAIN_COPY, files: { [SECOND]: OTHER('Other plan') } })
+  setOptions(w, { hidden: ['subs'] })
   inWorktree(w)
   w.agentsList = [BG_SESSION]
   await answered($, '')
@@ -973,6 +974,8 @@ test('worktrees: a plan that the owner turns to says at once who builds it, and 
 
 test('worktrees: the main checkout shows the run a background session builds, its session with no run, none, and its report', async ($, on) => {
   const w = await runSession($, on, { detect: MAIN_COPY })
+  // Sub-Sessions has the state while it draws this plan's row (G3.82).
+  setOptions(w, { hidden: ['subs'] })
   inWorktree(w)
   w.agentsList = [BG_SESSION]
   setRuns(w, { [WORKTREE]: { ...RUN, owner: '5f3a9c1e-0000' } })
@@ -1004,6 +1007,7 @@ test('worktrees: the main checkout shows the run a background session builds, it
 
 test('worktrees: Run in background starts the session as the pick does; its row stands in place of the button at once, and a start that failed says why beside it (G3.46)', async ($, on) => {
   const w = await runSession($, on, { detect: detect({ mainRoot: '/repo' }) })
+  setOptions(w, { hidden: ['subs'] })
   w.mode = 'acceptEdits'
   inWorktree(w)
   await answered($, '')
@@ -1169,13 +1173,13 @@ test('worktrees: with Plans hidden no list of sessions is asked for; shown again
   const w = await runSession($, on)
   inWorktree(w)
   w.agentsList = [BG_SESSION]
-  setOptions(w, { hidden: ['plans'] })
+  setOptions(w, { hidden: ['plans', 'subs'] })
   await answered($, '')
   const pane = await paneOf($)
   await w.clock.advance(SETTLE)
   await eachSecond(w, 60_000)
   expect(agentsAsked(w)).toBe(0)
-  setOptions(w, { hidden: [] })
+  setOptions(w, { hidden: ['subs'] })
   await w.clock.advance(SETTLE)
   expect([agentsAsked(w), (await wtRows(pane))[0]]).toEqual([1, '⏳ session 5f3a9c1e, no run yet'])
 })

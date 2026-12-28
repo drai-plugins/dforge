@@ -79,6 +79,7 @@ that nothing is pushed in an auto run and that no file is edited while a reviewe
 | `~/.darkraise/dforge/claims` | Who went on from a note, for thirty days, and who lands a plan at the moment. |
 | `~/.darkraise/dforge/heavy` | The turns of [heavy checks](plans.md#heavy-checks). |
 | `.dforge/runs/<checkout>.json` | The [auto run](auto-run.md) of one checkout and the runs set aside there. `<checkout>.last.json` beside it is the same as of its last change. |
+| `.dforge/background.json` | The [runs in the background](worktrees.md#in-the-background) that were started here, and what you were last told of each. |
 | `.dforge/cockpit.json` | The plan you picked in each checkout, how much context each built phase took, when the remote was last fetched, and when dforge last did each thing of the page `Automatic`. |
 
 `.dforge/` stands in the project's main checkout, and a `.gitignore` in it hides it from Git. Every

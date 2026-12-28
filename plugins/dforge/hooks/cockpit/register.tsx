@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, TurnUsage } from 'claude-code'
 
-import type { CockpitAgents, CockpitAsk, CockpitAwaited, CockpitAway, CockpitCarried, CockpitClosing, CockpitContext, CockpitDeferred, CockpitDesign, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHandoff, CockpitInner, CockpitKnown, CockpitNext, CockpitNote, CockpitOptions, CockpitOwnLanding, CockpitPastLimit, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitSeen, CockpitSeenEntry, CockpitShells, CockpitShown, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree, OpenAtStart, CockpitHanded } from '../../types'
+import type { CockpitAgents, CockpitAsk, CockpitAwaited, CockpitAway, CockpitCarried, CockpitClosing, CockpitContext, CockpitDeferred, CockpitDesign, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHandoff, CockpitInner, CockpitKnown, CockpitNext, CockpitNote, CockpitOptions, CockpitOwnLanding, CockpitPastLimit, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitSeen, CockpitSeenEntry, CockpitShells, CockpitSubs, CockpitShown, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree, OpenAtStart, CockpitHanded } from '../../types'
 import { accountFrom, effortValue, modelName, saidEffort, setEffort, startEffort } from './account.mjs'
 import type { Account } from './account.mjs'
 import { NO_AGENTS, addAgent, addUse, agentName, agentTotals, agentsFrom, asksAbove, asksOwner, awayText, endAgent, idleStep, sessionsIn, startedFor, isHeldFile, isJudge, isWatch, keepRunning, leftoverRows, leftoverText, nameOf, plainPath, readingJudge, readingWords, settleLeftover, shellName, shellsOf, waitAge, waitingOf, wakeText, watchText, workWords } from './agents.mjs'
@@ -36,9 +36,9 @@ import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, bud
 import type { CardKey, Safety, Switch } from './settings.mjs'
 import { Refused, WRITE_TRIES, changeKept, errnoOf, homeOf, lastKept, lookKept, putKept, readKept, readyState, settingsPath, slash, versionOf, writeOver } from './storage'
 import type { Values } from './storage'
-import { FOLDER_COUNTED, TITLES, accountCard, agentsCard, askFocus, askRows, builtCard, escapeList, GO_ON_LINE, RESUME_LINE, contextCard, deferredCard, deferredKey, deferredPages, DESIGNS_LIST, HANDOFFS_LIST, SAID, designsCard, dueWords, escapeKeeps, handKey, handoffPages, needsForce, handoffsCard, headKey, headerRow, leftWords, noPlansCard, plansCard, promptRows, repoCard, resumeRows, changedSince, shellsCard, staysWords, stopRows, HAND_BUTTONS, notFilledWords, rowsInApp, saidRows, wholeHeaderRows } from './view.mjs'
+import { FOLDER_COUNTED, TITLES, accountCard, agentsCard, askFocus, askRows, builtCard, escapeList, GO_ON_LINE, RESUME_LINE, contextCard, SUBS_SHOWN, subsCard, deferredCard, deferredKey, deferredPages, DESIGNS_LIST, HANDOFFS_LIST, SAID, designsCard, dueWords, escapeKeeps, handKey, handoffPages, needsForce, handoffsCard, headKey, headerRow, leftWords, noPlansCard, plansCard, promptRows, repoCard, resumeRows, changedSince, shellsCard, staysWords, stopRows, HAND_BUTTONS, notFilledWords, rowsInApp, saidRows, wholeHeaderRows } from './view.mjs'
 import { glanceOf, statusOf } from './status.mjs'
-import { entriesFrom, hasBegun, jobId, newsOf, subState } from './subs.mjs'
+import { entriesFrom, hasBegun, jobId, newsOf, subRows, subState } from './subs.mjs'
 import type { Listed as IsThere, SubEntry, SubState } from './subs.mjs'
 import type { GlanceFacts, StatusFacts } from './status.mjs'
 import { isFramed, stripRows } from './strip.mjs'
@@ -132,6 +132,7 @@ const tokensAtom = atom({ plugin: 'dforge', key: 'tokens' } as const, { input: 0
 const agentsAtom = atom({ plugin: 'dforge', key: 'agents' } as const, NO_AGENTS as CockpitAgents)
 const waitingAtom = atom({ plugin: 'dforge', key: 'waiting' } as const, null as CockpitWaiting | null)
 // What Shells draws: what runs beside the session, and what only watches.
+const subsAtom = atom({ plugin: 'dforge', key: 'subs' } as const, { rows: [], isUnlisted: false, profile: null } as CockpitSubs)
 const shellsAtom = atom({ plugin: 'dforge', key: 'shells' } as const, { running: [], watching: null } as CockpitShells)
 const accountAtom = atom({ plugin: 'dforge', key: 'account' } as const, null as Account | null)
 const engineAtom = atom({ plugin: 'dforge', key: 'engine' } as const, null as CockpitEngine | null)
@@ -2376,7 +2377,9 @@ async function showWaiting($: any): Promise<void> {
   const value = waitingOf({ isTurnLive, isAsking: doing.status === 'waiting', open, left: otherWork(), running, kept: wakes }, now)
   if (!same(await read($, waitingAtom), value)) await update($, waitingAtom, () => value)
   const shells = { running: shellsOf({ work: [...atWork.values()].filter(one => !staying.has(one.id)), open }, now), watching: watchText(watches) }
-  const since = [...running.map(one => one.startedAt), ...shells.running.map(one => one.since)]
+  // A background session's age is told in minutes once it has one.
+  const young = (await read($, subsAtom)).rows.flatMap(one => (one.since !== null && now - one.since < 2 * MINUTE_MS ? [one.since] : []))
+  const since = [...running.map(one => one.startedAt), ...shells.running.map(one => one.since), ...young]
   if (since.length > 0) {
     const beat = await read($, beatAtom)
     if (since.some(at => waitAge(now - at) !== waitAge(beat - at))) await update($, beatAtom, () => now)
@@ -2666,7 +2669,7 @@ async function knownFor($: any, skill: string): Promise<string[]> {
 async function readAll($: any): Promise<void> {
   stir()
   forgetBranches()
-  const reading = [readFiles($, true), readContext($, true).then(() => showHand($)), readAccount($), readEngine($), readRemote($), readVersion($), readRepo($, true), redrawMinute($), showRunRow($)]
+  const reading = [readFiles($, true), readContext($, true).then(() => showHand($)), readAccount($), readEngine($), readRemote($), readVersion($), readRepo($, true), redrawMinute($), showRunRow($), readSubs($, true)]
   await Promise.all(reading.map(one => one.catch(() => undefined)))
 }
 
@@ -2748,6 +2751,7 @@ async function tick($: any): Promise<void> {
   // Right behind them, ahead of what starts processes: a plan whose landing has its files aside has its row here.
   await readLandings($, isIdle ? IDLE_REPO_MS : REPO_MS).catch(() => undefined)
   await readWorktree($).catch(() => undefined)
+  void readSubs($).catch(() => undefined)
   await readAwaited($).catch(() => undefined)
   await readWorker($).catch(() => undefined)
   await readCompaction($).catch(() => undefined)
@@ -2763,6 +2767,7 @@ async function readings($: any): Promise<Record<CardKey, string>> {
   return {
     account: JSON.stringify([await read($, accountAtom), await read($, engineAtom), await read($, remoteAtom), await read($, usageAtom)]),
     context: JSON.stringify(await read($, contextAtom)),
+    subs: JSON.stringify(await read($, subsAtom)),
     shells: JSON.stringify(await read($, shellsAtom)),
     agents: JSON.stringify(await read($, agentsAtom)),
     plans: JSON.stringify([snapshot?.plans, snapshot?.oldPlans, snapshot?.isStale, snapshot?.shown, snapshot?.notes, await read($, worktreeAtom), await read($, awaitedAtom), await read($, landingsAtom), await read($, deferredAtom)]),
@@ -2775,7 +2780,7 @@ async function refreshNow($: any): Promise<string> {
   const before = await readings($)
   await readAll($)
   // From the plans just read: who builds elsewhere, what has not landed, what is left to the owner.
-  await Promise.all([readWorktree($, true), readAwaited($, true), readLandings($, 0), readDeferred($, 0)].map(one => one.catch(() => undefined)))
+  await Promise.all([readWorktree($, true), readSubs($, true), readAwaited($, true), readLandings($, 0), readDeferred($, 0)].map(one => one.catch(() => undefined)))
   const after = await readings($)
   const changed = CARDS.filter(key => before[key] !== after[key]).map(key => TITLES[key])
   return changed.length === 0 ? 'Reread: no change' : `Reread: ${changed.join(', ')} changed`
@@ -6293,19 +6298,23 @@ async function seeSubs($: any): Promise<void> {
 /** What tells one state from the next, for how long it has been seen. */
 const whatOf = (state: SubState): string => `${state.kind} ${state.kind === 'waits' ? state.since : state.kind === 'stopped' ? state.key : 'view' in state ? state.view.state : ''}`
 
+/** How the run of one start stands, from the files of its run and its landing, and of its plan where that may be over. */
+async function stateOf($: any, main: string, entry: SubEntry, now: number): Promise<SubState> {
+  const [record, file] = [await readRun($, entry.worktree), await landingAt($, main, entry.plan)]
+  const view = toldIn(file, now)
+  const given = { entry, record, landing: view === null || !file?.landing ? null : { view, at: file.landing.at }, wokeAt, now }
+  const state = subState(given)
+  if (state.kind !== 'stopped' && state.kind !== 'late') return state
+  const isClosed = ((await planText($, `${entry.worktree}/${entry.plan}`))?.closed ?? null) !== null
+  return isClosed ? subState({ ...given, isClosed }) : state
+}
+
 /** One start: what is news of it is claimed in its entry, and who claims it says it, so that it is told once. */
 async function seeSub($: any, spot: Spot, entry: SubEntry, isMain: boolean, now: number): Promise<void> {
   const key = startKey(entry)
   const isThere = await $.fs.exists(entry.worktree).catch(() => true)
-  const [record, file] = [await readRun($, entry.worktree), await landingAt($, spot.main, entry.plan)]
-  const view = toldIn(file, now)
-  const landing = view === null || !file?.landing ? null : { view, at: file.landing.at }
   const known = entry.told === 'none' && answeredHere.has(key) ? { ...entry, told: 'begun' } : entry
-  let state = subState({ entry: known, record, landing, wokeAt, now })
-  if (state.kind === 'stopped' || state.kind === 'late') {
-    const isClosed = ((await planText($, `${entry.worktree}/${entry.plan}`))?.closed ?? null) !== null
-    if (isClosed) state = subState({ entry: known, record, landing, isClosed, wokeAt, now })
-  }
+  const state = await stateOf($, spot.main, known, now)
   const what = whatOf(state)
   const last = subsSeen.get(key)
   const since = last?.what === what ? last.since : now
@@ -6331,6 +6340,78 @@ async function seeSub($: any, spot: Spot, entry: SubEntry, isMain: boolean, now:
   await notify($, text, entry.worktree, entry.plan, `sub ${spot.name}`)
 }
 
+const NO_SUBS: CockpitSubs = { rows: [], isUnlisted: false, profile: null }
+let subsReadAt = 0
+let subsReads = 0
+/**
+ * The background sessions of this project, for their section: read each
+ * REPO_MS from the runs' files, with the list of sessions each LIST_MS. That
+ * list is a process: it is asked for only while the section is in sight and not
+ * hidden, and only where a run was started in the background or a worktree of
+ * dforge's stands.
+ */
+async function readSubs($: any, isForced = false): Promise<void> {
+  const now = await $.clock.now()
+  if (!isForced && now - subsReadAt < REPO_MS) return
+  if ((await read($, optionsAtom)).hidden.includes('subs')) return
+  subsReadAt = now
+  const no = (subsReads += 1)
+  const value = await subsNow($, now).catch(() => null)
+  if (value !== null && no === subsReads && !same(await read($, subsAtom), value)) await update($, subsAtom, () => value)
+}
+
+async function subsNow($: any, now: number): Promise<CockpitSubs> {
+  const here = await currentRoot($)
+  const { main } = await spotOf($, here)
+  const kept = await lookKept($, startsFile(main))
+  const entries = kept.is === 'there' ? entriesFrom(kept.value) : {}
+  const own = await ownTrees($, main, now)
+  if (Object.keys(entries).length === 0 && own.length === 0) return NO_SUBS
+  const [list, profile, session] = [await agentsListed($, LIST_MS), await profileOf($), await $.session.id()]
+  const folders = [main, ...new Set([...own, ...Object.values(entries).map(one => one.worktree), ...(await othersTrees($, main))])]
+  const isOwnRun = await isBackground($)
+  const states: Record<string, SubState> = {}
+  for (const [name, entry] of Object.entries(entries)) {
+    // The run of this very session is in Plans.
+    if (isOwnRun && folderKey(entry.worktree) === folderKey(here)) delete entries[name]
+    else states[name] = await stateOf($, main, entry, now)
+    // Its landing was told, and its session has gone.
+    const isThere = list === null || list.some((one: any) => one?.id === entry.id) || sessionsIn(list, entry.worktree).length > 0 || startedFor(list, entry.worktree, main).length > 0
+    if (/^landing:(?!waiting$)/.test(entry.told) && entry.profile === profile && !isThere) await changeEntry($, { main, name }, one => (one?.at === entry.at ? null : undefined))
+  }
+  // A run of an older dforge has no entry: its own record stands for one.
+  for (const worktree of folders.slice(1)) {
+    if (Object.values(entries).some(one => folderKey(one.worktree) === folderKey(worktree)) || (isOwnRun && folderKey(worktree) === folderKey(here)) || !sessionsIn(list ?? [], worktree).some(one => one.kind === 'background')) continue
+    const record = await readRun($, worktree).catch(() => null)
+    if (record === null) continue
+    const title = titleOf((await planText($, `${worktree}/${record.plan}`))?.title ?? record.plan)
+    const entry: SubEntry = { plan: record.plan, title, worktree, id: null, profile, by: null, at: 0, told: 'begun' }
+    entries[worktree] = entry
+    states[worktree] = await stateOf($, main, entry, now)
+  }
+  const ids = [session, ...ownSessions, jobId(await $.env.get('CLAUDE_JOB_DIR').catch(() => ''))].filter(one => one !== null)
+  return { rows: subRows({ entries, states, list, folders, own: ids, profile }), isUnlisted: list === null, profile }
+}
+
+/** The worktrees of dforge's in a main checkout, as last listed: a folder that comes or goes changes the time of the one it lies in. */
+let treesHere: { of: string; changedAt: number; at: number; list: string[] } | null = null
+async function ownTrees($: any, main: string, now: number): Promise<string[]> {
+  const trees = `${main}/.claude/worktrees`
+  const stat = await $.fs.stat(trees).catch(() => null)
+  if (stat === null) return []
+  if (treesHere?.of === trees && treesHere.changedAt === stat.mtimeMs && now - treesHere.at < LIST_MS) return treesHere.list
+  const list = ((await $.fs.list(trees).catch(() => [])) as FileEntry[]).filter(one => one.kind === 'dir').map(one => `${trees}/${one.name}`)
+  treesHere = { of: trees, changedAt: stat.mtimeMs, at: now, list }
+  return list
+}
+
+/** The worktrees that the owner made elsewhere, by what Git keeps of each: no process is started for them. */
+async function othersTrees($: any, main: string): Promise<string[]> {
+  const kept = ((await $.fs.list(`${main}/.git/worktrees`).catch(() => [])) as FileEntry[]).map(one => `${main}/.git/worktrees/${one.name}/gitdir`)
+  const found = await Promise.all(kept.map(path => $.fs.read(path).then((text: string) => slash(dirOf(text.trim())), () => null)))
+  return found.filter((one): one is string => one !== null && one !== '')
+}
+
 /** Whether the entry's session is there; null where nobody can say. */
 async function listedNow($: any, entry: SubEntry): Promise<IsThere> {
   if ((await profileOf($)) !== entry.profile) return null
@@ -6354,7 +6435,7 @@ function startOnce($: any, plan: string, worktree: string): Promise<Started> {
 const startedWords = (started: Started): string =>
   started.isStarted
     ? started.hasBegun
-      ? `Background session ${started.id} started in ${started.worktree}, in ${started.mode} mode: its run is on and shows in the Plans card; claude attach ${started.id} shows it, claude stop ${started.id} stops it.${started.lands}`
+      ? `Background session ${started.id} started in ${started.worktree}, in ${started.mode} mode: its run is on and shows in the cockpit; claude attach ${started.id} shows it, claude stop ${started.id} stops it.${started.lands}`
       : `Background session ${started.id} is there, and its run has not begun yet: ${started.isKept ? 'the cockpit says here when it has, or that it has not' : `look in with claude attach ${started.id}`}.${started.lands}`
     : started.isUnknown
       ? `It is not known whether the background session started: ${started.why}. The Plans card shows it if it comes; if not, start it again.`
@@ -6512,6 +6593,9 @@ async function pressBackground($: any): Promise<void> {
   await readWorktree($, true).catch(() => undefined)
 }
 
+/** Since when a listed session is there; one that does not say so is taken for new. */
+const sinceIn = (list: readonly any[] | null, id: string): number => Number(list?.find(one => one?.sessionId === id)?.startedAt ?? Infinity)
+
 let worktreeReadAt = 0
 let worktreeReadOf: string | null = null
 /** How many readings of it have begun: the list of sessions may be long in coming, and only the last one to begin is drawn. */
@@ -6552,7 +6636,7 @@ async function readWorktree($: any, isForced = false): Promise<void> {
       const sessions = sessionsIn(list ?? [], folder)
       const one = sessions.find(session => session.kind === 'background') ?? sessions[0]
       const record = await readRun($, folder).catch(() => null)
-      view = one !== undefined ? (record !== null ? { kind: 'run', record, id: one.id, now: 0 } : { kind: 'session', id: one.id }) : list === null ? { kind: 'unlisted' } : { kind: 'none', said }
+      view = one !== undefined ? (record !== null ? { kind: 'run', record, id: one.id, now: 0 } : { kind: 'session', id: one.id, ...(now - sinceIn(list, one.sessionId) >= MINUTE_MS ? { isLate: true } : {}) }) : list === null ? { kind: 'unlisted' } : { kind: 'none', said }
     }
     const live = isReadable(report) ? await planText($, `${folder}/${shown.path}`) : null
     const landed = live === null ? NO_LANDING : await landOf($, mainRoot, plan, { plan: live, report: report as Report, items: await itemsAt($, folder, shown.path) }, before, shown.path)
@@ -10950,7 +11034,7 @@ export const register: Register = on => {
     const elements = $.ui.resolve(e) as any
     const width = Math.max(10, columns - 4)
     // Asked for at once: each read is a trip to the engine.
-    const [view, snapshot, options, context, account, usage, repo, engine, remote, minute, beat, spent, theme, version, shownRun, agents, waiting, shells, asides, step, listOpen, page, picked, hand, worktree, linked, copied, removals, strays, landings, groups, picking, designing, pressed, starts, worker, begins, closes, awaited, handoff, handed, covered, notSent, home] = await Promise.all([
+    const [view, snapshot, options, context, account, usage, repo, engine, remote, minute, beat, spent, theme, version, shownRun, agents, waiting, subs, shells, asides, step, listOpen, page, picked, hand, worktree, linked, copied, removals, strays, landings, groups, picking, designing, pressed, starts, worker, begins, closes, awaited, handoff, handed, covered, notSent, home] = await Promise.all([
       read($, viewAtom),
       read($, snapshotAtom),
       read($, optionsAtom),
@@ -10968,6 +11052,7 @@ export const register: Register = on => {
       read($, runAtom),
       agentsNow($),
       read($, waitingAtom),
+      read($, subsAtom),
       read($, shellsAtom),
       read($, asideAtom),
       read($, nextAtom),
@@ -11050,6 +11135,7 @@ export const register: Register = on => {
               ic,
             ),
       context: () => contextCard({ context, line, hand: hand.words === null && !hand.isWriting && hand.lacks === null ? null : { ...hand, hasButton: canResume && hasHandButton(hand, shownRun) }, spent: tokensFrom(spent) }, width, ic),
+      subs: () => subsCard({ ...subs, home, now: Math.max(minute, beat) }, width, ic),
       shells: () => shellsCard({ ...shells, kept, now: beat, isCollapsed: isFolded('shells') }, width, ic),
       agents: () => (totals.count === 0 ? null : agentsCard({ totals, now: beat, kept, isAlone: shells.running.length === 0, isCollapsed: isFolded('agents') }, width, ic)),
       plans: () =>
@@ -11066,6 +11152,8 @@ export const register: Register = on => {
               : plansCard(
                 {
                   ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, begins, closes, starts, worker, awaited }),
+                  // The fact stands in one place: here again while that section draws no row of it.
+                  isInSubs: !isFolded('subs') && subs.rows.slice(0, SUBS_SHOWN).some(one => one.plan === shown.path),
                   isNoteStale: shown.isNoteStale,
                   reportPath: shown.reportPath,
                   isCollapsed: isFolded('plans'),

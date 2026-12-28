@@ -1474,7 +1474,7 @@ test('every sign of every state is a mark in Cascadia Mono, Windows Terminal\'s 
 });
 
 test('an icon is one sign: two cells as a picture, one in the other sets, and the pictures of a set have its icons', () => {
-  assert.equal(Object.keys(ICONS).length, 23);
+  assert.equal(Object.keys(ICONS).length, 24);
   const cells = { picture: 2, nerd: 1, plain: 1 };
   for (const set of SETS) {
     for (const name of Object.keys(ICONS)) {

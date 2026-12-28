@@ -50,7 +50,7 @@ function settingRows({ options, figures, radios }, width, ic, isNarrow) {
     return isNarrow ? [[heading(name)], ends([lead, ...items])] : [ends([{ ...heading(name.padEnd(NAMED)), kind: 'column' }, ...items])];
   };
   const perRow = isNarrow ? 2 : 3;
-  const cards = HIDEABLE.map(key => toggle(`card-${key}`, !options.hidden.includes(key), TITLES[key], TITLES[key].padEnd(10)));
+  const cards = HIDEABLE.map(key => toggle(`card-${key}`, !options.hidden.includes(key), TITLES[key], TITLES[key].padEnd(12)));
   const choices = OPEN_AT_START.map(value => radio(`open-${value}`, options.openAtStart === value, OPEN_LABELS[value], radios));
   return [
     [heading('Cards shown')],

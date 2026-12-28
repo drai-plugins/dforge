@@ -10,6 +10,7 @@ export const ICONS = {
   // Not 👤: a silhouette is nearly black on a dark ground too.
   account: ['🧑', '\uf007', '◉', 'Account'],
   context: ['🧠', '\uf0e4', '◔', 'Context'],
+  subs: ['🧵', '\uf0e8', '≡', 'Sub-Sessions'],
   shells: ['💻', '\uf120', '$', 'Shells'],
   watch: ['👀', '\uf06e', '◦', 'Watch'],
   agents: ['🤖', '\uf0c0', 'Σ', 'Agents'],

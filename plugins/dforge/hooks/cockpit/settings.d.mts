@@ -1,7 +1,7 @@
 import type { CockpitView, OpenAtStart } from '../../types'
 import type { IconSet } from './icons.mjs'
 
-export type CardKey = 'account' | 'context' | 'shells' | 'agents' | 'plans' | 'repo'
+export type CardKey = 'account' | 'context' | 'subs' | 'shells' | 'agents' | 'plans' | 'repo'
 /** What dforge does by itself and can be turned off. */
 export type Switch = 'handOff' | 'handOffInside' | 'offerHandoff' | 'keepWarm' | 'askDialog' | 'away' | 'carryOn' | 'defer' | 'land' | 'holdShell' | 'noAttribution' | 'fetch'
 /** What it does by itself at all times. */

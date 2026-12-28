@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
-  BG_PLACES, D1, HOME, LANDING_VIEW, NOW, RUN, STATE, WHERE, WORKTREE, WT_STARTED, answered, builds, detect, inWorktree, keptIn, makesWorktree,
-  paneOf, picks, put, putLanding, record, runSession, says, setRuns, SETTLE, stands, started, stopsWith, turn, undriven, wtRows,
+  BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, RUN, STATE, WHERE, WORKTREE, WT_STARTED, answered, background, builds, cardText, detect, headline,
+  inWorktree, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
 } from './register.fixture'
 import { keptText } from './kept.mjs'
 
@@ -41,7 +41,7 @@ test('subs: a session whose run does not begin is called started by no start: no
   const press = pane.press({ key: 'run-background' })
   await w.clock.advance(5000)
   await press
-  expect([(await wtRows(pane))[0], w.bgCalls.length, w.logs.filter(line => /started|is on/.test(line))]).toEqual(['⏳ session 5f3a9c1e, no run yet', 3, []])
+  expect([/its run has not begun yet · 5f3a9c1e/.test(await cardText(pane, 'subs')), w.bgCalls.length, w.logs.filter(line => /started|is on/.test(line))]).toEqual([true, 3, []])
 })
 
 test('subs: one whose run begins 3 s after the answer is called started, and the start waits no longer (H3.04)', async ($, on) => {
@@ -88,7 +88,7 @@ const runs = (w: World, over: Record<string, unknown> = {}) =>
   setRuns(w, { [WORKTREE]: { ...RUN, plan: D1, owner: '5f3a9c1e-0000', stampedAt: w.clock.now(), sessions: [{ id: '5f3a9c1e-0000', startedAt: NOW - 599_000 }], ...over } })
 const subs = async ($: any, on: any, over: Record<string, unknown> = {}, given = {}) => {
   const w = await runSession($, on, { ...MAIN, ...given })
-  makesWorktree(w)
+  inWorktree(w)
   putsEntry(w, over)
   runs(w)
   return w
@@ -229,4 +229,78 @@ test("subs: a run's record has when its wait began: a second prompt right after 
   await says($, w, 'busy')
   await w.clock.advance(SETTLE)
   expect([record(w).state, 'waitedAt' in record(w)]).toEqual(['running', false])
+})
+
+const LISTED = { id: '5f3a9c1e', kind: 'background', cwd: WORKTREE, sessionId: '5f3a9c1e-0000', name: '2026-12-10-export-csv', startedAt: NOW - 600_000, status: 'busy' }
+const HAND = { id: '9c0b7dfd', kind: 'background', cwd: '/repo', sessionId: '9c0b7dfd-0000', name: 'Fix the flaky upload test', startedAt: NOW - 300_000, status: 'busy' }
+const POINTER = 'in a background session: see Sub-Sessions'
+/** The main checkout with a run in the background, its pane up; `lists`: how often the sessions were asked for since. */
+const drawn = async ($: any, on: any, given: Record<string, unknown> = {}) => {
+  const w = await subs($, on, {}, given)
+  w.agentsList = [LISTED, HAND]
+  let lists = 0
+  w.holdProc = argv => void (lists += argv[1] === 'agents' ? 1 : 0)
+  await answered($, '')
+  const pane = await paneOf($)
+  await w.clock.advance(6000)
+  return { w, pane, asked: () => lists }
+}
+const titles = async (pane: any): Promise<string[]> => (await pane.findAll({ type: 'Box' })).map((one: any) => one.key).filter((key: string | undefined) => ['subs', ...CARD_KEYS].includes(key ?? ''))
+const wholeCard = async (pane: any, key: string) => `${await headline(pane, key)} | ${await cardText(pane, key)}`
+const section = (pane: any) => wholeCard(pane, 'subs')
+const plans = (pane: any) => wholeCard(pane, 'plans')
+
+test('subs: the section stands between Context and Shells with a row a session, but for the one it is drawn in; a session that has gone leaves it, and Plans points to it', async ($, on) => {
+  const { w, pane } = await drawn($, on)
+  await leaves($, w, [background('b1', 'npm test')])
+  await w.clock.advance(1000)
+  expect((await titles(pane)).slice(0, 4)).toEqual(['account', 'context', 'subs', 'shells'])
+  expect(await section(pane)).toMatch(/2 running.*Export orders to CSV 10m auto run · session 1 of \d · 5f3a9c1e ● Fix the flaky upload test 5m no auto run · busy · 9c0b7dfd/)
+  expect(await plans(pane)).toContain(POINTER)
+  w.agentsList = [{ ...LISTED, sessionId: w.sessionId }, HAND]
+  runs(w, { state: 'stopped', kind: 'session', reason: 'phase 3 was cut three times', at: w.clock.now() })
+  await w.clock.advance(35_000)
+  expect(await section(pane)).not.toContain('Export orders')
+  expect(await plans(pane)).not.toContain(POINTER)
+  w.agentsList = []
+  await w.clock.advance(35_000)
+  expect(await titles(pane)).not.toContain('subs')
+})
+
+test('subs: folded, Plans has the state again; hidden, the section asks for no list and draws nothing (A3.340)', async ($, on) => {
+  const { w, pane } = await drawn($, on)
+  await pane.press({ key: 'subs-title' })
+  await w.clock.advance(1000)
+  expect(await plans(pane)).toContain('in the background')
+  setOptions(w, { hidden: ['subs', 'plans'], collapsed: [] })
+  await w.clock.advance(6000)
+  expect((await titles(pane)).filter(key => ['subs', 'plans'].includes(key))).toEqual([])
+  let lists = 0
+  w.holdProc = argv => void (lists += argv[1] === 'agents' ? 1 : 0)
+  await w.clock.advance(70_000)
+  expect(lists).toBe(0)
+  setOptions(w, { hidden: ['subs'] })
+  await w.clock.advance(6000)
+  expect(await plans(pane)).toContain('in the background')
+})
+
+test('subs: the list of sessions is asked for each 30 s at most while the section is in sight, and not at all where nothing runs in the background (A3.340)', async ($, on) => {
+  const { w, asked } = await drawn($, on)
+  const before = asked()
+  await w.clock.advance(60_000)
+  expect(asked() - before <= 2).toBe(true)
+  for (const path of [...w.dirs].filter(one => one.includes('/.claude'))) w.dirs.delete(path)
+  for (const path of Object.keys(w.files).filter(one => one.includes('/.claude/') || one === STARTS)) delete w.files[path]
+  await w.clock.advance(40_000)
+  const after = asked()
+  await w.clock.advance(70_000)
+  expect(asked() - after).toBe(0)
+})
+
+test('subs: a list that cannot be read empties nothing: the runs stand by their records, and the last row says so (G3.21)', async ($, on) => {
+  const { w, pane } = await drawn($, on)
+  w.agentsList = 'broken' as any
+  await w.clock.advance(35_000)
+  expect(await section(pane)).toMatch(/Export orders to CSV auto run · session 1 of \d · 5f3a9c1e ▲ claude agents could not be read/)
+  expect(await plans(pane)).toContain(POINTER)
 })

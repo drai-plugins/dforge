@@ -74,7 +74,7 @@ the terminal.
   session that started the run, another one open in the main checkout tells you two minutes later.
 - **Several at once.** Each plan has its own worktree and its own run. They share the usage limits of
   one account.
-- **Watch them** in Plans in the main checkout, or with `claude agents`.
+- **Watch them** in [Sub-Sessions](cockpit.md#the-sections) in the cockpit, or with `claude agents`.
 - **Look in, or answer** with `claude attach <id>`. There `a` goes on after a stop.
 - **Permissions.** The run works in the permission mode of the session that planned it, or in
   `manual` where that one cannot build (`default`, `plan`, `dontAsk`). In `manual` it waits at each

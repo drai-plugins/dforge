@@ -149,7 +149,7 @@ export type CockpitChoice = { n: number; name: string }
 
 export type OpenAtStart = 'never' | 'with-plan' | 'always'
 
-export type CockpitCard = 'account' | 'context' | 'shells' | 'agents' | 'plans' | 'repo'
+export type CockpitCard = 'account' | 'context' | 'subs' | 'shells' | 'agents' | 'plans' | 'repo'
 
 export type CockpitOptions = {
   /** The cards not shown: a card added later shows, and Shells always does. */
@@ -247,6 +247,11 @@ export type CockpitWaiting = { counts: [kind: string, n: number][]; kept: number
 
 /** What runs beside the session but its agents, the longest first: a command by its name, and what else the engine names; `watching`: what only watches, in one line, null for nothing. */
 export type CockpitShells = { running: { kind: string; name: string; since: number }[]; watching: string | null }
+
+/** One background session of this project: how it stands (`on` goes on, `need` waits for the owner), in words and `short` for a narrow pane; `since` it is there, and the plan that it builds. `profile`: another one than this session's. */
+export type CockpitSub = { mark: 'need' | 'on' | 'done'; title: string; words: string; short?: string; id: string | null; since: number | null; plan: string | null; profile: string | null }
+/** The background sessions, those that need the owner first; `isUnlisted`: claude agents could not be read; `profile`: this session's own. */
+export type CockpitSubs = { rows: CockpitSub[]; isUnlisted: boolean; profile: string | null }
 
 export type CockpitLimit = { kind: string; percent: number; resetsAt: number | null }
 
@@ -609,7 +614,7 @@ export type CockpitWorktree = {
   path: string
   view:
     | { kind: 'run'; record: CockpitRun; id: string; now: number }
-    | { kind: 'session'; id: string }
+    | { kind: 'session'; id: string; isLate?: boolean }
     | { kind: 'none'; said?: string | null }
     | { kind: 'unlisted' }
     | { kind: 'starting' }
@@ -664,6 +669,7 @@ declare module 'claude-code' {
       tokens: CockpitTokens
       agents: CockpitAgents
       waiting: CockpitWaiting | null
+      subs: CockpitSubs
       shells: CockpitShells
       account: CockpitAccount | null
       engine: CockpitEngine | null

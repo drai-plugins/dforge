@@ -208,10 +208,12 @@ function leftThere({ done, total, gatesPass, gatesTotal, gatesOnCi = 0 }) {
 
 const sayGoOn = path => `Say: Continue ${pieceName(path)}`;
 
-function elsewhere({ plan, path, stands, worktree }) {
+function elsewhere({ plan, path, stands, worktree, isInSubs = false }) {
   if (stands === 'here') return null;
   if (stands === 'gone') return { icon: 'need', words: 'its worktree is gone', short: 'worktree gone', look: loud('yellow'), say: sayGoOn(path), card: 'Open' };
   if (plan.worktree === null) return { icon: 'branch', words: `built on ${plan.branch}`, short: 'on another branch', look: loud('blue'), why: 'Its phases show where that branch is. Merged or renamed?', say: sayGoOn(path), card: 'Open' };
+  // One place for the state of a background run. That row knows a session where this one's list may lack it: of another profile, or with no list at all.
+  if (isInSubs && ['run', 'session', 'unlisted', 'none'].includes(worktree?.kind)) return { icon: 'tree', words: 'in a background session: see Sub-Sessions', short: 'see Sub-Sessions', look: loud('blue') };
   const folder = { icon: 'tree', words: plan.worktree.split('/').pop(), look: DIM };
   return THERE[worktree?.kind]?.(worktree, folder) ?? { icon: 'tree', words: 'built in a worktree', tiny: 'worktree', look: loud('blue'), below: folder };
 }
@@ -220,7 +222,7 @@ const NO_SESSION = { icon: 'need', words: 'no session builds it', look: loud('ye
 // What the main checkout knows of who builds in a plan's worktree, by the kind of its view.
 const THERE = {
   run: backgroundRun,
-  session: ({ id }) => ({ icon: 'wait', words: `session ${id}, no run yet`, short: 'no run yet', tiny: 'no run', look: DIM, why: 'its run shows here once it began; to look in:', say: attach(id), below: { icon: 'wait', words: `to look in: ${attach(id)}`, look: DIM } }),
+  session: ({ id, isLate = false }) => isLate ? { icon: 'need', words: 'its run has not begun', tiny: 'no run', look: loud('yellow'), why: `session ${id} has no run: look in with`, say: attach(id), card: 'Open', below: { icon: 'need', words: `no run yet · ${attach(id)}`, look: tone('yellow') } } : ({ icon: 'wait', words: `session ${id}, no run yet`, short: 'no run yet', tiny: 'no run', look: DIM, why: 'its run shows here once it began; to look in:', say: attach(id), below: { icon: 'wait', words: `to look in: ${attach(id)}`, look: DIM } }),
   unlisted: () => ({ icon: 'need', words: 'its session cannot be looked up', short: 'not looked up', tiny: 'not known', look: loud('yellow'), why: 'claude agents could not be read' }),
   starting: () => ({ ...NO_SESSION, busy: 'starting…', below: { icon: 'wait', words: 'starting a session in the background', look: tone('cyan') } }),
   // What a start failed for may hold a line to say or to paste.
