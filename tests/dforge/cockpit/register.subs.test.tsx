@@ -126,6 +126,9 @@ test('subs: with the pane closed the session that started the run says once each
   putLanding(w, { landing: { ...LANDING_VIEW, at: w.clock.now() } })
   for (const path of [...w.dirs].filter(one => one.startsWith(WORKTREE))) w.dirs.delete(path)
   await w.clock.advance(10_000)
+  // The machine sleeps longer than a landing's stamp counts: its session has yet to stamp.
+  await w.clock.advance(660_000)
+  expect(saidOf(w).length).toBe(3)
   putLanding(w, { landing: { state: 'landed', by: 'merge', into: 'main', at: w.clock.now() } })
   await w.clock.advance(6000)
   expect([saidOf(w).length, /merged into main/.test(saidOf(w)[3] ?? '')]).toEqual([4, true])

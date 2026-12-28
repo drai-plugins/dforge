@@ -44,6 +44,8 @@ export function jobId(folder) {
 
 /** From then on a run that has not begun, or that waits at a prompt, needs its owner. */
 const LATE_MS = 60_000;
+/** The time between two looks. */
+const SECOND_LOOK_MS = 5000;
 /** A begun run whose record has gone so soon was put back as it began; one that goes later was dismissed, or its plan is over. */
 const PUT_BACK_MS = 5 * 60_000;
 
@@ -57,7 +59,8 @@ const stoppedAt = record => deeds(record).findLast(one => one?.act === 'stop')?.
 
 /**
  * How a background run stands, by what lies on the disk. `landing`: what is told
- * of its branch, and since when. `listed`: whether its session is in the list
+ * of its branch, since when, and `isGuess` where an old stamp alone says that it
+ * is over. `listed`: whether its session is in the list
  * of sessions, null where nobody looked or could. `isClosed`: its plan was
  * closed. `report`: that of a finished run whose branch no landing takes, null
  * for any other. `wokeAt`: when a look came late, as after the machine slept: for
@@ -78,7 +81,9 @@ export function subState({ entry, record, landing = null, listed = null, isClose
     return { kind: 'waits', since: run.waitedAt ?? null, isLong: run.waitedAt !== undefined && now - run.waitedAt >= LATE_MS, why: waitWords(run), record: run };
   }
   const isStopped = run?.state === 'stopped';
+  const isAsleep = wokeAt !== null && now - wokeAt < STALE_MS;
   if (view !== null && (!isStopped || landing.at >= stoppedAt(run))) {
+    if (landing.isGuess === true && isAsleep && entry.told !== `landing:${view.state}`) return { kind: 'unsure', record: null };
     // Its session stands at a prompt of its own: that is the owner's, as in the run.
     if (view.state === 'waiting' && Number.isFinite(view.promptAt)) return { kind: 'waits', since: view.promptAt, isLong: now - view.promptAt >= LATE_MS, why: withoutControls(view.why) };
     if (view.state === 'waiting') return { kind: 'waits to land', view };
@@ -88,7 +93,7 @@ export function subState({ entry, record, landing = null, listed = null, isClose
   if (isStopped) {
     const key = `${run.sessions.length}:${run.kind}:${wentOnAt(run)}`;
     const isGuess = GUESSED.has(run.kind) && now - run.stampedAt > STALE_MS && entry.told !== `stopped:${key}`;
-    if (isGuess && wokeAt !== null && now - wokeAt < STALE_MS) return { kind: 'unsure', record: run };
+    if (isGuess && isAsleep) return { kind: 'unsure', record: run };
     return { kind: 'stopped', why: run.kind === 'closed' ? ': its session was closed' : stoppedFor(run, now), isOwn: run.kind === 'owner' || run.kind === 'interrupted', isGone: run.kind === 'closed', key, record: run };
   }
   if (run !== null) return report === null ? { kind: 'done' } : { kind: 'finished', report };
@@ -127,8 +132,9 @@ export function newsOf(entry, state, seenFor) {
     // It goes on: when it waits again that is told again.
     case 'landing':
       return entry.told === 'landing:waiting' ? news('begun', '', true) : null;
+    // Its landing's file is written a moment after the run's: a second look tells that there is none.
     case 'finished':
-      return news('finished', `${run} is finished, and its branch is kept. How it went: ${withoutControls(state.report)}`);
+      return seenFor < SECOND_LOOK_MS ? null : news('finished', `${run} is finished, and its branch is kept. How it went: ${withoutControls(state.report)}`);
     case 'landed':
       return news(`landing:${state.view.state}`, landingWords(entry.title, state.view, `${entry.worktree}/${entry.plan}`));
     default:
@@ -141,8 +147,10 @@ export function newsOf(entry, state, seenFor) {
 /** What a row says of its run: `on` goes on, `need` waits for the owner, `done` is over. `short`: the same for a narrow pane. */
 function standsAs(state, status) {
   switch (state.kind) {
-    case 'running':
     case 'unsure':
+      if (state.record === null) return { mark: 'on', words: 'landing its branch' };
+    // falls through
+    case 'running':
       return { mark: 'on', words: `auto run · ${sessionWords(state.record)}` };
     case 'talks':
       return { mark: 'on', words: 'you talk with it' };
@@ -188,7 +196,7 @@ export function subRows({ entries, states, list, folders, own, profile }) {
     const state = states[name];
     if (state === undefined || own.includes(entry.id) || (isListed && session === undefined)) continue;
     // With no list only what its record still says of a session shows that there is one.
-    if (!isListed && (['done', 'landed', 'waits to land'].includes(state.kind) || state.isGone === true)) continue;
+    if (!isListed && (['done', 'finished', 'landed', 'waits to land'].includes(state.kind) || state.isGone === true)) continue;
     if (session !== undefined) taken.add(session);
     const id = entry.id ?? (session === undefined ? null : idOf(session));
     rows.push({ ...standsAs(state, String(session?.status ?? '')), title: entry.title, id, since: session?.startedAt ?? null, plan: entry.plan, profile: entry.profile === profile ? null : (entry.profile ?? 'of your home folder') });

@@ -158,6 +158,18 @@ test('after the machine slept a session has the time of a stamp to say that it l
   assert.match(said({ record: stopped({ kind: 'closed', reason: undefined }), wokeAt: NOW }), /its session was closed/);
 });
 
+test('after the machine slept a landing whose stamp is old may only not have stamped yet: nothing is said, and what was told stands', () => {
+  const lost = { ...landing({ state: 'not landed', why: 'its session ended in the middle of it' }, NOW - 9000) };
+  lost.landing.isGuess = true;
+  for (const told of ['begun', 'landing:waiting', 'waits:7']) assert.equal(toldBy({ ...lost, wokeAt: NOW }, told), null, told);
+  assert.equal(look({ ...lost, wokeAt: NOW }).kind, 'unsure');
+  // Still without a stamp after the time of one, and one that was never slept through.
+  for (const given of [{ ...lost, wokeAt: NOW - 3 * MINUTE }, lost]) assert.match(said(given), /is not landed: its session ended/);
+  // Its own word that it did not land is no guess, and one that was told stays.
+  assert.match(said({ ...landing({ state: 'not landed', why: 'main moved' }), wokeAt: NOW }), /main moved/);
+  assert.equal(look({ ...lost, wokeAt: NOW, entry: entry({ told: 'landing:not landed' }) }).kind, 'landed');
+});
+
 test('a prompt in the turn that lands is a wait for the owner as any other: after its minute, with the way on, and the next one too', () => {
   const prompt = (promptAt, at = NOW) => landing({ state: 'waiting', why: 'a permission prompt is open', promptAt }, at);
   assert.equal(said(prompt(NOW - MINUTE + 1)), null);
@@ -172,10 +184,12 @@ test('a prompt in the turn that lands is a wait for the owner as any other: afte
 
 test('a finished run that no landing follows is told once, with its report', () => {
   const given = { record: record({ state: 'finished', stampedAt: NOW }), report: `${TREE}/docs/verify.md` };
-  assert.equal(said(given), `${RUN} is finished, and its branch is kept. How it went: ${TREE}/docs/verify.md`);
-  assert.equal(toldBy(given, toldBy(given)), null);
-  assert.match(said({ ...given, ...landing({ state: 'landed', by: 'merge', into: 'main' }) }, toldBy(given)), /is merged/, 'landed by a press later on');
-  assert.equal(said({ record: given.record }), null, 'its landing is still to come');
+  // Its landing's file is written a moment after the run's: the next look tells whether there is one.
+  assert.equal(said(given), null);
+  assert.equal(said(given, 'begun', {}, 5000), `${RUN} is finished, and its branch is kept. How it went: ${TREE}/docs/verify.md`);
+  assert.equal(toldBy(given, toldBy(given, 'begun', 5000), 5000), null);
+  assert.match(said({ ...given, ...landing({ state: 'landed', by: 'merge', into: 'main' }) }, 'finished'), /is merged/, 'landed by a press later on');
+  assert.equal(said({ record: given.record }, 'begun', {}, 5000), null, 'its landing is still to come');
 });
 
 test('what is told of a landing is of this start: one of an earlier build of the plan is none, nor one from before the run stopped anew', () => {

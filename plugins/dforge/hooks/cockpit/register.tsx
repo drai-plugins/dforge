@@ -6327,7 +6327,7 @@ const whatOf = (state: SubState): string => `${state.kind} ${state.kind === 'wai
 async function stateOf($: any, main: string, entry: SubEntry, now: number): Promise<SubState> {
   const [record, file] = [await readRun($, entry.worktree), await landingAt($, main, entry.plan)]
   const view = toldIn(file, now)
-  const given = { entry, record, landing: view === null || !file?.landing ? null : { view, at: file.landing.at }, wokeAt, now }
+  const given = { entry, record, landing: view === null || !file?.landing ? null : { view, at: file.landing.at, isGuess: view.state !== file.landing.state }, wokeAt, now }
   const state = subState(given)
   const isOver = state.kind === 'done' && record?.state === 'finished' && entry.told !== 'finished'
   if (!isOver && state.kind !== 'stopped' && state.kind !== 'late') return state
@@ -6350,7 +6350,7 @@ async function seeSub($: any, spot: Spot, entry: SubEntry, isMain: boolean, now:
   subsSeen.set(key, { what, since })
   const news = newsOf(known, state, now - since)
   // A landing removes the worktree before it has landed: that is told first.
-  if (!isThere && state.kind !== 'landing' && !(news !== null && 'view' in state)) {
+  if (!isThere && state.kind !== 'landing' && state.kind !== 'unsure' && !(news !== null && 'view' in state)) {
     await changeEntry($, spot, kept => (kept?.at === entry.at ? null : undefined))
     return
   }

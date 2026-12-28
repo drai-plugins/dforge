@@ -84,7 +84,7 @@ test('U4: folded, none, a list that cannot be read, a profile of its own', () =>
   assert.equal(text([], 52), null);
   // Its rows are what the records say, without an age; one whose run is over is not known to be there.
   assert.deepEqual(text(rowsOf({ list: null }), 52, { isUnlisted: true }), ['🧵 Sub-Sessions | 1 running', '● Export orders to CSV', '  auto run · session 2 of 4 · 5f3a9c1e', '▲ claude agents could not be read']);
-  assert.deepEqual(rowsOf({ list: null, state: { kind: 'done' } }), []);
+  for (const state of [{ kind: 'done' }, { kind: 'finished', report: 'verify.md' }]) assert.deepEqual(rowsOf({ list: null, state }), []);
   assert.deepEqual(text([], 52, { isUnlisted: true }), ['🧵 Sub-Sessions | not known', '▲ claude agents could not be read']);
   assert.equal(text(FIVE(), 52, { profile: 'C:/Users/me/.claude-12345678', home: 'C:\\Users\\me' }).at(-1), '  these need the profile ~/.claude-12345678');
   assert.equal(text(FIVE(), 52, { profile: 'C:\\Users\\me\\.claude-work', home: 'C:/Users/me' }).at(-1), '  these need the profile ~/.claude-work', 'as Windows has it in the environment');
