@@ -8723,11 +8723,12 @@ const mainOfTree = (folder: string): string => slash(dirOf(dirOf(dirOf(folder)))
 
 type FileEntry = { name: string; kind: string; size: number; mtimeMs: number }
 
-/** Who holds a worktree: the owner's open session there, null for none, and the background ones, which a removal stops, the plan's own wherever its landing took it; null when the sessions cannot be listed. */
+/** Who holds a worktree: the owner's open session there, null for none, and the background ones, which a removal stops, the plan's own too once its landing took it to the main checkout, unless it is this one; null when the sessions cannot be listed. */
 async function whoStands($: any, folder: string): Promise<{ open: string | null; background: string[] } | null> {
   const list = await agentsListed($, 0)
   if (list === null) return null
-  const there = [...sessionsIn(list, folder), ...startedFor(list, folder, mainOfTree(folder))]
+  const own = await $.session.id()
+  const there = [...sessionsIn(list, folder), ...startedFor(list, folder, mainOfTree(folder)).filter(one => one.sessionId !== own && !ownSessions.has(one.sessionId))]
   return { open: there.find(one => one.kind !== 'background')?.id ?? null, background: there.filter(one => one.kind === 'background').map(one => one.id) }
 }
 

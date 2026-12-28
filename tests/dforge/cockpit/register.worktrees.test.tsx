@@ -2103,6 +2103,22 @@ test('worktrees: a folder that this session was started in and left is held by i
   expect((await buttonsOf(pane)).includes('Retry')).toBe(false)
 })
 
+test('worktrees: Remove pressed in the background session that landed the plan never stops that session itself (G3.397)', async ($, on) => {
+  let isIn = true
+  const there = detect({ root: RM_FOLDER, mainRoot: '/repo', branch: RM_BRANCH })
+  const { w, pane } = await removable($, on, { 'worktree move': { exitCode: 1, stderr: `fatal: failed to move '${RM_FOLDER}': Permission denied` } }, { OS: 'Windows_NT' }, { files: { [D1]: LANDED(UNMARKED), [`${RM_FOLDER.slice(6)}/.git`]: 'gitdir: x' }, sessionRoot: RM_FOLDER, detect: (at: string) => (isIn && at.includes('worktrees') ? there : detect({ mainRoot: '/repo' })) })
+  // Its landing took it to the main checkout, and claude agents lists it there.
+  isIn = false
+  w.sessionRoot = '/repo'
+  w.agentsList = [{ id: '0fa8bd30', name: RM_PIECE, cwd: '/repo', kind: 'background', sessionId: w.sessionId, status: 'busy' } as any]
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, `remove-${RM_PIECE}`)
+  expect(await cardText(pane, 'repo')).not.toContain('will be stopped')
+  await pressKey(pane, w, 'remove')
+  expect(w.procs.filter(one => one.argv[1] === 'stop')).toEqual([])
+  expect(await cardText(pane, 'repo')).toContain('In use: this session was started there. End it, and remove the folder from a new one.')
+})
+
 test('worktrees: with untracked or changed files the second button is Force remove, and git is told --force', async ($, on) => {
   const { w, pane } = await removable($, on)
   w.status = status({ untracked: 1, modified: 1 }, 0)
