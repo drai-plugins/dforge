@@ -38,8 +38,8 @@ import { Refused, WRITE_TRIES, changeKept, errnoOf, homeOf, lastKept, lookKept, 
 import type { Values } from './storage'
 import { FOLDER_COUNTED, TITLES, accountCard, agentsCard, askFocus, askRows, builtCard, escapeList, GO_ON_LINE, RESUME_LINE, contextCard, deferredCard, deferredKey, deferredPages, DESIGNS_LIST, HANDOFFS_LIST, SAID, designsCard, dueWords, escapeKeeps, handKey, handoffPages, needsForce, handoffsCard, headKey, headerRow, leftWords, noPlansCard, plansCard, promptRows, repoCard, resumeRows, changedSince, shellsCard, staysWords, stopRows, HAND_BUTTONS, notFilledWords, rowsInApp, saidRows, wholeHeaderRows } from './view.mjs'
 import { glanceOf, statusOf } from './status.mjs'
-import { entriesFrom, hasBegun, jobId } from './subs.mjs'
-import type { SubEntry } from './subs.mjs'
+import { entriesFrom, hasBegun, jobId, newsOf, subState } from './subs.mjs'
+import type { Listed as IsThere, SubEntry, SubState } from './subs.mjs'
 import type { GlanceFacts, StatusFacts } from './status.mjs'
 import { isFramed, stripRows } from './strip.mjs'
 import type { AutoRun, LandingView, NextStep, NoteEnd, OtherLanding, WorktreeView } from './view.mjs'
@@ -2719,6 +2719,8 @@ async function tick($: any): Promise<void> {
   // The file of a run that is on here is looked after each second, drawn or not.
   if (held !== null && isRunOn) await runsKeptAt($, held.root).catch(() => undefined)
   await dropKilled($).catch(() => undefined)
+  // Beside the rest, which does not wait for a list of sessions.
+  void seeSubs($).catch(() => undefined)
   const isUp = await isShown($)
   if (!isUp) {
     wasPlaced = false
@@ -4245,9 +4247,9 @@ async function tellOwner($: any, text: string, at: string, plan: string): Promis
 
 const NOTICE_TITLE = 60
 /** A native notification, headed with the plan and the folder that it speaks of: its owner may have several terminals open. Why no channel sent it, in the host's word; null once one did. */
-async function notify($: any, text: string, at: string, plan: string): Promise<string | null> {
+async function notify($: any, text: string, at: string, plan: string, key = 'auto-run'): Promise<string | null> {
   const title = `dforge · ${cutText(await thenTitle($, at, plan), NOTICE_TITLE)} · ${at.split('/').pop()}`
-  const sent = await $.ui.notify(text, { title, key: 'auto-run' }).catch(() => null)
+  const sent = await $.ui.notify(text, { title, key }).catch(() => null)
   return sent?.isSent === true ? null : (sent?.reason ?? 'refused')
 }
 
@@ -4274,6 +4276,7 @@ function letGo($: any): void {
   held = null
   ended = null
   isRunOn = false
+  subsAgain.length = 0
   cancelRetry()
   waitTimer?.cancel()
   waitTimer = null
@@ -4402,15 +4405,35 @@ function turnOver(run: CockpitRun): CockpitRun {
 /** A run that waits for the owner who talks in its session: it goes on only by a turn or by their word. */
 const isTalkedIn = (run: CockpitRun | null): run is LiveRun => run?.state === 'waiting' && run.waitingFor === 'you'
 
+/** How many waits this session has begun, and the last one that its run's record has: two prompts, one right after the other, are two, though the disk had no time for what lay between. */
+let waitsBegun = 0
+let waitsKept = 0
+
 /** The record with what the session does now, running or waiting on the owner; undefined when it says so already. */
 function asDoing(run: LiveRun, time: number): LiveRun | undefined {
   const { status, waitingFor } = doing
   const isWaiting = status === 'waiting'
   // The host says busy with no turn too: while it compacts, and for an agent that works on.
   if (!isWaiting && !isTurnLive && isTalkedIn(run)) return undefined
-  if (isWaiting ? run.state === 'waiting' && run.waitingFor === waitingFor : run.state === 'running') return undefined
-  const { waitingFor: _, ...rest } = run
-  return isWaiting ? { ...rest, state: 'waiting', stampedAt: time, ...(waitingFor === undefined ? {} : { waitingFor }) } : { ...rest, state: 'running', stampedAt: time }
+  if (isWaiting ? run.state === 'waiting' && run.waitingFor === waitingFor && waitsKept === waitsBegun : run.state === 'running') return undefined
+  const { waitingFor: _, waitedAt: __, ...rest } = run
+  return isWaiting ? { ...rest, state: 'waiting', stampedAt: time, waitedAt: time, ...(waitingFor === undefined ? {} : { waitingFor }) } : { ...rest, state: 'running', stampedAt: time }
+}
+
+/** Changes the run's record by what the session does, and notes the wait that it then has: whoever wrote it, the next writer leaves its time as it stands. */
+async function changeDoing($: any, at: string, change: Parameters<typeof changeRun>[2]): Promise<CockpitRun | null> {
+  let begun = waitsBegun
+  const run = await changeRun(
+    $,
+    at,
+    (now, time) => {
+      begun = waitsBegun
+      return change(now, time)
+    },
+    PATIENT_WAITS,
+  )
+  if (run?.waitedAt !== undefined) waitsKept = begun
+  return run
 }
 
 /** Gives up the step in hand: the next one may begin, and this one carries nothing out. */
@@ -4456,19 +4479,14 @@ async function beat($: any): Promise<void> {
   const { root: at, owner } = held
   const why = await stuckWhy($)
   if (why !== null) await endRun($, NOT_STARTED, { base: { why } })
-  const run = await changeRun(
-    $,
-    at,
-    (now, time) => {
-      if (now === null || now.owner !== owner) return undefined
-      if (isLive(now)) return { ...(asDoing(now, time) ?? now), stampedAt: time }
-      // A stop it carries on by itself is stamped: another session reads it as gone without.
-      if (now.isTurnOn !== true) return now.auto === true ? { ...now, stampedAt: time } : undefined
-      // Another terminal that stops the run cannot tell whether a turn runs here.
-      return isBusy() ? { ...now, stampedAt: time } : turnOver(now)
-    },
-    PATIENT_WAITS,
-  )
+  const run = await changeDoing($, at, (now, time) => {
+    if (now === null || now.owner !== owner) return undefined
+    if (isLive(now)) return { ...(asDoing(now, time) ?? now), stampedAt: time }
+    // A stop it carries on by itself is stamped: another session reads it as gone without.
+    if (now.isTurnOn !== true) return now.auto === true ? { ...now, stampedAt: time } : undefined
+    // Another terminal that stops the run cannot tell whether a turn runs here.
+    return isBusy() ? { ...now, stampedAt: time } : turnOver(now)
+  })
   if (held === null || held.owner !== owner) return
   if (run === null || run.owner !== owner) return letGo($)
   if (!isBusy()) await keepLeft($, at, owner, LIST_MS, PATIENT_WAITS)
@@ -4816,6 +4834,7 @@ async function act($: any): Promise<void> {
     }
   } finally {
     for (const words of saidAfter.splice(0)) say($, words)
+    for (const words of subsAfter.splice(0)) saySub($, words)
     if (!step.isOver) {
       acting = null
       if (wish === null) await dropStarting($).catch(() => undefined)
@@ -5097,6 +5116,8 @@ async function nextSession($: any, isOver: () => boolean, { at, from, note, join
   }
   follow($, at, session, run.plan, from.state === 'stopped' ? from : null)
   await showRun($, run)
+  // The clear took them along.
+  for (const words of subsAgain.splice(0)) say($, words)
   const approvals = await approvedAt($, at, from.plan).catch(() => null)
   const [branch, built = null] = await branchToMake($, at, from)
   const isBehind = (await planNow($, at, from.plan).catch(() => null))?.plan.gates.some(one => one.isBehind) ?? false
@@ -5933,7 +5954,7 @@ async function heardState($: any): Promise<void> {
   // Told by what the session does, whatever the disk takes of it.
   if (doing.status === 'waiting') waitTimer = $.clock.after(MINUTE_MS, () => void tellWaiting($, at, owner).catch(() => undefined))
   // `doing` is read as the record is written: an older state never lands after a newer one.
-  const run = await changeRun($, at, (now, time) => (isLive(now) && now.owner === owner ? asDoing(now, time) : undefined), PATIENT_WAITS)
+  const run = await changeDoing($, at, (now, time) => (isLive(now) && now.owner === owner ? asDoing(now, time) : undefined))
   if (isLive(run) && run.owner === owner && held?.owner === owner) await showRun($, run)
 }
 
@@ -6115,30 +6136,30 @@ const BEGIN_STEP_MS = 500
 const ENTRY_WAITS = [250]
 
 /**
- * Changes what is on record of the background start in the worktree at `at`:
- * `change` answers the entry anew, or undefined to leave it. Whether it stands
- * there as asked; a disk that refuses costs what is told of the run, and
- * nothing else. Only a start of the owner's writes anew a file that cannot be
- * read.
+ * Changes what is on record of the background start of a checkout, by its spot:
+ * `change` answers the entry anew, null to forget it, or undefined to leave it.
+ * Whether this changed it, left it, or the disk refused, which costs what is
+ * told of the run and nothing else. Only a start of the owner's writes anew a
+ * file that cannot be read.
  */
-async function changeEntry($: any, at: string, change: (entry: SubEntry | null) => SubEntry | undefined, isPress = false): Promise<boolean> {
+async function changeEntry($: any, { main, name }: Spot, change: (entry: SubEntry | null) => SubEntry | null | undefined, isPress = false): Promise<'changed' | 'left' | 'refused'> {
+  const path = startsFile(main)
   try {
-    const { main, name } = await spotOf($, at)
-    const path = startsFile(main)
     await readyState($, main)
-    await changeKept(
+    const { isChanged } = await changeKept(
       $,
       path,
       value => {
         const next = change(entriesFrom(value)[name] ?? null)
-        return next === undefined ? undefined : { ...value, [name]: next }
+        const { [name]: _, ...others } = value
+        return next === undefined ? undefined : next === null ? others : { ...others, [name]: next }
       },
       ENTRY_WAITS,
       isPress ? () => lastKept(path) ?? {} : undefined,
     )
-    return true
+    return isChanged ? 'changed' : 'left'
   } catch {
-    return false
+    return 'refused'
   }
 }
 
@@ -6157,9 +6178,12 @@ async function recordOwn($: any, at: string, plan: string): Promise<void> {
   if (isOnRecord || !(await isBackground($))) return
   const id = jobId(await $.env.get('CLAUDE_JOB_DIR').catch(() => ''))
   const title = titleOf((await planText($, `${at}/${plan}`))?.title ?? plan)
-  const [profile, now] = [await profileOf($), await $.clock.now()]
+  // From its session's start on: a later moment would make this very run one from before.
+  const since = (await readRun($, at).catch(() => null))?.sessions.at(-1)?.startedAt ?? (await $.clock.now())
+  const profile = await profileOf($)
   // The start's own entry stands: one of another session of this plan is of a run that is over.
-  isOnRecord = await changeEntry($, at, entry => (entry?.plan === plan && (id === null || entry.id === id) ? undefined : { plan, title, worktree: at, id, profile, by: null, at: now, told: 'begun' }))
+  const kept = await changeEntry($, await spotOf($, at), entry => (entry?.plan === plan && (id === null || entry.id === id) ? undefined : { plan, title, worktree: at, id, profile, by: null, at: since, told: 'begun' }))
+  isOnRecord = kept !== 'refused'
 }
 
 /**
@@ -6199,10 +6223,13 @@ async function startBackground($: any, plan: string, worktree: string): Promise<
     if (told !== null) agentsSeen = { at: await $.clock.now(), list: Promise.resolve([...list, { id, sessionId: id, kind: 'background', cwd: worktree }]) }
     const live = await planText($, `${worktree}/${plan}`)
     const entry: SubEntry = { plan, title: titleOf(live?.title ?? plan), worktree, id, profile, by: await $.session.id(), at: from, told: 'none' }
-    const isKept = await changeEntry($, worktree, () => entry, true)
+    const spot = await spotOf($, worktree).catch(() => null)
+    const isKept = spot !== null && (await changeEntry($, spot, () => entry, true)) !== 'refused'
+    startedHere.add(startKey(entry))
     const { not, late } = live === null ? NOTHING_AGAINST : await landsSoFar($, worktree, plan, live)
     const begun = await waitsForRun($, worktree, plan, from)
-    if (begun) await changeEntry($, worktree, now => (now?.id === id && now.at === from ? { ...now, told: 'begun' } : undefined))
+    if (begun) answeredHere.add(startKey(entry))
+    if (begun && spot !== null) await changeEntry($, spot, now => (now?.id === id && now.at === from ? { ...now, told: 'begun' } : undefined))
     return { isStarted: true, hasBegun: begun, isKept, id, why: null, mode, worktree, lands: not !== null ? ` ${landsNotWords(live!.title, not)}` : late !== null ? ` ${landsLateWords(live!.title, late)}` : '' }
   }
   if (ran === null && !isCut) return refused('claude could not start')
@@ -6210,6 +6237,106 @@ async function startBackground($: any, plan: string, worktree: string): Promise<
   if (ran?.exitCode) return refused(said || `claude --bg ended with ${ran.exitCode}`)
   const answer = isCut ? `gave no answer in ${START_MS / 1000} s` : `answered "${said}"`
   return { ...refused(`claude --bg ${answer}, and ${after === null ? 'claude agents could not be read' : 'no session shows there yet'}`), isUnknown: true }
+}
+
+// ---- What the main session says of the runs in the background ----
+
+/** How often each open session looks at the entries, and from which gap on the look came late: the machine slept. */
+const SUBS_MS = 5000
+const LATE_LOOK_MS = 30_000
+/** So long news stands before a session that did not start the run says it: who did may be gone. */
+const HEARD_MS = 2 * MINUTE_MS
+let subsSeenAt: number | null = null
+let wokeAt: number | null = null
+let isSeeingSubs = false
+const startKey = (entry: Pick<SubEntry, 'worktree' | 'at'>): string => `${folderKey(entry.worktree)} ${entry.at}`
+/** The starts that this process made, for a clear gives the session another id; and those that it answered as begun, whatever the disk took of that. */
+const startedHere = new Set<string>()
+const answeredHere = new Set<string>()
+/** The worktrees whose start was answered in the turn that runs: the line that follows an answer never stands above it. */
+const heldBack = new Set<string>()
+/** What was last seen of each start, and since when. */
+const subsSeen = new Map<string, { what: string; since: number }>()
+/** Lines that came while a step of the cockpit's was in hand, and those to be said again once this session's own auto run has cleared them away. */
+const subsAfter: string[] = []
+const subsAgain: string[] = []
+
+function saySub($: any, words: string): void {
+  say($, words)
+  if (isRunOn) subsAgain.push(words)
+}
+
+/** Every 5 s, with the pane closed too: what became of each background run that was started here. With none on record this is one question to the disk. */
+async function seeSubs($: any): Promise<void> {
+  if (!isInteractive || isSeeingSubs) return
+  const now = await $.clock.now()
+  if (subsSeenAt !== null && now - subsSeenAt < SUBS_MS) return
+  if (subsSeenAt !== null && now - subsSeenAt > LATE_LOOK_MS) wokeAt = now
+  subsSeenAt = now
+  isSeeingSubs = true
+  try {
+    // Nobody reads what one of those says.
+    if (await isBackground($)) return
+    const here = await spotOf($, await currentRoot($))
+    const kept = await lookKept($, startsFile(here.main))
+    if (kept.is !== 'there') return
+    for (const [name, entry] of Object.entries(entriesFrom(kept.value))) {
+      // A start at work says itself how it went.
+      const at = folderKey(entry.worktree)
+      if (!starting.has(at) && !heldBack.has(at)) await seeSub($, { main: here.main, name }, entry, here.name === 'main', now).catch(() => undefined)
+    }
+  } finally {
+    isSeeingSubs = false
+  }
+}
+
+/** What tells one state from the next, for how long it has been seen. */
+const whatOf = (state: SubState): string => `${state.kind} ${state.kind === 'waits' ? state.since : state.kind === 'stopped' ? state.key : 'view' in state ? state.view.state : ''}`
+
+/** One start: what is news of it is claimed in its entry, and who claims it says it, so that it is told once. */
+async function seeSub($: any, spot: Spot, entry: SubEntry, isMain: boolean, now: number): Promise<void> {
+  const key = startKey(entry)
+  const isThere = await $.fs.exists(entry.worktree).catch(() => true)
+  const [record, file] = [await readRun($, entry.worktree), await landingAt($, spot.main, entry.plan)]
+  const view = toldIn(file, now)
+  const landing = view === null || !file?.landing ? null : { view, at: file.landing.at }
+  const known = entry.told === 'none' && answeredHere.has(key) ? { ...entry, told: 'begun' } : entry
+  let state = subState({ entry: known, record, landing, wokeAt, now })
+  if (state.kind === 'stopped' || state.kind === 'late') {
+    const isClosed = ((await planText($, `${entry.worktree}/${entry.plan}`))?.closed ?? null) !== null
+    if (isClosed) state = subState({ entry: known, record, landing, isClosed, wokeAt, now })
+  }
+  const what = whatOf(state)
+  const last = subsSeen.get(key)
+  const since = last?.what === what ? last.since : now
+  subsSeen.set(key, { what, since })
+  const news = newsOf(known, state, now - since)
+  // A landing removes the worktree before it has landed: that is told first.
+  if (!isThere && state.kind !== 'landing' && !(news !== null && 'view' in state)) {
+    await changeEntry($, spot, kept => (kept?.at === entry.at ? null : undefined))
+    return
+  }
+  if (news === null) return
+  const isOurs = startedHere.has(key) || entry.by === (await $.session.id())
+  if (news.text !== '' && !isOurs && !(isMain && now - since >= HEARD_MS)) return
+  const claimed = await changeEntry($, spot, kept => (kept?.at === entry.at && kept.told === entry.told ? { ...kept, told: news.told } : undefined))
+  if (claimed !== 'changed' || news.text === '') return
+  // One look at who is there tells a session with no run from one that has ended; those of another profile are in no list of this one.
+  const text = state.kind === 'late' ? newsOf(known, { ...state, listed: await listedNow($, entry) }, 0)!.text : news.text
+  if (acting === null) saySub($, text)
+  else subsAfter.push(text)
+  if (news.isQuiet) return
+  acted($, 'waits')
+  // Beside the word of this session's own run, not in its place.
+  await notify($, text, entry.worktree, entry.plan, `sub ${spot.name}`)
+}
+
+/** Whether the entry's session is there; null where nobody can say. */
+async function listedNow($: any, entry: SubEntry): Promise<IsThere> {
+  if ((await profileOf($)) !== entry.profile) return null
+  const list = await agentsListed($, 0)
+  if (list === null) return null
+  return sessionsIn(list, entry.worktree).some(one => one.kind === 'background' && (entry.id === null || one.id === entry.id)) ? 'there' : 'gone'
 }
 
 /** The background starts at work, by their worktree: whoever asks for another there meanwhile, by a press, a pick or a line, waits for that one. */
@@ -6238,7 +6365,12 @@ async function startAtStop($: any, start: { kind: 'background' | 'move'; plan: s
   const place = await worktreeOf($, start.plan)
   if (place === null) return null
   if (start.kind === 'move') return moveIn($, place.worktree, start.plan)
-  const started = await startOnce($, start.plan, place.worktree)
+  const at = folderKey(place.worktree)
+  heldBack.add(at)
+  const started = await startOnce($, start.plan, place.worktree).catch((error: unknown) => {
+    heldBack.delete(at)
+    throw error
+  })
   const profile = await profileOf($)
   if (started.isStarted) {
     const named = profile === null ? '' : ` claude attach and claude stop need this session's profile, ${slash(profile)}, set as CLAUDE_CONFIG_DIR.`
@@ -8990,6 +9122,7 @@ async function ringOnRepo($: any, piece: string): Promise<void> {
 async function dropSpot($: any, at: string, { main, name }: Spot): Promise<void> {
   const path = runsFile(main, name)
   for (const file of [copyFile(path), path]) await $.fs.remove(file).catch(() => undefined)
+  if ((await lookKept($, startsFile(main))).is === 'there') await changeEntry($, { main, name }, entry => (entry === null ? undefined : null))
   await changeCockpit(
     $,
     at,
@@ -10157,6 +10290,7 @@ export const register: Register = on => {
     }
     const completed = await next(e)
     if (e.agentId === undefined) {
+      heldBack.clear()
       openCalls.clear()
       isTurnLive = isFoundLive = false
       isRunsTurn = false
@@ -10420,6 +10554,7 @@ export const register: Register = on => {
   })
 
   on('session.state', async ($, e, next) => {
+    if (e.status === 'waiting' && doing.status !== 'waiting') waitsBegun += 1
     doing = { status: e.status, ...(e.waitingFor === undefined ? {} : { waitingFor: e.waitingFor }) }
     if (e.status === 'waiting') hasWaited = true
     if (e.status === 'idle') await endFound($).catch(() => undefined)

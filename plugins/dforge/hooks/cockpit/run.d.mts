@@ -135,6 +135,8 @@ export function modeRefusal(mode: string | undefined): string | null
 export function holdsPlan(path: string, plan: string): boolean
 export function ownerFilesOf(changes: readonly { path: string }[] | undefined, plan: string): string[]
 export function stopWords(run: Run, now: number): string
+export function limitName(run: Run): string
+export function stoppedFor(run: Run, now: number): string
 export function stoppedWords(run: Run, title: string, now: number, isTerminal: boolean): string
 export function isLimitWait(run: Run): boolean
 export function limitWaitWords(run: Run, now: number): [string, string]

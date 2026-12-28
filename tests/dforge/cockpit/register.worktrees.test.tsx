@@ -244,7 +244,7 @@ test('worktree: Where first: Where alone passes and starts nothing; Build alone 
   }
   await turn($, w, 'Asked.')
   expect(w.enters).toEqual([])
-  expect([w.clears, runsOf(w)['/repo']]).toEqual([0, undefined])
+  expect([w.clears, runsOf(w)]).toEqual([0, {}])
   // An answer of the owner's own for where, in the third dialog, starts nothing and says so.
   await picksWhere($, w, 'Auto run', 'in ../orders-2, please')
   await turn($, w, 'Done.')
@@ -334,7 +334,7 @@ test('background: Where and run <plan> — a Background pick sets no wish and ha
   for (let n = 0; n < 3; n += 1) calls.push(await $.tool.call({ tool: 'AskUserQuestion', questions }))
   expect([typeof calls[0].deny, calls[2].deny, (calls[2].context ?? []).map(undriven)[0]?.startsWith(BG_HEAD)]).toEqual(['string', undefined, true])
   await turn($, w, 'The line.')
-  expect([w.clears, runsOf(w)['/repo']]).toEqual([0, undefined])
+  expect([w.clears, runsOf(w)]).toEqual([0, {}])
   // A Where without Background, or with other words for it, reaches the owner with the cockpit's (D3.458).
   for (const options of [['This checkout', 'New worktree'].map(optionOf), BG_PLACES.map(label => ({ label, description: 'x' }))]) {
     w.dialog = { questions: [{ ...WHERE_ASKED, options }], answers: { [WHERE]: 'This checkout' } }
@@ -2046,6 +2046,9 @@ test('worktrees: what the cockpit kept of a removed one goes with it, its auto r
   put(w, runsFileOf(RM_FOLDER).replace(/json$/, 'last.json'), '{}')
   setPicked(w, { '/repo': SECOND, [RM_FOLDER]: D1 })
   setSizes(w, { '/repo': [{ plan: D1, phases: { 1: { tokens: 90_000, done: true } } }] })
+  const start = { plan: D1, title: 'Export orders to CSV', id: '5f3a9c1e', profile: null, by: 's0', at: NOW - 1000, told: 'begun' }
+  const isOf = (path: string) => path.split('/').pop()!.replace('.json', '')
+  put(w, '/repo/.dforge/background.json', JSON.stringify({ [isOf(runsFileOf(RM_FOLDER))]: { ...start, worktree: RM_FOLDER }, other: { ...start, worktree: '/repo/docs' } }))
   const others = w.files[runsFileOf()]!.text
   await pressKey(pane, w, `remove-${RM_PIECE}`)
   expect(recordAt(w, RM_FOLDER).state).toBe('finished')
@@ -2053,6 +2056,7 @@ test('worktrees: what the cockpit kept of a removed one goes with it, its auto r
   expect([gits(w).length, w.files[runsFileOf()]!.text, pickedOf(w)]).toEqual([REMOVED, others, { '/repo': SECOND }])
   expect(sizesOf(w)[0].plan).toBe(D1)
   expect(Object.keys(w.files).filter(path => path.startsWith('/repo/.dforge/runs/'))).toEqual([runsFileOf()])
+  expect(Object.keys(JSON.parse(w.files['/repo/.dforge/background.json']!.text))).toEqual(['other'])
 })
 
 test('worktrees: after claude stop the hold check waits for the stopped session to let go of the folder, ten seconds at most', async ($, on) => {

@@ -65,7 +65,8 @@ is used.
   `The run's work` hands them to the next session, `Mine` leaves them alone.
 
 Plans, the card above the input or the line under it says what the run is doing. A notification says
-when it stops, finishes, or has waited on you for a minute.
+when it stops, finishes, or has waited on you for a minute. Of a run in the background the session
+that started it [says so too](worktrees.md#in-the-background).
 
 ## What it may do without you
 

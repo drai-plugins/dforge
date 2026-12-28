@@ -68,6 +68,10 @@ the terminal.
 
 - **It has started once its run has begun.** The cockpit waits up to 5 seconds for the run's own record. Until
   that is there you read that the session is there and its run has not begun yet.
+- **Your session tells you how it goes,** with the cockpit closed too: when a run has not begun after a
+  minute, waits at a prompt for a minute, waits for a limit, stops or has landed. Each is one line in
+  the transcript with the way on, and a notification, and no turn of Claude's. If you closed the
+  session that started the run, another one open in the main checkout tells you two minutes later.
 - **Several at once.** Each plan has its own worktree and its own run. They share the usage limits of
   one account.
 - **Watch them** in Plans in the main checkout, or with `claude agents`.

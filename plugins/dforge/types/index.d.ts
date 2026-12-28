@@ -358,6 +358,8 @@ export type CockpitRun = {
   state: 'running' | 'waiting' | 'stopped' | 'finished'
   /** What a waiting run waits for, in the engine's words, or `you` when the owner talks in its session. */
   waitingFor?: string
+  /** Since when a run waits at what its session asked: a second prompt right after the first is another wait. Absent in a record of an older dforge. */
+  waitedAt?: number
   kind?: CockpitRunStop
   /** The session's own reason, cut and cleaned: shown, never put in a prompt. */
   reason?: string

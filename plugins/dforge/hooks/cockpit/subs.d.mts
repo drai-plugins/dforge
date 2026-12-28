@@ -1,5 +1,6 @@
 // Types for subs.mjs.
 import type { CockpitRun } from '../../types'
+import type { LandingView } from './view.mjs'
 
 /** What is kept of a background session's start, under the name of its checkout. */
 export type SubEntry = {
@@ -19,6 +20,22 @@ export type SubEntry = {
   told: string
 }
 
+/** Whether its session is in the list of sessions. */
+export type Listed = 'there' | 'gone' | null
+export type SubState =
+  | { kind: 'starting' | 'landing' | 'done' }
+  | { kind: 'late'; listed: Listed }
+  | { kind: 'running' | 'talks'; record: CockpitRun }
+  /** `isLong`: for a minute, which counts as news. */
+  | { kind: 'waits'; since: number | null; isLong: boolean; why: string; record: CockpitRun }
+  | { kind: 'limit'; resetsAt: number; limit: string; until: string; record: CockpitRun }
+  /** `why` follows the word "stopped"; `isOwn`: by the owner's hand; `isGone`: with its session. */
+  | { kind: 'stopped'; why: string; isOwn: boolean; isGone: boolean; key: string; record: CockpitRun }
+  | { kind: 'waits to land'; view: Extract<LandingView, { why: string }> }
+  | { kind: 'landed'; view: LandingView }
+
+export function subState(given: { entry: SubEntry; record: CockpitRun | null; landing?: { view: LandingView; at: number } | null; listed?: Listed; isClosed?: boolean; wokeAt?: number | null; now: number }): SubState
+export function newsOf(entry: SubEntry, state: SubState, seenFor: number): { told: string; text: string; isQuiet: boolean } | null
 export function hasBegun(record: CockpitRun | null, plan: string, from: number): boolean
 export function entriesFrom(value: unknown): Record<string, SubEntry>
 export function jobId(folder: unknown): string | null
