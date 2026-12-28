@@ -6329,13 +6329,15 @@ async function stateOf($: any, main: string, entry: SubEntry, now: number): Prom
   const view = toldIn(file, now)
   const given = { entry, record, landing: view === null || !file?.landing ? null : { view, at: file.landing.at, isGuess: view.state !== file.landing.state }, wokeAt, now }
   const state = subState(given)
-  const isOver = state.kind === 'done' && record?.state === 'finished' && entry.told !== 'finished'
-  if (!isOver && state.kind !== 'stopped' && state.kind !== 'late') return state
+  const isToldOf = entry.told === 'finished' || entry.told.startsWith('landing:')
+  if (!['done', 'late', 'stopped'].includes(state.kind) || (state.kind === 'done' && isToldOf)) return state
   const plan = await planText($, `${entry.worktree}/${entry.plan}`)
   if ((plan?.closed ?? null) !== null) return subState({ ...given, isClosed: true })
-  // No landing follows, so none tells of its end.
-  const isKept = isOver && plan !== null && plan.landed === null && (plan.landsBy === null || plan.landsBy === 'keep')
-  return isKept ? subState({ ...given, report: `${entry.worktree}/${placeOf(entry.plan).report}` }) : state
+  if (state.kind === 'stopped' || plan === null) return state
+  // The record of a run that is through goes with its report, which ends it. Where no landing follows none tells of that.
+  const report = `${entry.worktree}/${placeOf(entry.plan).report}`
+  if (!isReadable(await $.fs.read(report).then(parseReport).catch(() => null))) return state
+  return plan.landed === null && (plan.landsBy === null || plan.landsBy === 'keep') ? subState({ ...given, report }) : { kind: 'done' }
 }
 
 /** One start: what is news of it is claimed in its entry, and who claims it says it, so that it is told once. */

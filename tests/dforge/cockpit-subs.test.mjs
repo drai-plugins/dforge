@@ -189,6 +189,9 @@ test('a finished run that no landing follows is told once, with its report', () 
   assert.equal(said(given, 'begun', {}, 5000), `${RUN} is finished, and its branch is kept. How it went: ${TREE}/docs/verify.md`);
   assert.equal(toldBy(given, toldBy(given, 'begun', 5000), 5000), null);
   assert.match(said({ ...given, ...landing({ state: 'landed', by: 'merge', into: 'main' }) }, 'finished'), /is merged/, 'landed by a press later on');
+  // Its record goes with its clean report: a run that is through, and none that has not begun, however short it was.
+  for (const told of ['none', 'begun', 'waits:7']) assert.deepEqual([look({ record: null, report: given.report, now: FROM + MINUTE, entry: entry({ told }) }).kind], ['finished'], told);
+  assert.equal(look({ record: null, report: given.report, isClosed: true }).kind, 'done');
   assert.equal(said({ record: given.record }, 'begun', {}, 5000), null, 'its landing is still to come');
 });
 

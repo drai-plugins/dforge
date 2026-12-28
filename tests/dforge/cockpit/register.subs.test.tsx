@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
   BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, REPORT, RUN, STATE, WHERE, WORKTREE, WT_STARTED, answered, background, builds, cardText, detect, headline,
-  inWorktree, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
+  inWorktree, GREEN, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
 } from './register.fixture'
 import { keptText } from './kept.mjs'
 
@@ -188,7 +188,10 @@ test('subs: another session of the main checkout says it after two minutes, once
   // Its plan keeps the branch, so no landing tells of the end.
   const kept = w.files[`${WORKTREE}/${D1}`]!.text.replace('**Branch:** dforge/export-csv', '**Branch:** dforge/export-csv\n**From:** main at abc1234\n**Lands by:** keep')
   put(w, `${WORKTREE}/${D1}`, kept, NOW + 9000)
-  runs(w, { state: 'finished' })
+  // A clean report ends the run, and its record goes in that moment: only the report is left to tell by.
+  put(w, `${WORKTREE}/${REPORT}`, GREEN, NOW + 9000)
+  setRuns(w, {})
+  delete w.files[Object.keys(w.files).find(path => path.includes('/.dforge/runs/export-csv'))!]
   await w.clock.advance(6000)
   await w.clock.advance(130_000)
   expect(saidOf(w).slice(1)).toEqual([`${THE_RUN} is finished, and its branch is kept. How it went: ${WORKTREE}/${REPORT}`])

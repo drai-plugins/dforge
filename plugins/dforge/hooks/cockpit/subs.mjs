@@ -60,12 +60,12 @@ const stoppedAt = record => deeds(record).findLast(one => one?.act === 'stop')?.
 /**
  * How a background run stands, by what lies on the disk. `landing`: what is told
  * of its branch, since when, and `isGuess` where an old stamp alone says that it
- * is over. `listed`: whether its session is in the list
- * of sessions, null where nobody looked or could. `isClosed`: its plan was
- * closed. `report`: that of a finished run whose branch no landing takes, null
- * for any other. `wokeAt`: when a look came late, as after the machine slept: for
- * as long as a stamp counts, a session that seems gone may only not have stamped
- * yet, which is `unsure` and no news.
+ * is over. `listed`: whether its session is in the list of sessions, null where
+ * nobody looked or could. `isClosed`: its plan was closed. `report`: that of a
+ * run which is through and whose branch no landing takes, null for any other: its
+ * record goes with it. `wokeAt`: when a look came late, as after the machine
+ * slept: for as long as a stamp counts, a session that seems gone may only not
+ * have stamped yet, which is `unsure` and no news.
  */
 export function subState({ entry, record, landing = null, listed = null, isClosed = false, report = null, wokeAt = null, now }) {
   const age = now - entry.at;
@@ -96,7 +96,8 @@ export function subState({ entry, record, landing = null, listed = null, isClose
     if (isGuess && isAsleep) return { kind: 'unsure', record: run };
     return { kind: 'stopped', why: run.kind === 'closed' ? ': its session was closed' : stoppedFor(run, now), isOwn: run.kind === 'owner' || run.kind === 'interrupted', isGone: run.kind === 'closed', key, record: run };
   }
-  if (run !== null) return report === null ? { kind: 'done' } : { kind: 'finished', report };
+  if (report !== null) return entry.told === 'finished' ? { kind: 'done' } : { kind: 'finished', report };
+  if (run !== null) return { kind: 'done' };
   if (wasTold && (entry.told !== 'begun' || age >= PUT_BACK_MS)) return { kind: 'done' };
   return age >= LATE_MS ? { kind: 'late', listed } : { kind: 'starting' };
 }
