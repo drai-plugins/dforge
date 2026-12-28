@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
   BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, REPORT, RUN, STATE, WHERE, WORKTREE, WT_STARTED, answered, background, builds, cardText, detect, headline,
-  inWorktree, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
+  inWorktree, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
 } from './register.fixture'
 import { keptText } from './kept.mjs'
 
@@ -344,4 +344,15 @@ test('subs: a list that cannot be read empties nothing: the runs stand by their 
   await w.clock.advance(35_000)
   expect(await section(pane)).toMatch(/Export orders to CSV auto run · session 1 of \d · 5f3a9c1e ▲ claude agents could not be read/)
   expect(await plans(pane)).toContain(POINTER)
+  // The machine sleeps while the branch waits to land: neither the pane nor the line takes the old stamp for its end.
+  runs(w, { state: 'finished' })
+  const waiting = { state: 'waiting', why: 'main has uncommitted changes in a.ts', at: w.clock.now() }
+  putLanding(w, { landing: waiting })
+  await w.clock.advance(6000)
+  await w.clock.advance(660_000)
+  await w.clock.advance(6000)
+  expect([saidOf(w), told(w)]).toEqual([['"Export orders to CSV" waits to land: main has uncommitted changes in a.ts.'], { state: 'waiting', why: waiting.why }])
+  // No stamp came in the time of one: its session has ended.
+  for (let n = 0; n < 10; n += 1) await w.clock.advance(20_000)
+  expect([saidOf(w).length, told(w).state]).toEqual([2, 'not landed'])
 })

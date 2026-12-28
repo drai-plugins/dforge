@@ -65,6 +65,6 @@ export function landingWords(title: string, view: LandingView, path: string): st
 /** `what`: the commit, the link, or why it did not land. */
 export function endOfLanding(answer: string | null | undefined): { said: 'landed' | 'pull request' | 'moved' | 'not landed'; what: string } | null
 export function withLanding<T extends Landing>(record: T, view: LandingView | null, now: number): T
-export function seenNow<T extends Landing>(record: T, plan: Plan, report: Report | null, items: readonly Item[], now: number): T
+export function seenNow<T extends Landing>(record: T, plan: Plan, report: Report | null, items: readonly Item[], now: number, isAsleep?: boolean): T
 export function isSpent(record: Landing, now: number): boolean
 export function otherLandings(records: readonly Landing[], given: { root: string; shown: string | null; now: number }): OtherLanding[]

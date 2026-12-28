@@ -7059,7 +7059,8 @@ async function readLandings($: any, everyMs = 0): Promise<void> {
       continue
     }
     const live = await liveOf($, here, record.path, record).catch(() => null)
-    const seen = (one: Landing) => (live === null ? one : seenNow(one, live.plan, live.report, live.items, now))
+    // What would be written here stands for every session: a guess right after a sleep is none.
+    const seen = (one: Landing) => (live === null ? one : seenNow(one, live.plan, live.report, live.items, now, wokeAt !== null && now - wokeAt < STALE_MS))
     records.push(seen(record) === record ? record : ((await changeLanding($, file, one => (one === null ? undefined : seen(one))).catch(() => null)) ?? record))
   }
   const path = (await read($, snapshotAtom))?.shown?.path
