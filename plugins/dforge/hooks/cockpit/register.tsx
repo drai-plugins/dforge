@@ -6111,11 +6111,29 @@ async function aloneIn($: any, mainRoot: string, path: string): Promise<{ mainRo
 
 /** The last list asked for, from then on: whoever wants it meanwhile waits for that one, and a failure holds as long as a list, for a slow machine would else be asked without a rest. */
 let agentsSeen: { at: number; list: Promise<unknown[] | null> } | null = null
+/** What the last one that was answered said, until a newer answer is there. */
+let agentsHeard: { list: unknown[] | null } | null = null
 /** `claude agents --json` of this session's profile, asked for again past `maxAgeMs`; null when it cannot be read. */
 async function agentsListed($: any, maxAgeMs: number): Promise<unknown[] | null> {
   const now = await $.clock.now()
-  if (agentsSeen === null || now - agentsSeen.at >= maxAgeMs) agentsSeen = { at: now, list: askAgents($) }
+  if (agentsSeen === null || now - agentsSeen.at >= maxAgeMs) {
+    const seen = (agentsSeen = { at: now, list: askAgents($) })
+    void seen.list.then(list => void (seen === agentsSeen ? (agentsHeard = { list }) : undefined))
+  }
   return agentsSeen.list
+}
+
+/**
+ * The list for what the pane draws: the last that was heard, while a new one is
+ * out, and `again` once that is there. A slow machine takes its time over it, and
+ * how a run stands is in files.
+ */
+async function agentsAtHand($: any, again: () => Promise<void>): Promise<unknown[] | null> {
+  const asked = agentsListed($, LIST_MS)
+  if (agentsHeard === null) return asked
+  const { list } = agentsHeard
+  void asked.then(one => (one === list ? undefined : again())).catch(() => undefined)
+  return list
 }
 
 async function askAgents($: any): Promise<unknown[] | null> {
@@ -6225,7 +6243,10 @@ async function startBackground($: any, plan: string, worktree: string): Promise<
   const id = told ?? sessionsIn(after ?? [], worktree).find(one => one.kind === 'background')?.id ?? null
   if (id !== null) {
     // The list has it from now on, until it is asked for anew.
-    if (told !== null) agentsSeen = { at: await $.clock.now(), list: Promise.resolve([...list, { id, sessionId: id, kind: 'background', cwd: worktree }]) }
+    if (told !== null) {
+      agentsHeard = { list: [...list, { id, sessionId: id, kind: 'background', cwd: worktree }] }
+      agentsSeen = { at: await $.clock.now(), list: Promise.resolve(agentsHeard.list) }
+    }
     const live = await planText($, `${worktree}/${plan}`)
     const entry: SubEntry = { plan, title: titleOf(live?.title ?? plan), worktree, id, profile, by: await $.session.id(), at: from, told: 'none' }
     const spot = await spotOf($, worktree).catch(() => null)
@@ -6367,7 +6388,7 @@ async function subsNow($: any, now: number): Promise<CockpitSubs> {
   const entries = kept.is === 'there' ? entriesFrom(kept.value) : {}
   const own = await ownTrees($, main, now)
   if (Object.keys(entries).length === 0 && own.length === 0) return NO_SUBS
-  const [list, profile, session] = [await agentsListed($, LIST_MS), await profileOf($), await $.session.id()]
+  const [list, profile, session] = [await agentsAtHand($, () => readSubs($, true)), await profileOf($), await $.session.id()]
   const folders = [main, ...new Set([...own, ...Object.values(entries).map(one => one.worktree), ...(await othersTrees($, main))])]
   const isOwnRun = await isBackground($)
   const states: Record<string, SubState> = {}
@@ -6632,7 +6653,7 @@ async function readWorktree($: any, isForced = false): Promise<void> {
     if (isReadable(report)) view = { kind: 'report', summary: reportSummary(report as any) }
     else if (starting.has(folderKey(folder))) view = { kind: 'starting' }
     else {
-      const list = await agentsListed($, LIST_MS)
+      const list = await agentsAtHand($, () => readWorktree($, true))
       const sessions = sessionsIn(list ?? [], folder)
       const one = sessions.find(session => session.kind === 'background') ?? sessions[0]
       const record = await readRun($, folder).catch(() => null)
@@ -9246,7 +9267,7 @@ async function removeNow($: any, one: CockpitRemoval, isForce: boolean): Promise
   const stopped = now.sessions ?? []
   if (stopped.length > 0) acted($, 'removeEnds')
   for (const id of stopped) await $.process.run(['claude', 'stop', id], { timeoutMs: STOP_MS, ...env }).catch(() => undefined)
-  agentsSeen = null
+  agentsSeen = agentsHeard = null
   const who = await whoStands($, folder)
   // Only on Windows does the trial move below meet whoever stands there and is not listed.
   if (who === null && now.isUnseen) return void (await step({ kind: 'failed', words: `who stands in it could not be listed. Retry, or by hand: ${command(force.length > 0)}` }))

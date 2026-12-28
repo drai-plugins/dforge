@@ -73,6 +73,9 @@ function underHome(path, home) {
   return own !== '' && `${folderKey(path)}/`.startsWith(`${folderKey(own)}/`) ? `~${path.slice(own.length)}` : path;
 }
 
+/** The folder of a profile, as every other path of the pane is written. */
+const profileName = (path, home) => underHome(path, home).replaceAll('\\', '/');
+
 /** A name kept to `width` cells by cutting its front: what tells it apart is at its end. */
 export function endOf(name, width) {
   if (cellWidth(name) <= width) return name;
@@ -444,11 +447,11 @@ function subRow({ mark, title, words, short = words, id, since, profile }, now, 
  */
 export function subsCard({ rows, isUnlisted, profile, home = '', now }, width, ic = iconsOf()) {
   if (rows.length === 0 && !isUnlisted) return null;
-  const lines = rows.slice(0, SUBS_SHOWN).flatMap(one => subRow(one.profile === null ? one : { ...one, profile: underHome(one.profile, home) }, now, width));
+  const lines = rows.slice(0, SUBS_SHOWN).flatMap(one => subRow(one.profile === null ? one : { ...one, profile: profileName(one.profile, home) }, now, width));
   if (rows.length > SUBS_SHOWN) lines.push([dim(`  +${rows.length - SUBS_SHOWN} more: claude agents`)]);
   if (isUnlisted) lines.push([run('▲ ', loud('yellow')), run('claude agents could not be read')]);
   const lead = '  these need the profile ';
-  if (rows.length > 0 && profile !== null) lines.push([dim(`${lead}${endOf(withoutControls(underHome(profile, home)), width - cellWidth(lead))}`)]);
+  if (rows.length > 0 && profile !== null) lines.push([dim(`${lead}${endOf(withoutControls(profileName(profile, home)), width - cellWidth(lead))}`)]);
   const [need, on] = ['need', 'on'].map(mark => rows.filter(one => one.mark === mark).length);
   const figures = [...(need > 0 ? [run(`${need} ${need === 1 ? 'needs' : 'need'} you`, loud('yellow'))] : []), ...(on > 0 ? [run(`${on} running`, loud('orange'))] : [])];
   const room = width - cellWidth(`▾ ${ic('subs')} ${TITLES.subs}`) - HEAD_GAP;

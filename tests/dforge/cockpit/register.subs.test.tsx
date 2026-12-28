@@ -284,17 +284,33 @@ test('subs: folded, Plans has the state again; hidden, the section asks for no l
   expect(await plans(pane)).toContain('in the background')
 })
 
-test('subs: the list of sessions is asked for each 30 s at most while the section is in sight, and not at all where nothing runs in the background (A3.340)', async ($, on) => {
-  const { w, asked } = await drawn($, on)
+test('subs: the list of sessions is asked for each 30 s at most while the section is in sight, no row waits for one that is still out, and none is asked for where nothing runs in the background (A3.340)', async ($, on) => {
+  const { w, pane, asked } = await drawn($, on)
   const before = asked()
   await w.clock.advance(60_000)
   expect(asked() - before <= 2).toBe(true)
+  // A machine under load: the next list takes its time, and the run stops meanwhile.
+  let answer = () => {}
+  w.holdProc = argv => (argv[1] === 'agents' ? new Promise<void>(resolve => (answer = resolve)) : undefined)
+  await w.clock.advance(31_000)
+  runs(w, { state: 'stopped', kind: 'session', reason: 'phase 3 was cut three times', at: w.clock.now() })
+  await w.clock.advance(6000)
+  expect(await section(pane)).toContain('stopped: phase 3 was cut three times')
+  await pane.press({ key: 'subs-title' })
+  runs(w, { state: 'running', at: w.clock.now() })
+  await w.clock.advance(6000)
+  expect(await plans(pane)).toContain('auto run session 1')
+  await pane.press({ key: 'subs-title' })
+  answer()
+  let lists = 0
+  w.holdProc = argv => void (lists += argv[1] === 'agents' ? 1 : 0)
+  await w.clock.advance(6000)
   for (const path of [...w.dirs].filter(one => one.includes('/.claude'))) w.dirs.delete(path)
   for (const path of Object.keys(w.files).filter(one => one.includes('/.claude/') || one === STARTS)) delete w.files[path]
   await w.clock.advance(40_000)
-  const after = asked()
+  const after = lists
   await w.clock.advance(70_000)
-  expect(asked() - after).toBe(0)
+  expect(lists - after).toBe(0)
 })
 
 test('subs: a list that cannot be read empties nothing: the runs stand by their records, and the last row says so (G3.21)', async ($, on) => {

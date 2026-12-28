@@ -87,6 +87,7 @@ test('U4: folded, none, a list that cannot be read, a profile of its own', () =>
   assert.deepEqual(rowsOf({ list: null, state: { kind: 'done' } }), []);
   assert.deepEqual(text([], 52, { isUnlisted: true }), ['🧵 Sub-Sessions | not known', '▲ claude agents could not be read']);
   assert.equal(text(FIVE(), 52, { profile: 'C:/Users/me/.claude-12345678', home: 'C:\\Users\\me' }).at(-1), '  these need the profile ~/.claude-12345678');
+  assert.equal(text(FIVE(), 52, { profile: 'C:\\Users\\me\\.claude-work', home: 'C:/Users/me' }).at(-1), '  these need the profile ~/.claude-work', 'as Windows has it in the environment');
   assert.match(text(FIVE(), 36, { profile: 'D:/somewhere/deep/below/.claude-work' }).at(-1), /^ {2}these need the profile …\S*work$/);
 });
 
