@@ -764,6 +764,24 @@ test('loaded anew: at a permission prompt of the landing its owner is told after
   expect(told(w)).toEqual(LANDING_VIEW)
 })
 
+test('loaded anew: a permission prompt of the landing that its owner was told of stays the same one, and is not told again (B3.118)', async ($, on) => {
+  const w = await inLanding($, on)
+  await says($, w, 'waiting', 'permission prompt')
+  await w.clock.advance(MINUTE)
+  const [{ promptAt }, { length }] = [told(w), w.notices]
+  expect(w.notices.at(-1)).toBe(`"${CSV}" waits to land: a permission prompt is open.`)
+  await loadsAnew($, w)
+  await w.clock.advance(2 * MINUTE)
+  expect([told(w).promptAt, w.notices.length]).toEqual([promptAt, length])
+  // Answered right behind the load, or another one: that one is news again.
+  await says($, w, 'busy')
+  await w.clock.advance(MINUTE)
+  expect(told(w)).toEqual(LANDING_VIEW)
+  await says($, w, 'waiting', 'permission prompt')
+  await w.clock.advance(MINUTE)
+  expect([told(w).promptAt > promptAt, w.notices.length]).toEqual([true, length + 1])
+})
+
 test('loaded anew: a landing over whose turn the owner typed stays theirs: nobody is asked how it ended (B3.118, G3.94)', async ($, on) => {
   const w = await inLanding($, on)
   await ownerTypes($, 'wait: which commit do you merge?')

@@ -31,10 +31,13 @@ export function entriesFrom(value) {
       .filter(([, one]) => sound(one))
       .map(([name, one]) => [
         name,
-        { plan: one.plan, title: withoutControls(textOr(one.title) ?? one.plan), worktree: one.worktree, id: ID.test(one.id ?? '') ? one.id : null, profile: textOr(one.profile), by: textOr(one.by), at: one.at, told: one.told },
+        { plan: one.plan, title: withoutControls(textOr(one.title) ?? one.plan), worktree: one.worktree, id: ID.test(one.id ?? '') ? one.id : null, profile: textOr(one.profile), by: textOr(one.by), at: one.at, told: one.told, ...(one.hasRun === true ? { hasRun: true } : {}) },
       ]),
   );
 }
+
+/** Whether the run of a start is known to have begun: its own session put that on record, or it was told of. Without a word of it a report in its checkout is one of a build by hand. */
+export const didBegin = entry => entry.hasRun === true || (entry.told !== 'none' && entry.told !== 'late');
 
 /** The id by which `claude attach` and `claude stop` know the background session whose own folder this is; null where it does not say. */
 export function jobId(folder) {

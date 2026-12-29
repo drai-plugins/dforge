@@ -2,9 +2,9 @@ import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
   BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, REPORT, RUN, STATE, WHERE, WORKTREE, WT_STARTED, answered, background, builds, cardText, detect, headline,
-  inWorktree, GREEN, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
+  inWorktree, GREEN, PLAN_TEXT, REPORT_TEXT, SECOND, UNMARKED, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
 } from './register.fixture'
-import { keptText } from './kept.mjs'
+import { checkoutName, keptText } from './kept.mjs'
 
 // What the cockpit knows and says of the runs that a background session builds.
 
@@ -83,7 +83,7 @@ for (const [name, folder, id] of [['the id of its own folder', `${HOME}/.claude/
 
 /** A background run on record, as the session `by` started it, and its own record in the worktree. */
 const ENTRY = { plan: D1, title: 'Export orders to CSV', worktree: WORKTREE, id: '5f3a9c1e', profile: null, by: 's1', at: NOW - 600_000, told: 'begun' }
-const putsEntry = (w: World, over: Record<string, unknown> = {}) => put(w, STARTS, keptText({ [`${NAME}-00000000`]: { ...ENTRY, ...over } }), NOW)
+const putsEntry = (w: World, over: Record<string, unknown> = {}) => put(w, STARTS, keptText({ [checkoutName('/repo', WORKTREE)]: { ...ENTRY, ...over } }), w.clock.now())
 const runs = (w: World, over: Record<string, unknown> = {}) =>
   setRuns(w, { [WORKTREE]: { ...RUN, plan: D1, owner: '5f3a9c1e-0000', stampedAt: w.clock.now(), sessions: [{ id: '5f3a9c1e-0000', startedAt: NOW - 599_000 }], ...over } })
 const subs = async ($: any, on: any, over: Record<string, unknown> = {}, given = {}) => {
@@ -216,6 +216,60 @@ test("subs: what is said in a session that is itself in an auto run is said agai
   await turn($, w, 'Continue from docs/dforge/2026-12-10-export-csv.handoff.md: phase 3.', 'answer', () => builds(w))
   await w.clock.advance(SETTLE)
   expect([stopped().length, w.clears]).toEqual([2, 2])
+})
+
+test('subs: what was said in a run that no clear followed is not said again as the next run starts', async ($, on) => {
+  const w = await started($, on, { ...MAIN, files: { [D1]: UNMARKED, [SECOND]: PLAN_TEXT.replace('# Export orders to CSV', '# Other plan').replace(/ \(done\)/g, '') }, tokens: 100_000 })
+  await says($, w, 'busy')
+  makesWorktree(w)
+  putsEntry(w, { by: w.sessionId })
+  setRuns(w, { '/repo': { ...record(w), then: SECOND }, [WORKTREE]: { ...RUN, plan: D1, owner: '5f3a9c1e-0000', stampedAt: w.clock.now(), state: 'stopped', kind: 'session', reason: 'phase 3 was cut three times', at: w.clock.now(), sessions: [{ id: '5f3a9c1e-0000', startedAt: NOW - 599_000 }] } })
+  await w.clock.advance(10_000)
+  const stopped = () => saidOf(w).filter(line => line.startsWith(`${THE_RUN} stopped: phase 3`))
+  expect([stopped().length, w.clears]).toEqual([1, 1])
+  await turn($, w, 'Verified.', 'answer', () => put(w, REPORT, REPORT_TEXT, NOW + 1000))
+  await w.clock.advance(SETTLE)
+  expect([record(w).plan, w.clears, stopped().length]).toEqual([SECOND, 2, 1])
+})
+
+test('subs: a report in the worktree is the end of the background run only where that run had begun there: one of a build by hand is not (told once)', async ($, on) => {
+  const w = await subs($, on, { told: 'late' })
+  // What is told of an end waits for a second look.
+  const looks = async () => { for (let n = 0; n < 4; n += 1) await w.clock.advance(6000) }
+  const kept = w.files[`${WORKTREE}/${D1}`]!.text.replace('**Branch:** dforge/export-csv', '**Branch:** dforge/export-csv\n**From:** main at abc1234\n**Lands by:** keep')
+  put(w, `${WORKTREE}/${D1}`, kept, NOW + 9000)
+  put(w, `${WORKTREE}/${REPORT}`, GREEN, NOW + 9000)
+  setRuns(w, {})
+  delete w.files[Object.keys(w.files).find(path => path.includes('/.dforge/runs/export-csv'))!]
+  await looks()
+  expect([saidOf(w), entryOf(w).told]).toEqual([[], 'late'])
+  // It began while nobody looked, and says so itself.
+  putsEntry(w, { told: 'late', hasRun: true })
+  await looks()
+  expect(saidOf(w)).toEqual([`${THE_RUN} is finished, and its branch is kept. How it went: ${WORKTREE}/${REPORT}`])
+})
+
+test("subs: a background session marks its start's entry as its run begins", async ($, on) => {
+  const w = await runSession($, on, { env: { HOME, CLAUDE_CONFIG_DIR: '', CLAUDE_JOB_DIR: `${HOME}/.claude/jobs/5f3a9c1e` } })
+  makesWorktree(w)
+  stands(w, WORKTREE)
+  putsEntry(w, { told: 'none' })
+  await answered($, `run ${D1}`)
+  await w.clock.advance(SETTLE)
+  expect([w.clears, entryOf(w)]).toEqual([1, { name: NAME, ...ENTRY, told: 'none', hasRun: true }])
+})
+
+test("subs: a start whose session's run was on record before the start's own word keeps that it began", async ($, on) => {
+  const w = await runSession($, on, MAIN)
+  w.mode = 'acceptEdits'
+  w.bgBegins = null
+  w.holdProc = argv => void (argv.includes('--bg') && putsEntry(w, { by: null, at: w.clock.now() + 1 }))
+  await picksBackground($, w)
+  makesWorktree(w)
+  const stop = stopsWith($, [], 'Made.')
+  await w.clock.advance(6000)
+  await stop
+  expect(entryOf(w)).toMatchObject({ id: '5f3a9c1e', by: w.sessionId, hasRun: true })
 })
 
 test('subs: with nothing on record the look is one question to the disk every 5 s, and no process', async ($, on) => {

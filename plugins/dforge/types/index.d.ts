@@ -491,6 +491,8 @@ export type CockpitOwnLanding = {
   into: string
   /** What Plans tells of it. */
   view: CockpitLandingView
+  /** The prompt that its session stands at: since when, and what its owner was told of it; absent while it stands at none. */
+  prompt?: { at: number; told: string | null }
   /** The prompt is in, and how its turn ended is not judged yet: what the session does until then is the landing's. */
   isSent: boolean
   /** That prompt, or the ask how it ended, is the last that went in here: after any other no turn is the landing's. */

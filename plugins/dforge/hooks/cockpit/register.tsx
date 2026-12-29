@@ -38,7 +38,7 @@ import { Refused, WRITE_TRIES, changeKept, errnoOf, homeOf, lastKept, lookKept, 
 import type { Values } from './storage'
 import { FOLDER_COUNTED, TITLES, accountCard, agentsCard, askFocus, askRows, builtCard, escapeList, GO_ON_LINE, RESUME_LINE, contextCard, SUBS_SHOWN, subsCard, deferredCard, deferredKey, deferredPages, DESIGNS_LIST, HANDOFFS_LIST, SAID, designsCard, dueWords, escapeKeeps, handKey, handoffPages, needsForce, handoffsCard, headKey, headerRow, leftWords, noPlansCard, plansCard, promptRows, repoCard, resumeRows, changedSince, shellsCard, staysWords, stopRows, HAND_BUTTONS, notFilledWords, rowsInApp, saidRows, wholeHeaderRows } from './view.mjs'
 import { glanceOf, statusOf } from './status.mjs'
-import { entriesFrom, hasBegun, jobId, newsOf, subRows, subState } from './subs.mjs'
+import { didBegin, entriesFrom, hasBegun, jobId, newsOf, subRows, subState } from './subs.mjs'
 import type { Listed as IsThere, SubEntry, SubState } from './subs.mjs'
 import type { GlanceFacts, StatusFacts } from './status.mjs'
 import { isFramed, stripRows } from './strip.mjs'
@@ -5666,6 +5666,8 @@ async function startRun($: any, at: string, path: string, step: Step, old?: Old)
   }
   if (isOver()) return
   if (!hasClaimed || claimed === null || !(await isClaimed($, at, current))) return void notStarted($, ON_ELSEWHERE)
+  // What was said in a run that is over is not this one's to say again.
+  if (!isRunOn) subsAgain.length = 0
   const isOn = await nextSession($, isOver, {
     at,
     from: claimed,
@@ -6208,8 +6210,8 @@ async function recordOwn($: any, at: string, plan: string): Promise<void> {
   // From its session's start on: a later moment would make this very run one from before.
   const since = (await readRun($, at).catch(() => null))?.sessions.at(-1)?.startedAt ?? (await $.clock.now())
   const profile = await profileOf($)
-  // The start's own entry stands: one of another session of this plan is of a run that is over.
-  const kept = await changeEntry($, await spotOf($, at), entry => (entry?.plan === plan && (id === null || entry.id === id) ? undefined : { plan, title, worktree: at, id, profile, by: null, at: since, told: 'begun' }))
+  // The start's own entry stands, with the word that its run began: one of another session of this plan is of a run that is over.
+  const kept = await changeEntry($, await spotOf($, at), entry => (entry?.plan === plan && (id === null || entry.id === id) ? (entry.hasRun ? undefined : { ...entry, hasRun: true }) : { plan, title, worktree: at, id, profile, by: null, at: since, told: 'begun' }))
   isOnRecord = kept !== 'refused'
 }
 
@@ -6254,7 +6256,8 @@ async function startBackground($: any, plan: string, worktree: string): Promise<
     const live = await planText($, `${worktree}/${plan}`)
     const entry: SubEntry = { plan, title: titleOf(live?.title ?? plan), worktree, id, profile, by: await $.session.id(), at: from, told: 'none' }
     const spot = await spotOf($, worktree).catch(() => null)
-    const isKept = spot !== null && (await changeEntry($, spot, () => entry, true)) !== 'refused'
+    // Its session may have been faster, and said there that its run began.
+    const isKept = spot !== null && (await changeEntry($, spot, now => (now !== null && now.at >= from && didBegin(now) ? { ...entry, hasRun: true } : entry), true)) !== 'refused'
     startedHere.add(startKey(entry))
     const { not, late } = live === null ? NOTHING_AGAINST : await landsSoFar($, worktree, plan, live)
     const begun = await waitsForRun($, worktree, plan, from)
@@ -6333,7 +6336,8 @@ async function stateOf($: any, main: string, entry: SubEntry, now: number): Prom
   if (!['done', 'late', 'stopped'].includes(state.kind) || (state.kind === 'done' && isToldOf)) return state
   const plan = await planText($, `${entry.worktree}/${entry.plan}`)
   if ((plan?.closed ?? null) !== null) return subState({ ...given, isClosed: true })
-  if (state.kind === 'stopped' || plan === null) return state
+  // A run that never began has no end: the report is of a build by hand.
+  if (state.kind === 'stopped' || plan === null || (state.kind === 'late' && !didBegin(entry))) return state
   // The record of a run that is through goes with its report, which ends it. Where no landing follows none tells of that.
   const report = `${entry.worktree}/${placeOf(entry.plan).report}`
   if (!isReadable(await $.fs.read(report).then(parseReport).catch(() => null))) return state
@@ -7766,8 +7770,8 @@ const hideClosing = async ($: any): Promise<void> => {
 
 /** The landing this session carries out, with what this process alone can hold of it. */
 type OwnLanding = CockpitOwnLanding & {
-  /** Its session stands at a prompt: where the landing stood before it, and what tells the owner after a minute. */
-  prompted: { view: LandingView; at: number | null; timer: { cancel: () => void } } | null
+  /** Its session stands at a prompt: where the landing stood before it, what tells the owner after a minute, and what they were told of it. */
+  prompted: { view: LandingView; at: number | null; told: string | null; timer: { cancel: () => void } } | null
   /** Since when a step of it is in hand. */
   stepSince: number | null
 }
@@ -7883,7 +7887,8 @@ async function keepLanding($: any): Promise<void> {
   const asItStands = (): CockpitCarried | null => {
     if (ownLanding === null) return isHalted ? { session, landing: null, isHalted, files: [] } : null
     const { prompted, stepSince: _, ...own } = ownLanding
-    return { session, landing: { ...own, ended: (landingTurn() === null ? null : endHeard) ?? own.ended, view: prompted?.view ?? own.view }, isHalted, files: [...runFiles.files] }
+    const prompt = typeof prompted?.at === 'number' ? { prompt: { at: prompted.at, told: prompted.told } } : {}
+    return { session, landing: { ...own, ...prompt, ended: (landingTurn() === null ? null : endHeard) ?? own.ended, view: prompted?.view ?? own.view }, isHalted, files: [...runFiles.files] }
   }
   if (!same(await read($, carriedAtom), asItStands())) await update($, carriedAtom, asItStands)
 }
@@ -7903,7 +7908,9 @@ async function landAgain($: any): Promise<void> {
   isTurnLive = isFoundLive = doing.status !== 'idle' && (carried.landing?.ended ?? null) === null
   // One that its owner had just cut short is ended by the module that heard it.
   if (carried.landing === null || isHalted) return
-  const own: OwnLanding = { ...carried.landing, quiet: 0, prompted: null, stepSince: null }
+  const { prompt, ...landing } = carried.landing
+  // The prompt it stood at is the same one still, told or not.
+  const own: OwnLanding = { ...landing, quiet: 0, prompted: prompt === undefined ? null : { ...prompt, view: landing.view, timer: { cancel: () => {} } }, stepSince: null }
   const { at, path, mainRoot, by } = own
   ownLanding = own
   isRunsTurn = isTurnLive && landingTurn() !== null
@@ -7963,10 +7970,18 @@ async function heardAtPrompt($: any): Promise<void> {
   if (landingTurn() === null || !isTurnLive || doing.status !== 'waiting') return before === null ? undefined : showLanding($, own, before.view)
   const why = waitWords(doing)
   // On hand before anything is waited for: the next word of the host's cancels this very timer.
-  const prompt = { view: before?.view ?? own.view, at: before?.at ?? null, timer: $.clock.after(MINUTE_MS, () => void (ownLanding === own && tellOwner($, `"${own.title}" waits to land: ${why}.`, own.at, own.path))) } as NonNullable<OwnLanding['prompted']>
+  const prompt = { view: before?.view ?? own.view, at: before?.at ?? null, told: before?.told ?? null, timer: $.clock.after(MINUTE_MS, () => void (ownLanding === own && tellPrompt($, own, why))) } as NonNullable<OwnLanding['prompted']>
   own.prompted = prompt
   prompt.at ??= await $.clock.now()
   if (ownLanding === own && own.prompted === prompt) await showLanding($, own, { state: 'waiting', why, promptAt: prompt.at! })
+}
+
+/** Tells the owner of the prompt that the landing stands at, once, also over a fresh load of the plugin. */
+async function tellPrompt($: any, own: OwnLanding, why: string): Promise<void> {
+  if (own.prompted === null || own.prompted.told === why) return
+  own.prompted.told = why
+  later($, () => keepLanding($))
+  await tellOwner($, `"${own.title}" waits to land: ${why}.`, own.at, own.path)
 }
 
 /** Whether the owner stopped this landing in another session, which its plan's file says: it ends here then. */

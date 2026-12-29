@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { runFrom } from '../../plugins/dforge/hooks/cockpit/run.mjs';
-import { entriesFrom, hasBegun, jobId, newsOf, subState } from '../../plugins/dforge/hooks/cockpit/subs.mjs';
+import { didBegin, entriesFrom, hasBegun, jobId, newsOf, subState } from '../../plugins/dforge/hooks/cockpit/subs.mjs';
 
 const PLAN = 'docs/dforge/work/2026-12-10-1000-export/plan.md';
 const FROM = 1_000_000_000;
@@ -32,6 +32,11 @@ test('of the file of starts only sound entries are taken, and nothing in it brea
   const entry = { plan: PLAN, title: 'Export orders to CSV', worktree: '/repo/.claude/worktrees/export', id: '5f3a9c1e', profile: null, by: 's0', at: FROM, told: 'none' };
   assert.deepEqual(entriesFrom({ export: entry }), { export: entry });
   assert.deepEqual(entriesFrom({ export: { ...entry, id: null, by: null, profile: 'C:/Users/me/.claude-work' } }), { export: { ...entry, id: null, by: null, profile: 'C:/Users/me/.claude-work' } });
+  // Its session's own word that the run began; anything else there is none.
+  assert.deepEqual([entriesFrom({ export: { ...entry, hasRun: true } }), entriesFrom({ export: { ...entry, hasRun: 'yes' } })], [{ export: { ...entry, hasRun: true } }, { export: entry }]);
+  // Told of as anything but one that has not begun, it did begin.
+  assert.deepEqual(['none', 'late', 'begun', 'waits:7'].map(told => didBegin({ ...entry, told })), [false, false, true, true]);
+  assert.equal(didBegin({ ...entry, hasRun: true }), true);
   // What is no id is shown to nobody as one: it would stand in a command to paste.
   assert.equal(entriesFrom({ export: { ...entry, id: '5f3a; rm -rf ~' } }).export.id, null);
   assert.equal(entriesFrom({ export: { ...entry, title: 'Export\u001b[31m\norders' } }).export.title.includes('\u001b'), false);
