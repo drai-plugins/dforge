@@ -1,3 +1,4 @@
+import type { Made } from './branches.mjs'
 import type { Item } from './deferred.mjs'
 
 /** `building` is the commit the phase's work started from, or true when its mark names none. */
@@ -28,10 +29,14 @@ export type Plan = {
   worktree: string | null
   /** Where it is built; the line is written when the build starts. */
   branch: string | null
+  /** The words behind it say that dforge made it for this plan. */
+  isMade: boolean
   /** Its Landed line's words: where a plan built in a worktree landed. */
   landed: string | null
   /** What dforge made its branch from; null for a build on a branch of the owner's. */
   from: { branch: string; commit: string } | null
+  /** The piece whose branch its own was made from, while its From line still names that one; null for none. */
+  stackedOn: string | null
   landsBy: LandsBy | null
   /** Whether the plan has the line at all: one of an older form has none. */
   hasLandsBy?: true
@@ -149,7 +154,7 @@ export type Track = { upstream: string | null; ahead: number; behind: number; is
 export function ownersLines(main: string, live: string): string[]
 export function landingState(main: Plan | null, live: Plan | null, report: Report | null, track: Track | null): 'land' | 'pull request' | null
 export type Removable = { piece: string; folder: string; branch: string }
-export function toRemove(worktrees: readonly { folder: string; branch: string | null }[], landed: Iterable<string>): Removable[]
+export function toRemove(worktrees: readonly { folder: string; branch: string | null }[], made: Made, landed: Iterable<string>): Removable[]
 export function planOrder(plans: PlanEntry[]): string[]
 export function isInFlight(plan: Plan, report: Report | null, hasNote: boolean): boolean
 export const WORK_FOLDER: string

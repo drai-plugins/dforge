@@ -8,6 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { madeFrom } from '../../plugins/dforge/hooks/cockpit/branches.mjs';
 import { sessionsIn, startedFor } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
 import { claimFrom, claimText, isMergeStale, landingHereWords, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, MERGE_STALE_MS, moreAgainWords, moreTurnWords, moreWords, staleClaims } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
 import { closeLookWords } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
@@ -15,6 +16,9 @@ import { insideOf, isClosed, isOver, landingState, parsePlan, parseReport, owner
 import { LOOSE_FILES, SEES_ALL, committedArgs, committedFrom, ignoredIn, recordedFolder, statusFrom, trackFrom, unreadArgs } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { BACKGROUND_WHY, backgroundArgv, backgroundWords, closeOf, landingAsk, landingPrompt, pluginFolder } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { changedSince, goesWith, sizeText, staysWords } from '../../plugins/dforge/hooks/cockpit/view.mjs';
+
+// No branch on record and none by its plan's words: dforge's are those of the old name (cockpit-branches.test.mjs has the others).
+const NONE_MADE = madeFrom([], [], []);
 
 const fixture = name => fs.readFileSync(fileURLToPath(new URL(`fixtures/cockpit/${name}`, import.meta.url)), 'utf8');
 const PLAN = fixture('export-csv.md');
@@ -145,13 +149,14 @@ test('toRemove: landed worktrees of dforge, no other', () => {
   ];
   const landedHere = ['2026-12-21-0930-export-csv', '2026-12-10-export-csv', 'bgtry2', '2026-12-19-1336-elsewhere', '2026-12-18-1000-detached'];
   assert.deepEqual(
-    toRemove(worktrees, landedHere).map(one => one.piece),
-    ['2026-12-21-0930-export-csv', '2026-12-10-export-csv'],
+    toRemove(worktrees, NONE_MADE, landedHere).map(one => one.piece),
+    ['2026-12-21-0930-export-csv', 'bgtry2', '2026-12-10-export-csv'],
+    'one on another branch too: its folder goes by its place and its plan',
   );
-  assert.deepEqual(toRemove(worktrees, landedHere)[0], { piece: '2026-12-21-0930-export-csv', folder: `${main}/.claude/worktrees/2026-12-21-0930-export-csv`, branch: 'dforge/2026-12-21-0930-export-csv' });
+  assert.deepEqual(toRemove(worktrees, NONE_MADE, landedHere)[0], { piece: '2026-12-21-0930-export-csv', folder: `${main}/.claude/worktrees/2026-12-21-0930-export-csv`, branch: 'dforge/2026-12-21-0930-export-csv' });
   const windows = [{ folder: 'C:\\src\\orders', branch: 'main' }, { folder: 'c:\\SRC\\orders\\.claude\\worktrees\\2026-12-21-0930-export-csv', branch: 'dforge/2026-12-21-0930-export-csv' }];
-  assert.equal(toRemove(windows, landedHere).length, 1, 'a folder in either spelling');
-  assert.deepEqual(toRemove([], landedHere), []);
+  assert.equal(toRemove(windows, NONE_MADE, landedHere).length, 1, 'a folder in either spelling');
+  assert.deepEqual(toRemove([], NONE_MADE, landedHere), []);
 });
 
 test("recordedFolder: a worktree's folder by Git's own record of it, whole or relative", () => {

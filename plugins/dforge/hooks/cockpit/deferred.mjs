@@ -1,5 +1,6 @@
 // What a run left for the owner: the items of a plan's deferred.md, the plans
 // that take them, and what became of each. Pure: the mod hands it the text.
+import { pieceOf } from './branches.mjs';
 import { isClosed, linesOf, namesSeat, numbersOf, pieceName, placeOf } from './model.mjs';
 
 /** The kinds of an item. */
@@ -138,19 +139,21 @@ const isRead = report => report !== null && !('error' in report);
  * Every plan here once. `main`: those of the main checkout; `places`: the
  * branches of dforge's that have not landed, each with the folder it is checked
  * out in, null for none, and the plans found there. A branch counts for the
- * piece of its name and for a plan whose Branch line names it, so that old
+ * piece that it was made for, by `made`, and for a plan whose Branch line names it, so that old
  * copies of others are passed over; what the main checkout says has landed or
  * closed is as it stands there. A place without a branch is a worktree of the
  * owner's, which keeps the plans made there: one that no other has counts, and
  * one that has landed or closed there and is still open in the copy at hand.
  */
-export function plansOnce(main, places) {
+export function plansOnce(main, made, places) {
+  // Ahead of all: with none to ask it goes on with no answer.
+  pieceOf(null, made);
   const plans = new Map(main.map(one => [pieceName(one.path), one]));
   const isOver = one => one !== undefined && (one.plan.landed !== null || one.plan.closed !== null);
   for (const { branch, found } of places) {
     for (const one of found) {
       const piece = pieceName(one.path);
-      const isIts = branch === null ? !plans.has(piece) || isOver(one) : branch === `dforge/${piece}` || one.plan.branch === branch;
+      const isIts = branch === null ? !plans.has(piece) || isOver(one) : pieceOf(branch, made) === piece || one.plan.branch === branch;
       if (isIts && !isOver(plans.get(piece))) plans.set(piece, one);
     }
   }

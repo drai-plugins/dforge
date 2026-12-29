@@ -2,6 +2,7 @@
 // approved: the answers as they stood in a session of the owner's own, kept in
 // one small file a plan that the cockpit alone writes, and what the end of a
 // report does with the branch. Pure: the mod reads and writes the file.
+import { isOwn, pieceOf } from './branches.mjs';
 import { MERGE_STALE_MS, keyName } from './claims.mjs';
 import { withoutControls } from './meter.mjs';
 import { askWordsOf, asksWithoutRow, codeSpans, folderKey, gatesHeld, hasGates, headingAt, inWords, isSameCommit, isToLand, linesOf, parsePlan, phaseWords, section } from './model.mjs';
@@ -503,42 +504,48 @@ export function coversTip(head, tip, files, folder) {
   return tip.startsWith(head) || (files !== null && files.every(file => file.startsWith(`${folder}/`)));
 }
 
-const isPlans = branch => isText(branch) && branch.startsWith('dforge/');
+/** Whether a plan's branch was made from another plan's, also from one that is deleted since, and its record with it. */
+const isFromAnothers = (plan, made) => pieceOf(plan?.from?.branch, made) !== null || (plan?.stackedOn ?? null) !== null;
+
 /**
  * The base branch of a plan, which it lands in: the one its branch was made
  * from, by its From line, or `base`, which the cockpit has found for it. Another
  * plan's is never it, whose work would land along: then, on a detached head and
- * with no such line, the default branch, `copy` as the engine
- * reads the main checkout. With no remote nothing names that one: for a plan
- * without the line the branch that is out, `on`, is it. Null where it is not
- * known, and with no Git to ask.
+ * with no such line, the default branch. `made`: the branches that dforge made
+ * (branches.mjs); `copy`: the main checkout as the engine reads it. With no
+ * remote nothing names the default one: for a plan without the line the branch
+ * that is out, `on`, is it. Null where it is not known, and with no Git to ask.
  */
-export function baseOf(plan, copy, on = null) {
+export function baseOf(plan, made, copy, on = null) {
+  // Asked ahead of all: a call without `made` has no answer, and never a wrong one.
+  const isFromPlans = isFromAnothers(plan, made);
   if (!copy) return null;
   if (plan?.base !== undefined) return plan.base;
   const from = plan?.from?.branch ?? null;
-  if (from !== null && !isPlans(from) && from !== 'HEAD') return from;
+  if (from !== null && !isFromPlans && from !== 'HEAD') return from;
   return copy.defaultBranch || (copy.remote || from !== null ? null : on);
 }
 
 /** Whether a plan is built on a branch of the owner's, of which nothing lands: one with no branch yet is, where such a one is out, and else gets its own (dforge:using-dforge's work-folder.md, "Start a build"). */
-export function isOnOwners(plan, copy, on) {
+export function isOnOwners(plan, made, copy, on) {
+  // Ahead of all, as in baseOf.
+  pieceOf(null, made);
   const built = plan.from === null ? (plan.branch ?? on) : null;
-  return built !== null && built !== baseOf(plan, copy, on) && !isPlans(built);
+  return built !== null && built !== baseOf(plan, made, copy, on) && !isOwn(plan, built, made);
 }
 
 const NO_FROM = 'its plan has no "**From:** <branch> at <commit>" line, so the branch to land on is not known';
 export const NO_REMOTE = 'there is no remote to push its branch to';
 
 /** Why a plan's branch does not land by itself for what it was made from, or will be; null for nothing. */
-export function baseWhy(plan, copy, on) {
-  if (plan.from === null && isPlans(plan.branch)) return NO_FROM;
-  const wanted = baseOf(plan, copy, on);
-  if (copy !== null && !wanted && isPlans(plan.from?.branch)) return `its branch was made from ${withoutControls(plan.from.branch)}, the branch of another plan`;
+export function baseWhy(plan, made, copy, on) {
+  if (plan.from === null && isOwn(plan, plan.branch, made)) return NO_FROM;
+  const wanted = baseOf(plan, made, copy, on);
+  if (copy !== null && !wanted && isFromAnothers(plan, made)) return `its branch was made from ${withoutControls(plan.from.branch)}, the branch of another plan`;
   if (!wanted) return 'the default branch is not known here';
   if (plan.landsBy === 'pull request' && !copy.remote) return NO_REMOTE;
   if (plan.from !== null) return plan.from.branch === wanted ? null : `its branch was made from ${withoutControls(plan.from.branch)}, not from ${withoutControls(wanted)}`;
-  if (isOnOwners(plan, copy, on)) return `it is built on ${withoutControls(plan.branch ?? on)}, a branch of yours`;
+  if (isOnOwners(plan, made, copy, on)) return `it is built on ${withoutControls(plan.branch ?? on)}, a branch of yours`;
   return plan.branch === null || plan.branch === wanted ? null : NO_FROM;
 }
 

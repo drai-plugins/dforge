@@ -394,8 +394,11 @@ test('freshPrompt: its first row says where the files that it names are, of this
 
 // A run's first session read the half of work-folder.md that has no branch in it, and built on main.
 test('a run that begins a plan with no branch is told to make it before a file changes, on a row of its own', () => {
-  const row = freshPrompt(run(), null, false, null, 'dforge/2026-12-22-1000-hello').split('\n')[1];
-  assert.equal(row, 'The plan has no "**Branch:**" line yet, and no file changes before it has one: first take "Start a build" of dforge:using-dforge\'s work-folder.md. On the default branch it makes `dforge/2026-12-22-1000-hello`, switches to it and writes the "**Branch:**" and "**From:**" lines. What a run builds on the default branch itself cannot land as the owner said.');
+  const row = branch => freshPrompt(run(), null, false, null, { piece: '2026-12-22-1000-hello', branch }).split('\n')[1];
+  assert.equal(row(null), 'The plan has no "**Branch:**" line yet, and no file changes before it has one: first take "Before you build" of dforge:using-dforge\'s work-folder.md, then its "Start a build". On the default branch it makes a branch, named by dforge:using-dforge\'s branch-name.md and put on record there (`git config branch.<its name>.dforge 2026-12-22-1000-hello`), switches to it and writes the "**Branch:**" and "**From:**" lines. What a run builds on the default branch itself cannot land as the owner said.');
+  // Its own build may stand on a branch that this checkout has left: a second one of the same work is never made (work-folder.md, "Before you build").
+  assert.equal(row('feat/hello'), row(null).replace(' On the default', ' Git has `feat/hello` for this very plan already: look there first, and make no second one. On the default'));
+  assert.doesNotMatch(row(null), /(?<!using-)dforge\//, 'no name, for the cockpit cannot know the kind of change');
   assert.equal(freshPrompt(run(), null, false, null, null).split('\n').length, 1);
 });
 
@@ -1807,10 +1810,10 @@ test('branch: commits on the default branch with no Branch line stop the run at 
     why: `Auto run stopped: ${why}. To build on there, write **Branch:** main under the plan's Approved line first.`,
     way: "Go on, and the next session makes the plan's branch from them: /dforge:cockpit run · Dismiss: /dforge:cockpit stop",
   });
-  const prompt = freshPrompt(stopped, NOTE, true, null, 'dforge/csv', { on: 'main', before: 'aaa1111bbb' });
-  assert.equal(prompt.split('\n')[1], 'Before anything else, ahead of "Resume": the plan has no "**Branch:**" line, and what is built of it stands on main, the default branch. Make `dforge/csv` from the present commit, switch to it, and write under the plan\'s "**Approved:**" line `**Branch:** dforge/csv` and `**From:** main at aaa1111`: what is built comes along and lands with the branch. Leave main as it is.');
+  const prompt = freshPrompt(stopped, NOTE, true, null, { piece: '2026-csv', branch: null }, { on: 'main', before: 'aaa1111bbb' });
+  assert.equal(prompt.split('\n')[1], 'Before anything else, ahead of "Resume": the plan has no "**Branch:**" line, and what is built of it stands on main, the default branch. Take "Before you build" of dforge:using-dforge\'s work-folder.md first. Then make a branch from the present commit, named by dforge:using-dforge\'s branch-name.md and put on record there (`git config branch.<its name>.dforge 2026-csv`), switch to it, and write under the plan\'s "**Approved:**" line `**Branch:** <its name>, made for this plan` and `**From:** main at aaa1111`: what is built comes along and lands with the branch. Leave main as it is.');
   assert.doesNotMatch(prompt, /stood on/);
-  assert.match(freshPrompt(run(), NOTE, true, null, 'dforge/csv', { on: 'main', before: null }), /`\*\*From:\*\* main at <the sha7 of the commit before its first one>`/);
+  assert.match(freshPrompt(run(), NOTE, true, null, { piece: '2026-csv', branch: null }, { on: 'main', before: null }), /`\*\*From:\*\* main at <the sha7 of the commit before its first one>`/);
 });
 
 test('branch: such a stop names the commit from before the build only in the first session of a run that began with nothing built (B3.91)', () => {

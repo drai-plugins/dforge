@@ -19,6 +19,10 @@ export type Plan = {
   landed: string | null
   /** What dforge made its branch from; null for a build on a branch of the owner's. */
   from: { branch: string; commit: string } | null
+  /** The piece whose branch its own was made from, while its From line still names that one; null for none. */
+  stackedOn: string | null
+  /** Its Branch line says that dforge made the branch for it. */
+  isMade: boolean
   landsBy: 'merge' | 'pull request' | 'keep' | null
   /** The link of its open pull request. */
   pullRequest: string | null
@@ -585,13 +589,13 @@ export type CockpitRemoval = {
     // `isOwn`: this very process was started in the folder, and holds it to its end.
     | { kind: 'held'; session: string | null; isOwn?: true }
     | { kind: 'failed'; words: string }
-    /** The worktree is gone: `why` its branch is not, null once it is; `left`: git's words where half of the folder stayed, and what to do. */
-    | { kind: 'kept'; why: string | null; left?: string }
+    /** The worktree is gone: `why` its branch is not, null once it is; `isUnsigned`: Git has it on record for no plan, or not for this one alone; `left`: git's words where half of the folder stayed, and what to do. */
+    | { kind: 'kept'; why: string | null; isUnsigned?: true; left?: string }
   shown: CockpitSeen | null
 }
 
 /**
- * The `dforge/` branches that are in no default branch and that no other card
+ * The branches of dforge's that are in no default branch and that no other card
  * names, the newest first by name; `base`: the default branch's name;
  * `isHere`, `isFetched`: whether git was asked of the one here, and of
  * origin's as last fetched.

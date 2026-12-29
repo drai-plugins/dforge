@@ -18,6 +18,7 @@ import {
   CLAIMS, PR_OPEN, HAS_LANDED, BUILT, CSV_PIECE, FEAT, FROM_FEAT, TREES, placedFeat, inFeat, landingFeat,
   WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, WT_COPY, placedAt, LAND, MERGE_CLAIM, THEIRS, cardText, claimOf, closes,
   landing, pressKey, BUILT_OTHER, CHILD, RM_PIECE, RM_FOLDER, RM_BRANCH, RM_ASIDE, gits, gitSays, looseIn, removable, REMOVED, LANDED, PORCELAIN, told, lands, set_builtNo,
+  signed, outThere, DONE_PLAN, FROM_MAIN,
   setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding, shownOf,
 } from './register.fixture'
 
@@ -306,6 +307,23 @@ for (const [name, copy, onRemote, merge, request] of [
     expect(((await $.tool.call({ tool: 'AskUserQuestion', questions } as any)) as any).deny).toBe(undefined)
     expect(shownOf(w, 'merge').says).toMatch(merge)
     if (request !== null) expect(shownOf(w, 'pull request').says).toMatch(request)
+  })
+}
+
+for (const [name, over] of [
+  ["on record for another plan", (w: World) => void signed(w, { 'feat/export-csv': '2026-12-11-other' })],
+  ["named by another plan's line as made for it", (w: World) => put(w, `/repo/${WORK}/2026-12-11-other/plan.md`, DONE_PLAN('Other', `${FROM_MAIN('feat/export-csv, made for this plan')}\n**Closed:** -`))],
+] as [string, (w: World) => void][]) {
+  test(`place: a branch ${name} is no base for the next plan: it goes to main, from wherever it is built (E3.462)`, async ($, on) => {
+    const w = await runSession($, on, { files: { [D1]: UNMARKED.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Lands by:** -') }, detect: detect({}) })
+    over(w)
+    await w.clock.advance(SETTLE)
+    const landing = 'How should its branch land after the report?'
+    const questions = [{ question: WHERE, header: 'Where', multiSelect: false, options: ['This checkout', 'New branch', 'New worktree', 'Background'].map(optionOf) }, { question: landing, header: 'Landing', multiSelect: false, options: ['keep', 'merge', 'pull request'].map(optionOf) }]
+    w.dialog = { questions, answers: { [WHERE]: 'New branch', [landing]: 'merge' } }
+    await says($, w, 'busy')
+    expect(((await $.tool.call({ tool: 'AskUserQuestion', questions } as any)) as any).deny).toBe(undefined)
+    expect(shownOf(w, 'merge').says).toMatch(/^Merged into `main` on this machine; nothing is pushed\.(?!.*feat\/export-csv)/)
   })
 }
 
@@ -1310,15 +1328,17 @@ for (const [name, branch, act, why] of [
   }
 }
 
-test("worktrees: a plan built on a new branch in the owner's own worktree lands in that checkout, whose base is out nowhere else (E3.464)", async ($, on) => {
-  const { w, pane } = await landingFeat($, on, FEAT, 'dforge/export-csv')
-  put(w, `${FEAT}/${D1}`, FROM_FEAT(BUILT(PLAN_TEXT)).replace(/\*\*Worktree:.*\n/, ''), NOW + 9000)
-  put(w, `${FEAT}/${REPORT}`, FINISHED_REPORT, NOW + 9000)
-  w.onProc = argv => (argv.slice(-3).join(' ') === 'worktree list --porcelain' ? { exitCode: 0, stdout: TREES('dforge/export-csv').replace(/worktree \/repo\/.claude[^]*$/, ''), stderr: '' } : undefined)
-  await w.clock.advance(READ_AGAIN)
-  await pressKey(pane, w, 'land-merge')
-  expect([w.sessionRoot, w.exits, prompts(w)]).toEqual([FEAT, [], [`Close ${FEAT}/${D1}: merge.`]])
-})
+for (const [name, branch, sign] of [['known by its old name', 'dforge/export-csv', ''], ["known by its plan's words alone", 'feat/csv', ', made for this plan']]) {
+  test(`worktrees: a plan built on a new branch, ${name}, in the owner's own worktree lands in that checkout, whose base is out nowhere else (E3.464)`, async ($, on) => {
+    const { w, pane } = await landingFeat($, on, FEAT, branch)
+    put(w, `${FEAT}/${D1}`, FROM_FEAT(BUILT(PLAN_TEXT)).replace('**Branch:** dforge/export-csv', `**Branch:** ${branch}${sign}`).replace(/\*\*Worktree:.*\n/, ''), NOW + 9000)
+    put(w, `${FEAT}/${REPORT}`, FINISHED_REPORT, NOW + 9000)
+    w.onProc = argv => (argv.slice(-3).join(' ') === 'worktree list --porcelain' ? { exitCode: 0, stdout: TREES(branch).replace(/worktree \/repo\/.claude[^]*$/, ''), stderr: '' } : undefined)
+    await w.clock.advance(READ_AGAIN)
+    await pressKey(pane, w, 'land-merge')
+    expect([w.sessionRoot, w.exits, prompts(w)]).toEqual([FEAT, [], [`Close ${FEAT}/${D1}: merge.`]])
+  })
+}
 
 test("worktrees: It is merged of a request to the default branch, for a plan built on a new branch in the owner's own worktree, is closed and heard in the main checkout (E3.463)", async ($, on) => {
   const { w, pane } = await landingFeat($, on, FEAT, 'dforge/export-csv')
@@ -1333,19 +1353,24 @@ test("worktrees: It is merged of a request to the default branch, for a plan bui
   expect(w.said().some(one => one.startsWith(closeWhereWords('/repo')) && one.includes('--is-ancestor dforge/export-csv main'))).toBe(true)
 })
 
-/** A stacked part, whose branch was made from its parent's: that one lands in feat/x. */
-const STACKED = (text: string) => text.replace('**From:** feat/x at', '**From:** dforge/p1 at')
-test("worktrees: a part stacked on another's branch lands where that one does, and its owner is still asked (E3.468)", async ($, on) => {
-  const { w, pane } = await landingFeat($, on, WORKTREE)
-  put(w, '/repo/.git/worktrees/feat/gitdir', `${FEAT}/.git\n`)
-  put(w, `${FEAT}/${WORK}/p1/plan.md`, FROM_FEAT(BUILT(PLAN_TEXT)), NOW + 1)
-  for (const at of [FEAT, WORKTREE]) put(w, `${at}/${D1}`, STACKED(FROM_FEAT(BUILT(PLAN_TEXT))), NOW + 9000)
-  await w.clock.advance(READ_AGAIN)
-  await pressKey(pane, w, 'land-merge')
-  expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [LAND('merge')]])
-  await mainStep($)
-  expect(w.said().some(one => one.includes('its branch was made from dforge/p1, not from feat/x'))).toBe(true)
-})
+// With the old name nothing else is to be read; a parent with a standard one that has landed took its record along.
+for (const [name, from, line] of [
+  ['which has the old name', 'dforge/p1', ''],
+  ['which is deleted, its record with it', 'feat/parent', '**Stacked on:** p1, feat/parent; lands after it'],
+] as [string, string, string][]) {
+  test(`worktrees: a part stacked on another's branch, ${name}, lands where that one does, and its owner is still asked (E3.468)`, async ($, on) => {
+    const { w, pane } = await landingFeat($, on, WORKTREE)
+    put(w, '/repo/.git/worktrees/feat/gitdir', `${FEAT}/.git\n`)
+    put(w, `${FEAT}/${WORK}/p1/plan.md`, FROM_FEAT(BUILT(PLAN_TEXT)), NOW + 1)
+    for (const at of [FEAT, WORKTREE]) put(w, `${at}/${D1}`, FROM_FEAT(BUILT(PLAN_TEXT)).replace('**From:** feat/x at abc1234', `**From:** ${from} at abc1234${line === '' ? '' : `\n${line}`}`), NOW + 9000)
+    await w.clock.advance(READ_AGAIN)
+    await pressKey(pane, w, 'land-merge')
+    expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [LAND('merge')]])
+    await mainStep($)
+    expect(w.said().some(one => one.includes(`its branch was made from ${from}, not from feat/x`))).toBe(true)
+    expect(await cardText(pane, 'plans')).toContain('into feat/x')
+  })
+}
 
 for (const [name, line, onRemote, root] of [
   ['went to the default branch, by its own line', ' into main', true, '/repo'],
@@ -1925,6 +1950,27 @@ test('worktrees: Repo lists a landed worktree; the first press reads and shows w
   await pressKey(pane, w, 'remove-keep')
   expect(await buttonsOf(pane, 'repo-row-')).toEqual(['Copy', 'Remove'])
 })
+
+for (const [name, records, why, isGone] of [
+  ['on record for this very plan goes with it', { 'feat/csv': RM_PIECE }, null, true],
+  ['with no record stays', {}, "Git's config does not have it on record as made for this plan", false],
+  ["on record for another plan stays", { 'feat/csv': '2026-12-11-other' }, "Git's config has it on record for another plan, 2026-12-11-other", false],
+  ['whose record a copy has too stays, as does the copy', { 'feat/csv': RM_PIECE, 'mine/copy': RM_PIECE }, 'feat/csv and mine/copy are both on record for this plan, and Git cannot say which is the copy', false],
+] as [string, Record<string, string>, string | null, boolean][]) {
+  test(`worktrees: the folder of a landed plan is offered on whichever branch, and one ${name} (F3.62)`, async ($, on) => {
+    const { w, pane } = await removable($, on)
+    outThere.set(w, 'feat/csv')
+    const config = signed(w, records)
+    await pressKey(pane, w, 'pane-refresh')
+    await pressKey(pane, w, `remove-${RM_PIECE}`)
+    const list = await cardText(pane, 'repo')
+    expect([list.includes('its branch feat/csv'), why === null || list.includes(`▲ Its branch stays: ${why}`)]).toEqual([isGone, true])
+    await pressKey(pane, w, 'remove')
+    expect(gits(w)).toEqual([`worktree move ${RM_FOLDER} ${RM_ASIDE}`, `worktree move ${RM_ASIDE} ${RM_FOLDER}`, `worktree remove ${RM_FOLDER}`, ...(isGone ? ['branch -D feat/csv'] : [])])
+    if (why !== null) expect(await cardText(pane, 'repo')).toContain(`Its branch is kept: ${why}. Once it is not needed: git branch -d feat/csv`)
+    expect(w.files['/repo/.git/config']!.text).toBe(config)
+  })
+}
 
 test('worktrees: a file added between the presses shows what changed and removes nothing', async ($, on) => {
   const { w, pane } = await removable($, on)

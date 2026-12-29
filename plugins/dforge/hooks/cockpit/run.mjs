@@ -564,11 +564,14 @@ function approvedRow(approvals, defers) {
 }
 
 // What a plan with no branch hears of the one it is to get (work-folder.md, "Start a build").
-const makeBranch = branch =>
-  `The plan has no "**Branch:**" line yet, and no file changes before it has one: first take "Start a build" of dforge:using-dforge's work-folder.md. On the default branch it makes \`${branch}\`, switches to it and writes the "**Branch:**" and "**From:**" lines. What a run builds on the default branch itself cannot land as the owner said.`;
+// The name is the session's to choose, by the kind of change; the cockpit knows the piece, which the record names.
+const ownBranch = branch => (branch === null ? '' : ` Git has \`${branch}\` for this very plan already: look there first, and make no second one.`);
+const RECORD = piece => `\`git config branch.<its name>.dforge ${piece}\``;
+const makeBranch = ({ piece, branch }) =>
+  `The plan has no "**Branch:**" line yet, and no file changes before it has one: first take "Before you build" of dforge:using-dforge's work-folder.md, then its "Start a build".${ownBranch(branch)} On the default branch it makes a branch, named by dforge:using-dforge's branch-name.md and put on record there (${RECORD(piece)}), switches to it and writes the "**Branch:**" and "**From:**" lines. What a run builds on the default branch itself cannot land as the owner said.`;
 // The same once something of it stands on the default branch: by its From line the review finds the whole of it.
-const takeAlong = (branch, { on, before }) =>
-  `Before anything else, ahead of "Resume": the plan has no "**Branch:**" line, and what is built of it stands on ${on}, the default branch. Make \`${branch}\` from the present commit, switch to it, and write under the plan's "**Approved:**" line \`**Branch:** ${branch}\` and \`**From:** ${on} at ${before === null ? '<the sha7 of the commit before its first one>' : before.slice(0, 7)}\`: what is built comes along and lands with the branch. Leave ${on} as it is.`;
+const takeAlong = ({ piece, branch }, { on, before }) =>
+  `Before anything else, ahead of "Resume": the plan has no "**Branch:**" line, and what is built of it stands on ${on}, the default branch. Take "Before you build" of dforge:using-dforge's work-folder.md first.${ownBranch(branch)} Then make a branch from the present commit, named by dforge:using-dforge's branch-name.md and put on record there (${RECORD(piece)}), switch to it, and write under the plan's "**Approved:**" line \`**Branch:** <its name>, made for this plan\` and \`**From:** ${on} at ${before === null ? '<the sha7 of the commit before its first one>' : before.slice(0, 7)}\`: what is built comes along and lands with the branch. Leave ${on} as it is.`;
 // After a hand-off on another branch: its commits may be on either.
 const lookFirst = ({ on, plan }) =>
   `This checkout stood on ${branchWords(on)} as the last session handed off, and the plan is built on ${withoutControls(plan)}: the run stopped for it. Look first where that session's commits are. Those that went to ${branchWords(on)} you bring over with git cherry-pick, and you change nothing on ${branchWords(on)}.`;
@@ -612,8 +615,8 @@ const BEHIND_ROW =
 /**
  * The first prompt of a fresh session: from the note, or from the plan when
  * there is none; `isClean`, a stop judged clean at Go on. `approvals`: the
- * approved lines not used up, null where they are not known. `branch`: the
- * one that a plan with no branch is to get, `built` the default branch when
+ * approved lines not used up, null where they are not known. `branch`: for a
+ * plan with none, which is to get one, its piece and the branch that Git has for it already, `built` the default branch when
  * phases of it stand there already, and the commit before them. `skills`: the
  * folder of this version's skills. `defers`: false where the owner turned
  * deferring off. `runsOn`: the ids of the commands that an earlier session named

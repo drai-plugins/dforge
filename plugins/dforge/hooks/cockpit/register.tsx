@@ -6,6 +6,8 @@ import { accountFrom, effortValue, modelName, saidEffort, setEffort, startEffort
 import type { Account } from './account.mjs'
 import { NO_AGENTS, addAgent, addUse, agentName, agentTotals, agentsFrom, asksAbove, asksOwner, awayText, endAgent, idleStep, sessionsIn, startedFor, isHeldFile, isJudge, isWatch, keepRunning, leftoverRows, leftoverText, nameOf, plainPath, readingJudge, readingWords, settleLeftover, shellName, shellsOf, waitAge, waitingOf, wakeText, watchText, workWords } from './agents.mjs'
 import type { Settled, Task, Work } from './agents.mjs'
+import { OLD_REFS, isOwn, madeFrom, oldName, onRecord, pieceOf as madeForOf, recordsFrom as branchRecords, whyKept } from './branches.mjs'
+import type { BranchRecord, Made } from './branches.mjs'
 import { checkWords, kindOf, problemsOf } from './check.mjs'
 import { OLD_LIST, deferredCount, deferredGroups, itemNumbers, itemsPath, parseItems, pickKey, pickOne, pickedGroups, planItemsPrompt, plansOnce } from './deferred.mjs'
 import type { Group, Item, Place } from './deferred.mjs'
@@ -724,26 +726,87 @@ async function plansIn($: any, at: string, listings: Listing[]): Promise<{ found
  * A plan that was committed before its worktree was made stands in every
  * checkout made from there on with no word of where it is built: one approved
  * and not begun gets these lines from the worktree of its name, where there is
- * one, else its Branch line from the branch of its name, where another one is
- * out here. It is shown and refused as built there, and no second build of it
- * starts.
+ * one, else its Branch line from the branch that was made for it, where another
+ * one is out here. It is shown and refused as built there, and no second build
+ * of it starts.
  */
 async function withPlaces($: any, at: string, found: Found[]): Promise<Found[]> {
   const isBare = ({ plan, isClosed }: Found) => plan.approved !== null && plan.branch === null && plan.worktree === null && plan.landed === null && !plan.marked && !isClosed
   if (!found.some(isBare)) return found
   const common = await commonOf($, at)
   if (common === null || !common.endsWith('/.git')) return found
+  const records = await onConfig($, common)
   return Promise.all(
     found.map(async one => {
-      const worktree = `.claude/worktrees/${pieceName(one.path)}`
+      const piece = pieceName(one.path)
+      const worktree = `.claude/worktrees/${piece}`
       const folder = `${dirOf(common)}/${worktree}`
       if (!isBare(one) || folderKey(folder) === folderKey(at)) return one
-      const branch = `dforge/${pieceName(one.path)}`
-      if (await $.fs.exists(`${folder}/.git`).catch(() => false)) return { ...one, plan: { ...one.plan, worktree, branch } }
-      if (!(await hasBranch($, common, branch)) || (await branchAt($, at)) === branch) return one
+      const branch = await branchFor($, common, piece, records)
+      // The plan as it is built there names its branch, also where Git has none on record.
+      if (await $.fs.exists(`${folder}/.git`).catch(() => false)) return { ...one, plan: { ...one.plan, worktree, branch: branch ?? (await pieceAt($, folder, piece))?.branch ?? null } }
+      if (branch === null || (await branchAt($, at)) === branch) return one
       return { ...one, plan: { ...one.plan, branch } }
     }),
   )
+}
+
+/** The branch that Git has for a piece: one on record for it, else that of its old name; null for none. */
+async function branchFor($: any, common: string, piece: string, records: readonly BranchRecord[]): Promise<string | null> {
+  for (const branch of [...onRecord(piece, records), oldName(piece)]) if (await hasBranch($, common, branch)) return branch
+  return null
+}
+
+/** The branches that Git's config has on record as made by dforge (branches.mjs), read once for each change of that file; none where it cannot be read. */
+async function onConfig($: any, common: string): Promise<BranchRecord[]> {
+  const [writtenAt = null] = await timesOf($, common, ['config'])
+  if (writtenAt === null) return NO_RECORDS
+  const kept = recordsRead.get(common)
+  if (kept?.writtenAt === writtenAt) return kept.records
+  const text: string | null = await $.fs.read(`${common}/config`).catch(() => null)
+  const records = branchRecords(text)
+  if (text !== null) recordsRead.set(common, { writtenAt, records })
+  return records
+}
+const NO_RECORDS: BranchRecord[] = []
+const recordsRead = new Map<string, { writtenAt: number; records: BranchRecord[] }>()
+
+/**
+ * The branches that dforge made in the repository of the checkout at `at`, by
+ * the records of Git's config and the plans that stand here: in that checkout,
+ * the main one, the owner's worktrees and, for each piece on record, its own.
+ * The records are always read anew. The plans are lists of folders, and a landing
+ * that waits asks each second: they are as last read for `maxAgeMs`, unless a
+ * record or what the pane read of this checkout has changed.
+ */
+async function madeAt($: any, at: string, maxAgeMs = LIST_MS): Promise<Made> {
+  const common = await commonOf($, at)
+  if (common === null) return madeFrom([], [], [])
+  const now = await $.clock.now()
+  const records = await onConfig($, common)
+  const shown = foundHere?.root === at ? foundHere.found : null
+  const kept = madeRead.get(at)
+  if (kept !== undefined && kept.records === records && kept.shown === shown && now - kept.at < maxAgeMs) return kept.made
+  // Two that ask at once share one look.
+  const made = madeOf($, common, at, records)
+  madeRead.set(at, { at: now, records, shown, made })
+  return made
+}
+const madeRead = new Map<string, { at: number; records: BranchRecord[]; shown: Found[] | null; made: Promise<Made> }>()
+
+/** The same, read now. What cannot be read is as if it were not there. */
+async function madeOf($: any, common: string, at: string, records: BranchRecord[]): Promise<Made> {
+  const main = common.endsWith('/.git') ? dirOf(common) : at
+  const pieces = [...new Set(records.map(one => one.piece))]
+  const treeOf = (piece: string): string => `${main}/.claude/worktrees/${piece}`
+  const [here, theirs, own, there] = await Promise.all([
+    Promise.all([...new Set([at, main])].map(folder => plansOf($, folder, false).catch((): Found[] => []))),
+    inOwnersTrees($, main, false).catch((): Place<Found>[] => []),
+    Promise.all(pieces.map(async piece => ({ piece, plan: await pieceAt($, treeOf(piece), piece).catch(() => null) }))),
+    Promise.all(pieces.map(piece => $.fs.exists(`${treeOf(piece)}/.git`).catch(() => true))),
+  ])
+  const plans = [...here.flat(), ...theirs.flatMap(one => one.found)].map(one => ({ piece: pieceName(one.path), plan: one.plan }))
+  return madeFrom(records, [...plans, ...own.flatMap(({ piece, plan }) => (plan === null ? [] : [{ piece, plan }]))], pieces.filter((_, k) => there[k]))
 }
 
 /** Whether Git has this branch, told with no process: by its own file, or its line among the packed ones. */
@@ -2558,9 +2621,10 @@ async function askInDialog($: any, answer: string): Promise<string | null> {
   if (!(await awayNow($)).hasSkill && !(await hasPlans($))) return null
   const copy = await $.vcs.detect({ path: await currentRoot($) }).catch(() => null)
   const on: string | null = copy?.branch ?? null
+  const isOurs = on !== null && madeForOf(on, await madeAt($, await currentRoot($), 0)) !== null
   askedBy = answer
   acted($, 'askDialog')
-  return askNow(copy === null ? null : on === null || on.startsWith('dforge/') ? copy.defaultBranch || null : on)
+  return askNow(copy === null ? null : on === null || isOurs ? copy.defaultBranch || null : on)
 }
 
 /**
@@ -5068,14 +5132,17 @@ const ownerStop = (run: CockpitRun, time: number): CockpitRun => ({ ...advance(r
  * "Start a build"): a plan in git with no branch and nothing built. With
  * something built only where that stands on the default branch, `built`, for no
  * session would go on there but by the owner's line in the plan. Else none.
+ * `branch`: the one that Git has for its piece already.
  */
-async function branchToMake($: any, at: string, run: CockpitRun): Promise<[branch: string | null, built?: { on: string; before: string | null }]> {
+async function branchToMake($: any, at: string, run: CockpitRun): Promise<[own: { piece: string; branch: string | null } | null, built?: { on: string; before: string | null }]> {
   const plan = run.head === null ? null : await planText($, `${at}/${run.plan}`)
   if (plan === null || plan.branch !== null) return [null]
-  const branch = `dforge/${pieceName(run.plan)}`
-  if (!plan.marked) return [branch]
+  const piece = pieceName(run.plan)
+  const common = await commonOf($, at)
+  const own = { piece, branch: common === null ? null : await branchFor($, common, piece, await onConfig($, common)) }
+  if (!plan.marked) return [own]
   const copy = await $.vcs.detect({ path: at }).catch(() => null)
-  return isOnDefault(copy) ? [branch, { on: copy.branch, before: run.stray?.before ?? null }] : [null]
+  return isOnDefault(copy) ? [own, { on: copy.branch, before: run.stray?.before ?? null }] : [null]
 }
 
 /** Clears the conversation and starts the run's next session in it. False when the conversation could not be cleared. */
@@ -5418,19 +5485,20 @@ async function partsAwaited($: any, at: string, plan: PlanAt): Promise<CockpitAw
   if (parents.length === 0) return []
   const copy = await $.vcs.detect({ path: main }).catch(() => null)
   const on = plan.plan.from === null ? ((await readBranch($, at)) ?? null) : null
-  const base = on === null || on.startsWith('dforge/') ? baseOf(await withBase($, main, plan.plan), copy) : on
+  const made = await madeAt($, at)
+  const base = on === null || madeForOf(on, made) !== null ? baseOf(await withBase($, main, plan.plan, made), made, copy) : on
   const awaited = await Promise.all(
     parents.map(async ({ label, path, copies }): Promise<CockpitAwaited[]> => {
       if (path === null) return [label]
       const landed = copies.find(one => one.landed !== null)
       if (landed !== undefined) {
         // Landed in another branch than this part's, its code is here only once that one has the commit too.
-        const into = landed.from === null ? null : (requestInto(landed.pullRequest) ?? baseOf(await withBase($, main, landed), copy))
+        const into = landed.from === null ? null : (requestInto(landed.pullRequest) ?? baseOf(await withBase($, main, landed, made), made, copy))
         const commit = /\b(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b|\b\d{7,40}\b/.exec(landed.landed ?? '')?.[0]
         if (into === null || base === null || into === base || commit === undefined) return []
         // Nor for one whose own branch was made from its parent's: that has the code already.
-        const { from, branch } = plan.plan
-        if (path !== null && from?.branch === `dforge/${pieceName(path)}`) return []
+        const { from, branch, stackedOn } = plan.plan
+        if (path !== null && [madeForOf(from?.branch, made), stackedOn].includes(pieceName(path))) return []
         const lacks = async (one: string) => (await gitAt($, main, ['merge-base', '--is-ancestor', commit, `refs/heads/${one}`])).exitCode === 1
         return (await lacks(base)) && (branch === null || (await lacks(branch))) ? [{ label, landedIn: into }] : []
       }
@@ -5529,7 +5597,8 @@ const requestTo = async ($: any, at: string, base: string, copy: any): Promise<s
 
 /** The branch a plan's own one lands in, by a merge or a pull request; null where it is not known. */
 async function landsIn($: any, at: string, plan: Plan | null, copy: any, by: LandsBy | null, on: string | null = null): Promise<string | null> {
-  const base = baseOf(await withBase($, await mainOf($, at), plan), copy, on)
+  const made = await madeAt($, at)
+  const base = baseOf(await withBase($, await mainOf($, at), plan, made), made, copy, on)
   return base === null || by !== 'pull request' ? base : requestTo($, at, base, copy)
 }
 
@@ -5541,9 +5610,10 @@ async function basesOf($: any, path: string): Promise<Bases | undefined> {
   const usual = await defaultNamed($, at, copy)
   const on: string | null = copy.branch ?? null
   // Stacked on a part that is built and has not landed, it goes where that one does.
-  const parents = (await parentsOf($, at, plan)).flatMap(({ copies }) => (copies.some(copy => copy.landed !== null) ? [] : copies.flatMap(copy => copy.from?.branch ?? [])))
-  const stacked = parents.find(branch => !branch.startsWith('dforge/'))
-  const made = stacked ?? (on === null || on.startsWith('dforge/') ? usual : on)
+  const parents = (await parentsOf($, at, plan)).flatMap(({ copies }) => (copies.some(copy => copy.landed !== null) ? [] : copies.flatMap(copy => (copy.stackedOn !== null ? [] : (copy.from?.branch ?? [])))))
+  const known = await madeAt($, at, 0)
+  const stacked = parents.find(branch => madeForOf(branch, known) === null)
+  const made = stacked ?? (on === null || madeForOf(on, known) !== null ? usual : on)
   return {
     here: usual !== undefined && on === usual ? null : usual,
     made,
@@ -6718,12 +6788,13 @@ type BuiltAt = Pick<CockpitOwnLanding, 'at' | 'path' | 'mainRoot'>
 async function landingHome($: any, { at, path, mainRoot }: BuiltAt, plan: Plan | null, maxAgeMs = 0): Promise<string> {
   if (plan === null || folderKey(at) === folderKey(mainRoot)) return mainRoot
   const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
-  const base = baseOf(await withBase($, mainRoot, plan), copy)
+  const made = await madeAt($, at)
+  const base = baseOf(await withBase($, mainRoot, plan, made), made, copy)
   if (base === null || copy.branch === base) return mainRoot
   const trees = await treesOf($, mainRoot, maxAgeMs)
   const out = trees.filter(one => one.branch === base && !one.isPrunable)
   for (const { folder } of out) if (folderKey(folder) !== folderKey(at) && (await planText($, `${slash(folder)}/${path}`)) !== null) return slash(folder)
-  const isOwnBranch = plan.worktree === null && plan.branch?.startsWith('dforge/') === true
+  const isOwnBranch = plan.worktree === null && isOwn(plan, plan.branch, made)
   return isOwnBranch && trees.length > 0 && out.length === 0 ? at : mainRoot
 }
 
@@ -6755,21 +6826,27 @@ const itemsAt = ($: any, at: string, path: string): Promise<Item[]> => $.fs.read
 /**
  * A plan with the base that its From line leaves out: one stacked on another
  * plan's branch lands where that plan does, `base`. Any other is as it was, and
- * so is one whose parent is nowhere to be read.
+ * so is one whose parent is nowhere to be read. The parent is the piece on its
+ * Stacked line, else the one that its branch was made for, by `made`.
  */
-async function withBase<P extends Plan | null>($: any, mainRoot: string, plan: P): Promise<P> {
-  let from = plan?.from?.branch ?? null
-  if (plan === null || plan.base !== undefined || !from?.startsWith('dforge/')) return plan
+async function withBase<P extends Plan | null>($: any, mainRoot: string, plan: P, made: Made): Promise<P> {
+  const parentOf = (one: Plan | null): string | null => (one === null ? null : (one.stackedOn ?? madeForOf(one.from?.branch, made)))
+  if (plan === null || plan.base !== undefined || parentOf(plan) === null) return plan
   const trees = await ownersTrees($, mainRoot).catch(() => [])
   const seen = new Set<string>()
-  while (from?.startsWith('dforge/') && !seen.has(from)) {
-    seen.add(from)
-    const piece = from.slice('dforge/'.length)
-    let next: string | null = null
-    for (const at of [`${mainRoot}/.claude/worktrees/${piece}`, mainRoot, ...trees]) next ??= (await pieceAt($, at, piece))?.from?.branch ?? null
-    from = next
+  let last: Plan | null = plan
+  for (let piece = parentOf(plan); piece !== null; piece = parentOf(last)) {
+    if (seen.has(piece)) return plan
+    seen.add(piece)
+    let next: Plan | null = null
+    for (const at of [`${mainRoot}/.claude/worktrees/${piece}`, mainRoot, ...trees]) if (next === null) {
+      const found = await pieceAt($, at, piece)
+      if (found?.from) next = found
+    }
+    last = next
   }
-  return from === null || from === 'HEAD' || from.startsWith('dforge/') ? plan : { ...plan, base: from }
+  const from = last?.from?.branch ?? null
+  return from === null || from === 'HEAD' ? plan : { ...plan, base: from }
 }
 
 /** The same for one whose pull request is merged: it lands in the branch that the request went to, which is not always its base (E3.463). */
@@ -7440,9 +7517,9 @@ const LISTED = 3
 const firstOf = (names: readonly string[]): string => String(withoutControls(`${names.slice(0, LISTED).join(', ')}${names.length > LISTED ? `, and ${names.length - LISTED} more` : ''}`))
 
 /** The base branch of a plan that a checkout is not on, null while it is; where none is known, as with no remote for a part's parent, main or master. */
-function offDefault(copy: any, plan: Plan | null): string | null {
+function offDefault(copy: any, plan: Plan | null, made: Made): string | null {
   if (!copy) return null
-  const wanted = baseOf(plan, copy)
+  const wanted = baseOf(plan, made, copy)
   if (wanted) return copy.branch === wanted ? null : wanted
   return isOnDefault(copy) ? null : 'main or master'
 }
@@ -7477,7 +7554,8 @@ async function isNotInWay($: any, mainRoot: string, path: string, branch: string
 async function closeRefusal($: any, home: string, plan: Plan | null, built: { at: string; path: string }, mainRoot = home): Promise<string | null> {
   const place = placeWords(home, mainRoot)
   const copy = await $.vcs.detect({ path: home }).catch(() => null)
-  const wanted = offDefault(copy, await withBase($, mainRoot, plan))
+  const made = await madeAt($, mainRoot)
+  const wanted = offDefault(copy, await withBase($, mainRoot, plan, made), made)
   if (wanted !== null) return `${place} is on ${withoutControls(copy?.branch ?? 'a detached head')}, not ${withoutControls(wanted)}.`
   const run = await readRun($, home)
   const building = run !== null && isLive(run) ? await thenTitle($, home, run.plan) : await buildAt($, home)
@@ -7573,7 +7651,8 @@ async function showClosing($: any): Promise<void> {
   if (now === null || ownLanding !== null) return
   const plan = await planText($, now.main)
   // A plan that names its base is told at once, whatever the engine is slow at.
-  const named = now.landing === 'merge' ? baseOf(plan, {}) : null
+  const made = await madeAt($, now.mainRoot)
+  const named = now.landing === 'merge' ? baseOf(await withBase($, now.mainRoot, plan, made), made, {}) : null
   const into = named ?? (await landsIn($, now.mainRoot, plan, await $.vcs.detect({ path: now.mainRoot }).catch(() => null), now.landing === 'merge' ? 'merge' : 'pull request')) ?? 'the default branch'
   const piece = pieceName(now.path)
   if (closing?.path !== now.path) return
@@ -7701,10 +7780,11 @@ async function closeLooks($: any, { at, path, mainRoot, home, landing }: Closing
   const [record, here] = [await landingAt($, mainRoot, path), await landingPlan($, { at, path, mainRoot, home })]
   const live = here ?? (record?.branch ? await onItsBranch($, mainRoot, path, record.branch) : null)
   if (live === null) return {}
-  const plan = await withBase($, mainRoot, live.plan)
+  const made = await madeAt($, mainRoot)
+  const plan = await withBase($, mainRoot, live.plan, made)
   const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
   const by = landing === 'merge' ? 'merge' : 'pull request'
-  const [base, into] = [baseOf(plan, copy), await landsIn($, mainRoot, plan, copy, by)]
+  const [base, into] = [baseOf(plan, made, copy), await landsIn($, mainRoot, plan, copy, by)]
   const known = { branch: plan.branch, into, isPart: plan.isPart }
   if (landing === 'pr-merged' || plan.branch === null || into === null) return known
   const place = { at, path, mainRoot, into, by, known: [] } as const
@@ -7716,7 +7796,7 @@ async function closeLooks($: any, { at, path, mainRoot, home, landing }: Closing
   const report = tip !== null && isReadable(live.report) ? (live.report as GoodReport) : null
   const doubts = [
     report === null ? null : ((await uncovered($, place, live, tip!)) ?? (report.review.read === null ? null : await unreviewed($, place, report, tip!))),
-    plan.from === null || plan.from.branch === base ? null : baseWhy(plan, copy, null),
+    plan.from === null || plan.from.branch === base ? null : baseWhy(plan, made, copy, null),
     waits === null ? null : waitsWords(waits),
     // Made from another plan's branch, what lies before it is not its base's, and the line above has said so.
     landing === 'pr' && plan.from?.branch === base ? await alongWhy($, mainRoot, plan, copy) : null,
@@ -8112,7 +8192,8 @@ async function landWait($: any, home: string): Promise<string | null> {
 
 /** What stands in the way of a plan's landing whatever its report says: what its branch was made from, or will be, what a push would take along, and another plan that is still to be built on that branch; null for nothing. The landing goes by it, and what is announced before a run. `on`: the branch out at `at`, for a plan with none yet. */
 async function inItsWay($: any, { at, path, mainRoot }: Pick<OwnLanding, 'at' | 'path' | 'mainRoot'>, plan: Plan, copy: any, on: string | null = null): Promise<string | null> {
-  const base = baseWhy(await withBase($, mainRoot, plan), copy, on)
+  const made = await madeAt($, at)
+  const base = baseWhy(await withBase($, mainRoot, plan, made), made, copy, on)
   if (base !== null) return base
   const along = plan.landsBy === 'pull request' ? await alongWhy($, mainRoot, plan, copy) : null
   if (along !== null) return along
@@ -8128,7 +8209,7 @@ async function homeBusy($: any, own: Pick<OwnLanding, 'at' | 'path' | 'mainRoot'
 
 /** What a push of the plan's branch would take out beside it (F3.302): the commits of its base that the branch the request goes to lacks on the remote, up to the one the branch was made from, or will be. Null for none. */
 async function alongWhy($: any, mainRoot: string, plan: Plan, copy: any): Promise<string | null> {
-  const base = baseOf(plan, copy) ?? plan.from!.branch
+  const base = baseOf(plan, await madeAt($, mainRoot), copy) ?? plan.from!.branch
   const into = await requestTo($, mainRoot, base, copy)
   const ran = await gitAt($, mainRoot, ['log', '--format=%h %s', `refs/remotes/origin/${into}..${plan.from?.commit ?? `refs/heads/${base}`}`, '--'])
   return alongWords(base, ran.exitCode === 0 ? String(ran.stdout).split(/\r?\n/).filter(Boolean) : null, into)
@@ -8152,7 +8233,7 @@ async function landsSoFar($: any, at: string, path: string, plan: Plan): Promise
   const mainRoot = await mainAt($, at)
   const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
   const on = (await readBranch($, at)) ?? null
-  if (copy === null || plan.landsBy === 'keep' || (plan.landsBy === null && isOnOwners(plan, copy, on))) return NOTHING_AGAINST
+  if (copy === null || plan.landsBy === 'keep' || (plan.landsBy === null && isOnOwners(plan, await madeAt($, at), copy, on))) return NOTHING_AGAINST
   const not = neverLands(plan) ?? ((await isSwitchOn($, 'land')) ? await inItsWay($, { at, path, mainRoot }, plan, copy, on).catch(() => null) : LAND_OFF)
   const busy = async () => homeBusy($, { at, path, mainRoot, home: await landingHome($, { at, path, mainRoot }, plan) }, plan)
   return { not, late: not === null ? await busy().catch(() => null) : null }
@@ -8527,20 +8608,28 @@ function forgetBranches(): void {
 const timesOf = ($: any, common: string | null, paths: string[]): Promise<(number | null)[]> => Promise.all(paths.map(path => $.fs.stat(`${common}/${path}`).then((one: any) => Number(one.mtimeMs), () => null)))
 
 /** What tells, with no process, that the branches of dforge's may have changed: their files, the packed ones, and where the checkouts stand; null when there is none. */
-async function branchSign($: any, common: string): Promise<string | null> {
-  const folder = `${common}/refs/heads/dforge`
+async function branchSign($: any, common: string, made: Made): Promise<string | null> {
+  const folder = `${common}/${OLD_REFS.slice(0, -1)}`
   const isThere = await $.fs.exists(folder).catch(() => false)
   const loose = ((isThere ? await $.fs.list(folder).catch(() => []) : []) as { name: string; mtimeMs: number }[]).map(one => [one.name, one.mtimeMs])
+  const names = [...made.keys()]
+  const files = await timesOf($, common, names.map(name => `refs/heads/${name}`))
+  loose.push(...names.flatMap((name, k): [string, number][] => (files[k] === null ? [] : [[name, files[k]!]])))
   const [packedAt = null, tables = null] = await timesOf($, common, ['packed-refs', 'reftable/tables.list'])
-  const isPacked = packedAt !== null && (await textOf($, `${common}/packed-refs`, packedAt).catch(() => '')).includes(' refs/heads/dforge/')
+  const packed = packedAt === null ? '' : await textOf($, `${common}/packed-refs`, packedAt).catch(() => '')
+  const isPacked = packed.includes(` ${OLD_REFS}`) || (names.length > 0 && packed.split(/\r?\n/).some(line => names.some(name => line.endsWith(` refs/heads/${name}`))))
   if (loose.length === 0 && !isPacked && tables === null) return null
   return JSON.stringify([loose, isPacked && packedAt, tables, await timesOf($, common, ['HEAD', 'logs/HEAD', 'worktrees'])])
 }
 
+/** The refs that git is asked about: those of the old name, and each other one that dforge made. */
+const madeRefs = (made: Made): string[] => [OLD_REFS, ...[...made.keys()].map(name => `refs/heads/${name}`)]
+
 /** Those branches, asked of git once they may have changed; as last listed when it fails, until they may have changed again. Against the default branch, else the one that the main checkout's plans were made from. */
 async function unlandedAt($: any, mainRoot: string, plans: () => Promise<readonly Found[]>, isForced: boolean): Promise<Unlanded> {
   const common = await commonOf($, mainRoot)
-  const at = common === null ? null : await branchSign($, common)
+  const made = await madeAt($, mainRoot)
+  const at = common === null ? null : await branchSign($, common, made)
   if (at === null) {
     unlanded = null
     return { base: 'HEAD', branches: [] }
@@ -8550,7 +8639,7 @@ async function unlandedAt($: any, mainRoot: string, plans: () => Promise<readonl
   const copy = await $.vcs.detect({ path: mainRoot }).catch(() => null)
   const name = copy?.defaultBranch || (await plans()).find(one => one.plan.from !== null)?.plan.from!.branch
   for (const base of [...(name ? [`refs/heads/${name}`, `refs/remotes/origin/${name}`] : []), 'HEAD']) {
-    const ran = await gitAt($, mainRoot, ['for-each-ref', `--no-merged=${base}`, `--format=${UNLANDED_FORMAT}`, 'refs/heads/dforge/'])
+    const ran = await gitAt($, mainRoot, ['for-each-ref', `--no-merged=${base}`, `--format=${UNLANDED_FORMAT}`, ...madeRefs(made)])
     if (ran.exitCode !== 0) continue
     unlanded = { sign, base, branches: unlandedFrom(ran.stdout) }
     return unlanded
@@ -8563,7 +8652,7 @@ async function unlandedAt($: any, mainRoot: string, plans: () => Promise<readonl
 const PIECE_FILE = new RegExp(`^((?:${WORK_FOLDER}|${PLANS_FOLDER})/[^/]+)/[^/]+$|^${PLANS_FOLDER}/([^/]+?)(?:\\.deferred|\\.verify)?\\.md$`)
 
 /** The plans that a branch checked out nowhere brought, read with git: where it tracks the plans folder, else none. */
-async function plansOnBranch($: any, mainRoot: string, base: string, { branch, tip }: { branch: string; tip: string }): Promise<Found[]> {
+async function plansOnBranch($: any, mainRoot: string, base: string, made: Made, { branch, tip }: { branch: string; tip: string }): Promise<Found[]> {
   const kept = branchPlans.get(branch)
   if (kept?.tip === tip) return kept.found
   const ran = await gitAt($, mainRoot, ['diff', '--name-only', '--no-renames', '-z', `${base}...refs/heads/${branch}`, '--', 'docs/dforge'])
@@ -8581,7 +8670,7 @@ async function plansOnBranch($: any, mainRoot: string, base: string, { branch, t
   const pieces = await Promise.all(
     [...paths].map(async path => {
       const text = await textAt(path)
-      if (text === null || (branch !== `dforge/${pieceName(path)}` && parsePlan(text).branch !== branch)) return []
+      if (text === null || (madeForOf(branch, made) !== pieceName(path) && parsePlan(text).branch !== branch)) return []
       const beside = [itemsPath(path), placeOf(path).report]
       const texts = await Promise.all(beside.map(textAt))
       return foundBeside(new Map([[path, text], ...beside.flatMap((one, k): [string, string][] => (texts[k] === null ? [] : [[one, texts[k]!]]))]), placeOf(path).folder)
@@ -8598,9 +8687,8 @@ const foundBeside = (read: Map<string, string>, folder: string): Found[] => {
   return foundIn([{ folder, files: files.map(({ name }) => ({ name, mtimeMs: 0 })), heads: Object.fromEntries(files.map(({ name, text }) => [name, text])) }], read)
 }
 
-/** The plans of the worktree at `at` that `branch` may count for: the one of its name, and those the main checkout does not hold or says are built there. */
-async function plansInTree($: any, at: string, branch: string, main: ReadonlyMap<string, Found>): Promise<Found[]> {
-  const own = branch.slice('dforge/'.length)
+/** The plans of the worktree at `at` that `branch` may count for: the one it was made for, `own`, and those the main checkout does not hold or says are built there. */
+async function plansInTree($: any, at: string, branch: string, own: string | null, main: ReadonlyMap<string, Found>): Promise<Found[]> {
   const isWanted = (name: string) => name === own || !main.has(name) || main.get(name)!.plan.branch === branch
   const entriesIn = (folder: string): Promise<any[]> => $.fs.list(`${at}/${folder}`).catch(() => [])
   const [work, plans] = await Promise.all([entriesIn(WORK_FOLDER), entriesIn(PLANS_FOLDER)])
@@ -8626,25 +8714,26 @@ async function inOwnersTrees($: any, mainRoot: string, isForced: boolean): Promi
   return places
 }
 
-/** Every plan here once, the dforge/… branches that have not landed, and the old list: from the main checkout, its worktrees and git. With `isForced` nothing is taken as last read. */
+/** Every plan here once, the branches of dforge's that have not landed, and the old list: from the main checkout, its worktrees and git. With `isForced` nothing is taken as last read. */
 async function readItems($: any, isForced: boolean): Promise<{ mainRoot: string; plans: Found[]; places: Place<Found>[]; old: Item[] }> {
   const mainRoot = await mainOf($, await currentRoot($))
   const main = await plansOf($, mainRoot, isForced)
   const oldFile = `${mainRoot}/${OLD_LIST}`
   const old = await $.fs.stat(oldFile).then((one: any) => textOf($, oldFile, one.mtimeMs)).then(parseItems).catch(() => [])
   const { base, branches } = await unlandedAt($, mainRoot, async () => main, isForced)
+  const made = await madeAt($, mainRoot)
   const byPiece = new Map(main.map(one => [pieceName(one.path), one]))
   const places = await Promise.all(
     branches.map(async (one): Promise<Place<Found>> => {
       const { branch, folder } = one
       const isThere = folder !== null && folderKey(folder) === folderKey(mainRoot)
-      const found = isThere ? [] : folder === null ? await plansOnBranch($, mainRoot, base, one) : await plansInTree($, folder, branch, byPiece)
+      const found = isThere ? [] : folder === null ? await plansOnBranch($, mainRoot, base, made, one) : await plansInTree($, folder, branch, madeForOf(branch, made), byPiece)
       return { branch, folder, found }
     }),
   )
   // Behind the branches: a plan that is being built counts as its own worktree has it.
   places.push(...(await inOwnersTrees($, mainRoot, isForced)))
-  return { mainRoot, plans: plansOnce(main, places), places, old }
+  return { mainRoot, plans: plansOnce(main, made, places), places, old }
 }
 
 /** What the Deferred list holds, read each `everyMs` at most; from a worktree, where all of the main checkout's folders are listed, less often. */
@@ -8864,7 +8953,7 @@ async function readBelow($: any, at: string, detect: any, isForced: boolean): Pr
 }
 
 /**
- * The `dforge/` branches that no default branch holds, the one here or origin's
+ * The branches of dforge's that no default branch holds, the one here or origin's
  * as last fetched, and that nothing else in the pane names: not the one checked
  * out here, nor one whose plan is open or has landed. Null for none, and where
  * no default branch is known.
@@ -8875,8 +8964,10 @@ async function straysAt($: any, at: string, isForced: boolean): Promise<CockpitS
   const [, place, name] = /^refs\/(heads|remotes\/origin)\/(.+)$/.exec(base) ?? []
   if (name === undefined || branches.length === 0) return null
   const all = await plans()
+  const made = await madeAt($, at)
+  const isIts = (branch: string, { path, plan }: Found): boolean => plan.branch === branch || madeForOf(branch, made) === pieceName(path)
   const isNamed = (branch: string): boolean => {
-    const own = all.filter(({ path, plan }) => plan.branch === branch || branch === `dforge/${pieceName(path)}`)
+    const own = all.filter(one => isIts(branch, one))
     return own.length > 0 && (own.some(one => !one.isClosed) || own.every(one => one.plan.landed !== null))
   }
   const unnamed = branches.filter(({ branch, folder }) => (folder === null || folderKey(folder) !== folderKey(at)) && !isNamed(branch))
@@ -8886,29 +8977,31 @@ async function straysAt($: any, at: string, isForced: boolean): Promise<CockpitS
   const copy = await $.vcs.detect({ path: at }).catch(() => null)
   const left: (Unlanded['branches'][number] & { made: string | null })[] = []
   for (const one of unnamed) {
-    const own = all.find(({ path, plan }) => plan.branch === one.branch || one.branch === `dforge/${pieceName(path)}`)?.plan ?? null
-    const there = own === null ? await pieceFoundIn($, one.folder === null ? trees : [...trees, one.folder], one.branch.replace(/^dforge\//, '')) : null
+    const own = all.find(other => isIts(one.branch, other))?.plan ?? null
+    const piece = madeForOf(one.branch, made)
+    const there = own === null && piece !== null ? await pieceFoundIn($, one.folder === null ? trees : [...trees, one.folder], piece) : null
     if (there !== null && (there.plan.landed !== null || !isClosed(there.plan, there.report))) continue
-    left.push({ ...one, made: baseOf(await withBase($, at, own ?? there?.plan ?? null), copy) })
+    left.push({ ...one, made: baseOf(await withBase($, at, own ?? there?.plan ?? null, made), made, copy) })
   }
   if (left.length === 0) return null
   const isHere = place === 'heads'
   const tips = left.map(one => one.tip)
-  const held = isHere ? await branchesIn($, at, `refs/remotes/origin/${name}`, tips, isForced) : []
+  const held = isHere ? await branchesIn($, at, made, `refs/remotes/origin/${name}`, tips, isForced) : []
   // One whose own base has it is in no default branch yet, and has landed all the same.
-  const bases = [...new Set(left.map(one => one.made))].filter((made): made is string => made !== null && made !== name)
-  const inBase = new Map(await Promise.all(bases.map(async made => [made, await branchesIn($, at, `refs/heads/${made}`, tips, isForced)] as const)))
+  const bases = [...new Set(left.map(one => one.made))].filter((base): base is string => base !== null && base !== name)
+  const inBase = new Map(await Promise.all(bases.map(async base => [base, await branchesIn($, at, made, `refs/heads/${base}`, tips, isForced)] as const)))
   const strays = left.filter(one => !held?.includes(one.branch) && !inBase.get(one.made ?? '')?.includes(one.branch)).map(({ branch, folder }) => ({ branch, hasWorktree: folder !== null }))
   return strays.length === 0 ? null : { base: name, isHere, isFetched: held !== null, branches: strays.reverse() }
 }
 
-/** The `dforge/` branches that `ref` holds, a branch here or origin's as last fetched; null when there is no such branch. Asked of git once it may have moved, or one of `tips` has. */
-async function branchesIn($: any, at: string, ref: string, tips: string[], isForced: boolean): Promise<string[] | null> {
+/** The branches of dforge's that `ref` holds, a branch here or origin's as last fetched; null when there is no such branch. Asked of git once it may have moved, or one of `tips` has. */
+async function branchesIn($: any, at: string, made: Made, ref: string, tips: string[], isForced: boolean): Promise<string[] | null> {
   const common = await commonOf($, at)
-  const sign = JSON.stringify([common, tips, await timesOf($, common, [ref, 'packed-refs', 'reftable/tables.list'])])
+  const refs = madeRefs(made)
+  const sign = JSON.stringify([common, refs, tips, await timesOf($, common, [ref, 'packed-refs', 'reftable/tables.list'])])
   const known = refsHeld.get(ref)
   if (!isForced && known?.sign === sign) return known.branches
-  const ran = await gitAt($, at, ['for-each-ref', `--merged=${ref}`, '--format=%(refname:short)', 'refs/heads/dforge/'])
+  const ran = await gitAt($, at, ['for-each-ref', `--merged=${ref}`, '--format=%(refname:short)', ...refs])
   const branches = ran.exitCode === 0 ? String(ran.stdout).split(/\r?\n/).filter(Boolean) : null
   refsHeld.set(ref, { sign, branches })
   return branches
@@ -8947,7 +9040,7 @@ async function landedHome($: any, mainRoot: string, piece: string): Promise<{ ho
 
 /**
  * Repo's landed worktrees in a main checkout: each `.claude/worktrees/<piece>`
- * on `dforge/<piece>` whose plan has landed, here or in a worktree of the owner's. A removal under way keeps its
+ * whose plan has landed, here or in a worktree of the owner's. A removal under way keeps its
  * row; a folder that a removal left behind goes when no file is in it, and one
  * that was cut off between its two moves gets its name back. One whose folder
  * somebody has deleted is among them while Git still keeps it.
@@ -8965,12 +9058,13 @@ async function readRemovals($: any, at: string): Promise<void> {
     const ran = await gitAt($, at, ['worktree', 'list', '--porcelain'])
     if (ran?.exitCode !== 0) return
     const worktrees = worktreesFrom(ran.stdout)
+    const made = await madeAt($, at)
     const isHere = (path: string): Promise<boolean> => $.fs.exists(path).catch(() => true)
     const atWork = (await read($, removalsAtom)).filter(one => one.step.kind === 'reading' || one.step.kind === 'removing').map(one => one.piece)
     for (const name of landed.filter(one => CHECK_TAIL.test(one))) {
       const piece = name.replace(CHECK_TAIL, '')
       const [aside, folder, record] = [`${base}/${name}`, `${base}/${piece}`, recorded.get(name)]
-      const own = worktrees.find(one => folderKey(one.folder) === folderKey(aside) && one.branch === `dforge/${piece}`)
+      const own = worktrees.find(one => folderKey(one.folder) === folderKey(aside) && one.branch !== null && (madeForOf(one.branch, made) ?? piece) === piece)
       // Git would move it into a folder of that name, and another session may be between the two moves at this moment.
       if (own === undefined || record === undefined || atWork.includes(piece) || (await isHere(folder)) || !(await isHere(aside))) continue
       const movedAt = await $.fs.stat(record).then((one: any) => Number(one.mtimeMs), () => NaN)
@@ -8980,7 +9074,7 @@ async function readRemovals($: any, at: string): Promise<void> {
       landed.push(piece)
     }
     // One whose folder is not there is offered only where git says that too, and no removal has it aside.
-    for (const row of toRemove(worktrees, landed)) {
+    for (const row of toRemove(worktrees, made, landed)) {
       const isGone = !(await isHere(row.folder))
       if (!isGone || (worktrees.some(one => one.isPrunable && folderKey(one.folder) === folderKey(row.folder)) && !(await isHere(row.folder + CHECK_SUFFIX)))) found.push(row)
     }
@@ -8993,7 +9087,11 @@ async function readRemovals($: any, at: string): Promise<void> {
   await update($, removalsAtom, list => {
     // A removal under way, or one that ended with words to read, stays when git lists its worktree no more.
     const kept = list.filter(one => one.step.kind !== 'listed' && !found.some(row => row.piece === one.piece))
-    const rows = found.map(row => list.find(one => one.piece === row.piece) ?? { ...row, step: { kind: 'listed' as const }, shown: null })
+    const rows = found.map(row => {
+      const old = list.find(one => one.piece === row.piece)
+      // Another branch may be out there since: the row, and what its next press finds, is of that one.
+      return old !== undefined && (old.branch === row.branch || old.step.kind === 'reading' || old.step.kind === 'removing') ? old : { step: { kind: 'listed' as const }, shown: null, ...old, ...row }
+    })
     const next = [...rows, ...kept]
     return same(list, next) ? list : next
   })
@@ -9134,12 +9232,22 @@ async function innerOf($: any, folder: string, names: readonly string[]): Promis
   return [...found, ...others.filter((_, at) => own[at]).map(name => ({ name, kind: 'repository' as const }))].sort((a, b) => (a.name < b.name ? -1 : 1))
 }
 
-/** Why the branch of a landed worktree stays: neither its plan's base branch nor the default one holds its commits, here or origin's as last fetched, as git says now; null when one does. */
-async function branchStays($: any, { piece, folder, branch }: Pick<CockpitRemoval, 'piece' | 'folder' | 'branch'>): Promise<string | null> {
+/** Why the branch of a landed worktree is not dforge's to delete: Git does not have it on record as made for that piece; null when it does (branches.mjs, mayDelete). */
+async function unsigned($: any, { piece, folder, branch }: Pick<CockpitRemoval, 'piece' | 'folder' | 'branch'>): Promise<string | null> {
+  const common = await commonOf($, mainOfTree(folder))
+  return whyKept(branch, piece, common === null ? [] : await onConfig($, common))
+}
+
+/** Why the branch of a landed worktree stays: it is not dforge's to delete, or neither its plan's base branch nor the default one holds its commits, here or origin's as last fetched, as git says now; null when one does. */
+async function branchStays($: any, one: Pick<CockpitRemoval, 'piece' | 'folder' | 'branch'>): Promise<string | null> {
+  const { piece, folder, branch } = one
   const main = mainOfTree(folder)
+  const notOurs = await unsigned($, one)
+  if (notOurs !== null) return notOurs
   const copy = await $.vcs.detect({ path: main }).catch(() => null)
   const hasRemote = Boolean(copy?.remote)
-  const base = baseOf(await withBase($, main, (await landedHome($, main, piece))?.plan ?? null), copy) || null
+  const made = await madeAt($, main)
+  const base = baseOf(await withBase($, main, (await landedHome($, main, piece))?.plan ?? null, made), made, copy) || null
   if (base === null) return staysWords({ base, hasRemote, isAsked: false })
   // A pull request may have gone to the default branch, and the base into it since.
   const also = copy.defaultBranch && copy.defaultBranch !== base ? [String(copy.defaultBranch)] : []
@@ -9177,7 +9285,7 @@ async function seeIn($: any, one: CockpitRemoval): Promise<{ kind: 'held'; sessi
   // A worktree without its .git file is a plain folder of the main checkout, and what git has just said is that one's.
   const inside = await gitAt($, folder, ['rev-parse', '--show-prefix'])
   if (inside.exitCode !== 0) throw unread(gitWords(inside))
-  if (String(inside.stdout).trim() !== '') throw new Error(`a removal of it broke off, and Git no longer knows the folder. Delete it by hand: ${folder}. Then: git worktree prune, and git branch -d ${branch}.`)
+  if (String(inside.stdout).trim() !== '') throw new Error(`a removal of it broke off, and Git no longer knows the folder. Delete it by hand: ${folder}. Then: git worktree prune${(await branchStays($, one)) === null ? `, and git branch -d ${branch}` : ''}.`)
   const { status: found, ignored: names } = statusFrom(ran.stdout)
   const { made, named, more } = ignoredIn(names)
   const weigh = (name: string) => sizeOf($, `${folder}/${name.replace(/\/$/, '')}`, name.endsWith('/'))
@@ -9333,7 +9441,7 @@ async function removeNow($: any, one: CockpitRemoval, isForce: boolean): Promise
   const stays = await branchStays($, one)
   const gone = stays === null ? await gitAt($, main, ['branch', '-D', branch]) : null
   const why = gone?.exitCode === 0 ? null : (stays ?? gitWords(gone))
-  if (why !== null || rest !== null) return void (await step({ kind: 'kept', why, ...(rest === null ? {} : { left: `${isBroken ? gitWords(removed).replace(/\.$/, '') : `${rest} is still there`}. Delete the rest by hand: ${folder}` }) }))
+  if (why !== null || rest !== null) return void (await step({ kind: 'kept', why, ...(why !== null && (await unsigned($, one)) !== null ? { isUnsigned: true as const } : {}), ...(rest === null ? {} : { left: `${isBroken ? gitWords(removed).replace(/\.$/, '') : `${rest} is still there`}. Delete the rest by hand: ${folder}` }) }))
   await setRemoval($, piece, () => null)
   await $.ui.toast(`Removed ${piece} and its branch.`).catch(() => undefined)
 }

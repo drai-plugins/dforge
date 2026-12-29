@@ -1720,7 +1720,7 @@ export async function turnSays($: any, answer: string, over: Record<string, unkn
 export const RUN_RULES = 'No session of a run pushes, releases or merges into another branch: after the report the cockpit lands the branch as the plan\'s "Lands by" line says. What only the owner can settle is deferred, as dforge:handoff\'s deferred.md says. Verify is dforge:verifying, and ends with its report written in the tables of its report-template.md: the cockpit reads them, and lands nothing by a report of another form. A red gate is never made green by asking less of it: no test is loosened, skipped or given a longer limit. One that is wrong is changed with a line in the plan\'s Log that says why.'
 export const START_PROMPT = `Build ${D1} as an auto run (dforge:using-dforge; dforge:handoff, "In an auto run"). ${RUN_RULES}`
 // A plan with no branch and nothing built is told to make it first, on the second row.
-export const MAKE_BRANCH = (piece = '2026-12-10-export-csv') => `The plan has no "**Branch:**" line yet, and no file changes before it has one: first take "Start a build" of dforge:using-dforge's work-folder.md. On the default branch it makes \`dforge/${piece}\`, switches to it and writes the "**Branch:**" and "**From:**" lines. What a run builds on the default branch itself cannot land as the owner said.`
+export const MAKE_BRANCH = (piece = '2026-12-10-export-csv', own = '') => `The plan has no "**Branch:**" line yet, and no file changes before it has one: first take "Before you build" of dforge:using-dforge's work-folder.md, then its "Start a build".${own === '' ? '' : ` Git has \`${own}\` for this very plan already: look there first, and make no second one.`} On the default branch it makes a branch, named by dforge:using-dforge's branch-name.md and put on record there (\`git config branch.<its name>.dforge ${piece}\`), switches to it and writes the "**Branch:**" and "**From:**" lines. What a run builds on the default branch itself cannot land as the owner said.`
 // What each session of a run hears whose plan approves no step, or none any more (B3.99).
 export const NO_STEP = "No approved step is left in the plan's Approvals: every destructive or paid step is deferred, and one that is used up is never repeated. Write nothing on the lines of the Approvals: the cockpit counts their uses, and what you found or did goes in the plan's Log."
 export const FIRST_PROMPT = `${START_PROMPT}\n${MAKE_BRANCH()}\n${NO_STEP}`
@@ -2546,13 +2546,15 @@ export const RM_BRANCH = `dforge/${RM_PIECE}`
 export const RM_ASIDE = `${RM_FOLDER}.dforge-check`
 export const LANDED = (text: string) => text.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Landed:** 2026-12-21 abc1234, from def5678')
 /** What `git worktree list --porcelain` prints: the worktree at `at`, null for none; `isGone`: its folder is not there. */
-export const PORCELAIN = (at: string | null = RM_FOLDER, isGone = false) => `worktree /repo\nHEAD a1\nbranch refs/heads/main\n\n${at === null ? '' : `worktree ${at}\nHEAD b2\nbranch refs/heads/${RM_BRANCH}\n${isGone ? 'prunable gitdir file points to non-existent location\n' : ''}\n`}`
+export const PORCELAIN = (at: string | null = RM_FOLDER, isGone = false, branch = RM_BRANCH) => `worktree /repo\nHEAD a1\nbranch refs/heads/main\n\n${at === null ? '' : `worktree ${at}\nHEAD b2\nbranch refs/heads/${branch}\n${isGone ? 'prunable gitdir file points to non-existent location\n' : ''}\n`}`
 /** Git's own record of the worktree, which names its folder and was last written when git last moved it. */
 export const RM_RECORD = `/repo/.git/worktrees/${RM_PIECE}/gitdir`
+/** The branch that is out in a world's landed worktree, where it is not the old name of its piece. */
+export const outThere = new WeakMap<World, string>()
 const listedIn = (w: World): string => {
   const at = w.files[RM_RECORD]?.text.trim().replace(/\/\.git$/, '')
-  if (at !== undefined) return PORCELAIN(at, !w.dirs.has(at))
-  return PORCELAIN(w.dirs.has(RM_FOLDER) && !w.emptyDirs.has(RM_FOLDER) ? RM_FOLDER : null)
+  if (at !== undefined) return PORCELAIN(at, !w.dirs.has(at), outThere.get(w))
+  return PORCELAIN(w.dirs.has(RM_FOLDER) && !w.emptyDirs.has(RM_FOLDER) ? RM_FOLDER : null, false, outThere.get(w))
 }
 /** A git call's words after `git` and what it is given ahead of its command (`-c …`, `--no-optional-locks`). */
 export const commandOf = (argv: readonly string[]): string => argv.slice(1).join(' ').replace(/^(?:-c \S+ |--[a-z-]+ )+/, '')
@@ -2810,7 +2812,16 @@ export const IMPORTS: Record<string, string> = {
 /** A plan that its worktree has built, its report and its item there; the main checkout's copy is from before. */
 export const THERE = (text: string) => WT_MAIN(text).replace('**Branch:** dforge/export-csv', `${FROM_MAIN('dforge/export-csv')}\n**Lands by:** merge`)
 export const IN_TREE = { [`${WORKTREE}/${D1}`]: THERE(BUILT(PLAN_TEXT)), [`${WORKTREE}/${REPORT}`]: GAP_REPORT, [`${WORKTREE}/${ITEM_FILE}`]: DEFERRED([1, 'the column order', 'not done']), [D1]: THERE(UNMARKED), [`${WORKTREE}/.git`]: 'gitdir: /repo/.git/worktrees/export-csv\n', '/repo/.git/worktrees/export-csv/commondir': '../..\n' }
+/** Git's config with these branches on record as made by dforge, each for its piece (using-dforge's branch-name.md). */
+export const signed = (w: World, branches: Record<string, string>, root = '/repo'): string => {
+  const text = `[core]\n\tbare = false\n${Object.entries(branches).map(([branch, piece]) => `[branch "${branch}"]\n\tdforge = ${piece}\n`).join('')}`
+  put(w, `${root}/.git/config`, text, (configNo += 1))
+  return text
+}
+let configNo = NOW
 export type KeptBranch = { tip?: string; folder?: string; files?: Record<string, string>; isFetched?: boolean }
+/** Whether git is asked of this branch: by its own name, or by a folder of names. */
+const isAskedOf = (argv: string[], branch: string) => argv.some(one => one === `refs/heads/${branch}` || (one.endsWith('/') && `refs/heads/${branch}`.startsWith(one)))
 /** What git says of the branches of dforge's that the default branch here does not hold, `isFetched`: origin's as last fetched does; `asked`: what it was asked. */
 export function gitKeeps(w: World, branches: Record<string, KeptBranch>) {
   const asked: string[] = []
@@ -2819,8 +2830,8 @@ export function gitKeeps(w: World, branches: Record<string, KeptBranch>) {
   w.onProc = argv => {
     asked.push(argv.slice(1).join(' '))
     const ok = (stdout: string) => ({ exitCode: 0, stdout, stderr: '' })
-    if (argv[1] === 'for-each-ref' && argv[2]!.startsWith('--merged=')) return ok(Object.entries(branches).filter(([, one]) => one.isFetched).map(([branch]) => `${branch}\n`).join(''))
-    if (argv[1] === 'for-each-ref') return ok(Object.entries(branches).map(([branch, { folder = '' }]) => `${branch}\t${tipOf(branch)}\t${folder}\n`).join(''))
+    if (argv[1] === 'for-each-ref' && argv[2]!.startsWith('--merged=')) return ok(Object.entries(branches).filter(([branch, one]) => one.isFetched && isAskedOf(argv, branch)).map(([branch]) => `${branch}\n`).join(''))
+    if (argv[1] === 'for-each-ref') return ok(Object.entries(branches).filter(([branch]) => isAskedOf(argv, branch)).map(([branch, { folder = '' }]) => `${branch}\t${tipOf(branch)}\t${folder}\n`).join(''))
     if (argv[1] === 'diff') return ok(Object.keys(Object.entries(branches).find(([branch]) => argv.some(one => one.endsWith(`/${branch}`)))?.[1].files ?? {}).map(path => `${path}\0`).join(''))
     if (argv[1] !== 'show') return undefined
     const [tip, path] = argv.at(-1)!.split(/:(.*)/)

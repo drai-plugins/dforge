@@ -1,6 +1,8 @@
 // What the cockpit reads from a dforge plan, its handoff note and its
 // verification report. Pure: no engine, no files; the mod hands it text.
 
+import { madeFrom, pieceOf } from './branches.mjs';
+
 /** Where dforge keeps each piece of work in a folder of its own, under the repository root: fixed by the plugin. */
 export const WORK_FOLDER = 'docs/dforge/work';
 /** The older place of plans, each one's files beside it: read until the last of them is closed. */
@@ -58,7 +60,7 @@ function unfenced(rows) {
 export const linesOf = text => unfenced(lines(text));
 
 // A field's line, its label written in any of the ways a hand writes it: `**Asked:**`, `**Asked**`, `**Asked**:`, and after a `- `. Asked may say more in brackets: a session noted there what the owner changed.
-const FIELDS = new Map(['Asked', 'Design', 'Panel', 'Approved', 'Closed', 'Landed', 'Branch', 'From', 'Worktree', 'Lands by', 'Pull request', 'Takes', 'Run', 'Where', 'Plan', 'Status', 'Reviewed', 'Confirmed and not fixed', 'Not confirmed by the review'].map(name => [name, new RegExp(`^(?:[-*]\\s+)?\\*\\*${name}${name === 'Asked' ? '(?: \\([^)*]{1,200}\\))?' : ''}(?::\\*\\*|\\*\\*:|\\*\\*(?=\\s|$))`, 'i')]));
+const FIELDS = new Map(['Asked', 'Design', 'Panel', 'Approved', 'Closed', 'Landed', 'Branch', 'From', 'Worktree', 'Lands by', 'Pull request', 'Stacked on', 'Takes', 'Run', 'Where', 'Plan', 'Status', 'Reviewed', 'Confirmed and not fixed', 'Not confirmed by the review'].map(name => [name, new RegExp(`^(?:[-*]\\s+)?\\*\\*${name}${name === 'Asked' ? '(?: \\([^)*]{1,200}\\))?' : ''}(?::\\*\\*|\\*\\*:|\\*\\*(?=\\s|$))`, 'i')]));
 const FIELD_PATTERNS = [...FIELDS.values()];
 // Every label begins its line with - or *: any other line is read no further.
 const mayBeField = line => line[0] === '-' || line[0] === '*';
@@ -233,6 +235,16 @@ function parseWorktree(value) {
 function parseBranch(value) {
   const name = /^(`?)([^\s`,;]+)\1(?=[,;]|\s+[(—–-])/.exec(value ?? '')?.[2] ?? bare(value);
   return isPlaceholder(name) ? null : name;
+}
+
+// Whether dforge made that branch for this very plan: the words that its session writes behind the name (branch-name.md, "Make it").
+const parseMade = value => parseBranch(value) !== null && /^(`?)[^\s`,;]+\1,\s*made for this plan\b/i.test(value);
+
+// The piece whose branch a part's own was made from, "<piece>, <its branch>; …", or as older versions wrote it the old name of the branch alone. Null once its From line names another one: its parent has landed, and it was moved onto the base.
+function parseStacked(value, from) {
+  const [, piece, branch] = /^(?:([^\s,;]+),\s*)?([^\s,;]+)(?=[;\s]|$)/.exec((value ?? '').replaceAll('`', '')) ?? [];
+  if (branch === undefined || isPlaceholder(branch) || from?.branch !== branch) return null;
+  return piece ?? pieceOf(branch, madeFrom([], [], []));
 }
 
 // Where a plan built in a worktree landed (worktree.md, "Close it"); null before.
@@ -538,8 +550,10 @@ export function readPlan(text) {
     closed: dated(fieldOf('Closed')),
     worktree: parseWorktree(fieldOf('Worktree')),
     branch: parseBranch(fieldOf('Branch')),
+    isMade: parseMade(fieldOf('Branch')),
     landed: parseLanded(fieldOf('Landed')),
     from: parseFrom(fieldOf('From')),
+    stackedOn: parseStacked(fieldOf('Stacked on'), parseFrom(fieldOf('From'))),
     landsBy: parseLandsBy(fieldOf('Lands by')),
     // The line stands in every plan of today's form, answered or not.
     ...(fields.has('Lands by') ? { hasLandsBy: true } : {}),
@@ -1413,7 +1427,7 @@ export const isOver = (plan, report) => plan.closed !== null || isClean(plan, re
  * What a plan built in a worktree offers for its landing: 'land' for Merge and Pull
  * request, 'pull request' while one is open and not merged, null for none. `main` is
  * the main checkout's copy, `live` the worktree's, `report` the live copy's; `track`
- * is trackFrom's of `dforge/<piece>`. A pull request is open when the live copy lost
+ * is trackFrom's of the plan's branch. A pull request is open when the live copy lost
  * its Worktree line, the main copy has it, and the branch is pushed: an upstream it is
  * not ahead of, or one the remote deleted. Read from the files and git, so every
  * profile sees the same.
@@ -1462,17 +1476,22 @@ export function ownersLines(main, live) {
 
 /**
  * The landed worktrees to remove: each `.claude/worktrees/<piece>` of the main
- * checkout, the first of `worktrees`, on `dforge/<piece>`, whose piece is in
- * `landed`, the pieces whose plan here has a Landed line.
+ * checkout, the first of `worktrees`, whose piece is in `landed`, the pieces
+ * whose plan here has a Landed line, on whichever branch: the folder goes by its
+ * place and its plan, and only a branch that is on record for that piece goes
+ * along (branches.mjs, mayDelete). Not one on the old name of another piece.
  */
-export function toRemove(worktrees, landed) {
+export function toRemove(worktrees, made, landed) {
+  // Ahead of all: with none to ask it goes on with no answer.
+  pieceOf(null, made);
   const [main, ...rest] = worktrees;
   if (main === undefined) return [];
   const pieces = new Set(landed);
   return rest.flatMap(({ folder, branch }) => {
     const piece = slashed(folder).split('/').pop();
     const isOwn = folderKey(folder) === folderKey(`${slashed(main.folder)}/.claude/worktrees/${piece}`);
-    return isOwn && branch === `dforge/${piece}` && pieces.has(piece) ? [{ piece, folder: slashed(folder), branch }] : [];
+    const isAnothers = !made.has(branch) && (pieceOf(branch, made) ?? piece) !== piece;
+    return isOwn && branch !== null && !isAnothers && pieces.has(piece) ? [{ piece, folder: slashed(folder), branch }] : [];
   });
 }
 

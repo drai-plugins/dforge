@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { madeFrom } from '../../plugins/dforge/hooks/cockpit/branches.mjs';
 import { checkWords, kindOf, problemsOf } from '../../plugins/dforge/hooks/cockpit/check.mjs';
 import { deferredCount, deferredGroups, itemNumbers, itemStates, itemsPath, parseItems, pickKey, pickOne, pickedGroups, planItemsPrompt, plansOnce, takesOf, takerOf } from '../../plugins/dforge/hooks/cockpit/deferred.mjs';
 import {
@@ -43,6 +44,9 @@ import {
 import { keptText } from '../../plugins/dforge/hooks/cockpit/kept.mjs';
 import { unlandedFrom } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { currentPhase, currentPhases, gatesWithoutRow, isClosed, parsePlan, parseReport, sessionOf, settledPhases, stuckOf, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
+
+// No branch on record and none by its plan's words: dforge's are those of the old name (cockpit-branches.test.mjs has the others).
+const NONE_MADE = madeFrom([], [], []);
 
 const planOf = ({ top = '', phases = '### Phase 1: a (done)\n', gates = '', approvals = '', asks = 2 } = {}) =>
   `# Export CSV\n\n**Asked:** ${Array.from({ length: asks }, (_, i) => `${i + 1}. ask ${i + 1}`).join(' ')}\n**Approved:** 2026-12-22\n${top}\n## Approvals\n\n${approvals}\n## Phases\n\n${phases}\n## Gates\n\n${gates}\n`;
@@ -1241,7 +1245,7 @@ test('what a branch was made from, or will be, lets it land or not: one from a b
   const plan = (top, by = 'merge') => parsePlan(planOf({ top: `${top}${by === null ? '' : `**Lands by:** ${by}\n`}` }));
   const copy = (over = {}) => ({ defaultBranch: 'main', remote: 'https://x/y.git', ...over });
   const NONE = copy({ defaultBranch: null, remote: null });
-  const why = (top, of = {}) => baseWhy(plan(top, of.by), of.copy === undefined ? copy() : of.copy, of.on ?? 'main');
+  const why = (top, of = {}) => baseWhy(plan(top, of.by), NONE_MADE, of.copy === undefined ? copy() : of.copy, of.on ?? 'main');
   for (const [name, said, want] of [
     ['made from the default branch', why(MINE), null],
     ["made from another of the owner's: it lands there", why(MINE.replace('main at', 'feat/base at')), null],
@@ -1263,13 +1267,13 @@ test('what a branch was made from, or will be, lets it land or not: one from a b
     ['a pull request with none', why(MINE, { by: 'pull request', copy: NONE }), 'there is no remote to push its branch to'],
   ]) assert.equal(said, want, name);
   // Where nobody asks how it lands nothing was promised.
-  const theirs = (top, on, of = copy()) => isOnOwners(plan(top, null), of, on);
+  const theirs = (top, on, of = copy()) => isOnOwners(plan(top, null), NONE_MADE, of, on);
   assert.deepEqual([theirs('', 'feat/x'), theirs('**Branch:** feat/x\n', 'main')], [true, true]);
   for (const [top, on, of] of [['', 'main'], ['', 'dforge/other'], ['', null], [MINE, 'feat/x'], ['**Branch:** dforge/csv\n', 'feat/x'], ['', 'trunk', NONE]]) assert.equal(theirs(top, on, of), false, `${top}${on}`);
 });
 
 test('the base of a plan: the branch it was made from, and the default one for a branch of dforge\'s or none (E3.461)', () => {
-  const base = (from, copy = {}, on = 'feat/x') => baseOf(parsePlan(planOf({ top: from === null ? '' : MINE.replace('main at', `${from} at`) })), copy === null ? null : { defaultBranch: 'main', remote: 'https://x/y.git', ...copy }, on);
+  const base = (from, copy = {}, on = 'feat/x') => baseOf(parsePlan(planOf({ top: from === null ? '' : MINE.replace('main at', `${from} at`) })), NONE_MADE, copy === null ? null : { defaultBranch: 'main', remote: 'https://x/y.git', ...copy }, on);
   const NONE = { defaultBranch: null, remote: null };
   for (const [name, said, want] of [
     ['the default branch', base('main'), 'main'],
@@ -1283,7 +1287,7 @@ test('the base of a plan: the branch it was made from, and the default one for a
     ['no From line, and a remote that names no default', base(null, { defaultBranch: null }), null],
     ['no Git to ask', base('main', null), null],
   ]) assert.equal(said, want, name);
-  assert.equal(baseOf(null, { defaultBranch: 'main' }), 'main', 'no plan');
+  assert.equal(baseOf(null, NONE_MADE, { defaultBranch: 'main' }), 'main', 'no plan');
 });
 
 test("what a pull request takes along is named by the plan's base, whichever branch it goes to (F3.302)", () => {
@@ -1551,7 +1555,7 @@ const placed = (piece, { top = '', items = '', report = REPORTED, title = piece 
 const ON = (piece, more = '') => `**Branch:** dforge/${piece}\n**From:** main at a1b2c3d\n${more}`;
 const LANDED = '**Landed:** 2026-12-22 def5678\n';
 const namesOf = groups => groups.map(one => `${one.piece} ${one.items.map(row => row.n).join(',')}${one.isKept ? ` on ${one.branch} in ${one.folder}` : ''}`);
-const groupsOf = (main, places = [], old = '') => deferredGroups(plansOnce(main, places), places, parseItems(old));
+const groupsOf = (main, places = [], old = '') => deferredGroups(plansOnce(main, NONE_MADE, places), places, parseItems(old));
 
 test('the list: the open items of every plan by plan, a kept branch told by git, the old list last', () => {
   const main = [placed('b-import', { top: ON('b-import'), items: item(1) + item(2, { state: 'State: dropped — no' }) }), placed('a-export', { top: LANDED, items: item(1) + item(3) }), placed('c-none')];
