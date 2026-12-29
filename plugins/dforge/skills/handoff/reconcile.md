@@ -6,14 +6,14 @@ When the plan's `**Branch:**` line does not name this branch, take
 dforge:using-dforge's work-folder.md, "Before you build", first: whose build it
 is. And a plan whose `**Worktree:**` line names a folder that is not there, or
 has no `.git` in it: infer nothing and build nothing. Tell the owner what
-`git worktree list` and `git branch --list "dforge/*"` show, and that the live
+`git worktree list` and [branch-name.md](../using-dforge/branch-name.md)'s "Whose is it" show, and that the live
 plan and its Log went with the folder: the copy here is from before the build.
 Ask how to go on.
 
 1. **Git.** Here and in each worktree of the plan's phases, look for a merge,
    rebase or cherry-pick in progress (`git status`, not `--short`) and for a lock (the file
    `git rev-parse --git-path index.lock` names). A lock goes only when no git
-   process runs. `git merge --abort` for a `dforge-phase/…` branch alone. Any
+   process runs. `git merge --abort` for a parallel phase's branch alone (branch-name.md). Any
    other operation is the owner's to settle: say what it is and ask;
    an auto run stops for it.
 2. **Work.** The phase's own work is the commits since the commit its
@@ -28,9 +28,8 @@ Ask how to go on.
    `clean` or `stash`. An approved step that had begun counts as used
    ([deferred.md](deferred.md)): never repeat it, and say so in the Log, never on
    its line.
-3. **Parallel phases.** `git worktree list` and `git branch --list
-   "dforge-phase/<piece>/*"` show what their agents left; `<piece>` is the work's
-   name, its folder's or an old plan's file name without `.md`. Uncommitted work
+3. **Parallel phases.** `git worktree list` shows what their agents left, in
+   folders `<piece>-p<n>`. Uncommitted work
    there is committed on its own branch as it stands. Merge none of them yet. Remove
    nothing that holds work.
 4. **Processes.** The dead session may have left some running: a dev server, a

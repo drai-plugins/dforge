@@ -1,3 +1,4 @@
+import type { Made } from './branches.mjs'
 import type { Plan, Report } from './model.mjs'
 
 export type ItemKind = 'your check' | 'approval' | 'only yours' | 'push or release' | 'your file' | 'not done' | 'later'
@@ -26,7 +27,7 @@ export type Listed = { path: string; plan: Plan; report: Report | null; items: r
 export type Place<T extends Listed = Listed> = { branch: string | null; folder: string | null; found: readonly T[] }
 /** The open items of one plan. `list`: their file, from the root of the checkout where they are planned. `branch`, `folder`: of a kept branch; `folder` alone: the worktree of the owner's that the plan stays in; null for any other. */
 export type Group = { piece: string; title: string; list: string; isKept: boolean; branch: string | null; folder: string | null; isBuilt: boolean; items: Pick<Item, 'n' | 'what' | 'kind' | 'why' | 'closing'>[] }
-export function plansOnce<T extends Listed>(main: readonly T[], places: readonly Place<T>[]): T[]
+export function plansOnce<T extends Listed>(main: readonly T[], made: Made, places: readonly Place<T>[]): T[]
 export function deferredGroups(plans: readonly Listed[], places: readonly Place[], old: readonly Item[]): Group[]
 export function deferredCount(groups: readonly Group[], piece: string | null): { own: number; items: number; plans: number }
 export function itemNumbers(plans: readonly Listed[], old: readonly Item[]): Map<string, number[]>

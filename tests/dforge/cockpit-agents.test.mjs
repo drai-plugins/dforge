@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { NO_AGENTS, addAgent, addUse, agentTotals, agentsFrom, asksAbove, asksOwner, awayText, endAgent, idleStep, isWatch, keepRunning, leftoverRows, leftoverText, settleLeftover, shellName, shellsOf, waitAge, waitingOf, wakeText, watchText, workWords } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
+import { NO_AGENTS, addAgent, addUse, agentTotals, agentsFrom, asksAbove, asksNow, asksOwner, awayText, endAgent, idleStep, isWatch, keepRunning, leftoverRows, leftoverText, settleLeftover, shellName, shellsOf, waitAge, waitingOf, wakeText, watchText, workWords } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
 
 const use = (input, cached, output) => ({ input, cached, output });
 const spawn = (agents, id, over = {}) => addAgent(agents, { id, type: 'Explore', description: `Look ${id}`, startedAt: 1000, ...over });
@@ -159,6 +159,31 @@ test('idleStep: work is waited for with three wake-ups, then a question that sta
 test('asksOwner: a question mark at the end of a word, outside code', () => {
   for (const answer of ['Comma or semicolon?', 'Which one? I recommend the comma.', '1. **Where from?**\n2. Print it.', 'Is it (the file)?', 'Do you want "both"?', 'Really?!', 'Dùng dấu phẩy à?', '用逗号吗？', 'Keep `out.csv`?']) assert.equal(asksOwner(answer), true, answer);
   for (const answer of ['Done.', '', 'It is at https://example.com/a?b=1 now.', 'Run `grep -E "a?"` first.', 'Added:\n\n```js\nconst a = b ? c : d; // why?\n```\n', '~~~\nready?\n~~~', 'An open fence:\n```\nready?', 'The ? key opens help.']) assert.equal(asksOwner(answer), false, answer);
+});
+
+test('asksNow: a question that the message answers itself, under it as its heading, or that it puts off, asks nobody now; any other does, and all are questions to asksOwner still (B3.485)', () => {
+  const heading = '**What does the count at the top mean?**\n\nIt is the number of orders of the day, the cancelled ones too.\n\nAll three phases are merged, and nothing waits for you.';
+  const passed = [
+    heading,
+    heading.replace(/\*\*/g, '').replace(/^/, '## '),
+    `The export is merged.\n\n${heading}`,
+    heading.replace(/\n/g, '\r\n'),
+    "The file is written. Should it keep the old column too? I'll ask when the importer is there.",
+    'Should it keep the old column too? I’ll ask that with the next part.',
+    // It asks for one of its options all the same: this note passes it over, the away timer does not.
+    '**Which separator?**\n\n- the comma\n- the semicolon\n\nI recommend the comma.',
+  ];
+  for (const answer of passed) assert.deepEqual([asksNow(answer), asksOwner(answer)], [false, true], answer);
+  for (const answer of [
+    'Comma or semicolon?',
+    'Both work.\n\n**Which separator?**\n\n- the comma\n- the semicolon',
+    '**Which separator?** I recommend the comma.\n\nThe semicolon is for Excel.\n\nNothing else is open.',
+    '1. **Where do the orders come from?**\n\n2. **Where do they go?**\n\n3. **Who may see them?**',
+    `${heading}\n\nShall I push it?`,
+    'Shall I build the PDF now, or do we do that later?',
+    "Shall I push it? I'll wait here.\n\nThe tests pass.\n\nNothing else is open.",
+  ]) assert.deepEqual([asksNow(answer), asksOwner(answer)], [true, true], answer);
+  for (const answer of ['Done.', '', 'Run `grep -E "a?"` first.']) assert.equal(asksNow(answer), false, answer);
 });
 
 test('asksOwner: the questions in the table of choices made for the owner are answered there, any other in the message is open (B3.453)', () => {

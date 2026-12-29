@@ -1,3 +1,4 @@
+import type { Made } from './branches.mjs'
 import type { Item } from './deferred.mjs'
 import type { GateRow, GoodReport, LandsBy, Plan, Report } from './model.mjs'
 import type { theirFiles } from './run.mjs'
@@ -38,16 +39,17 @@ export function outcomeOf(plan: Plan, report: Report | null, items: readonly Ite
 export function cutTo(text: string, most: number): string
 export function ranElsewhere(plan: Plan, report: GoodReport): GateRow[]
 type Copy = { defaultBranch?: string | null; remote?: string | null }
-export function baseOf(plan: Plan | null, copy: Copy | null, on?: string | null): string | null
-export function isOnOwners(plan: Plan, copy: Copy | null, on: string | null): boolean
+export function baseOf(plan: Plan | null, made: Made, copy: Copy | null, on?: string | null): string | null
+export function isOnOwners(plan: Plan, made: Made, copy: Copy | null, on: string | null): boolean
 export const NO_REMOTE: string
-export function baseWhy(plan: Plan, copy: Copy | null, on: string | null): string | null
+export function baseWhy(plan: Plan, made: Made, copy: Copy | null, on: string | null): string | null
 export function alongWords(base: string, commits: readonly string[] | null, into?: string): string | null
 export function neverLands(plan: Plan): string | null
 /** What the cockpit sees of a branch as a Close begins. */
 export type CloseLooks = { branch?: string | null; into?: string | null; doubts?: readonly string[]; hasMoved?: boolean; others?: readonly string[]; isPart?: boolean; isAfterRun?: boolean; isLate?: boolean }
 export function closeLookWords(given: CloseLooks & { landing: 'merge' | 'pr' | 'pr-merged'; skills: string }): string
 export function isLandingStep(line: unknown): boolean
+export function ownersLine(diff: string | null | undefined, copy: string, live?: string | null): string | null
 export function addsPlaceOnly(diff: string | null | undefined, copy: string, live?: string | null): boolean
 export function isEvidence(report: string, path: string): boolean
 export function coversTip(head: string | null, tip: string | null, files: readonly string[] | null, folder: string): boolean

@@ -29,7 +29,7 @@ test('where no agent can run, the report has its Reviewed line all the same, in 
   assert.ok(read('verifying/report-template.md').includes('`**Reviewed:** nobody, <why>`'));
 });
 
-const REFERENCE_LIMITS = { 'handoff/away.md': 3000, 'handoff/auto-run.md': LIMIT, 'handoff/codex-run.md': 3500, 'handoff/deferred.md': LIMIT, 'handoff/note.md': 4000, 'handoff/reconcile.md': 3000, 'planning/background.md': 3000, 'planning/no-agents.md': 3000, 'planning/panel.md': 4000, 'planning/parts.md': 4000, 'planning/plan-template.md': LIMIT, 'planning/worktree.md': LIMIT, 'using-dforge/commands.md': 3000, 'using-dforge/contract.md': 3000, 'using-dforge/parallel.md': 3000, 'using-dforge/try-it.md': 3000, 'using-dforge/work-folder.md': LIMIT, 'verifying/landing.md': LIMIT, 'verifying/reviewer.md': 4000 };
+const REFERENCE_LIMITS = { 'handoff/away.md': 3000, 'handoff/auto-run.md': LIMIT, 'handoff/codex-run.md': 3500, 'handoff/deferred.md': LIMIT, 'handoff/note.md': 4000, 'handoff/reconcile.md': 3000, 'planning/background.md': 3000, 'planning/no-agents.md': 3000, 'planning/panel.md': 4000, 'planning/parts.md': 4000, 'planning/plan-template.md': LIMIT, 'planning/worktree.md': LIMIT, 'using-dforge/branch-name.md': 4000, 'using-dforge/commands.md': 3000, 'using-dforge/contract.md': 3000, 'using-dforge/parallel.md': 3000, 'using-dforge/try-it.md': 3000, 'using-dforge/work-folder.md': LIMIT, 'verifying/landing.md': LIMIT, 'verifying/reviewer.md': 4000 };
 
 const read = (rel) => fs.readFileSync(path.join(PLUGIN, rel), 'utf8');
 function files(dir) {
@@ -577,6 +577,14 @@ test('the cockpit reads the files of a piece, written from the templates, as wha
   assert.match(heads['handoff.md'].split('\n')[1], /^\*\*Where:\*\* <[^>]*folder[^>]*> · <[^>]*branch[^>]*> · <sha7>$/, 'the second line says where');
   assert.match(parseHandoff(heads['handoff.md']).step, /one sentence/);
   assert.ok(parseReport(heads['verify.md']).rows.length > 0);
+});
+
+test('no page gives a branch the old name, but the one that says what the old name was', () => {
+  const old = /dforge\/<(?:piece|date|the)|`dforge\/(?:…|\d{4}-)|dforge-phase|--list "dforge/;
+  const pages = [...markdown, ...['README.md', 'CONTRIBUTING.md', ...fs.readdirSync(path.join(PLUGIN, '../../docs')).filter(name => name.endsWith('.md')).map(name => `docs/${name}`)].map(rel => path.join(PLUGIN, '../..', rel))];
+  // In the owner's page a branch that an older version made stands by its name.
+  const lines = file => fs.readFileSync(file, 'utf8').split('\n').filter(line => old.test(line) && !/keep their name/.test(line));
+  assert.deepEqual(pages.filter(file => path.basename(file) !== 'branch-name.md').flatMap(file => lines(file).map(line => `${path.basename(file)}: ${line}`)), []);
 });
 
 test('an answer that starts the plan elsewhere is no second start here', async () => {

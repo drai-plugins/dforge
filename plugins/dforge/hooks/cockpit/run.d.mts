@@ -89,7 +89,7 @@ export function advance(run: Run, step: Step | OwnerStep, now: number, at?: { se
 export function goOn(run: Run, seen: { isTurnRunning: boolean; isSessionOpen: boolean }): 'unstop' | { here: boolean; fresh: true } | null
 /** What a run's session hears again after a compaction: `isAlone`, its owner has not written into its turn. */
 export function rulesAgain(run: Run, over?: { approvals?: readonly (Approval & { left: number | null })[] | null; skills?: string | null; isAlone?: boolean; defers?: boolean }): string
-export function freshPrompt(run: Run, note: string | null, isClean?: boolean, approvals?: readonly (Approval & { left: number | null })[] | null, branch?: string | null, built?: { on: string; before: string | null } | null, skills?: string | null, defers?: boolean, runsOn?: readonly string[], isBehind?: boolean): string
+export function freshPrompt(run: Run, note: string | null, isClean?: boolean, approvals?: readonly (Approval & { left: number | null })[] | null, branch?: { piece: string; branch: string | null } | null, built?: { on: string; before: string | null } | null, skills?: string | null, defers?: boolean, runsOn?: readonly string[], isBehind?: boolean): string
 export function deferWords(defers: boolean): string
 export const NOT_DEFERRED: string
 export function cutText(text: string, length: number): string
@@ -149,8 +149,9 @@ export function statusText(run: Run, choices: number, now: number, retryAt?: num
 /** The branch that a landing goes to, for a build in this checkout, null where nothing is left to land, and for one on a branch of its own; the same two for a pull request, as the remote has them. Undefined for one that nobody could name. */
 export type Bases = { here: string | null | undefined; made: string | undefined; hereOnRemote: string | null | undefined; madeOnRemote: string | undefined }
 /** What the checkout tells of the plan a start dialog names: `needsPlace` whether its owner has still to say where it is built and how it lands, `canPush` whether there is a remote, `liveElsewhere` the title of a run live in another session here, `aside` whether the plan has a run here a pick goes on with, stopped or set aside, `folder` the other checkout that the dialog's path names. */
-export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; needsPlace?: boolean; canPush?: boolean; folder?: string | null; waitsFor?: readonly CockpitAwaited[]; bases?: Bases }
+export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; place?: { name: string; why: string } | null; needsPlace?: boolean; canPush?: boolean; folder?: string | null; waitsFor?: readonly CockpitAwaited[]; bases?: Bases }
 export function questionPlan(input: unknown): string | null
+export function refusedThere(why: string): string
 export function checkQuestion(input: unknown, facts: QuestionFacts, denials?: number): { deny: string } | null
 /** The dialog with what the cockpit knows itself put right; null for one that is right, and for one that goes back. */
 export function mendQuestion<T>(input: T, facts: QuestionFacts): T | null

@@ -31,13 +31,15 @@ export function entriesFrom(value) {
       .filter(([, one]) => sound(one))
       .map(([name, one]) => [
         name,
-        { plan: one.plan, title: withoutControls(textOr(one.title) ?? one.plan), worktree: one.worktree, id: ID.test(one.id ?? '') ? one.id : null, profile: textOr(one.profile), by: textOr(one.by), at: one.at, told: one.told, ...(one.hasRun === true ? { hasRun: true } : {}) },
+        { plan: one.plan, title: withoutControls(textOr(one.title) ?? one.plan), worktree: one.worktree, id: ID.test(one.id ?? '') ? one.id : null, profile: textOr(one.profile), by: textOr(one.by), at: one.at, told: one.told, ...(one.hasRun === true ? { hasRun: true } : {}), ...(textOr(one.refused) === null ? {} : { refused: withoutControls(one.refused) }) },
       ]),
   );
 }
 
 /** Whether the run of a start is known to have begun: its own session put that on record, or it was told of. Without a word of it a report in its checkout is one of a build by hand. */
-export const didBegin = entry => entry.hasRun === true || (entry.told !== 'none' && entry.told !== 'late');
+export const didBegin = entry => entry.hasRun === true || !NOT_BEGUN.includes(entry.told);
+// What is told of a start whose run has not begun.
+const NOT_BEGUN = ['none', 'late', 'refused'];
 
 /** The id by which `claude attach` and `claude stop` know the background session whose own folder this is; null where it does not say. */
 export function jobId(folder) {
@@ -73,7 +75,7 @@ const stoppedAt = record => deeds(record).findLast(one => one?.act === 'stop')?.
 export function subState({ entry, record, landing = null, listed = null, isClosed = false, report = null, wokeAt = null, now }) {
   const age = now - entry.at;
   const own = record !== null && record.plan === entry.plan && record.stampedAt >= entry.at ? record : null;
-  const wasTold = entry.told !== 'none' && entry.told !== 'late';
+  const wasTold = !NOT_BEGUN.includes(entry.told);
   const run = own !== null && (wasTold || hasBegun(own, entry.plan, entry.at)) ? own : null;
   // One of an earlier build of the plan says nothing of this one.
   const view = landing !== null && landing.at >= entry.at ? landing.view : null;
@@ -102,6 +104,8 @@ export function subState({ entry, record, landing = null, listed = null, isClose
   if (report !== null) return entry.told === 'finished' ? { kind: 'done' } : { kind: 'finished', report };
   if (run !== null) return { kind: 'done' };
   if (wasTold && (entry.told !== 'begun' || age >= PUT_BACK_MS)) return { kind: 'done' };
+  // Its session's own word, said as it came to be: nobody waits a minute for it.
+  if (entry.refused !== undefined) return { kind: 'refused', why: entry.refused };
   return age >= LATE_MS ? { kind: 'late', listed } : { kind: 'starting' };
 }
 
@@ -119,8 +123,10 @@ export function newsOf(entry, state, seenFor) {
   const start = `/dforge:cockpit run ${entry.plan}`;
   switch (state.kind) {
     case 'running':
-      if (entry.told !== 'none' && entry.told !== 'late') return news('begun', '', true);
+      if (!NOT_BEGUN.includes(entry.told)) return news('begun', '', true);
       return news('begun', `${run} has begun in the background${entry.id === null ? '' : `, session ${entry.id}`}.`, true);
+    case 'refused':
+      return news('refused', `${run} did not start: ${state.why.replace(/\.$/, '')}. Look in: ${attach}${entry.id === null ? '' : ` · Stop it: claude stop ${entry.id}`}${under}`);
     case 'late':
       if (state.listed === 'gone') return news('late', `${entry.id === null ? 'Its session' : `Session ${entry.id}`} has ended before the auto run of "${entry.title}" began. Start it again: ${start}`);
       if (state.listed === null || entry.id === null) return news('late', `${run} has not begun. Look in: ${attach}${under}`);
@@ -166,6 +172,8 @@ function standsAs(state, status) {
       return { mark: 'on', words: 'landing its branch' };
     case 'waits':
       return { mark: 'need', words: `waits for you: ${state.why}` };
+    case 'refused':
+      return { mark: 'need', words: `did not start: ${state.why}` };
     case 'late':
       return { mark: 'need', words: 'its run has not begun' };
     case 'stopped':

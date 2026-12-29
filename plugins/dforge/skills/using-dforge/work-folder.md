@@ -5,8 +5,8 @@ One piece of work has one folder, one plan, one branch and one handoff note.
 ## The folder
 
 `docs/dforge/work/<YYYY-MM-DD-HHMM>-<short-name>/` under the repository root. Its
-name is `<piece>` everywhere, its date and time too, and a branch or a worktree
-takes it whole: the date and time, read from the clock by a command (`date
+name is `<piece>` everywhere, its date and time too, and a worktree takes it
+whole: the date and time, read from the clock by a command (`date
 +%Y-%m-%d-%H%M`), then two to four words of the request in `a-z0-9-`. Make it with
 its first file: `mkdir -p docs/dforge/work`, then the folder itself without `-p`.
 When that fails on a taken name add `-2`: two sessions never share a folder. Its
@@ -65,7 +65,7 @@ or to stop.
    the answer write the new name, or take the line out. Follow
    dforge:handoff's reconcile.md when that folder is gone.
 3. **There is none.** Look at the same work in the other folders of `git worktree
-   list`, and for a branch `dforge/<piece>`:
+   list`, and for this piece's branch ([branch-name.md](branch-name.md)):
    - A copy whose line names a branch that exists: the build is that branch's,
      whatever its folder is on now. Say so and stop; when it is this branch,
      write the line and go on.
@@ -87,10 +87,10 @@ it. A build in hand always goes on, beside another one too, and a plan without a
 line stands in nobody's way. Phases in parallel are one build.
 
 **Its branch** is the owner's pick ([start.md](../planning/start.md)), asked first.
-Where nothing can be asked, stay on this branch, but make `dforge/<piece>` on the
-default branch, a detached head, another piece's `dforge/…` branch and one that
-another open plan names. Make it from the present commit, but on another piece's `dforge/…` branch
-from the default branch, so that it has none of that piece's commits (a design's
+Where nothing can be asked, stay on this branch, but make one, by
+[branch-name.md](branch-name.md), on the default branch, a detached head, another
+piece's branch and one that another open plan names. Make it from the present commit,
+but on another piece's from the default branch, without that piece's commits (a design's
 part stacked on that piece is made from its branch, as
 [parts.md](../planning/parts.md) says); bring this
 work's folder along if it was committed there. On an owner's branch that another
@@ -98,7 +98,7 @@ open plan names, say that the new one carries that plan's commits. The owner's
 uncommitted changes come along as they are; where Git refuses the switch for
 them, name the files and ask. Stash and commit nothing of theirs.
 
-Then write the line, and under it `**From:** <branch> at <sha7>`, what you made the
+Then write the line as that page has it, and under it `**From:** <branch> at <sha7>`, what you made the
 branch from: it lands there. On a detached head name the default one. A build on a branch of
 the owner's gets that line only as start.md says; its Log gets `Built from <sha7>`,
 for Verify's diff begins there. Write the `**Where:**`

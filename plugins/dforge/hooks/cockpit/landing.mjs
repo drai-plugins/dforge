@@ -2,6 +2,7 @@
 // approved: the answers as they stood in a session of the owner's own, kept in
 // one small file a plan that the cockpit alone writes, and what the end of a
 // report does with the branch. Pure: the mod reads and writes the file.
+import { isOwn, pieceOf } from './branches.mjs';
 import { MERGE_STALE_MS, keyName } from './claims.mjs';
 import { withoutControls } from './meter.mjs';
 import { askWordsOf, asksWithoutRow, codeSpans, folderKey, gatesHeld, hasGates, headingAt, inWords, isSameCommit, isToLand, linesOf, parsePlan, phaseWords, section } from './model.mjs';
@@ -503,42 +504,48 @@ export function coversTip(head, tip, files, folder) {
   return tip.startsWith(head) || (files !== null && files.every(file => file.startsWith(`${folder}/`)));
 }
 
-const isPlans = branch => isText(branch) && branch.startsWith('dforge/');
+/** Whether a plan's branch was made from another plan's, also from one that is deleted since, and its record with it. */
+const isFromAnothers = (plan, made) => pieceOf(plan?.from?.branch, made) !== null || (plan?.stackedOn ?? null) !== null;
+
 /**
  * The base branch of a plan, which it lands in: the one its branch was made
  * from, by its From line, or `base`, which the cockpit has found for it. Another
  * plan's is never it, whose work would land along: then, on a detached head and
- * with no such line, the default branch, `copy` as the engine
- * reads the main checkout. With no remote nothing names that one: for a plan
- * without the line the branch that is out, `on`, is it. Null where it is not
- * known, and with no Git to ask.
+ * with no such line, the default branch. `made`: the branches that dforge made
+ * (branches.mjs); `copy`: the main checkout as the engine reads it. With no
+ * remote nothing names the default one: for a plan without the line the branch
+ * that is out, `on`, is it. Null where it is not known, and with no Git to ask.
  */
-export function baseOf(plan, copy, on = null) {
+export function baseOf(plan, made, copy, on = null) {
+  // Asked ahead of all: a call without `made` has no answer, and never a wrong one.
+  const isFromPlans = isFromAnothers(plan, made);
   if (!copy) return null;
   if (plan?.base !== undefined) return plan.base;
   const from = plan?.from?.branch ?? null;
-  if (from !== null && !isPlans(from) && from !== 'HEAD') return from;
+  if (from !== null && !isFromPlans && from !== 'HEAD') return from;
   return copy.defaultBranch || (copy.remote || from !== null ? null : on);
 }
 
 /** Whether a plan is built on a branch of the owner's, of which nothing lands: one with no branch yet is, where such a one is out, and else gets its own (dforge:using-dforge's work-folder.md, "Start a build"). */
-export function isOnOwners(plan, copy, on) {
+export function isOnOwners(plan, made, copy, on) {
+  // Ahead of all, as in baseOf.
+  pieceOf(null, made);
   const built = plan.from === null ? (plan.branch ?? on) : null;
-  return built !== null && built !== baseOf(plan, copy, on) && !isPlans(built);
+  return built !== null && built !== baseOf(plan, made, copy, on) && !isOwn(plan, built, made);
 }
 
 const NO_FROM = 'its plan has no "**From:** <branch> at <commit>" line, so the branch to land on is not known';
 export const NO_REMOTE = 'there is no remote to push its branch to';
 
 /** Why a plan's branch does not land by itself for what it was made from, or will be; null for nothing. */
-export function baseWhy(plan, copy, on) {
-  if (plan.from === null && isPlans(plan.branch)) return NO_FROM;
-  const wanted = baseOf(plan, copy, on);
-  if (copy !== null && !wanted && isPlans(plan.from?.branch)) return `its branch was made from ${withoutControls(plan.from.branch)}, the branch of another plan`;
+export function baseWhy(plan, made, copy, on) {
+  if (plan.from === null && isOwn(plan, plan.branch, made)) return NO_FROM;
+  const wanted = baseOf(plan, made, copy, on);
+  if (copy !== null && !wanted && isFromAnothers(plan, made)) return `its branch was made from ${withoutControls(plan.from.branch)}, the branch of another plan`;
   if (!wanted) return 'the default branch is not known here';
   if (plan.landsBy === 'pull request' && !copy.remote) return NO_REMOTE;
   if (plan.from !== null) return plan.from.branch === wanted ? null : `its branch was made from ${withoutControls(plan.from.branch)}, not from ${withoutControls(wanted)}`;
-  if (isOnOwners(plan, copy, on)) return `it is built on ${withoutControls(plan.branch ?? on)}, a branch of yours`;
+  if (isOnOwners(plan, made, copy, on)) return `it is built on ${withoutControls(plan.branch ?? on)}, a branch of yours`;
   return plan.branch === null || plan.branch === wanted ? null : NO_FROM;
 }
 
@@ -572,7 +579,7 @@ const STEP = /\bgit(?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|\s+--[\w-]+(?:=\S+)?)*\
 /** Whether a shell line takes a step that lands a branch: a merge, a push, a pull or a pull request. */
 export const isLandingStep = line => isText(line) && STEP.test(line);
 
-const PLACE = /^\*\*(?:Branch|From|Worktree|Landing|Pull request):\*\*/;
+const PLACE = /^\*\*(?:Branch|From|Worktree|Landing|Pull request|Stacked on):\*\*/;
 // A line of a plan's head that the template leaves empty until its owner answers.
 const EMPTY = /^(\*\*(?:Lands by|Approved|Panel):\*\* )-$/;
 /** Whether `now` is the field `was` of a plan's head filled in: one that stood empty. One that had an answer is changed, not filled in. */
@@ -609,11 +616,15 @@ function hunksOf(diff) {
 /**
  * Whether a diff without context adds lines that say where a plan is built, or
  * where its pull request is, and fills in what the plan was committed without,
- * its owner's answers, and does nothing else. `copy`: the text it leads to.
- * `live`: the plan as it is built elsewhere, null for none; an answer that this
- * one does not have is the owner's change.
+ * its owner's answers, also a Lands by line that it did not have, and does
+ * nothing else. `copy`: the text it leads to. `live`: the plan as it is built
+ * elsewhere, null for none; an answer that this one does not have is the
+ * owner's change.
  */
-export function addsPlaceOnly(diff, copy, live = null) {
+export const addsPlaceOnly = (diff, copy, live = null) => hunksOf(diff).some(({ gone, came }) => gone.length + came.length > 0) && ownersLine(diff, copy, live) === null;
+
+/** The first line of such a diff that is the owner's change: as it stands now, or as it was where nothing took its place; null for none. */
+export function ownersLine(diff, copy, live = null) {
   const hunks = hunksOf(diff);
   // The text from before it, each hunk with its place there.
   const now = copy.split(/\r?\n/);
@@ -631,14 +642,25 @@ export function addsPlaceOnly(diff, copy, live = null) {
   // The rows of a hunk that are of no step whose answer was judged.
   const others = (rows, from, all, theirs) => rows.filter((row, i) => !(isAnswered && all[from + i] === row && theirs.some(one => one.at <= from + i && from + i <= one.end)));
   const fields = live === null ? null : new Set(linesOf(live));
-  return hunks.some(({ gone, came }) => gone.length + came.length > 0) && hunks.every(({ at, before, gone, came }) => {
+  // A plan that was written before that line was in every head gets it once, with the answer.
+  let mayLand = parsePlan(was.join('\n')).hasLandsBy !== true;
+  const landsHere = parsePlan(copy).landsBy;
+  const isLands = row => mayLand && row.startsWith('**Lands by:** ') && landsHere !== null && parsePlan(`# x\n${row}`).landsBy === landsHere && (live === null || parsePlan(live).landsBy === landsHere) && !(mayLand = false);
+  let first = null;
+  for (const { at, before, gone, came } of hunks) {
     const rest = others(came, at, now, steps);
     // Each line that went came back filled in, and what came beside those says a place.
-    return others(gone, before, was, stepsWas).every(line => {
+    const left = others(gone, before, was, stepsWas).filter(line => {
       const found = rest.findIndex(row => fillsIn(line, row) && (fields === null || fields.has(row)));
-      return found !== -1 && rest.splice(found, 1).length === 1;
-    }) && rest.every(row => PLACE.test(row));
-  });
+      return found === -1 || rest.splice(found, 1).length === 0;
+    });
+    const own = rest.filter(row => !PLACE.test(row) && !isLands(row));
+    // An empty line is a change as any, but names nothing: one with words goes before it.
+    const line = [...own, ...left].find(row => row.trim() !== '');
+    if (line !== undefined) return line;
+    if (own.length + left.length > 0) first = '';
+  }
+  return first;
 }
 
 // The four last lines of a landing's message (dforge:verifying's landing.md §4).

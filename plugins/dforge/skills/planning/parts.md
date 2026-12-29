@@ -38,8 +38,8 @@ base it counts only if your branch has it.
 
 A part is stacked when its branch is made, never at planning.
 work-folder.md's "Its branch" and worktree.md's "Make it" step 1 make it from its
-parent's `dforge/…` branch when the parent has a report and no `**Landed:**` line,
-and write `**Stacked on:** dforge/<piece>; lands after it, into its parent's base;
+parent's branch when the parent has a report and no `**Landed:**` line,
+and write `**Stacked on:** <its piece>, <its branch>; lands after it;
 its Verify takes dforge:planning's parts.md first` under `**Approved:**` then; from
 the base branch, with no such line, when the parent has landed. `<base>` is the
 branch the first part was made from (`**From:**`).

@@ -394,8 +394,11 @@ test('freshPrompt: its first row says where the files that it names are, of this
 
 // A run's first session read the half of work-folder.md that has no branch in it, and built on main.
 test('a run that begins a plan with no branch is told to make it before a file changes, on a row of its own', () => {
-  const row = freshPrompt(run(), null, false, null, 'dforge/2026-12-22-1000-hello').split('\n')[1];
-  assert.equal(row, 'The plan has no "**Branch:**" line yet, and no file changes before it has one: first take "Start a build" of dforge:using-dforge\'s work-folder.md. On the default branch it makes `dforge/2026-12-22-1000-hello`, switches to it and writes the "**Branch:**" and "**From:**" lines. What a run builds on the default branch itself cannot land as the owner said.');
+  const row = branch => freshPrompt(run(), null, false, null, { piece: '2026-12-22-1000-hello', branch }).split('\n')[1];
+  assert.equal(row(null), 'The plan has no "**Branch:**" line yet, and no file changes before it has one: first take "Before you build" of dforge:using-dforge\'s work-folder.md, then its "Start a build". On the default branch it makes a branch, named by dforge:using-dforge\'s branch-name.md and put on record there (`git config branch.<its name>.dforge 2026-12-22-1000-hello`), switches to it and writes the "**Branch:**" and "**From:**" lines. What a run builds on the default branch itself cannot land as the owner said.');
+  // Its own build may stand on a branch that this checkout has left: a second one of the same work is never made (work-folder.md, "Before you build").
+  assert.equal(row('feat/hello'), row(null).replace(' On the default', ' Git has `feat/hello` for this very plan already: look there first, and make no second one. On the default'));
+  assert.doesNotMatch(row(null), /(?<!using-)dforge\//, 'no name, for the cockpit cannot know the kind of change');
   assert.equal(freshPrompt(run(), null, false, null, null).split('\n').length, 1);
 });
 
@@ -1011,6 +1014,50 @@ test('mend: a way to land, a place or an order that the model left out is put ri
   assert.deepEqual([said(way)[0], way.questions[0].question], [['Background (Recommended)', 'New worktree', 'Not now'], `${OFFERED} ${WHERE_Q}`]);
   // Where alone, once the landing is settled.
   assert.deepEqual(said(mendQuestion(whereAlone(['This checkout', 'New worktree']), FACTS)), [['This checkout', 'New worktree', 'Background']]);
+});
+
+// A plan whose own text needs a place says so in its Place line (planning's plan-template.md).
+test("place: a plan that names a place has it first and recommended, with its reason ahead, as a design's part too; another plan in the way puts New worktree there, never Background against its word", () => {
+  const phone = name => ({ ...NEEDS, place: { name, why: 'the test needs your phone at this desk' } });
+  const lead = 'The test needs your phone at this desk.';
+  const first = (asked, facts) => {
+    const mended = mendQuestion(asked, facts);
+    if (mended === null) return null;
+    assert.equal(checkQuestion(mended, facts), null, 'it passes once it is mended');
+    assert.equal(mendQuestion(mended, facts), null, 'and as it is from then on');
+    return [said(mended)[0], mended.questions[0].options[0].description];
+  };
+  const others = PLACES4.filter(one => one !== 'This checkout');
+  for (const facts of [phone('This checkout'), { ...phone('This checkout'), isPart: true }]) {
+    const [labels, words] = first(placeAsk(['Background (Recommended)', 'This checkout', 'New branch', 'New worktree'], landing()), facts);
+    assert.deepEqual([labels[0], labels.length, words.startsWith(`${lead} `)], ['This checkout (Recommended)', 4, true]);
+    assert.ok(labels.slice(1).every(one => others.includes(one)), labels.join());
+  }
+  // Its place stands first already, but another option has the mark, or none.
+  for (const labels of [['This checkout', 'Background (Recommended)', 'New branch', 'New worktree'], ['This checkout (Recommended)', 'Background (Recommended)', 'New branch', 'New worktree'], ['This checkout', 'Background', 'New branch', 'New worktree']]) {
+    assert.deepEqual(first(placeAsk(labels, landing()), { ...phone('This checkout'), isPart: true })[0], ['This checkout (Recommended)', 'Background', 'New branch', 'New worktree'], labels.join());
+  }
+  for (const name of ['New branch', 'New worktree', 'Background']) assert.equal(first(placeAsk(PLACES4, landing()), phone(name))[0][0], `${name} (Recommended)`);
+  assert.equal(first(placeAsk(PLACES4, landing()), phone('Background'))[1], `${lead} ${BACKGROUND_WHY}`);
+  // Another plan in the way.
+  const way = name => first(placeAsk(PLACES4, landing()), { ...phone(name), isPart: true, blocker: 'Old work' })[0];
+  assert.deepEqual(['This checkout', 'New branch', 'New worktree'].map(way), Array(3).fill(['New worktree (Recommended)', 'Background', 'Not now']));
+  assert.deepEqual(way('Background'), ['Background (Recommended)', 'New worktree', 'Not now']);
+  // In a linked worktree Background is not offered: the model's own order stands.
+  assert.deepEqual(first(placeAsk(['New branch', 'This checkout', 'New worktree'], landing()), { ...phone('This checkout'), isLinked: true })[0], ['This checkout (Recommended)', 'New branch', 'New worktree']);
+  assert.equal(mendQuestion(placeAsk(['New branch', 'This checkout', 'New worktree'], landing()), { ...phone('Background'), isLinked: true }), null);
+  // Where it goes back, for nobody can mend what it means, the words name the place as well.
+  const sent = checkQuestion(placeAsk(['Somewhere', 'This checkout'], landing()), phone('This checkout')).deny;
+  assert.ok(sent.includes(`"This checkout" first, the recommended one, its description beginning with "${lead}"`), sent);
+  // Once the landing is settled New branch is not offered, and nothing is put in its place.
+  assert.deepEqual(first(whereAlone(['This checkout', 'New worktree']), { ...FACTS, isPart: true, place: { name: 'New branch', why: 'x' } })[0], ['This checkout', 'New worktree', 'Background']);
+});
+
+test('place: a Background pick is carried out with the reason of the plan ahead of its words', () => {
+  const asked = placeAsk(PLACES4, landing());
+  asked.questions[0].options[3].description = `The test takes all night. ${BACKGROUND_WHY}`;
+  assert.equal(backgroundPick(asked, { answers: { [WHERE_Q]: 'Background' } })?.plan ?? null, backgroundPick(placeAsk(PLACES4, landing()), { answers: { [WHERE_Q]: 'Background' } })?.plan ?? null);
+  assert.notEqual(backgroundPick(asked, { answers: { [WHERE_Q]: 'Background' } }), null);
 });
 
 // The branch that a merge goes into is Git's to say, not the model's (E3.462).
@@ -1807,10 +1854,10 @@ test('branch: commits on the default branch with no Branch line stop the run at 
     why: `Auto run stopped: ${why}. To build on there, write **Branch:** main under the plan's Approved line first.`,
     way: "Go on, and the next session makes the plan's branch from them: /dforge:cockpit run · Dismiss: /dforge:cockpit stop",
   });
-  const prompt = freshPrompt(stopped, NOTE, true, null, 'dforge/csv', { on: 'main', before: 'aaa1111bbb' });
-  assert.equal(prompt.split('\n')[1], 'Before anything else, ahead of "Resume": the plan has no "**Branch:**" line, and what is built of it stands on main, the default branch. Make `dforge/csv` from the present commit, switch to it, and write under the plan\'s "**Approved:**" line `**Branch:** dforge/csv` and `**From:** main at aaa1111`: what is built comes along and lands with the branch. Leave main as it is.');
+  const prompt = freshPrompt(stopped, NOTE, true, null, { piece: '2026-csv', branch: null }, { on: 'main', before: 'aaa1111bbb' });
+  assert.equal(prompt.split('\n')[1], 'Before anything else, ahead of "Resume": the plan has no "**Branch:**" line, and what is built of it stands on main, the default branch. Take "Before you build" of dforge:using-dforge\'s work-folder.md first. Then make a branch from the present commit, named by dforge:using-dforge\'s branch-name.md and put on record there (`git config branch.<its name>.dforge 2026-csv`), switch to it, and write under the plan\'s "**Approved:**" line `**Branch:** <its name>, made for this plan` and `**From:** main at aaa1111`: what is built comes along and lands with the branch. Leave main as it is.');
   assert.doesNotMatch(prompt, /stood on/);
-  assert.match(freshPrompt(run(), NOTE, true, null, 'dforge/csv', { on: 'main', before: null }), /`\*\*From:\*\* main at <the sha7 of the commit before its first one>`/);
+  assert.match(freshPrompt(run(), NOTE, true, null, { piece: '2026-csv', branch: null }, { on: 'main', before: null }), /`\*\*From:\*\* main at <the sha7 of the commit before its first one>`/);
 });
 
 test('branch: such a stop names the commit from before the build only in the first session of a run that began with nothing built (B3.91)', () => {

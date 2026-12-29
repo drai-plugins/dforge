@@ -73,6 +73,13 @@ test('U2: the states of one row: words, mark and the way on', () => {
   assert.deepEqual(drawn({ kind: 'talks' }).slice(1), ['  you talk with it · 5f3a9c1e']);
 });
 
+test('R1: a run that refused to start: its row says so at once, with the reason whole at both widths', () => {
+  const refused = { kind: 'refused', why: '"Search roadmap" is being built in its worktree already.' };
+  const young = { list: [session('5f3a9c1e', at('csv'), 12_000)] };
+  assert.deepEqual(drawn(refused, young), ['▲ Export orders to CSV  12s', '  did not start: "Search roadmap" is being built in', '  its worktree already.', '  claude attach 5f3a9c1e']);
+  assert.deepEqual(drawn(refused, young, 36), ['▲ Export orders to CSV  12s', '  did not start: "Search roadmap" is', '  being built in its worktree', '  already.', '  claude attach 5f3a9c1e']);
+});
+
 test('U3: 36 cells: the id goes first, what stands under a ▲ is wrapped and never cut', () => {
   const rows = FIVE().slice(0, 2);
   assert.deepEqual(text(rows, 36), ['🧵 Sub-Sessions | 1 needs you', '▲ Search roadmap  12m', '  waits for you: a permission prompt', '  is open', '  claude attach 8d21c0aa', '● Export orders to CSV  2h 14m', '  auto run · session 2 of 4']);

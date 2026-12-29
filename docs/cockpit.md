@@ -90,7 +90,7 @@ They work with their section folded too. On the card only the key of its own but
 | Shells | There while something runs beside the session: the commands in the background, and one in the foreground after ten seconds, each with its age, three of them by name, one that an agent started as `agent: …`. What only watches, such as a dev server you were told [runs on](#commands-left-running), has a dim row: nothing waits for it. |
 | Agents | There once the conversation has called one: those that run now, each with its age, and one bar of all calls by the kind of agent. |
 | Plans | The plan in hand: its name; how it stands, with the reason and the buttons for that; its phases; its handoff note with `Resume`, or the next step; the handoffs of other plans below them; and once it is verified, how many of the asked items are done and how many checks pass. Below it stand the other plans that wait to land, what is deferred, and the designs that have no plan yet or are done but for some asks. |
-| Repo | The branch and how far it stands from its upstream, the checkout's folder with `[ Copy ]` for its whole path, the changes, and when the last fetch was. In the main checkout also the [landed worktrees to remove](worktrees.md#removing-a-worktree) and the `dforge/` branches that have not landed. It is read in a trusted workspace only. |
+| Repo | The branch and how far it stands from its upstream, the checkout's folder with `[ Copy ]` for its whole path, the changes, and when the last fetch was. In the main checkout also the [landed worktrees to remove](worktrees.md#removing-a-worktree) and the branches made by dforge that have not landed. It is read in a trusted workspace only. |
 
 - **What the session waits for** shows with every section folded: Shells then names the command that
   has run longest. So Shells cannot be hidden. One that you stop from the tasks dialog
@@ -153,7 +153,8 @@ With `Open at start` on `Always` the pane opens when the app's window joins the 
 What a message of dforge asks you opens in Claude Code's question dialog, under the message, with the
 recommended answer first: pick one, or type your own. It comes as a step of its own because Claude
 Code shows what stands before a dialog in the same reply only in short, so you would not see the
-findings that the question rests on. An auto run opens none, and neither does a conversation that
+findings that the question rests on. A question that the message answers itself, or puts off, opens
+none. An auto run opens none, and neither does a conversation that
 used no dforge skill. `Ask in a dialog` under [Settings](settings.md#what-dforge-does-by-itself)
 turns it off.
 

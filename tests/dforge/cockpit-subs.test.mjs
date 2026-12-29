@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { runFrom } from '../../plugins/dforge/hooks/cockpit/run.mjs';
+import { cannotRun, refusedThere, runFrom } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { didBegin, entriesFrom, hasBegun, jobId, newsOf, subState } from '../../plugins/dforge/hooks/cockpit/subs.mjs';
 
 const PLAN = 'docs/dforge/work/2026-12-10-1000-export/plan.md';
@@ -210,4 +210,45 @@ test("the owner's own stop, and a start, are told by a line alone; the rest by a
   const isQuiet = (given, told = 'begun') => newsOf(entry({ told }), look({ ...given, entry: entry({ told }) }), 0).isQuiet;
   assert.deepEqual([isQuiet({}, 'none'), isQuiet({ record: stopped({ kind: 'owner' }) }), isQuiet({ record: stopped({ kind: 'interrupted' }) })], [true, true, true]);
   assert.deepEqual([isQuiet({ record: stopped() }), isQuiet({ record: waits() }), isQuiet({ record: null }, 'none'), isQuiet(landing({ state: 'landed', by: 'merge', into: 'main' }))], [false, false, false, false]);
+});
+
+// ---- A run that refused to start ----
+
+const WHY = '"Search roadmap" is being built in its worktree already.';
+test('a refusal is told once and at once, with its reason and the way on, and a run that begins afterwards is told as begun', () => {
+  const refused = { refused: WHY };
+  const none = { record: null };
+  const line = `${RUN} did not start: ${WHY} Look in: claude attach 5f3a9c1e · Stop it: claude stop 5f3a9c1e`;
+  // Within the minute, after it, and where it was told as late before.
+  for (const [told, now] of [['none', FROM + 1000], ['none', NOW], ['late', NOW]]) assert.equal(said({ ...none, now }, told, refused), line, `${told} ${now}`);
+  assert.deepEqual(look({ ...none, entry: entry({ told: 'none', ...refused }) }), { kind: 'refused', why: WHY });
+  const news = newsOf(entry({ told: 'none', ...refused }), { kind: 'refused', why: WHY }, 0);
+  assert.deepEqual([news.told, news.isQuiet], ['refused', false]);
+  assert.equal(said(none, 'refused', refused), null, 'told once');
+  assert.equal(look({ ...none, entry: entry({ told: 'refused', ...refused }) }).kind, 'refused', 'its row stands on');
+  // It was gone into, and started there.
+  assert.equal(said({}, 'refused', refused), `${RUN} has begun in the background, session 5f3a9c1e.`);
+  assert.equal(look({ entry: entry({ told: 'refused', ...refused }) }).kind, 'running');
+  assert.equal(didBegin(entry({ told: 'refused', ...refused })), false);
+  // Another profile, no known id, and a reason that has no full stop or is long.
+  assert.ok(said(none, 'none', { ...refused, profile: 'C:/Users/me/.claude-work' }).endsWith('claude stop 5f3a9c1e · with CLAUDE_CONFIG_DIR=C:/Users/me/.claude-work'));
+  assert.equal(said(none, 'none', { ...refused, id: null }), `${RUN} did not start: ${WHY} Look in: claude agents`);
+  assert.ok(said(none, 'none', { refused: 'the plan\'s Run line says "session 1"' }).includes('says "session 1". Look in'));
+  const long = `${'x'.repeat(400)}.`;
+  assert.ok(said(none, 'none', { refused: long }).includes(long), 'never cut');
+});
+
+test('a refusal is kept with its start as one line of text, and anything else there is none', () => {
+  const kept = refused => entriesFrom({ export: { ...entry(), refused } }).export.refused;
+  assert.equal(kept(WHY), WHY);
+  assert.equal(kept('It has\u001b[31m a report.').includes('\u001b'), false);
+  for (const none of [undefined, null, '', 7, {}]) assert.equal(kept(none), undefined, String(none));
+});
+
+test('a refusal in the words of the main session: the plan in the way is named, the branch there is none of its reader\'s; the rest is as it was said', () => {
+  const blocked = cannotRun({ isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [], stands: 'here', worktree: null, blocker: 'Search roadmap' });
+  assert.equal(refusedThere(blocked), WHY);
+  for (const same of ['It has a report.', 'Not approved.', 'Plan mode cannot build.']) assert.equal(refusedThere(same), same);
+  // The worktree is the plan's own: what is wrong there is the branch that is out.
+  assert.equal(refusedThere(cannotRun({ isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [], stands: 'elsewhere', worktree: null, branch: 'feat/export' })), 'Its worktree stands on another branch, not on feat/export.');
 });

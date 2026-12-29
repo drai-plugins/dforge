@@ -9,7 +9,7 @@ import {
   writesNote, shellWrites, ownerTypes, handsOff, turnSays, FIRST_PROMPT, NEXT_PROMPT, OWNERS, READY, QUESTION, record, prompts, SETTLE, runSession, says,
   turn, builds, picks, isSentBack, started, answered, asked, SHELL, turnWith, WATCH, CI, clockOf, WAITS, fullAt, failsWith, WAIT_LINE, named, withChoices,
   MIDWAY, RUN, paneOf, withRun, stands, put, buttonsOf, sends, WAY, closedSession, next, changes, starts, reports, uncommitted, commits, attended, notes,
-  without, asks, told, set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, setPicked, KEEPS_FETCH, eachSecond, optionsSet, startsWriting, writes,
+  signed, without, asks, told, set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, setPicked, KEEPS_FETCH, eachSecond, optionsSet, startsWriting, writes,
   presses,
 } from './register.fixture'
 
@@ -173,6 +173,27 @@ test("start: a plan begun on its own branch, whose copy here was committed befor
   put(w, `/repo/.git/refs/heads/${OWN_BRANCH}`, 'x\n')
   expect(await answered($, `run ${D1}`)).toBe(refused)
   expect(w.clears).toBe(0)
+})
+test("start: a plan begun on a branch with a standard name is known by Git's record of it, and only by the record for that very plan (D3.346)", async ($, on) => {
+  const w = await closedSession($, on, { files: { [D1]: UNMARKED } })
+  const piece = '2026-12-10-export-csv'
+  put(w, '/repo/.git/packed-refs', '# pack-refs\nabc refs/heads/feat/csv\nabd refs/heads/main\n')
+  const config = signed(w, { 'feat/csv': piece })
+  const refused = 'Auto run not started: Built on feat/csv: start it there.'
+  expect(await answered($, `run ${D1}`)).toBe(refused)
+  put(w, '/repo/.git/packed-refs', '# pack-refs\n', w.clock.now() + 1)
+  put(w, '/repo/.git/refs/heads/feat/csv', 'x\n')
+  expect(await answered($, `run ${D1}`)).toBe(refused)
+  expect([w.clears, w.files['/repo/.git/config']!.text]).toEqual([0, config])
+  // The record that Git leaves behind when the branch goes another way than by `git branch -d`, and one of another plan's.
+  delete w.files['/repo/.git/refs/heads/feat/csv']
+  expect(await answered($, `run ${D1}`)).toBe('Cockpit opened.')
+})
+test("start: a branch on record for another plan, or for none, keeps no plan from its start", async ($, on) => {
+  const w = await closedSession($, on, { files: { [D1]: UNMARKED } })
+  signed(w, { 'feat/other': '2026-12-11-other' })
+  for (const branch of ['feat/other', 'feat/2026-12-10-export-csv', 'feat/export-csv']) put(w, `/repo/.git/refs/heads/${branch}`, 'x\n')
+  expect(await answered($, `run ${D1}`)).toBe('Cockpit opened.')
 })
 test("start: a branch whose name only begins like the plan's is none of its own", async ($, on) => {
   const w = await closedSession($, on, { files: { [D1]: UNMARKED } })

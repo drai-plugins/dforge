@@ -8,7 +8,7 @@ answer to `Where` starts one: an owner who typed "in the background" is asked it
 with `Background` first.
 
 In the dialog `Background` has the description that the cockpit's line under
-dforge:planning gives, word for word.
+dforge:planning gives, word for word; the reason on a `**Place:**` line goes ahead of it.
 
 1. **A part waits for its parents.** A design's part starts only when every part it
    `Depends on` has its report. Its report is its `verify.md` in its live folder:
@@ -19,7 +19,7 @@ dforge:planning gives, word for word.
 3. **The message.** End that turn with one line that the worktree is made. The
    message comes after the cockpit's words, and says of the run what they say:
    that the plan is being built in the background only when they say that its run
-   is on. When it has not begun yet, say so, and what those words say comes next:
+   is on. When it did not start, say so with their reason. When it has not begun yet, say so, and what those words say comes next:
    that the cockpit tells here how it goes on only when they promise it. Then:
    - the profile, when the cockpit names one: the lines start that profile's
      `claude`; a plain `claude` may start another, and the run with it:

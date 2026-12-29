@@ -22,19 +22,19 @@ the Log.
 
 ## Build it
 
-`<piece>` is the work's name, as [work-folder.md](work-folder.md) gives it.
+`<piece>` is the work's name ([work-folder.md](work-folder.md)), `<branch>` the plan's
+([branch-name.md](branch-name.md)).
 
 1. `<main>` is the main checkout, the first line of `git worktree list`. When `git
    check-ignore .claude/worktrees/x` there knows no rule, write `*` to its
    `.claude/worktrees/.gitignore`. Mark each phase building and commit the marks when
    Git tracks the plan. `HEAD` is then `<sha>`. Make each phase's worktree yourself:
-   `git worktree add '<main>/.claude/worktrees/<piece>-p<n>' -b
-   dforge-phase/<piece>/p<n> <sha>`.
+   `git worktree add '<main>/.claude/worktrees/<piece>-p<n>' -b <branch>-p<n> <sha>`.
 2. Start one sub-agent a phase, in one message, given none of this
    conversation; name no model unless the plan does. Each brief says:
    - the plan's absolute path, its phase, and the rules in dforge:using-dforge;
    - its worktree's absolute path, the only place it works and runs commands,
-     on `dforge-phase/<piece>/p<n>`; first prove that its `HEAD` is `<sha>`;
+     on `<branch>-p<n>`; first prove that its `HEAD` is `<sha>`;
    - then the project's install and the ignored files the plan names;
    - its own ports and data;
    - commands run in the foreground, with a time limit;
@@ -44,10 +44,10 @@ the Log.
 
    Then wait for them.
 3. As each reports, read what it changed outside its `Changes:` (`git diff
-   --name-only <sha> <branch>`). Merge its branch with `--no-ff` and run its phase's
+   --name-only <sha> <branch>-p<n>`). Merge its branch with `--no-ff` and run its phase's
    check on the merged code. Then put `(done)` on its heading and its decisions in
-   the Log, in a commit after the merge when Git tracks the plan. Then `git worktree
-   remove` its folder and `git branch -d` its branch.
+   the Log, in a commit after the merge when Git tracks the plan. Then folder and
+   branch go as branch-name.md says.
 4. A phase that fails its check goes back to its agent once; after that build it
    yourself. One whose agent ended without its report: dforge:handoff's reconcile.md,
    step 3, first. On a conflict, `git merge --abort`, then do that merge by hand.

@@ -1,22 +1,22 @@
 # A plan in a worktree of its own
 
-`<piece>` is the name of the work's folder, its date and time too, or an old plan's
-file name without `.md` ([work-folder.md](../using-dforge/work-folder.md)). The
-plan's files are its folder; in `docs/dforge/plans/`, the plan and all beside it
-named `<piece>.*`. The main checkout is the first line of `git
-worktree list`.
+`<piece>` is the name of the work's folder, or an old plan's file name without `.md`
+([work-folder.md](../using-dforge/work-folder.md)). The plan's files are its folder; in
+`docs/dforge/plans/`, the plan and all beside it named `<piece>.*`. The main checkout is
+the first line of `git worktree list`.
 
 ## Make it
 
-1. In the main checkout, `git worktree add .claude/worktrees/<piece> -b
-   dforge/<piece> <commit>`. `<commit>` is the `HEAD` of the checkout you came from,
-   but the default branch when that is on another piece's `dforge/…` branch, or that
+1. In the main checkout make the branch, `<made>`, by
+   [branch-name.md](../using-dforge/branch-name.md) from `<commit>`, then `git worktree
+   add .claude/worktrees/<piece> <made>`. `<commit>` is the `HEAD` of the checkout you
+   came from, but the default branch when that is on another piece's branch, or that
    branch for a design's part stacked on that piece, with the `**Stacked on:**` line
    ([parts.md](parts.md)). When `<commit>` is on a branch another open plan names,
    say that it carries that plan's commits. When `git check-ignore` knows no rule
    for the folder, write `*` to `.claude/worktrees/.gitignore`.
 2. In the plan where it stands, before any copy, write four lines under
-   `**Approved:**`: `**Branch:** dforge/<piece>`, `**From:** <branch> at <sha7>`,
+   `**Approved:**`: `**Branch:** <made>, made for this plan`, `**From:** <branch> at <sha7>`,
    step 1's `<commit>`, `**Worktree:** .claude/worktrees/<piece>`, always relative
    to the main checkout, and `**Landing:** dforge:planning's worktree.md, "Close
    it"; a bare merge and removal lose this folder`. Then copy the plan's files to the same folder there, the note too, its
@@ -36,7 +36,7 @@ worktree list`.
 
 Commit nothing on the owner's branch. When step 1 fails, remove nothing. If a
 later step fails, take back the lines, the folder (`git worktree remove --force
-<folder>`) and the branch (`git branch -d dforge/<piece>`).
+<folder>`) and the branch (`git branch -d <made>`).
 
 ## Close it
 
@@ -65,7 +65,7 @@ landed on the owner's word`, `left …` where the branch stays.
    - `git diff --no-index --name-status` the plan's folder here with the worktree's:
      what changed here beside the plan stays as `<name>.main.md`. Name it.
    - Move the plan's files here to `<folder>.aside`, those the branch brings
-     (`git diff --name-only HEAD...dforge/<piece>`), then `git merge dforge/<piece>`.
+     (`git diff --name-only HEAD...<made>`), then `git merge <made>`.
      On success delete them, the path written out: `rm -r` on a variable asks.
      Else `git merge --abort` if one is in progress, put the copies back, name
      what stood in its way and stop.
@@ -80,15 +80,14 @@ landed on the owner's word`, `left …` where the branch stays.
 4. Name each other file only the worktree holds: `git
    ls-files --others -- ':!<folder>'`, run there, with a `:!` for each folder the
    install made. On their word, with the cockpit its Remove press, `git worktree
-   remove <folder>` and `git branch -d dforge/<piece>`.
+   remove <folder>`, and the branch by branch-name.md's "Delete it".
    Never force one unless they know what it takes.
 
 After a squash `-d` refuses and Remove keeps it: `git branch -D`, once the merged
 pull request's last commit is the branch's.
 
-A plan built on `dforge/<piece>` without a worktree closes the same way in its
+A plan built without a worktree closes the same way in its
 checkout on its branch, its files committed, its lines kept till landed, a
 pull request too. Else `git switch` to its base (an older plan's
 is in its Log; a stacked part's its parent's) and merge, or where a
-merged request went and pull; the `**Landed:**` line for the Branch line; `git branch -d` of a
-`dforge/…` branch only.
+merged request went and pull; the `**Landed:**` line for the Branch line; then "Delete it".

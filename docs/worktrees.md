@@ -16,7 +16,8 @@ Once a plan is approved the session asks [where to build it and how it lands](pl
 of your own too. It recommends another folder when you have uncommitted changes, and offers only that or
 `Not now` when another plan is being built here. On `New worktree` the session
 
-1. makes `.claude/worktrees/<the folder's name>` on the branch `dforge/<the folder's name>`;
+1. makes `.claude/worktrees/<the folder's name>` on a [new branch](plans.md#the-branchs-name) such as
+   `feat/order-export`;
 2. copies the plan there. That copy is the live one from then on, and the one in your main checkout
    only says where it is;
 3. installs the project, copies the [ignored files it needs](#ignored-files-worktreeinclude), and
@@ -67,8 +68,9 @@ and then its branch [lands as the plan says](auto-run.md#after-the-report). It g
 the terminal.
 
 - **It has started once its run has begun.** The cockpit waits up to 5 seconds for the run's own record. Until
-  that is there you read that the session is there and its run has not begun yet.
-- **Your session tells you how it goes,** with the cockpit closed too: when a run has not begun after a
+  that is there you read that the session is there and its run has not begun yet. Where the run is
+  refused, because another plan is being built in that worktree for one, you read that and why.
+- **Your session tells you how it goes,** with the cockpit closed too: when a run did not start, and why, has not begun after a
   minute, waits at a prompt for a minute, waits for a limit, stops, has landed, or is finished and
   its branch stays with you. Each is one line in the transcript with the way on, and a notification,
   and no turn of Claude's. If you closed the session that started the run, another one open in the
@@ -132,7 +134,8 @@ A press is refused, with the reason under the buttons,
 - while this session works, holds text you have not sent, or runs an auto run;
 - while no checkout has the base branch out, or the one that has it has a build in hand (finish or close it
   first) or uncommitted
-  changes in tracked files, but for the lines that dforge itself wrote into a plan;
+  changes in tracked files, but for the lines that dforge itself wrote into a plan and your answers to it.
+  Of a changed plan you read the first line that holds the landing;
 - while another session lands a plan into the same checkout. Press again to land all the same.
   A session that has not been heard of for ten minutes is taken for gone, and the next one is told to
   look first for a landing half done;
@@ -156,8 +159,8 @@ That ends no plan. To leave a finished plan's branch as it is, type this in the 
 Remove a worktree through dforge. `git worktree remove` by hand takes files that Git ignores with it,
 your handoff note among them, and says nothing.
 
-In the main checkout the cockpit's Repo section lists each landed worktree with `[ Remove ]`. The
-**first press removes nothing.** It shows what would go:
+In the main checkout the cockpit's Repo section lists each landed worktree with `[ Remove ]`, within ten
+seconds of its landing. The **first press removes nothing.** It shows what would go:
 
 - untracked files with their sizes, and changed files;
 - dforge's own files there that the checkout it landed in lacks or has in an older form;
@@ -171,14 +174,16 @@ looked for.
 
 The **second press**, `Remove`, or `Force remove` when untracked or changed files, a repository or
 another worktree would go, reads it all again and removes nothing if anything has changed. Then the
-cockpit stops the background sessions there and removes the folder. `Keep it` and Escape take the
+cockpit stops the background sessions there, and the one that built the plan wherever it stands now,
+and removes the folder. `Keep it` and Escape take the
 first press back.
 
 - **The branch goes too** when Git says that its base branch or your default one, here or on the remote
   as last fetched, has its commits. Else it stays, also after a squash merge, and you get the command to
   delete it.
 - **When a session or a program still stands in the folder,** Repo says so and removes nothing.
-  A session that was started there holds it to its end, also after `Leave`: remove it from a new one. On
+  On Windows a session that was started there holds it to its end, also after `Leave`: the first press
+  says so, and you remove it from a new session. On
   Linux and macOS a terminal standing in it is not seen. There nothing is removed when the sessions
   cannot be listed.
 - **On Windows** Git leaves junctions, such as those that `pnpm` makes, with the folders around them.
@@ -196,12 +201,24 @@ repository with long paths Git may stop with `Filename too long`. The branch it 
 so the same command fails again. In your main checkout:
 
 ```text
-git branch -d dforge/<the folder's name>
+git branch -d <the branch's name>
 git config core.longpaths true
 ```
 
 Then ask for the worktree again. The setting holds for this repository and all its worktrees. Some
 programs on Windows still fail on such paths, whatever Git does.
+
+### The branch stays after Remove
+
+`Remove` deletes the branch only when Git's config has it on record for that very plan. When the record
+could not be written, or two branches have it, the folder goes and the branch stays. Once you know that
+its work has landed, type `git branch -d <the branch's name>`.
+
+### A `feat/…` branch of dforge's is taken for yours
+
+This can happen where the record cannot be seen: in a clone where Git ignores the plans, or in dforge
+1.3.0 and older, in Codex or on a colleague's machine. Nothing is deleted then, but a second build of the
+same plan could start. Update dforge there, and look at `git branch` before you start a plan again.
 
 ### The worktree or its branch is gone
 

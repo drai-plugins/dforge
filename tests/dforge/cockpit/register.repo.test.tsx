@@ -9,7 +9,7 @@ import {
   words, rowText, headline, opened, expectState, start, HOUR, limitsOf, KEPT_EFFORT, LONG_EMAIL, fetchFailsWith, HTTPS, SSH,
   BEHIND_MAIN, repoRows, untilFetched, HALF_HOUR, emptied, fetchesNoRefs, toggleFetch, DAY, LONG, ends, moved, readsOver, atMost,
   inSettings, past, CSV, mainStep, MINUTE, turn, changed, next, changes, starts, commits, setOptions, optionsSet, setRuns, setFetched, fetchedOf,
-  IN_PIECE, DONE_PLAN, FROM_MAIN, FINISHED_REPORT, defers, put, pressKey, inWorktree, placedAt, WORKTREE, cardText, passes, expectCard, buttonsOf, itemRowsOf, SESSION_REPO, clearedTo, inAutomatic, fetchSwitch,
+  IN_PIECE, DONE_PLAN, FROM_MAIN, FINISHED_REPORT, defers, put, signed, pressKey, inWorktree, placedAt, WORKTREE, cardText, passes, expectCard, buttonsOf, itemRowsOf, SESSION_REPO, clearedTo, inAutomatic, fetchSwitch,
 } from './register.fixture'
 import { mockOf } from './mockups.fixture.mjs'
 import type { KeptBranch } from './register.fixture'
@@ -665,6 +665,30 @@ test('Repo: these branches are asked of only once something moved, never while R
   placedAt(w, WORKTREE)
   await w.clock.advance(5000)
   expect([await strays(pane), (await cardText(pane, 'repo')).includes('🌳 worktree')]).toEqual([null, true])
+})
+
+test("Repo: a branch of dforge's with a standard name is listed by its record, one of the owner's never, and none whose name is free again (E3.178)", async ($, on) => {
+  const files = { [IN_PIECE(KEPT)]: DONE_PLAN('Kept', `${FROM_MAIN('feat/kept, made for this plan')}\n**Closed:** 2026-12-02 — kept`), [IN_PIECE(STILL_OPEN)]: DONE_PLAN('Still open', `${FROM_MAIN('fix/open, made for this plan')}\n**Lands by:** merge`) }
+  const { w, pane, git } = await defers($, on, files, { 'feat/kept': {}, 'fix/open': {}, 'feat/mine': {}, 'dforge/by-hand': {} })
+  // The words of a closed plan sign nothing any more, and its branch had no record.
+  expect(await strays(pane)).toEqual(['🌿 not in main or origin/main:', '  dforge/by-hand'])
+  const config = signed(w, { 'feat/kept': KEPT })
+  await w.clock.advance(35_000)
+  expect(await strays(pane)).toEqual(['🌿 not in main or origin/main:', '  dforge/by-hand', '  feat/kept'])
+  expect(git.asked.filter(one => one.startsWith('for-each-ref')).some(one => one.includes('feat/mine'))).toBe(false)
+  expect(w.files['/repo/.git/config']!.text).toBe(config)
+  // Landed and with no worktree the name is free again: whoever uses it now is the owner.
+  put(w, `/repo/${IN_PIECE(KEPT)}`, DONE_PLAN('Kept', '**Landed:** 2026-12-05 def5678, from aaa1111'), w.clock.now())
+  // The folder of a closed plan is listed again on Refresh.
+  await pressKey(pane, w, 'pane-refresh')
+  expect(await strays(pane)).toEqual(['🌿 not in main or origin/main:', '  dforge/by-hand'])
+})
+
+test('Repo: a repository with no branch of dforge\'s is asked nothing of its branches', async ($, on) => {
+  const { w, git } = await defers($, on, { [IN_PIECE(KEPT)]: DONE_PLAN('Kept', '**Closed:** 2026-12-02 — kept') }, { 'feat/mine': {} })
+  put(w, '/repo/.git/packed-refs', '# pack-refs\nabc refs/heads/feat/mine\n')
+  await w.clock.advance(35_000)
+  expect(git.asked.filter(one => one.startsWith('for-each-ref'))).toEqual([])
 })
 
 test("Repo: in another repository none of the first one's branches stands there, from its first reading on", async ($, on) => {

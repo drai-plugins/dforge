@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
-  BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, REPORT, RUN, STATE, WHERE, WORKTREE, WT_STARTED, answered, background, builds, cardText, detect, headline,
-  inWorktree, GREEN, PLAN_TEXT, REPORT_TEXT, SECOND, UNMARKED, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, runsBy, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
+  BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, REPORT, RUN, STATE, WHERE, WORKTREE, WT_STARTED, CLOSED, answered, background, builds, cardText, detect, headline,
+  ON, OTHER, inWorktree, GREEN, PLAN_TEXT, REPORT_TEXT, SECOND, UNMARKED, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, runsBy, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
 } from './register.fixture'
 import { checkoutName, keptText } from './kept.mjs'
 
@@ -10,6 +10,7 @@ import { checkoutName, keptText } from './kept.mjs'
 
 const STARTS = `${STATE}/background.json`
 const NAME = 'export-csv'
+const ROADMAP_BUILT = ON('dforge/2026-12-10-export-csv', OTHER('Search roadmap')).replace('### Phase 2: Last', '### Phase 2: Last (building from abc1234)')
 const MAIN = { detect: detect({ mainRoot: '/repo' }) }
 /** The one entry on record, and nothing where there is none. */
 const entryOf = (w: World): any => Object.entries(keptIn(w, STARTS)).map(([name, one]) => ({ name: name.replace(/-[0-9a-f]{8}$/, ''), ...(one as object) }))[0]
@@ -265,6 +266,97 @@ test("subs: a background session marks its start's entry as its run begins", asy
   await answered($, `run ${D1}`)
   await w.clock.advance(SETTLE)
   expect([w.clears, entryOf(w)]).toEqual([1, { name: NAME, ...ENTRY, told: 'none', hasRun: true }])
+})
+
+const IN_BACKGROUND = { env: { HOME, CLAUDE_CONFIG_DIR: '', CLAUDE_JOB_DIR: `${HOME}/.claude/jobs/5f3a9c1e` } }
+const THERE_NOW = '"Search roadmap" is being built in its worktree already.'
+/** Another plan with a build in hand in the worktree. */
+const inTheWay = (w: World) => put(w, `${WORKTREE}/${SECOND}`, ROADMAP_BUILT, w.clock.now())
+for (const [name, before, after, why] of [
+  ['another plan is being built there', inTheWay, () => undefined, THERE_NOW],
+  ['its report is there', (w: World) => put(w, `${WORKTREE}/${REPORT}`, REPORT_TEXT, w.clock.now()), () => undefined, 'It has a report.'],
+  ['another plan came in the way once the line was taken', () => undefined, inTheWay, THERE_NOW],
+] as [string, (w: World) => void, (w: World) => void, string][]) {
+  test(`subs: a background session whose run does not start, for ${name}, says so in the entry of its start, and in one of its own where that is not written yet (told once)`, async ($, on) => {
+    const w = await runSession($, on, IN_BACKGROUND)
+    makesWorktree(w)
+    stands(w, WORKTREE)
+    before(w)
+    const words: string[] = []
+    const start = async () => {
+      const said = await answered($, `run ${D1}`)
+      words.push(String(said))
+      after(w)
+      await w.clock.advance(SETTLE)
+    }
+    await start()
+    // Refused by the line itself, or only as the session got idle.
+    expect(words[0]!.startsWith('Auto run starting')).toBe(name.includes('once the line was taken'))
+    expect([w.clears, entryOf(w)]).toEqual([0, { name: NAME, plan: D1, title: 'Export orders to CSV', worktree: WORKTREE, id: '5f3a9c1e', profile: null, by: null, at: expect.any(Number), told: 'none', refused: why }])
+    putsEntry(w, { told: 'none' })
+    await start()
+    expect(entryOf(w)).toEqual({ name: NAME, ...ENTRY, told: 'none', refused: why })
+    // One of an older session of that worktree is not this one's; one whose run began is let be.
+    putsEntry(w, { told: 'late', id: '8d21c0aa' })
+    await start()
+    expect(entryOf(w)).toMatchObject({ id: '5f3a9c1e', by: null, told: 'none', refused: why })
+    putsEntry(w, { told: 'begun' })
+    await start()
+    expect(entryOf(w)).toEqual({ name: NAME, ...ENTRY })
+  })
+}
+
+test('subs: a refusal is said in the main session once and at once, with its reason, in the section too; the run that begins afterwards is said, and its row is as any (told once)', async ($, on) => {
+  const w = await subs($, on, { told: 'none', at: NOW, refused: THERE_NOW })
+  setRuns(w, {})
+  delete w.files[Object.keys(w.files).find(path => path.includes('/.dforge/runs/export-csv'))!]
+  w.agentsList = [{ id: '5f3a9c1e', kind: 'background', cwd: WORKTREE, sessionId: '5f3a9c1e-0000', name: '2026-12-10-export-csv', startedAt: NOW, status: 'idle' }]
+  await answered($, '')
+  const pane = await paneOf($)
+  await w.clock.advance(6000)
+  const line = `${THE_RUN} did not start: ${THERE_NOW} Look in: claude attach 5f3a9c1e · Stop it: claude stop 5f3a9c1e`
+  expect([saidOf(w), w.notices]).toEqual([[line], [line]])
+  expect(await cardText(pane, 'subs')).toContain('did not start: "Search roadmap" is being built in its worktree already. claude attach 5f3a9c1e')
+  await w.clock.advance(120_000)
+  expect(saidOf(w)).toEqual([line])
+  runs(w, { sessions: [{ id: '5f3a9c1e-0000', startedAt: w.clock.now() }] })
+  await w.clock.advance(35_000)
+  expect(saidOf(w)).toEqual([line, `${THE_RUN} has begun in the background, session 5f3a9c1e.`])
+  expect(await cardText(pane, 'subs')).not.toContain('did not start')
+})
+
+test('subs: a refused start of a plan that is closed since asks for nobody: its row is as that of any that is over', async ($, on) => {
+  const w = await subs($, on, { told: 'none', at: NOW, refused: THERE_NOW })
+  setRuns(w, {})
+  delete w.files[Object.keys(w.files).find(path => path.includes('/.dforge/runs/export-csv'))!]
+  w.agentsList = [{ id: '5f3a9c1e', kind: 'background', cwd: WORKTREE, sessionId: '5f3a9c1e-0000', name: '2026-12-10-export-csv', startedAt: NOW, status: 'idle' }]
+  await answered($, '')
+  const pane = await paneOf($)
+  await w.clock.advance(6000)
+  expect(await cardText(pane, 'subs')).toContain('did not start')
+  const file = w.files[`${WORKTREE}/${D1}`]!
+  w.files[`${WORKTREE}/${D1}`] = { text: CLOSED(file.text, '2026-12-10 — built by hand'), mtimeMs: file.mtimeMs + 1 }
+  await w.clock.advance(35_000)
+  const text = await cardText(pane, 'subs')
+  expect([text.includes('did not start'), text.includes('done, idle')]).toEqual([false, true])
+})
+
+test("subs: a refusal within the start's five seconds is in its answer, which waits no longer, and no line says it again (told once)", async ($, on) => {
+  const w = await runSession($, on, MAIN)
+  w.mode = 'acceptEdits'
+  w.bgBegins = null
+  // Its session is faster than the start's own word.
+  w.holdProc = argv => void (argv.includes('--bg') && putsEntry(w, { by: null, at: w.clock.now() + 1, told: 'none', refused: THERE_NOW }))
+  await picksBackground($, w)
+  makesWorktree(w)
+  let said: unknown
+  const stop = stopsWith($, [], 'Made.').then(one => (said = one))
+  await w.clock.advance(1000)
+  expect(undriven(said)).toBe(`dforge: Background session 5f3a9c1e is there, and its auto run did not start: ${THERE_NOW} Look in with claude attach 5f3a9c1e, or stop it with claude stop 5f3a9c1e. Tell the owner so in a few lines, not that the plan is being built, and give no line to paste.`)
+  await stop
+  await turn($, w, 'It did not start.')
+  await w.clock.advance(120_000)
+  expect([saidOf(w), entryOf(w).told, entryOf(w).by]).toEqual([[], 'refused', 's1'])
 })
 
 test("subs: a start whose session's run was on record before the start's own word keeps that it began", async ($, on) => {

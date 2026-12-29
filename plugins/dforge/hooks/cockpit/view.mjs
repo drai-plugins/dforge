@@ -1180,7 +1180,8 @@ function removalRows(removals, width, ic) {
       if (step.why !== null) {
         rows.push(...saidRows('▲ ', loud('yellow'), `Its branch is kept: ${step.why}. Once it is not needed:`, width));
         // On rows of its own, to be copied in one piece wherever it fits.
-        for (const one of wrapWhole(`git branch -D ${branch}`, width - 2)) rows.push([run('  '), run(one, tone('cyan'))]);
+        // Of one that may be the owner's, Git itself refuses to lose a commit.
+        for (const one of wrapWhole(`git branch ${step.isUnsigned ? '-d' : '-D'} ${branch}`, width - 2)) rows.push([run('  '), run(one, tone('cyan'))]);
       }
       rows.push(spread([], [own('OK', piece)], width));
     }
@@ -1207,7 +1208,7 @@ export function escapeKeeps({ hidden, collapsed, removals }) {
 
 // The left-over branches that have a row of their own.
 const STRAYS_SHOWN = 4;
-/** The `dforge/` branches that are in no default branch and in no other card, by the default branches that git was asked of: the one here, origin's as last fetched, or both. */
+/** The branches of dforge's that are in no default branch and in no other card, by the default branches that git was asked of: the one here, origin's as last fetched, or both. */
 function strayRows({ base, isHere, isFetched, branches }, width, ic) {
   const where = [isHere ? base : null, isFetched || !isHere ? `origin/${base}` : null].filter(Boolean).join(' or ');
   const rows = saidRows(`${ic('branch')} `, tone('green'), `not in ${where}:`, width);

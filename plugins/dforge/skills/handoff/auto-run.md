@@ -53,7 +53,7 @@ item, as [deferred.md](deferred.md) says, and the run goes on:
   is an item, `not done`, with what was tried;
 - a push, a merge or a release. Never push, merge or release in a run: after the
   report the cockpit lands the branch as the plan's `**Lands by:**` line says.
-  Merging a parallel phase's `dforge-phase/…` branch is part of the build, as
+  Merging a parallel phase's branch is part of the build, as
   is the base branch, or a parent's branch, merged into a design's part before
   its Verify (dforge:planning's parts.md): a conflict there is a stop.
 
