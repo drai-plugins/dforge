@@ -1401,6 +1401,9 @@ test('a plan that was committed without its Lands by line may get it, in its hea
   assert.deepEqual(read(['-**Lands by:** pull request', '+**Lands by:** keep']), [false, '**Lands by:** keep'], 'what stands there now is named');
   assert.deepEqual(read(['-3. Leave out the test orders.']), [false, '3. Leave out the test orders.'], 'and what went, where nothing came');
   assert.deepEqual(read(['+**From:** main at abc1234', '+7. One more.']), [false, '7. One more.'], "not dforge's own line");
+  assert.deepEqual(read(['+**Branch:** feat/x, made for this plan', '+**Stacked on:** 2026-12-27-0900-a, feat/a; lands after it']), [true, null], "a stacked part's line is dforge's own");
+  assert.deepEqual(read(['+', '+## Notes', '+', '+Leave out the test orders.']), [false, '## Notes'], 'a section that was added begins with an empty line, which names nothing');
+  assert.deepEqual(read(['+']), [false, ''], 'an empty line alone is a change all the same');
 });
 
 test("a diff that fills in what a plan was committed without, its owner's answers, is told from one that changes an answer (E3.470)", () => {

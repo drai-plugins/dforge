@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
-  BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, REPORT, RUN, STATE, WHERE, WORKTREE, WT_STARTED, answered, background, builds, cardText, detect, headline,
+  BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, REPORT, RUN, STATE, WHERE, WORKTREE, WT_STARTED, CLOSED, answered, background, builds, cardText, detect, headline,
   ON, OTHER, inWorktree, GREEN, PLAN_TEXT, REPORT_TEXT, SECOND, UNMARKED, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, runsBy, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
 } from './register.fixture'
 import { checkoutName, keptText } from './kept.mjs'
@@ -323,6 +323,22 @@ test('subs: a refusal is said in the main session once and at once, with its rea
   await w.clock.advance(35_000)
   expect(saidOf(w)).toEqual([line, `${THE_RUN} has begun in the background, session 5f3a9c1e.`])
   expect(await cardText(pane, 'subs')).not.toContain('did not start')
+})
+
+test('subs: a refused start of a plan that is closed since asks for nobody: its row is as that of any that is over', async ($, on) => {
+  const w = await subs($, on, { told: 'none', at: NOW, refused: THERE_NOW })
+  setRuns(w, {})
+  delete w.files[Object.keys(w.files).find(path => path.includes('/.dforge/runs/export-csv'))!]
+  w.agentsList = [{ id: '5f3a9c1e', kind: 'background', cwd: WORKTREE, sessionId: '5f3a9c1e-0000', name: '2026-12-10-export-csv', startedAt: NOW, status: 'idle' }]
+  await answered($, '')
+  const pane = await paneOf($)
+  await w.clock.advance(6000)
+  expect(await cardText(pane, 'subs')).toContain('did not start')
+  const file = w.files[`${WORKTREE}/${D1}`]!
+  w.files[`${WORKTREE}/${D1}`] = { text: CLOSED(file.text, '2026-12-10 — built by hand'), mtimeMs: file.mtimeMs + 1 }
+  await w.clock.advance(35_000)
+  const text = await cardText(pane, 'subs')
+  expect([text.includes('did not start'), text.includes('done, idle')]).toEqual([false, true])
 })
 
 test("subs: a refusal within the start's five seconds is in its answer, which waits no longer, and no line says it again (told once)", async ($, on) => {

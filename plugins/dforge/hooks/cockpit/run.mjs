@@ -1255,11 +1255,13 @@ function withLandingWhy(input, bases) {
   return { ...input, questions: input.questions.map(one => (one === landing ? { ...one, options } : one)) };
 }
 
+/** Whether an option is marked as the recommended one. */
+const isMarked = option => labelOf(option.label) !== String(option.label).trim();
+
 /** A question's options brought to those `wanted`, the model's order, words and recommendation kept, but for `first`, which comes ahead and is the recommended one; null when it offers what is not in `known`: what it meant by that only the model can say. */
 function mendOptions(options, wanted, known, first = null) {
   const nameOf = option => known.find(one => one.toLowerCase() === labelOf(option.label).toLowerCase());
   if (!options.every(option => nameOf(option) !== undefined)) return null;
-  const isMarked = option => labelOf(option.label) !== String(option.label).trim();
   const kept = wanted.map(name => ({ name, at: options.findIndex(option => nameOf(option) === name) })).sort((a, b) => (a.at < 0 ? options.length : a.at) - (b.at < 0 ? options.length : b.at));
   if (first !== null) kept.sort((a, b) => Number(b.name === first) - Number(a.name === first));
   return kept.map(({ name, at }) => {
@@ -1334,7 +1336,9 @@ export function checkQuestion(input, facts, denials = 0) {
   const whereLabels = new Set((where?.options ?? []).map(option => labelOf(option.label)));
   const hasBackground = !isMain || (where?.options ?? []).some(isBackground);
   const isWayOut = where !== undefined && hasBackground && whereLabels.size === wayLabels.length && wayLabels.every(label => whereLabels.has(label));
-  const isFirst = labelOf(where?.options?.[0]?.label ?? '') === first;
+  // A plan's own place has the mark too, and no other option: one at Background would speak against the plan's word.
+  const marked = (where?.options ?? []).filter(isMarked);
+  const isFirst = labelOf(where?.options?.[0]?.label ?? '') === first && ((facts.place ?? null) === null || (marked.length === 1 && marked[0] === where.options[0]));
   const described = `"Background" with the description "${BACKGROUND_WHY}", word for word.`;
   const lead = placeLead(first === facts.place?.name ? facts.place : null);
   const placesWords = first !== null ? `"${first}" first, the recommended one${lead === '' ? '' : `, its description beginning with "${lead}"`}; ${described}` : `the recommended one first, as dforge:planning's start.md says: "Background" with uncommitted changes; ${described}`;

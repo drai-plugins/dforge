@@ -6438,11 +6438,11 @@ async function stateOf($: any, main: string, entry: SubEntry, now: number): Prom
   const given = { entry, record, landing: view === null || !file?.landing ? null : { view, at: file.landing.at, isGuess: view.state !== file.landing.state }, wokeAt, now }
   const state = subState(given)
   const isToldOf = entry.told === 'finished' || entry.told.startsWith('landing:')
-  if (!['done', 'late', 'stopped'].includes(state.kind) || (state.kind === 'done' && isToldOf)) return state
+  if (!['done', 'late', 'refused', 'stopped'].includes(state.kind) || (state.kind === 'done' && isToldOf)) return state
   const plan = await planText($, `${entry.worktree}/${entry.plan}`)
   if ((plan?.closed ?? null) !== null) return subState({ ...given, isClosed: true })
   // A run that never began has no end: the report is of a build by hand.
-  if (state.kind === 'stopped' || plan === null || (state.kind === 'late' && !didBegin(entry))) return state
+  if (['refused', 'stopped'].includes(state.kind) || plan === null || (state.kind === 'late' && !didBegin(entry))) return state
   // The record of a run that is through goes with its report, which ends it. Where no landing follows none tells of that.
   const report = `${entry.worktree}/${placeOf(entry.plan).report}`
   if (!isReadable(await $.fs.read(report).then(parseReport).catch(() => null))) return state

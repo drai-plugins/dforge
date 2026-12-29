@@ -579,7 +579,7 @@ const STEP = /\bgit(?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|\s+--[\w-]+(?:=\S+)?)*\
 /** Whether a shell line takes a step that lands a branch: a merge, a push, a pull or a pull request. */
 export const isLandingStep = line => isText(line) && STEP.test(line);
 
-const PLACE = /^\*\*(?:Branch|From|Worktree|Landing|Pull request):\*\*/;
+const PLACE = /^\*\*(?:Branch|From|Worktree|Landing|Pull request|Stacked on):\*\*/;
 // A line of a plan's head that the template leaves empty until its owner answers.
 const EMPTY = /^(\*\*(?:Lands by|Approved|Panel):\*\* )-$/;
 /** Whether `now` is the field `was` of a plan's head filled in: one that stood empty. One that had an answer is changed, not filled in. */
@@ -646,6 +646,7 @@ export function ownersLine(diff, copy, live = null) {
   let mayLand = parsePlan(was.join('\n')).hasLandsBy !== true;
   const landsHere = parsePlan(copy).landsBy;
   const isLands = row => mayLand && row.startsWith('**Lands by:** ') && landsHere !== null && parsePlan(`# x\n${row}`).landsBy === landsHere && (live === null || parsePlan(live).landsBy === landsHere) && !(mayLand = false);
+  let first = null;
   for (const { at, before, gone, came } of hunks) {
     const rest = others(came, at, now, steps);
     // Each line that went came back filled in, and what came beside those says a place.
@@ -654,9 +655,12 @@ export function ownersLine(diff, copy, live = null) {
       return found === -1 || rest.splice(found, 1).length === 0;
     });
     const own = rest.filter(row => !PLACE.test(row) && !isLands(row));
-    if (own.length + left.length > 0) return own[0] ?? left[0];
+    // An empty line is a change as any, but names nothing: one with words goes before it.
+    const line = [...own, ...left].find(row => row.trim() !== '');
+    if (line !== undefined) return line;
+    if (own.length + left.length > 0) first = '';
   }
-  return null;
+  return first;
 }
 
 // The four last lines of a landing's message (dforge:verifying's landing.md §4).

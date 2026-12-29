@@ -1033,6 +1033,10 @@ test("place: a plan that names a place has it first and recommended, with its re
     assert.deepEqual([labels[0], labels.length, words.startsWith(`${lead} `)], ['This checkout (Recommended)', 4, true]);
     assert.ok(labels.slice(1).every(one => others.includes(one)), labels.join());
   }
+  // Its place stands first already, but another option has the mark, or none.
+  for (const labels of [['This checkout', 'Background (Recommended)', 'New branch', 'New worktree'], ['This checkout (Recommended)', 'Background (Recommended)', 'New branch', 'New worktree'], ['This checkout', 'Background', 'New branch', 'New worktree']]) {
+    assert.deepEqual(first(placeAsk(labels, landing()), { ...phone('This checkout'), isPart: true })[0], ['This checkout (Recommended)', 'Background', 'New branch', 'New worktree'], labels.join());
+  }
   for (const name of ['New branch', 'New worktree', 'Background']) assert.equal(first(placeAsk(PLACES4, landing()), phone(name))[0][0], `${name} (Recommended)`);
   assert.equal(first(placeAsk(PLACES4, landing()), phone('Background'))[1], `${lead} ${BACKGROUND_WHY}`);
   // Another plan in the way.
