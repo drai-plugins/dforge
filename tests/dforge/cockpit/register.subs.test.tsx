@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
   BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, REPORT, RUN, STATE, WHERE, WORKTREE, WT_STARTED, answered, background, builds, cardText, detect, headline,
-  inWorktree, GREEN, PLAN_TEXT, REPORT_TEXT, SECOND, UNMARKED, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
+  inWorktree, GREEN, PLAN_TEXT, REPORT_TEXT, SECOND, UNMARKED, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, runsBy, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
 } from './register.fixture'
 import { checkoutName, keptText } from './kept.mjs'
 
@@ -218,19 +218,27 @@ test("subs: what is said in a session that is itself in an auto run is said agai
   expect([stopped().length, w.clears]).toEqual([2, 2])
 })
 
-test('subs: what was said in a run that no clear followed is not said again as the next run starts', async ($, on) => {
-  const w = await started($, on, { ...MAIN, files: { [D1]: UNMARKED, [SECOND]: PLAN_TEXT.replace('# Export orders to CSV', '# Other plan').replace(/ \(done\)/g, '') }, tokens: 100_000 })
-  await says($, w, 'busy')
-  makesWorktree(w)
-  putsEntry(w, { by: w.sessionId })
-  setRuns(w, { '/repo': { ...record(w), then: SECOND }, [WORKTREE]: { ...RUN, plan: D1, owner: '5f3a9c1e-0000', stampedAt: w.clock.now(), state: 'stopped', kind: 'session', reason: 'phase 3 was cut three times', at: w.clock.now(), sessions: [{ id: '5f3a9c1e-0000', startedAt: NOW - 599_000 }] } })
-  await w.clock.advance(10_000)
-  const stopped = () => saidOf(w).filter(line => line.startsWith(`${THE_RUN} stopped: phase 3`))
-  expect([stopped().length, w.clears]).toEqual([1, 1])
-  await turn($, w, 'Verified.', 'answer', () => put(w, REPORT, REPORT_TEXT, NOW + 1000))
-  await w.clock.advance(SETTLE)
-  expect([record(w).plan, w.clears, stopped().length]).toEqual([SECOND, 2, 1])
-})
+for (const [name, follows, times] of [['the owner starts another: it is not said again', false, 1], ['the plan kept to follow it starts by itself: it is said again after that clear', true, 2]] as const)
+  test(`subs: what was said in a run that no clear followed, and ${name} (G3.475)`, async ($, on) => {
+    const other = PLAN_TEXT.replace('# Export orders to CSV', '# Other plan').replace(/ \(done\)/g, '')
+    const w = await started($, on, { ...MAIN, files: { [D1]: UNMARKED, ...(follows ? { [SECOND]: other } : {}) }, tokens: 100_000 })
+    await says($, w, 'busy')
+    makesWorktree(w)
+    putsEntry(w, { by: w.sessionId })
+    setRuns(w, { '/repo': { ...record(w), ...(follows ? { then: SECOND } : {}) }, [WORKTREE]: { ...RUN, plan: D1, owner: '5f3a9c1e-0000', stampedAt: w.clock.now(), state: 'stopped', kind: 'session', reason: 'phase 3 was cut three times', at: w.clock.now(), sessions: [{ id: '5f3a9c1e-0000', startedAt: NOW - 599_000 }] } })
+    await w.clock.advance(10_000)
+    const stopped = () => saidOf(w).filter(line => line.startsWith(`${THE_RUN} stopped: phase 3`))
+    expect([stopped().length, w.clears]).toEqual([1, 1])
+    await turn($, w, 'Verified.', 'answer', () => put(w, REPORT, REPORT_TEXT, NOW + 1000))
+    await w.clock.advance(SETTLE)
+    if (!follows) {
+      expect([w.clears, stopped().length]).toEqual([1, 1])
+      put(w, SECOND, other, w.clock.now())
+      await runsBy($, w, SECOND)
+      await w.clock.advance(SETTLE)
+    }
+    expect([record(w).plan, w.clears, stopped().length]).toEqual([SECOND, 2, times])
+  })
 
 test('subs: a report in the worktree is the end of the background run only where that run had begun there: one of a build by hand is not (told once)', async ($, on) => {
   const w = await subs($, on, { told: 'late' })

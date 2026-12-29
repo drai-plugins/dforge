@@ -5229,7 +5229,7 @@ async function grant($: any, due: Wish, step: Step): Promise<void> {
     const beside = due.kind === 'start' && due.follows !== true ? await besideRefusal($, here, due.plan) : null
     if (isOver()) return
     if (beside !== null) return refuse(beside)
-    return due.isPicked || hasAside ? startPicked($, here, due, step) : startRun($, here, due.plan, step)
+    return due.isPicked || hasAside ? startPicked($, here, due, step) : startRun($, here, due.plan, step, { isFollowing: due.follows === true })
   }
 
   const at = due.root
@@ -5606,7 +5606,7 @@ async function questionFacts($: any, path: string): Promise<QuestionFacts | null
   }
 }
 
-async function startRun($: any, at: string, path: string, step: Step, old?: Old): Promise<void> {
+async function startRun($: any, at: string, path: string, step: Step, { old, isFollowing = false }: { old?: Old; isFollowing?: boolean } = {}): Promise<void> {
   const isOver = () => step.isOver
   const plan = await planNow($, at, path)
   const why = (await refusalOf($, at, path, plan, old !== undefined)) ?? modeRefusal(await permissionMode($))
@@ -5666,8 +5666,8 @@ async function startRun($: any, at: string, path: string, step: Step, old?: Old)
   }
   if (isOver()) return
   if (!hasClaimed || claimed === null || !(await isClaimed($, at, current))) return void notStarted($, ON_ELSEWHERE)
-  // What was said in a run that is over is not this one's to say again.
-  if (!isRunOn) subsAgain.length = 0
+  // The owner starts this one, and has seen what was said in a run that is over. Where it follows that run by itself its clear may take along what nobody has read.
+  if (!isRunOn && !isFollowing) subsAgain.length = 0
   const isOn = await nextSession($, isOver, {
     at,
     from: claimed,
@@ -5740,7 +5740,7 @@ async function startPicked($: any, at: string, due: StartWish, step: Step): Prom
     return askAboutOld($, at, due, run, old)
   }
   if (Object.hasOwn(asideRuns(runs, at), due.plan)) return takeUp($, at, due.plan, null, step)
-  return startRun($, at, due.plan, step)
+  return startRun($, at, due.plan, step, { isFollowing: due.follows === true })
 }
 
 /** Whether the cockpit's question about the checkout's run stands open. */
@@ -5793,7 +5793,7 @@ async function settleOld($: any, at: string, due: StartWish, old: Old, step: Ste
   if (old.act === 'aside') {
     // The new plan has a run set aside itself: the two change places, and it goes on.
     if (Object.hasOwn(asideRuns(await runsAt($, at), at), due.plan)) return takeUp($, at, due.plan, old, step)
-    return startRun($, at, due.plan, step, old)
+    return startRun($, at, due.plan, step, { old, isFollowing: due.follows === true })
   }
   let isKept = false
   const run = await changeRun(
