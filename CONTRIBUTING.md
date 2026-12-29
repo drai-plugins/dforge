@@ -4,7 +4,8 @@ Bug reports, fixes and better words are welcome. For a new feature
 [open an issue](https://github.com/drai-plugins/dforge/issues) first, so that we agree on
 what it does before you write it.
 
-1. Branch from `main`. You need Git, Node.js 22 or newer and Claude Code.
+1. Branch from `main`, named `<type>/<short-name>` with the type of its commits, as
+   `fix/repo-card`. You need Git, Node.js 22 or newer and Claude Code.
 2. Read [AGENTS.md](AGENTS.md): where things are, the rules, and how to check a change. It is
    written for people and for coding agents alike.
 3. Make the change, with its test and the page that tells of it.

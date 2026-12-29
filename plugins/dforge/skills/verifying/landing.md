@@ -16,7 +16,7 @@ A landing that broke off may have done a part of this: look before each step, an
 do what is left.
 
 `<branch>` is the plan's own; `<base>` the one its `**From:**` line names, for
-another plan's `dforge/…` that plan's base; with no such line, or for a request whose
+another piece's branch that plan's base; with no such line, or for a request whose
 base the remote lacks, the default one (`git symbolic-ref --short refs/remotes/origin/HEAD` without
 `origin/`).
 
@@ -79,12 +79,12 @@ Take the steps of "Close it" in [worktree.md](../planning/worktree.md), but:
   what you moved aside, go back to `<branch>` and to section 2; a file in the way
   ends the landing, as in 1.
 - **`merge`, the plan in a worktree:** steps 1 to 3. Not step 4: its folder and its
-  branch stay for the owner's Remove. On a branch of the owner's, not `dforge/…`, then
+  branch stay for the owner's Remove. On the owner's own branch then
   `git -C <the worktree> merge --ff-only <base>`: its plan
   lacks the `**Landed:**` line, and looks open.
 - **`merge`, the plan in this checkout:** as its last paragraph says. When the merge
-  does not go, `git switch` back to `<branch>`. Delete only a `dforge/…` branch; where
-  `-d` refuses, the plan has landed all the same.
+  does not go, `git switch` back to `<branch>`. The branch goes only as
+  [branch-name.md](../using-dforge/branch-name.md) says; where `-d` refuses, the plan has landed all the same.
 - **`pull request, before the push`:** first look through what the branch adds under
   `docs/dforge` and through the request's body for keys and tokens; one ends the
   landing: `Not landed: a key in <file>`. What `git log --oneline

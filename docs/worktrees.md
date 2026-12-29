@@ -16,7 +16,8 @@ Once a plan is approved the session asks [where to build it and how it lands](pl
 of your own too. It recommends another folder when you have uncommitted changes, and offers only that or
 `Not now` when another plan is being built here. On `New worktree` the session
 
-1. makes `.claude/worktrees/<the folder's name>` on the branch `dforge/<the folder's name>`;
+1. makes `.claude/worktrees/<the folder's name>` on a [new branch](plans.md#the-branchs-name) such as
+   `feat/order-export`;
 2. copies the plan there. That copy is the live one from then on, and the one in your main checkout
    only says where it is;
 3. installs the project, copies the [ignored files it needs](#ignored-files-worktreeinclude), and
@@ -196,12 +197,24 @@ repository with long paths Git may stop with `Filename too long`. The branch it 
 so the same command fails again. In your main checkout:
 
 ```text
-git branch -d dforge/<the folder's name>
+git branch -d <the branch's name>
 git config core.longpaths true
 ```
 
 Then ask for the worktree again. The setting holds for this repository and all its worktrees. Some
 programs on Windows still fail on such paths, whatever Git does.
+
+### The branch stays after Remove
+
+`Remove` deletes the branch only when Git's config has it on record for that very plan. When the record
+could not be written, or two branches have it, the folder goes and the branch stays. Once you know that
+its work has landed, type `git branch -d <the branch's name>`.
+
+### A `feat/…` branch of dforge's is taken for yours
+
+This can happen where the record cannot be seen: in a clone where Git ignores the plans, or in dforge
+1.3.0 and older, in Codex or on a colleague's machine. Nothing is deleted then, but a second build of the
+same plan could start. Update dforge there, and look at `git branch` before you start a plan again.
 
 ### The worktree or its branch is gone
 

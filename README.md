@@ -182,7 +182,8 @@ first; `/resume` brings that back.
 | Place | What |
 |---|---|
 | `docs/dforge/work/<date-time>-<name>/` | A folder for each piece of work: the plan, the report, the mockups, test output and screenshots. |
-| Commits | On a new branch `dforge/<date-time>-<name>` when you start from your default branch, otherwise on the branch you are on. |
+| Commits | On a new branch, `feat/<name>`, `fix/<name>` and so on, when you start from your default branch, otherwise on the branch you are on. |
+| `.git/config` | One line for each branch that dforge makes, `branch.<name>.dforge`: how it knows the branch as its own. Git deletes the line with the branch. |
 | `.claude/worktrees/` | Worktrees, when you choose one. Let dforge remove them: removing one by hand also deletes what Git ignores in it. |
 | `.dforge/` | The cockpit's records, kept out of Git. |
 | `~/.darkraise/dforge/` | Outside the project: your settings, and which commands you approved. |

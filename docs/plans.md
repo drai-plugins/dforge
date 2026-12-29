@@ -96,7 +96,7 @@ every checkout, whatever the plan recommends. The first two come in one dialog:
 | Where | What it does |
 |---|---|
 | `This checkout` | Builds on the branch you are on. |
-| `New branch` | Makes `dforge/<the plan's folder>` here, from the present commit. |
+| `New branch` | Makes a branch here, from the present commit; the option [names it](#the-branchs-name). |
 | `New worktree` | The same branch in a second working folder; this one stays free. See [Worktrees](worktrees.md). |
 | `Background` | With the cockpit, from the main checkout: a background session builds it in a worktree. |
 
@@ -150,10 +150,23 @@ next session finds the commits, the uncommitted files and the processes that wer
 and finishes the phase.
 
 **The branch.** The plan's `**Branch:**` line says where it is built. A plan built in your checkout
-uses the branch you are on. Only on the default branch, on a detached head, on the `dforge/` branch
-of other work, or on a branch that another open plan names does the session make
-`dforge/<the folder's name>` and switch to it. When you rename, merge or delete that branch
+uses the branch you are on. Only on the default branch, on a detached head, on the branch that dforge
+made for other work, or on a branch that another open plan names does the session make a new one and
+switch to it. When you rename, merge or delete that branch
 yourself, the next session asks what became of it.
+
+<a id="the-branchs-name"></a>**The branch's name** is `<type>/<short-name>`, as `feat/order-export`: the kind of change, as in
+[Conventional Commits](https://www.conventionalcommits.org), and the name of the work's folder without
+its date. A rule for branch names in your `CLAUDE.md`, `AGENTS.md` or `CONTRIBUTING.md` goes first. A
+name that is taken gets `-2`.
+
+**How dforge knows its own branches.** It writes one line into the repository's Git config,
+`branch.<name>.dforge`, and `made for this plan` behind the branch in the plan. Only a branch whose
+line names the very plan that is closed or removed is ever deleted, and `git branch -d` refuses one
+that is not merged. Where the line is missing the branch is built and landed all the same, and stays
+until you delete it. Where you allowed only `git branch`, Claude Code asks once more: answer `Yes`, not
+"don't ask again", which would allow every `git config`. Branches of older versions,
+`dforge/<the folder's name>`, keep their name and work as before.
 
 **One plan at a time in a checkout.** A second start is refused, and names the plan that is in the
 way. Build the second in a [worktree](worktrees.md), or finish or close the first. A build already
@@ -208,7 +221,7 @@ On Claude Code phases are always built one after another. To build at the same t
 On other hosts, Codex among them, planning may propose to build two or three phases at once when
 they share no file and need nothing from each other. You approve that with the plan, whose Sessions
 line then reads `phases 2-4 in parallel`. The session makes a worktree for each phase under
-`.claude/worktrees/`, on a `dforge-phase/` branch, starts one agent in each, merges them one by one
+`.claude/worktrees/`, on a branch called `<the plan's branch>-p2` and so on, starts one agent in each, merges them one by one
 with a check after each, and removes the worktrees. Where there is any doubt it builds them in order.
 
 ## Heavy checks

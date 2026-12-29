@@ -14,14 +14,15 @@ outside Git.
 
 - `This checkout`: on `<the branch it is on>`, as it is. On the default branch say
   that the commits go straight onto it and nothing is left to land.
-- `New branch`: `dforge/<piece>`, made here from the present commit.
+- `New branch`: `<its name>`, by [branch-name.md](../using-dforge/branch-name.md), made
+  here from the present commit.
 - `New worktree`: the same branch in a folder of its own; this checkout stays free.
 - `Background`: only with the cockpit's line and in a main checkout, with the
   description that line gives, word for word.
 
 Recommended first: `Background` for a design's part and with uncommitted changes,
 without it `New worktree`; else `New branch` on the default branch, a detached head or
-another piece's `dforge/…` branch; else `This checkout`. When another plan is in the
+another piece's branch; else `This checkout`. When another plan is in the
 way ([work-folder.md](../using-dforge/work-folder.md)) name it ahead of the question
 and offer `New worktree` and `Not now` alone, with the cockpit in a main checkout
 `Background` too, first; on `Not now` start nothing.
@@ -35,7 +36,7 @@ and offer `New worktree` and `Not now` alone, with the cockpit in a main checkou
 
 `<base>` is the branch that the work lands in, by its name, never `main` by habit. For
 `New branch`, `New worktree` and `Background`: the branch this checkout is on, a stacked
-part's its parent's base; on a detached head or another piece's `dforge/…` branch the
+part's its parent's base; on a detached head or another piece's branch the
 default one. For `This checkout` on a branch of the owner's: the default one. Name both
 where they differ. A request whose base the remote lacks goes to the default branch: say so.
 
@@ -48,7 +49,7 @@ the question's text, behind its words: the cockpit writes those of the options.
 **Write the answers** into the plan before anything else, the landing's word alone on
 `**Lands by:**`:
 
-- `This checkout`: `**Branch:** <the branch>`, and `Built from <sha7>` in the Log.
+- `This checkout`: `**Branch:** <the branch>` and no word behind it, and `Built from <sha7>` in the Log.
 - `New branch`: make it and write its lines as work-folder.md's "Its branch" says.
 - `New worktree`: [worktree.md](worktree.md)'s "Make it", and ask nothing more.
 - `Background`: [background.md](background.md).
