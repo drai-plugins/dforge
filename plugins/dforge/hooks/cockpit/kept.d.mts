@@ -13,6 +13,7 @@ export const SETTINGS_FILE: string
 export const STATE_FOLDER: string
 export function cockpitFile(mainRoot: string): string
 export function runsFile(mainRoot: string, name: string): string
+export function startsFile(mainRoot: string): string
 export function copyFile(path: string): string
 export function checkoutName(mainRoot: string, at: string): string
 export function parseKept(text: string): Record<string, unknown> | null

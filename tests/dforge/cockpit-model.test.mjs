@@ -577,7 +577,7 @@ test('isInFlight: approved, not closed, no report, and a phase marked or a hando
 });
 
 test('options: the cards in their fixed order, the defaults, and every old key ignored', () => {
-  assert.deepEqual(CARDS, ['account', 'context', 'shells', 'agents', 'plans', 'repo']);
+  assert.deepEqual(CARDS, ['account', 'context', 'subs', 'shells', 'agents', 'plans', 'repo']);
   assert.deepEqual(DEFAULT_OPTIONS, {
     hidden: [], limits: true, openAtStart: 'always', collapsed: [], budget: 50, icons: 'picture', fetch: false,
     handOff: true, handOffInside: true, offerHandoff: true, keepWarm: true, askDialog: true, away: true, carryOn: true, defer: true, land: true, holdShell: true, noAttribution: true,

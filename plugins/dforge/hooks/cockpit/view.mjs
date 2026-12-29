@@ -12,8 +12,8 @@ import { CHANGE_STATES, NAMED } from './repo.mjs';
 import { choiceWords, plannedSessions } from './run.mjs';
 import { LANDING_ORDER, deferredWords, otherPlan, statusOf } from './status.mjs';
 
-export const TITLES = { account: 'Account', context: 'Context', shells: 'Shells', agents: 'Agents', plans: 'Plans', repo: 'Repo' };
-export const COLORS = { account: 'gray', context: 'cyan', shells: 'yellow', agents: 'green', plans: 'magenta', repo: 'blue' };
+export const TITLES = { account: 'Account', context: 'Context', subs: 'Sub-Sessions', shells: 'Shells', agents: 'Agents', plans: 'Plans', repo: 'Repo' };
+export const COLORS = { account: 'gray', context: 'cyan', subs: 'orange', shells: 'yellow', agents: 'green', plans: 'magenta', repo: 'blue' };
 /** Narrower than this, the headlines shorten and the settings rows split. */
 const NARROW = 48;
 /** Where the counting of a folder's files ends. */
@@ -72,6 +72,9 @@ function underHome(path, home) {
   const own = withDrive(home, path).replace(/[\\/]+$/, '');
   return own !== '' && `${folderKey(path)}/`.startsWith(`${folderKey(own)}/`) ? `~${path.slice(own.length)}` : path;
 }
+
+/** The folder of a profile, as every other path of the pane is written. */
+const profileName = (path, home) => underHome(path, home).replaceAll('\\', '/');
 
 /** A name kept to `width` cells by cutting its front: what tells it apart is at its end. */
 export function endOf(name, width) {
@@ -413,7 +416,50 @@ export function contextCard({ context, line, hand = null, spent = null }, width,
   return cardOf([...stale, run(cellWidth(whole) <= room ? whole : figure, loud(heat))], [...barRuns(tokens / window, heat, width - cellWidth(size), line / window), dim(size)]);
 }
 
-// ---- What runs: Shells and Agents ----
+// ---- What runs: Sub-Sessions, Shells and Agents ----
+
+/** So many rows the section draws. */
+export const SUBS_SHOWN = 4;
+const SUB_MARKS = { need: ['▲ ', loud('yellow')], on: ['● ', tone('orange')], done: ['✓ ', tone('green')] };
+
+// "8s", "41m", "2h 14m", "3d 4h".
+function sinceWords(ms) {
+  if (ms < 60_000) return `${Math.max(0, Math.floor(ms / 1000))}s`;
+  return duration(ms).replace(/^(\d+)h(\d)m$/, '$1h0$2m').replace(/^(\d+[dh])(?=\d)/, '$1 ');
+}
+
+// One session: its name with its age, how it stands, and under a ▲ the way on.
+function subRow({ mark, title, words, short = words, id, since, profile }, now, width) {
+  const inset = width - 2;
+  const head = spread([run(...SUB_MARKS[mark]), run(title)], since === null ? [] : [dim(sinceWords(now - since))], width);
+  if (mark === 'need') return [head, ...[words, id === null ? 'claude agents' : `claude attach ${id}`, ...(profile === null ? [] : [`with the profile ${profile}`])].flatMap(text => wrap(withoutControls(text), inset)).map(text => [run(`  ${text}`)])];
+  const tail = id === null ? '' : `${SEPARATOR}${mark === 'done' && words.endsWith('idle') ? `claude stop ${id}` : id}`;
+  const row = [words + tail, words, short].find(text => cellWidth(text) <= inset) ?? short;
+  return [head, [dim(`  ${row}`)]];
+}
+
+/**
+ * The Sub-Sessions card: the background sessions of this project, `rows` as
+ * subRows has them. `isUnlisted`: claude agents could not be read, which its
+ * last row says; `profile`: the one that they run under, null for the usual,
+ * its folder under `home` as `~`.
+ * Null when there is none.
+ */
+export function subsCard({ rows, isUnlisted, profile, home = '', now }, width, ic = iconsOf()) {
+  if (rows.length === 0 && !isUnlisted) return null;
+  const lines = rows.slice(0, SUBS_SHOWN).flatMap(one => subRow(one.profile === null ? one : { ...one, profile: profileName(one.profile, home) }, now, width));
+  if (rows.length > SUBS_SHOWN) lines.push([dim(`  +${rows.length - SUBS_SHOWN} more: claude agents`)]);
+  if (isUnlisted) lines.push([run('▲ ', loud('yellow')), run('claude agents could not be read')]);
+  const lead = '  these need the profile ';
+  if (rows.length > 0 && profile !== null) lines.push([dim(`${lead}${endOf(withoutControls(profileName(profile, home)), width - cellWidth(lead))}`)]);
+  const [need, on] = ['need', 'on'].map(mark => rows.filter(one => one.mark === mark).length);
+  const figures = [...(need > 0 ? [run(`${need} ${need === 1 ? 'needs' : 'need'} you`, loud('yellow'))] : []), ...(on > 0 ? [run(`${on} running`, loud('orange'))] : [])];
+  const room = width - cellWidth(`▾ ${ic('subs')} ${TITLES.subs}`) - HEAD_GAP;
+  const both = figures.flatMap((one, at) => (at === 0 ? [one] : [dim(SEPARATOR), one]));
+  const headline = rows.length === 0 ? 'not known' : figures.length === 0 ? `${rows.length} done` : runsWidth(both) <= room ? both : [figures[0]];
+  return card('subs', headline, lines, width, COLORS.subs, ic('subs'));
+}
+
 
 const RUNNING_SHOWN = 3;
 // The kinds that keep their name, the most called first; the rest are the others.
@@ -882,8 +928,8 @@ export function plansCard(input, width, ic = iconsOf()) {
   const name = shown?.title || endOf(pieceName(path), width);
   // The whole view has room for all of a long name.
   const rows = (facts.isWhole ? wrapWhole(name, width) : [name]).map(text => [run(text, { bold: true })]);
-  // Built in a worktree, and no more is known of it: its folder says so.
-  if (status.icon !== 'tree') rows.push(...statusRows(status, width, ic));
+  // Built in a worktree, and no more is known of it: its folder, which the status has below it, says so.
+  if (status.icon !== 'tree' || status.below === null) rows.push(...statusRows(status, width, ic));
   if (isThere && shown.worktree !== null) rows.push(treeRow(shown, width, ic));
   if (land !== null) rows.push(...landItRows(land, width));
   if (report !== null && choices.length > 0) rows.push(...saidRows('▲ ', loud('yellow'), `${choiceWords(choices.length)} made for you, in the report`, width).map(([mark, words]) => [mark, run(words.text, tone('yellow'))]));

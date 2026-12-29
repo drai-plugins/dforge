@@ -149,7 +149,7 @@ export type CockpitChoice = { n: number; name: string }
 
 export type OpenAtStart = 'never' | 'with-plan' | 'always'
 
-export type CockpitCard = 'account' | 'context' | 'shells' | 'agents' | 'plans' | 'repo'
+export type CockpitCard = 'account' | 'context' | 'subs' | 'shells' | 'agents' | 'plans' | 'repo'
 
 export type CockpitOptions = {
   /** The cards not shown: a card added later shows, and Shells always does. */
@@ -247,6 +247,11 @@ export type CockpitWaiting = { counts: [kind: string, n: number][]; kept: number
 
 /** What runs beside the session but its agents, the longest first: a command by its name, and what else the engine names; `watching`: what only watches, in one line, null for nothing. */
 export type CockpitShells = { running: { kind: string; name: string; since: number }[]; watching: string | null }
+
+/** One background session of this project: how it stands (`on` goes on, `need` waits for the owner), in words and `short` for a narrow pane; `since` it is there, and the plan that it builds. `profile`: another one than this session's. */
+export type CockpitSub = { mark: 'need' | 'on' | 'done'; title: string; words: string; short?: string; id: string | null; since: number | null; plan: string | null; profile: string | null }
+/** The background sessions, those that need the owner first; `isUnlisted`: claude agents could not be read; `profile`: this session's own. */
+export type CockpitSubs = { rows: CockpitSub[]; isUnlisted: boolean; profile: string | null }
 
 export type CockpitLimit = { kind: string; percent: number; resetsAt: number | null }
 
@@ -358,6 +363,8 @@ export type CockpitRun = {
   state: 'running' | 'waiting' | 'stopped' | 'finished'
   /** What a waiting run waits for, in the engine's words, or `you` when the owner talks in its session. */
   waitingFor?: string
+  /** Since when a run waits at what its session asked: a second prompt right after the first is another wait. Absent in a record of an older dforge. */
+  waitedAt?: number
   kind?: CockpitRunStop
   /** The session's own reason, cut and cleaned: shown, never put in a prompt. */
   reason?: string
@@ -484,6 +491,8 @@ export type CockpitOwnLanding = {
   into: string
   /** What Plans tells of it. */
   view: CockpitLandingView
+  /** The prompt that its session stands at: since when, and what its owner was told of it; absent while it stands at none. */
+  prompt?: { at: number; told: string | null }
   /** The prompt is in, and how its turn ended is not judged yet: what the session does until then is the landing's. */
   isSent: boolean
   /** That prompt, or the ask how it ended, is the last that went in here: after any other no turn is the landing's. */
@@ -592,7 +601,9 @@ export type CockpitStrays = { base: string; isHere: boolean; isFetched: boolean;
 /** Where a plan's landing stands. */
 export type CockpitLandingView =
   | { state: 'landing' | 'asked' | 'moved' | 'landed'; by: 'merge' | 'pull request' | 'keep'; into: string }
-  | { state: 'waiting' | 'kept' | 'open'; why: string }
+  /** `promptAt`: since when its session stands at a prompt of its own; absent for every other wait. */
+  | { state: 'waiting'; why: string; promptAt?: number }
+  | { state: 'kept' | 'open'; why: string }
   /** `isMendable`: a session can mend what kept it from landing. */
   | { state: 'not landed'; why: string; isMendable?: true }
   /** `isUnopened`: the branch is pushed, and no request is open yet. */
@@ -607,7 +618,7 @@ export type CockpitWorktree = {
   path: string
   view:
     | { kind: 'run'; record: CockpitRun; id: string; now: number }
-    | { kind: 'session'; id: string }
+    | { kind: 'session'; id: string; isLate?: boolean }
     | { kind: 'none'; said?: string | null }
     | { kind: 'unlisted' }
     | { kind: 'starting' }
@@ -662,6 +673,7 @@ declare module 'claude-code' {
       tokens: CockpitTokens
       agents: CockpitAgents
       waiting: CockpitWaiting | null
+      subs: CockpitSubs
       shells: CockpitShells
       account: CockpitAccount | null
       engine: CockpitEngine | null

@@ -1,4 +1,4 @@
-import type { CockpitAsk, CockpitDesign, CockpitHanded, CockpitNote, CockpitShells } from '../../types'
+import type { CockpitAsk, CockpitDesign, CockpitHanded, CockpitNote, CockpitShells, CockpitSubs } from '../../types'
 import type { Account } from './account.mjs'
 import type { AgentTotals } from './agents.mjs'
 import type { Item } from './deferred.mjs'
@@ -68,6 +68,8 @@ export function handKey(of: { view: string; hidden: readonly string[]; collapsed
 /** What Context says under its bar: `words` past the budget; or that the session writes its note, or what that lacks. */
 export type Hand = { words?: string | null; isWriting?: boolean; lacks?: string | null; hasButton: boolean }
 export function contextCard(input: { context: ContextReading | null; line: number; hand?: Hand | null; spent?: TokenCounts | null }, width: number, ic?: IconsOfSet): Card
+export const SUBS_SHOWN: number
+export function subsCard(input: CockpitSubs & { home?: string; now: number }, width: number, ic?: IconsOfSet): Card | null
 export function shellsCard(input: CockpitShells & { kept: number; now: number; isCollapsed: boolean }, width: number, ic?: IconsOfSet): Card | null
 export function agentsCard(input: { totals: AgentTotals; now: number; kept?: number; isAlone?: boolean; isCollapsed?: boolean }, width: number, ic?: IconsOfSet): Card
 /** What stands in Plans beside the plan's own facts (status.d.mts). */
@@ -88,7 +90,8 @@ export function designsCard(input: { designs: readonly CockpitDesign[]; page: nu
 /** What the main checkout's Plans shows under a worktree's folder: its run, its session, none, or its report. */
 export type WorktreeView =
   | { kind: 'run'; record: RunRecord; id: string; now: number }
-  | { kind: 'session'; id: string }
+  /** `isLate`: it is there for a minute. */
+  | { kind: 'session'; id: string; isLate?: boolean }
   | { kind: 'none'; said?: string | null }
   | { kind: 'unlisted' }
   | { kind: 'starting' }
@@ -98,7 +101,9 @@ export type LandView = { kind: 'land' | 'pull request'; isUnopened?: boolean; re
 /** Where a plan's landing stands: under way, `asked` again how it ended, `moved` while its gates run again after the default branch was merged in; over; or its branch kept, `open` for a gate that is not passed, `left` by its own line. `isMendable`: a session can mend what kept it from landing, and the owner's press alone does not. */
 export type LandingView =
   | { state: 'landing' | 'asked' | 'moved' | 'landed'; by: LandsBy; into: string }
-  | { state: 'waiting' | 'kept' | 'open'; why: string }
+  /** `promptAt`: since when its session stands at a prompt of its own; absent for every other wait. */
+  | { state: 'waiting'; why: string; promptAt?: number }
+  | { state: 'kept' | 'open'; why: string }
   | { state: 'not landed'; why: string; isMendable?: true; falseLine?: string }
   /** `isUnopened`: the branch is pushed, and no request is open yet. */
   | { state: 'pull request'; isUnopened?: true }

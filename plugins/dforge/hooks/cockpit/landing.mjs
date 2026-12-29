@@ -735,7 +735,7 @@ export function landingOffer(plan, report, view, items) {
 }
 
 const viewOf = ({ at: _, isDismissed: __, ...view }) => view;
-const isSameView = (a, b) => a === b || (a !== null && b !== null && a.state === b.state && a.isUnopened === b.isUnopened && FIELDS[a.state].every(name => a[name] === b[name]));
+const isSameView = (a, b) => a === b || (a !== null && b !== null && a.state === b.state && a.isUnopened === b.isUnopened && a.promptAt === b.promptAt && FIELDS[a.state].every(name => a[name] === b[name]));
 
 const LOST = { state: 'not landed', why: 'its session ended in the middle of it' };
 // One under way is stamped each minute by the session that carries it out: with no stamp for a claim's ten minutes that session has died.
@@ -775,9 +775,10 @@ export function landingWords(title, view, path) {
   return `${name} is not landed: ${withoutControls(view.why)}. Its branch is kept. To land it press Merge or Pull request in the cockpit.`;
 }
 
-/** The file with the plan as it is seen now: its title, where it is built, which a landed one says no more, and its landing. Never the owner's answers: answersTaken has those. The same file when nothing changed. */
-export function seenNow(record, plan, report, items, now) {
-  const next = withLanding(record, landingNow(plan, report, items, toldIn(record, now), record.landsBy), now);
+/** The file with the plan as it is seen now: its title, where it is built, which a landed one says no more, and its landing. Never the owner's answers: answersTaken has those. The same file when nothing changed. `isAsleep`: the machine has just slept, and an old stamp ends no landing yet. */
+export function seenNow(record, plan, report, items, now, isAsleep = false) {
+  const before = isAsleep && record.landing ? viewOf(record.landing) : toldIn(record, now);
+  const next = withLanding(record, landingNow(plan, report, items, before, record.landsBy), now);
   const place = { title: plan.title, branch: plan.branch ?? record.branch ?? null, worktree: plan.worktree };
   return Object.keys(place).every(name => next[name] === place[name]) ? next : { ...next, ...place };
 }

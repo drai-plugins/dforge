@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
 import {
   D1, HALF_BUILT, HERE, HOME, MIDWAY, MINUTE, NOTE, NOTE_TEXT, NOW, OLD_RUN, ON, OTHER, PIECE_PLAN, PLAN_TEXT, REPORT_TEXT, ROW, SECOND, SETTLE, START, START_PROMPT, UNMARKED, VERIFIED, WORKTREE,
-  answered, asked, attended, bgCall, buttonsOf, builds, cardText, claims, fullAt, inWorktree, next, noteTurn, oldRunSession, paneOf, passes, picks, presses, prompts, put,
+  answered, asked, attended, bgCall, buttonsOf, builds, cardText, claims, fullAt, detect, inWorktree, next, noteTurn, oldRunSession, paneOf, passes, picks, presses, prompts, put,
   record, resumes, runSession, sessionStart, setOptions, setRuns, settles, started, turn, world, WT_MAIN, runsBy,
 } from './register.fixture'
 
@@ -168,7 +168,7 @@ test('codex: a session that builds the plan with its owner hands off past a line
 })
 
 test('codex: Run in background is refused once in the main checkout, its button stays, and the session it then starts asks no more', async ($, on) => {
-  const w = await runSession($, on)
+  const w = await runSession($, on, { detect: detect({ mainRoot: '/repo' }) })
   w.mode = 'auto'
   inWorktree(w)
   const there = (line: string) => writes(w, `${WORKTREE}/${D1}`, WT_MAIN().replace('**Worktree:**', `**Run:** ${line}\n**Worktree:**`))

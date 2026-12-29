@@ -1310,6 +1310,11 @@ test("a landing's file follows the plan as it is seen, its time that of the last
   const kept = seenNow(FILE, landingPlan(), reportFor(NOT_ASKED), [], 1000);
   assert.deepEqual(kept, { ...FILE, title: 'Export CSV', branch: 'dforge/csv', worktree: null, landing: { state: 'kept', why: 'ask 2 is not done', at: 1000 } });
   assert.equal(seenNow(kept, landingPlan(), reportFor(NOT_ASKED), [], 2000), kept, 'the same is not written again');
+  // An old stamp is the end of a landing, but not right after the machine slept.
+  const waits = { ...FILE, landing: { state: 'waiting', why: 'main has changes', at: 1000 } };
+  const later = 1000 + 11 * 60_000;
+  assert.equal(seenNow(waits, landingPlan(), reportFor(), [], later).landing.state, 'not landed');
+  assert.deepEqual(seenNow(waits, landingPlan(), reportFor(), [], later, true).landing, waits.landing);
   const dismissed = { ...kept, landing: { ...kept.landing, isDismissed: true } };
   assert.equal(seenNow(dismissed, landingPlan(), reportFor(NOT_ASKED), [], 2000), dismissed, 'a dismissed one stays so');
   const landed = seenNow(dismissed, parsePlan(planOf({ top: '**From:** main at abc1234\n**Lands by:** merge\n**Landed:** 2026-12-22 def5678\n', gates: GATES })), reportFor(), [], 3000);

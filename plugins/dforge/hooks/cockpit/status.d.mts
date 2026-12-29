@@ -31,6 +31,8 @@ export type StatusFacts = {
   isLeft?: boolean
   stands?: Stands
   worktree?: WorktreeView | null
+  /** Sub-Sessions draws a row for this very plan. */
+  isInSubs?: boolean
   land?: LandView | null
   landing?: LandingView | null
   deferred?: DeferredCount | null

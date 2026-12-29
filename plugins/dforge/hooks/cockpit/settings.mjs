@@ -16,7 +16,7 @@ export function escapeStep(view) {
 }
 
 /** The cards, in their fixed order. */
-export const CARDS = Object.freeze(['account', 'context', 'shells', 'agents', 'plans', 'repo']);
+export const CARDS = Object.freeze(['account', 'context', 'subs', 'shells', 'agents', 'plans', 'repo']);
 /** Those that can be hidden: with Shells nothing would say what the session waits for. */
 export const HIDEABLE = Object.freeze(CARDS.filter(key => key !== 'shells'));
 /** The handoff budget, in tokens; `half`, a share of the window in percent, holds until the owner sets one. */

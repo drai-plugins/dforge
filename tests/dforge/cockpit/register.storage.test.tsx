@@ -106,9 +106,9 @@ test('settings: two sessions that press at the same moment lose neither press', 
 test('settings: the last card shown stays, also when another session hid the others', async ($, on) => {
   const w = world(on)
   const pane = await inSettings($)
-  setOptions(w, { hidden: ['account', 'context', 'agents', 'plans'] })
+  setOptions(w, { hidden: ['account', 'context', 'agents', 'plans', 'subs'] })
   await pane.press({ key: 'card-repo' })
-  expect([w.toasts.at(-1), optionsSet(w).hidden]).toEqual(['Keep one card shown', ['account', 'context', 'agents', 'plans']])
+  expect([w.toasts.at(-1), optionsSet(w).hidden]).toEqual(['Keep one card shown', ['account', 'context', 'agents', 'plans', 'subs']])
 })
 
 test('settings: one that another session changes holds here within a second, and the file is read only when it changed', async ($, on) => {
@@ -963,7 +963,9 @@ test('runs: a worktree that is a link: the main checkout\'s pane finds the run t
   put(w, `${STATE}/runs/${checkoutName('/repo', '/elsewhere/tree')}.json`, JSON.stringify({ run: { ...RUN, owner: '5f3a9c1e-0000' }, aside: {} }))
   await answered($, '')
   await w.clock.advance(5000)
-  expect((await rowText(await paneOf($), 'plans')).join('\n')).toContain('🚀 auto run session 2 of 3 in the background')
+  const pane = await paneOf($)
+  expect((await rowText(pane, 'subs')).join('\n')).toContain('auto run · session 2 of 3')
+  expect((await rowText(pane, 'plans')).join('\n')).toContain('in a background session: see Sub-Sessions')
 })
 
 test('runs: a session that knows its worktree goes on with its run while Git does not answer', async ($, on) => {

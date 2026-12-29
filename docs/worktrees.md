@@ -66,9 +66,17 @@ background session there. That session builds the plan as an [auto run](auto-run
 and then its branch [lands as the plan says](auto-run.md#after-the-report). It goes on when you close
 the terminal.
 
+- **It has started once its run has begun.** The cockpit waits up to 5 seconds for the run's own record. Until
+  that is there you read that the session is there and its run has not begun yet.
+- **Your session tells you how it goes,** with the cockpit closed too: when a run has not begun after a
+  minute, waits at a prompt for a minute, waits for a limit, stops, has landed, or is finished and
+  its branch stays with you. Each is one line in the transcript with the way on, and a notification,
+  and no turn of Claude's. If you closed the session that started the run, another one open in the
+  main checkout tells you two minutes later. A run that you go on with in a terminal of its worktree
+  is told there alone.
 - **Several at once.** Each plan has its own worktree and its own run. They share the usage limits of
   one account.
-- **Watch them** in Plans in the main checkout, or with `claude agents`.
+- **Watch them** in [Sub-Sessions](cockpit.md#the-sections) in the cockpit, or with `claude agents`.
 - **Look in, or answer** with `claude attach <id>`. There `a` goes on after a stop.
 - **Permissions.** The run works in the permission mode of the session that planned it, or in
   `manual` where that one cannot build (`default`, `plan`, `dontAsk`). In `manual` it waits at each

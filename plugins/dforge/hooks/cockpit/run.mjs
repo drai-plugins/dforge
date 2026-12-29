@@ -80,7 +80,10 @@ export function runFrom(value, now) {
     Number.isFinite(value.planned) &&
     Array.isArray(value.ownerFiles);
   if (!isSound) return null;
-  const run = STATES.includes(value.state) ? value : { ...value, state: 'running' };
+  const known = STATES.includes(value.state) ? value : { ...value, state: 'running' };
+  // It only informs: a wait since no time is one of nobody knows when.
+  const { waitedAt, ...others } = known;
+  const run = waitedAt === undefined || Number.isFinite(waitedAt) ? known : others;
   const isLive = run.state === 'running' || run.state === 'waiting';
   const isStale = now - run.stampedAt > STALE_MS;
   if (isLive && isStale) return { ...run, state: 'stopped', kind: 'closed' };
@@ -372,7 +375,7 @@ export function decide(run, seen) {
 }
 
 // What a record forgets once the run goes on.
-const RUNNING = { state: 'running', back: undefined, kind: undefined, why: undefined, stray: undefined, reason: undefined, limit: undefined, resetsAt: undefined, auto: undefined, waitsIn: undefined, stoppedAt: undefined, waitingFor: undefined, isTurnOn: undefined, leftFiles: undefined, phase: undefined, retries: 0, nudged: false };
+const RUNNING = { state: 'running', back: undefined, kind: undefined, why: undefined, stray: undefined, reason: undefined, limit: undefined, resetsAt: undefined, auto: undefined, waitsIn: undefined, stoppedAt: undefined, waitingFor: undefined, waitedAt: undefined, isTurnOn: undefined, leftFiles: undefined, phase: undefined, retries: 0, nudged: false };
 /** A record without the fields that are undefined. */
 export const withoutUnset = record => Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
 
@@ -419,9 +422,9 @@ export function advance(run, step, now, at = {}) {
   if (step.act === 'wait') return withoutUnset({ ...stamped, ...RUNNING, state: 'waiting', waitingFor: 'you' });
   if (step.act === 'retry') return { ...stamped, retries: run.retries + 1 };
   // A nudge also ends a wait for the owner: their Go on sends it.
-  if (step.act === 'nudge') return withoutUnset({ ...stamped, state: 'running', waitingFor: undefined, retries: 0, nudged: true });
+  if (step.act === 'nudge') return withoutUnset({ ...stamped, state: 'running', waitingFor: undefined, waitedAt: undefined, retries: 0, nudged: true });
   // Told once what its note lacks, a session is told no second time.
-  if (step.act === 'mend') return withoutUnset({ ...stamped, state: 'running', waitingFor: undefined, retries: 0, mended: true });
+  if (step.act === 'mend') return withoutUnset({ ...stamped, state: 'running', waitingFor: undefined, waitedAt: undefined, retries: 0, mended: true });
   if (step.act === 'relay') return withoutUnset({ ...stamped, ...RUNNING, ...relayed(run, step), owner: at.session, sessions: joined(), renewed: undefined, mended: undefined });
   // The owner's Go on: they have looked, so the counts of sessions with nothing done start again. The cockpit's own keeps them.
   const looked = step.isAuto === true ? {} : { still: undefined, after: undefined, idle: undefined, cuts: undefined, renewed: undefined };
@@ -1003,7 +1006,7 @@ const PROGRESS = { still: 'two sessions in a row finished no phase', verify: 'Ve
 // Where a hand-off stood that stopped the run.
 const strayWords = ({ on, plan }) => (plan === null ? `its commits stand on ${branchWords(on)}, and the plan has no Branch line` : `the checkout is on ${branchWords(on)}, and the plan is built on ${withoutControls(plan)}`);
 
-const limitName = run => LIMITS[run.limit] ?? 'usage limit';
+export const limitName = run => LIMITS[run.limit] ?? 'usage limit';
 
 /** That a run stopped: Escape is a stop of its owner's too, for nobody else interrupts a turn. */
 const stoppedAs = run => (run.kind === 'interrupted' ? 'stopped by you' : 'stopped');
@@ -1068,11 +1071,12 @@ export function stopRow(run, now, root) {
   return { why, way: run.kind === 'moved' ? `Go on from ${withoutControls(root)}: /dforge:cockpit run` : WAY };
 }
 
+/** By whom or why it stopped, as it follows that word in a line that stays: a limit's countdown would be wrong a minute later. */
+export const stoppedFor = (run, now) => (run.kind === 'owner' ? ' by you' : `${stoppedAs(run).slice('stopped'.length)}: ${cutText(run.kind === 'limit' ? `${limitName(run)} reached` : stopWords(run, now), STATUS_REASON)}`);
+
 /** The line at a start with the pane closed for the stopped run of this checkout, `title` its plan's: where nothing can go on, on the desktop, the pane shows it. */
 export function stoppedWords(run, title, now, isTerminal) {
-  // A limit's countdown would be wrong a minute later.
-  const why = run.kind === 'owner' ? ' by you' : `: ${cutText(run.kind === 'limit' ? `${limitName(run)} reached` : stopWords(run, now), STATUS_REASON)}`;
-  return `the auto run of "${title}" ${stoppedAs(run)}${why}${isTerminal ? goOnWords(run) : ' · /dforge:cockpit shows it'}`;
+  return `the auto run of "${title}" stopped${stoppedFor(run, now)}${isTerminal ? goOnWords(run) : ' · /dforge:cockpit shows it'}`;
 }
 
 /** Whether a stopped run waits for a usage limit's reset, to go on by itself. */

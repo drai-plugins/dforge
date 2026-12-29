@@ -1,12 +1,13 @@
 import type { CommandRunInput } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { claimName, claimText, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, moreTurnWords, closeWhereWords } from './claims.mjs'
+import { checkoutName, keptText } from './kept.mjs'
 import { landingName } from './landing.mjs'
 import { PALETTES, paint } from './palette.mjs'
 import { BACKGROUND_WHY, NUDGE, PLACED_LINE, PLANNING_LINE } from './run.mjs'
 import type { World, Given, Branch } from './register.fixture'
 import {
-  lineAlone, norm, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, FINISHED_REPORT, CLOSED, UNMARKED, OTHER, D1, NOTE, REPORT, SECOND, HOME, detect, status, CLEAN,
+  STATE, keptIn, lineAlone, norm, NOW, FOLDER, PLAN_TEXT, NOTE_TEXT, REPORT_TEXT, FINISHED_REPORT, CLOSED, UNMARKED, OTHER, D1, NOTE, REPORT, SECOND, HOME, detect, status, CLEAN,
   actsOf, world, START, TURN, clock, sessionStart, turnEnd, run, PANE, SURFACES, WIDTHS, real, merged, words, itemRowsOf, rowText, headline, label, place, opened,
   expectState, start, DAY, passes, ends, background, leaves, moved, shownTitle, past, remind, remindPlain, CSV, mainStep, crossesAgain, MINUTE, shell,
   ownerTypes, FIRST_PROMPT, NEXT_PROMPT, READY, LABELS, QUESTION, record, prompts, SETTLE, runSession, says, turn, builtNo, builds, wholeNote, picks,
@@ -210,12 +211,14 @@ test('worktree: Where first: Auto run picked in a session opened in the worktree
   expect([w.clears, prompts(w)]).toEqual([1, [FIRST_PROMPT]])
   expect(recordAt(w, WORKTREE)).toMatchObject({ plan: D1, owner: 'n1', state: 'running', planned: 3 })
   expect(record(w)).toBe(null)
-  // Its hand-off stays there.
+  // Its hand-off stays there. The start of a background session that built it before is over: this run is seen here.
   await turn($, w, READY, 'answer', () => {
+    put(w, `${STATE}/background.json`, keptText({ [checkoutName('/repo', WORKTREE)]: { plan: D1, title: CSV, worktree: WORKTREE, id: '5f3a9c1e', profile: null, by: 's0', at: NOW - 600_000, told: 'stopped:1:session:0' } }), NOW)
     w.files[`${WORKTREE}/${D1}`] = { text: IN_WORKTREE(PLAN_TEXT), mtimeMs: NOW + 50 }
     w.files[`${WORKTREE}/${NOTE}`] = { text: wholeNote(w, D1, WORKTREE), mtimeMs: NOW + 30 * DAY }
   })
   expect([prompts(w).at(-1), recordAt(w, WORKTREE).owner]).toEqual([NEXT_PROMPT, 'n2'])
+  expect(keptIn(w, `${STATE}/background.json`)).toEqual({})
 })
 
 test('worktree: Where first: Build and Where together go back as Where alone; a pick of New worktree that passes sets no wish and starts nothing', async ($, on) => {
@@ -389,14 +392,14 @@ for (const isBusy of [false, true]) {
 }
 
 test('background: Where and run <plan> — the command refuses as the pick does, and plain run is as it was', async ($, on) => {
-  const w = await runSession($, on, { files: { [D1]: UNMARKED.replace('**Approved:** 2026-12-10\n', '') } })
+  const w = await runSession($, on, { files: { [D1]: UNMARKED.replace('**Approved:** 2026-12-10\n', '') }, detect: detect({ mainRoot: '/repo' }) })
   expect(await answered($, `run ${D1}`)).toBe('Auto run not started: Not approved.')
   put(w, D1, CLOSED(UNMARKED, '2026-12-14 — given up'))
   expect(await answered($, `run ${D1}`)).toBe('Auto run not started: It is closed, or finished with a clean report.')
   put(w, D1, UNMARKED)
   makesWorktree(w)
   // A plan a worktree of this main checkout builds starts its background session there.
-  expect(undriven(await answered($, `run ${D1}`))).toBe(`Background session 5f3a9c1e started in ${WORKTREE}, in auto mode: its run shows in the Plans card; claude attach 5f3a9c1e shows it, claude stop 5f3a9c1e stops it.`)
+  expect(undriven(await answered($, `run ${D1}`))).toBe(`Background session 5f3a9c1e started in ${WORKTREE}, in auto mode: its run is on and shows in the cockpit; claude attach 5f3a9c1e shows it, claude stop 5f3a9c1e stops it.`)
   w.agentsList = [{ cwd: WORKTREE, kind: 'background', sessionId: '5f3a9c1e-0000', status: 'busy' }]
   expect(undriven(await answered($, `run ${D1}`))).toBe(`Auto run not started: session 5f3a9c1e already stands in ${WORKTREE}.`)
   expect(w.bgCalls.length).toBe(1)
@@ -405,7 +408,7 @@ test('background: Where and run <plan> — the command refuses as the pick does,
   expect(await answered($, 'run notes.md')).toBe('Auto run not started: no plan here is named "notes.md". /dforge:cockpit run <plan> takes its path or its folder\'s name.')
   expect(await answered($, 'run docs/notes.md')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
   await w.clock.advance(SETTLE)
-  expect([w.clears, runsOf(w)]).toEqual([0, {}])
+  expect([w.clears, runsOf(w)['/repo']]).toEqual([0, undefined])
 })
 
 test('background: Where and run <plan> — two sessions in two checkouts write their run records at the same moment, and both stand', async ($, on) => {
@@ -749,7 +752,7 @@ test('background: the words are given: a Where asked as the line under the plann
 })
 
 test('worktrees: after a Background pick the Stop starts its session once, with its argv, folder, profile and 30 s, and holds with its id', async ($, on) => {
-  const w = await runSession($, on, { env: { HOME, CLAUDE_CONFIG_DIR: 'C:\\Users\\me\\.claude-work' } })
+  const w = await runSession($, on, { env: { HOME, CLAUDE_CONFIG_DIR: 'C:\\Users\\me\\.claude-work' }, detect: detect({ mainRoot: '/repo' }) })
   w.mode = 'bypassPermissions'
   expect((await picks($, w, 'Background (Recommended)', {}, 'Where', WHERE, BG_PLACES)).context).toEqual([BG_CONTEXT])
   makesWorktree(w)
@@ -953,6 +956,7 @@ test('worktrees: one whose plan names it only after a later call is heard of the
 
 test('worktrees: a plan that the owner turns to says at once who builds it, and a Refresh names Plans when only that has changed (G3.430)', async ($, on) => {
   const w = await runSession($, on, { detect: MAIN_COPY, files: { [SECOND]: OTHER('Other plan') } })
+  setOptions(w, { hidden: ['subs'] })
   inWorktree(w)
   w.agentsList = [BG_SESSION]
   await answered($, '')
@@ -973,6 +977,8 @@ test('worktrees: a plan that the owner turns to says at once who builds it, and 
 
 test('worktrees: the main checkout shows the run a background session builds, its session with no run, none, and its report', async ($, on) => {
   const w = await runSession($, on, { detect: MAIN_COPY })
+  // Sub-Sessions has the state while it draws this plan's row (G3.82).
+  setOptions(w, { hidden: ['subs'] })
   inWorktree(w)
   w.agentsList = [BG_SESSION]
   setRuns(w, { [WORKTREE]: { ...RUN, owner: '5f3a9c1e-0000' } })
@@ -1003,7 +1009,8 @@ test('worktrees: the main checkout shows the run a background session builds, it
 })
 
 test('worktrees: Run in background starts the session as the pick does; its row stands in place of the button at once, and a start that failed says why beside it (G3.46)', async ($, on) => {
-  const w = await runSession($, on)
+  const w = await runSession($, on, { detect: detect({ mainRoot: '/repo' }) })
+  setOptions(w, { hidden: ['subs'] })
   w.mode = 'acceptEdits'
   inWorktree(w)
   await answered($, '')
@@ -1014,10 +1021,10 @@ test('worktrees: Run in background starts the session as the pick does; its row 
   await w.clock.advance(0)
   expect(bgCall(w)).toEqual([[WT_ARGV('acceptEdits'), WORKTREE, {}, 30_000]])
   // `claude --bg` named it: no list has to.
-  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'its run shows here once it began; to look in:', 'claude attach 5f3a9c1e'])
+  expect(await wtRows(pane)).toEqual(['🚀 auto run session 1 of 3 in the background', 'claude attach 5f3a9c1e'])
   w.agentsList = [BG_SESSION]
   await w.clock.advance(30_000)
-  expect(await wtRows(pane)).toEqual(['⏳ session 5f3a9c1e, no run yet', 'its run shows here once it began; to look in:', 'claude attach 5f3a9c1e'])
+  expect(await wtRows(pane)).toEqual(['🚀 auto run session 1 of 3 in the background', 'claude attach 5f3a9c1e'])
   w.agentsList = []
   w.bgAnswer = { exitCode: 1, stdout: '', stderr: 'error: not logged in' }
   await w.clock.advance(30_000)
@@ -1028,13 +1035,16 @@ test('worktrees: Run in background starts the session as the pick does; its row 
   await w.clock.advance(60_000)
   expect(await buttonsOf(pane)).toEqual(['Run in background'])
   w.bgAnswer = { exitCode: 0, stdout: 'backgrounded · 5f3a9c1e', stderr: '' }
-  await pane.press({ key: 'run-background' })
-  await w.clock.advance(0)
+  setRuns(w, {})
+  w.bgBegins = null
+  const press = pane.press({ key: 'run-background' })
+  await w.clock.advance(5000)
+  await press
   expect([(await wtRows(pane))[0], w.bgCalls.length]).toEqual(['⏳ session 5f3a9c1e, no run yet', 3])
 })
 
 test('worktrees: a second press of Run in background while the first is at work starts nothing more, and the row says from the first moment that it starts (G3.46)', async ($, on) => {
-  const w = await runSession($, on)
+  const w = await runSession($, on, { detect: detect({ mainRoot: '/repo' }) })
   w.mode = 'acceptEdits'
   inWorktree(w)
   await answered($, '')
@@ -1058,7 +1068,7 @@ test('worktrees: a second press of Run in background while the first is at work 
   const WONT = '"Export orders to CSV" will not land by itself after its report, as things stand: its plan has no "Lands by" line.'
   expect(undriven(await typed)).toBe(`${WT_STARTED('acceptEdits')} ${WONT}`)
   await Promise.all(presses)
-  expect([w.bgCalls.length, (await wtRows(pane))[0]]).toEqual([1, '⏳ session 5f3a9c1e, no run yet'])
+  expect([w.bgCalls.length, (await wtRows(pane))[0]]).toEqual([1, '🚀 auto run session 1 of 3 in the background'])
   // To a press it is said once, in a line of its own: the row says only that the session is there (A3.210).
   expect(w.logs.filter(line => line.includes('will not land'))).toEqual([WONT])
 })
@@ -1074,7 +1084,7 @@ const isCut = (w: World, ...sessions: Record<string, unknown>[]) => {
 }
 
 test('worktrees: a start that is cut at its limit, or answers in other words, is the background session that stands there now', async ($, on) => {
-  const w = await runSession($, on)
+  const w = await runSession($, on, { detect: detect({ mainRoot: '/repo' }) })
   w.mode = 'acceptEdits'
   await picks($, w, 'Background (Recommended)', {}, 'Where', WHERE, BG_PLACES)
   makesWorktree(w)
@@ -1166,13 +1176,13 @@ test('worktrees: with Plans hidden no list of sessions is asked for; shown again
   const w = await runSession($, on)
   inWorktree(w)
   w.agentsList = [BG_SESSION]
-  setOptions(w, { hidden: ['plans'] })
+  setOptions(w, { hidden: ['plans', 'subs'] })
   await answered($, '')
   const pane = await paneOf($)
   await w.clock.advance(SETTLE)
   await eachSecond(w, 60_000)
   expect(agentsAsked(w)).toBe(0)
-  setOptions(w, { hidden: [] })
+  setOptions(w, { hidden: ['subs'] })
   await w.clock.advance(SETTLE)
   expect([agentsAsked(w), (await wtRows(pane))[0]]).toEqual([1, '⏳ session 5f3a9c1e, no run yet'])
 })
@@ -2043,6 +2053,9 @@ test('worktrees: what the cockpit kept of a removed one goes with it, its auto r
   put(w, runsFileOf(RM_FOLDER).replace(/json$/, 'last.json'), '{}')
   setPicked(w, { '/repo': SECOND, [RM_FOLDER]: D1 })
   setSizes(w, { '/repo': [{ plan: D1, phases: { 1: { tokens: 90_000, done: true } } }] })
+  const start = { plan: D1, title: 'Export orders to CSV', id: '5f3a9c1e', profile: null, by: 's0', at: NOW - 1000, told: 'begun' }
+  const isOf = (path: string) => path.split('/').pop()!.replace('.json', '')
+  put(w, '/repo/.dforge/background.json', JSON.stringify({ [isOf(runsFileOf(RM_FOLDER))]: { ...start, worktree: RM_FOLDER }, other: { ...start, worktree: '/repo/docs' } }))
   const others = w.files[runsFileOf()]!.text
   await pressKey(pane, w, `remove-${RM_PIECE}`)
   expect(recordAt(w, RM_FOLDER).state).toBe('finished')
@@ -2050,6 +2063,7 @@ test('worktrees: what the cockpit kept of a removed one goes with it, its auto r
   expect([gits(w).length, w.files[runsFileOf()]!.text, pickedOf(w)]).toEqual([REMOVED, others, { '/repo': SECOND }])
   expect(sizesOf(w)[0].plan).toBe(D1)
   expect(Object.keys(w.files).filter(path => path.startsWith('/repo/.dforge/runs/'))).toEqual([runsFileOf()])
+  expect(Object.keys(JSON.parse(w.files['/repo/.dforge/background.json']!.text))).toEqual(['other'])
 })
 
 test('worktrees: after claude stop the hold check waits for the stopped session to let go of the folder, ten seconds at most', async ($, on) => {

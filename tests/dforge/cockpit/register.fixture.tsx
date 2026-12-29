@@ -64,6 +64,8 @@ export type World = {
   agentsList: unknown[]
   bgCalls: { argv: string[]; cwd: string; env: Record<string, string>; timeoutMs: number | undefined }[]
   bgAnswer: { exitCode: number; stdout: string; stderr: string } | { deny: string }
+  /** How long after its answer the session of a `claude --bg` has its run on record; null: it never begins one. */
+  bgBegins: number | null
   enters: string[]
   enterAnswer: unknown
   /** What entering a worktree changes, as the host moves the session's root. */
@@ -464,6 +466,7 @@ export function world(on: any, given: Given = {}): World {
     agentsList: [],
     bgCalls: [],
     bgAnswer: { exitCode: 0, stdout: 'backgrounded · 5f3a9c1e · 2026-12-10-export-csv\n  claude attach 5f3a9c1e', stderr: 'Starting background service…' },
+    bgBegins: 0,
     enters: [],
     enterAnswer: { result: 'Entered the worktree' },
     onEnter: null,
@@ -870,6 +873,11 @@ export function world(on: any, given: Given = {}): World {
     if (e.argv[0] === 'claude' && e.argv[1] === 'agents') return { value: { exitCode: 0, stdout: JSON.stringify(w.agentsList), stderr: '' } }
     if (e.argv[0] === 'claude' && e.argv[1] === '--bg') {
       w.bgCalls.push({ argv: e.argv, cwd: norm(e.init?.cwd ?? ''), env: e.init?.env ?? {}, timeoutMs: e.init?.timeoutMs })
+      const [cwd, isThere] = [norm(e.init?.cwd ?? ''), 'deny' in w.bgAnswer ? w.agentsList.some((one: any) => one.kind === 'background') : w.bgAnswer.exitCode === 0]
+      const plan = norm(e.argv.at(-1).replace('/dforge:cockpit run ', '')).slice(cwd.length + 1)
+      const begins = () => setRuns(w, { ...runsOf(w), [cwd]: { ...RUN, plan, owner: '5f3a9c1e-0000', stampedAt: w.clock.now(), sessions: [{ id: '5f3a9c1e-0000', startedAt: w.clock.now() }] } })
+      if (isThere && w.bgBegins === 0) begins()
+      else if (isThere && w.bgBegins !== null) void w.clock.sleep(w.bgBegins).then(begins)
       return 'deny' in w.bgAnswer ? w.bgAnswer : { value: w.bgAnswer }
     }
     w.procs.push({ argv: e.argv, cwd: norm(e.init?.cwd ?? ''), timeoutMs: e.init?.timeoutMs, env: e.init?.env ?? {} })
@@ -1144,6 +1152,7 @@ export function words(items: Item[]): unknown[] {
   )
 }
 
+/** The cards of a session with everything but one in the background: Sub-Sessions has tests of its own. */
 export const CARD_KEYS = ['account', 'context', 'shells', 'agents', 'plans', 'repo']
 
 export async function rowsOf(pane: any, key: string): Promise<Cell[][]> {
@@ -2002,8 +2011,11 @@ export const BG_HEAD = "dforge: nothing starts in this session. Unless a part th
 export const BG_CONTEXT = `${BG_HEAD} When the turn ends the cockpit starts the plan's background session there and tells you what to say; give no line to paste.`
 // The words a start that failed leads the line with.
 export const BG_FAILED = (why: string) => `dforge: the background session did not start: ${why}. Give the owner the line that starts it: end your message with`
+// The folder that the kit loads this dforge from, by its last two names: a link may lead to it. A start that gives another folder keeps it, and fails its test.
+const OWN_PLUGIN = decodeURIComponent((import.meta as any).url).split('/').slice(-5, -3).join('/')
+const blanked = (folder: string) => (norm(folder).endsWith(`/${OWN_PLUGIN}`) ? '…' : folder)
 // The kit may hand a Windows folder: the line is compared without its drive letter.
-export const undriven = (said: unknown) => String(said).replace(/(cd '|run )[A-Za-z]:\//g, '$1/').replace(/(--plugin-dir ')[^'\n]+'/g, "$1…'")
+export const undriven = (said: unknown) => String(said).replace(/(cd '|run )[A-Za-z]:\//g, '$1/').replace(/(?<=--plugin-dir ')[^'\n]+(?=')/g, blanked)
 export const BG_PLACES = ['Background (Recommended)', 'This checkout', 'New worktree']
 
 // ---- A piece of work in a folder and on a branch of its own ----
@@ -2431,8 +2443,8 @@ export const asks = "The note is written. Comma or semicolon?\n\n`Continue from 
 // ---- Background and New worktree start by themselves ----
 
 export const WT_ARGV = (mode: string) => ['claude', '--bg', '--name', '2026-12-10-export-csv', '--permission-mode', mode, '--plugin-dir', '…', `/dforge:cockpit run ${WORKTREE}/${D1}`]
-export const WT_STARTED = (mode: string) => `Background session 5f3a9c1e started in ${WORKTREE}, in ${mode} mode: its run shows in the Plans card; claude attach 5f3a9c1e shows it, claude stop 5f3a9c1e stops it.`
-export const bgCall = (w: World) => w.bgCalls.map(one => [one.argv.map((word, i) => (one.argv[i - 1] === '--plugin-dir' ? '…' : undriven(word))), one.cwd, one.env, one.timeoutMs])
+export const WT_STARTED = (mode: string) => `Background session 5f3a9c1e started in ${WORKTREE}, in ${mode} mode: its run is on and shows in the cockpit; claude attach 5f3a9c1e shows it, claude stop 5f3a9c1e stops it.`
+export const bgCall = (w: World) => w.bgCalls.map(one => [one.argv.map((word, i) => (one.argv[i - 1] === '--plugin-dir' ? blanked(word) : undriven(word))), one.cwd, one.env, one.timeoutMs])
 
 // The main checkout's copy of a plan a worktree of dforge's builds: its Branch line too.
 export const WT_MAIN = (text = UNMARKED) => IN_WORKTREE(text).replace(`**Worktree:** ${BUILT_IN}`, `**Branch:** dforge/export-csv\n**Worktree:** ${BUILT_IN}`)
@@ -2848,3 +2860,39 @@ export const IN_TREE_PROMPT = PLAN_THEM(`${CSV_PIECE} 1`, HERE_IT_IS, `They stan
 export const set_stepNo = (value: typeof stepNo) => (stepNo = value)
 export const set_writtenAt = (value: typeof writtenAt) => (writtenAt = value)
 export const set_builtNo = (value: typeof builtNo) => (builtNo = value)
+
+// ---- A landing, in both files of its tests ----
+
+/** The plan's text with the line that a landing writes into it first, or one with other words. */
+export const CLOSED_FIRST = (text: string, why = "landed on the owner's word") => text.replace(/(\*\*Approved:.*)/, `$1\n**Closed:** 2026-12-22 — ${why}`)
+/** What has to wait for a file that cannot be read: the clock goes on meanwhile. */
+export async function waited(w: World, work: Promise<any>): Promise<any> {
+  await w.clock.advance(2000)
+  return work
+}
+export const NOT_SENT = 'dforge: no session of a run pushes, merges, releases or publishes'
+export const denied = async ($: any, command: string, over: Record<string, unknown> = {}) => (await shell($, { command, timeout: undefined, ...over })).deny
+/** Commits of the default branch that no remote has, and what is said of a push that would take them along. */
+export const OWNERS_COMMITS = ['1a2b3c4 prices, not pushed yet', '2b3c4d5 import', '3c4d5e6 a key', '4d5e6f7 notes']
+export const ALONG = '4 commits of main that the remote does not have would be pushed with it: 1a2b3c4 prices, not pushed yet, 2b3c4d5 import, 3c4d5e6 a key, and 1 more'
+/** Two commits that the report was written without; the last one of the branch may be the report's own. */
+export const LATER = { tip: 'cccc0000', changed: ['src/export.ts'], unread: ['bbbb000', 'aaaa000'] }
+export const AFTER = 'its report does not cover bbbb000, aaaa000'
+export const SWEPT = 'its commits hold config/key.ts, which had uncommitted changes of yours'
+export const TWO_PLANS = { [D1]: LANDS('merge', UNMARKED), [SECOND]: PLAN_TEXT.replace('# Export orders to CSV', '# Other plan').replace(/ \(done\)/g, '') }
+/** A run that another plan is kept to follow, its report just written; `act` is what else that turn leaves. */
+export async function followed($: any, on: any, act: (w: World) => void = () => {}) {
+  const w = await started($, on, { files: TWO_PLANS, tokens: 100_000 })
+  setRuns(w, { '/repo': { ...record(w), then: SECOND } })
+  const branch = branchIs(w)
+  await turn($, w, 'Verified.', 'answer', () => {
+    put(w, D1, LANDS('merge'), NOW + 1000)
+    put(w, REPORT, GREEN, NOW + 1000)
+    act(w)
+  })
+  await w.clock.advance(SETTLE)
+  return Object.assign(w, { branch })
+}
+export const STOPPED = `The landing of "${CSV}" is stopped, its branch is kept.`
+/** What a question of the model's, asked in the turn that runs, is refused with. */
+export const asksNow = async ($: any): Promise<string | undefined> => (await $.tool.call({ tool: 'AskUserQuestion', questions: [{ question: 'Merge or squash?', header: 'Merge', multiSelect: false, options: ['Merge', 'Squash'].map(label => ({ label, description: 'x' })) }] })).deny
