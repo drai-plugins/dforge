@@ -891,19 +891,26 @@ export function missedPick(input, result) {
   return null;
 }
 
+// The refusal of a plan that is built on another branch than the one out here.
+const BUILT_ON = 'Built on ';
+const THERE = ': start it there.';
+
 /** What a plan built elsewhere answers to a start from this checkout; null for one built here. */
 export function standsWords({ stands, worktree, branch = null, path }) {
   if (stands === 'gone') return `Its worktree is gone: say Continue ${pieceName(path)}.`;
   if (stands !== 'elsewhere') return null;
-  return branch === null ? `Built in ${worktree}: start it there.` : `Built on ${withoutControls(branch)}: start it there.`;
+  return branch === null ? `Built in ${worktree}: start it there.` : `${BUILT_ON}${withoutControls(branch)}${THERE}`;
 }
 
 // What a second start in a checkout is refused with: `blocker` is the title of the plan being built in it.
 const BLOCKED = ' is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.';
 const blockedWords = blocker => (blocker === null ? null : `"${withoutControls(blocker)}"${BLOCKED}`);
 
-/** A refusal as the main session tells it of a background one: its reader stands on another branch than that session, and has nothing to switch there. */
-export const refusedThere = why => (why.endsWith(BLOCKED) ? `${why.slice(0, -BLOCKED.length)} is being built in its worktree already.` : why);
+/** A refusal as the main session tells it of a background one: its reader stands on another branch than that session, which is in the plan's own worktree already. */
+export function refusedThere(why) {
+  if (why.endsWith(BLOCKED)) return `${why.slice(0, -BLOCKED.length)} is being built in its worktree already.`;
+  return why.startsWith(BUILT_ON) && why.endsWith(THERE) ? `Its worktree stands on another branch, not on ${why.slice(BUILT_ON.length, -THERE.length)}.` : why;
+}
 
 /** That the plan is on in Codex, by its Run line. */
 export const codexSays = line => `the plan's Run line says "${withoutControls(line)}"`;

@@ -249,4 +249,6 @@ test('a refusal in the words of the main session: the plan in the way is named, 
   const blocked = cannotRun({ isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [], stands: 'here', worktree: null, blocker: 'Search roadmap' });
   assert.equal(refusedThere(blocked), WHY);
   for (const same of ['It has a report.', 'Not approved.', 'Plan mode cannot build.']) assert.equal(refusedThere(same), same);
+  // The worktree is the plan's own: what is wrong there is the branch that is out.
+  assert.equal(refusedThere(cannotRun({ isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [], stands: 'elsewhere', worktree: null, branch: 'feat/export' })), 'Its worktree stands on another branch, not on feat/export.');
 });
