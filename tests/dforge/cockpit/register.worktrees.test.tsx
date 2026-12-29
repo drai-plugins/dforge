@@ -2149,7 +2149,7 @@ test('worktrees: a stopped session that never lets go of the folder is told afte
   expect(gits(w)).toEqual(Array(10).fill(move))
 })
 
-test('worktrees: a folder that this session was started in and left is held by its own process, and the row says so (G3.397)', async ($, on) => {
+test('worktrees: a folder that this session was started in and left is held by its own process, and the row says so at the first press (G3.397)', async ($, on) => {
   let isIn = true
   const there = detect({ root: RM_FOLDER, mainRoot: '/repo', branch: RM_BRANCH })
   const { w, pane } = await removable($, on, { 'worktree move': { exitCode: 1, stderr: `fatal: failed to move '${RM_FOLDER}': Permission denied` } }, { OS: 'Windows_NT' }, { files: { [D1]: LANDED(UNMARKED), [`${RM_FOLDER.slice(6)}/.git`]: 'gitdir: x' }, sessionRoot: RM_FOLDER, detect: (at: string) => (isIn && at.includes('worktrees') ? there : detect({ mainRoot: '/repo' })) })
@@ -2158,9 +2158,23 @@ test('worktrees: a folder that this session was started in and left is held by i
   w.sessionRoot = '/repo'
   await w.clock.advance(READ_AGAIN)
   await pressKey(pane, w, `remove-${RM_PIECE}`)
+  const said = await cardText(pane, 'repo')
+  expect(said).toContain('In use: this session was started there. End it, and remove the folder from a new one.')
+  // In place of the list of what would go, for nothing of it goes from here.
+  expect([said.includes('Goes with it:'), gits(w), await buttonsOf(pane, 'repo-row-')]).toEqual([false, [], ['Copy', 'Keep it']])
+})
+
+test('worktrees: where a system gives away a folder that a process was started in, the first press lists what goes, and the second removes it (G3.397)', async ($, on) => {
+  let isIn = true
+  const there = detect({ root: RM_FOLDER, mainRoot: '/repo', branch: RM_BRANCH })
+  const { w, pane } = await removable($, on, {}, { OS: '' }, { files: { [D1]: LANDED(UNMARKED), [`${RM_FOLDER.slice(6)}/.git`]: 'gitdir: x' }, sessionRoot: RM_FOLDER, detect: (at: string) => (isIn && at.includes('worktrees') ? there : detect({ mainRoot: '/repo' })) })
+  isIn = false
+  w.sessionRoot = '/repo'
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, `remove-${RM_PIECE}`)
+  expect(await cardText(pane, 'repo')).toContain('Goes with it:')
   await pressKey(pane, w, 'remove')
-  expect(await cardText(pane, 'repo')).toContain('In use: this session was started there. End it, and remove the folder from a new one.')
-  expect((await buttonsOf(pane)).includes('Retry')).toBe(false)
+  expect(gits(w).at(-1)).toBe(`branch -D ${RM_BRANCH}`)
 })
 
 test('worktrees: Remove pressed in the background session that landed the plan never stops that session itself (G3.397)', async ($, on) => {
@@ -2174,10 +2188,41 @@ test('worktrees: Remove pressed in the background session that landed the plan n
   await w.clock.advance(READ_AGAIN)
   await pressKey(pane, w, `remove-${RM_PIECE}`)
   expect(await cardText(pane, 'repo')).not.toContain('will be stopped')
-  await pressKey(pane, w, 'remove')
   expect(w.procs.filter(one => one.argv[1] === 'stop')).toEqual([])
   expect(await cardText(pane, 'repo')).toContain('In use: this session was started there. End it, and remove the folder from a new one.')
 })
+
+for (const [name, happens] of [
+  ["another session's landing", (w: World) => {
+    put(w, D1, LANDED(UNMARKED), w.clock.now())
+    putLanding(w, { landing: { state: 'landed', by: 'merge', into: 'main', at: w.clock.now() } })
+  }],
+  ['a worktree that came', (w: World) => {
+    w.dirTimes['/repo/.claude/worktrees'] = w.clock.now()
+    put(w, D1, LANDED(UNMARKED), w.clock.now())
+  }],
+] as [string, (w: World) => void][]) {
+  test(`worktrees: an idle session whose last reading of the repository took 10 s has ${name} in Repo within 10 s, with its Remove row, by one whole reading; without a change it reads no sooner (G3.484)`, async ($, on) => {
+    const { w, pane } = await removable($, on, {}, undefined, { files: { [D1]: UNMARKED } })
+    await eachSecond(w, 120_000)
+    // One reading of 10 s at least: by itself the next one comes 200 s after it.
+    let release = () => {}
+    w.hold = new Promise(resolve => (release = resolve))
+    await eachSecond(w, 41_000)
+    release()
+    w.hold = null
+    await w.clock.advance(1000)
+    const reads = () => w.calls.filter(call => call === 'vcs.status').length
+    const were = reads()
+    await eachSecond(w, 60_000)
+    expect([reads() - were, (await cardText(pane, 'repo')).includes(RM_PIECE)]).toEqual([0, false])
+    happens(w)
+    await eachSecond(w, 10_000)
+    expect([reads() - were, (await cardText(pane, 'repo')).includes(RM_PIECE)]).toEqual([1, true])
+    await eachSecond(w, 60_000)
+    expect(reads() - were).toBe(1)
+  })
+}
 
 test('worktrees: with untracked or changed files the second button is Force remove, and git is told --force', async ($, on) => {
   const { w, pane } = await removable($, on)
@@ -2584,6 +2629,27 @@ for (const [name, mains] of [['has no copy of its plan', null], ['has an older c
     expect(w.procs.filter(one => one.argv[1] === 'for-each-ref' && one.argv[2]!.startsWith('--contains')).map(one => one.argv.slice(4))).toEqual([['refs/heads/feat/x', 'refs/remotes/origin/feat/x', 'refs/heads/main', 'refs/remotes/origin/main']])
     await pressKey(pane, w, 'remove')
     expect(gits(w).at(-1)).toBe(`branch -D ${RM_BRANCH}`)
+  })
+}
+
+for (const [name, isThis] of [['is stopped, and the folder and its branch go', false], ['that is this one is not', true]] as [string, boolean][]) {
+  test(`worktrees: a background session that landed its plan in a worktree of the owner's and stands there still ${name} (F3.482)`, async ($, on) => {
+    const { w, pane } = await removable($, on, {}, undefined, { files: {} })
+    ownersCopy(w, FROM_X)
+    const { detect: others } = w
+    w.detect = (path: string) => (norm(path).startsWith(FEAT) ? detect({ root: FEAT, mainRoot: '/repo', branch: 'feat/x' }) : (others as any)(path))
+    gitSays(w, { 'for-each-ref --contains=': { exitCode: 0, stdout: 'refs/heads/feat/x\n' } })
+    w.agentsList = [
+      { id: '5f3a9c1e', name: RM_PIECE, cwd: FEAT, kind: 'background', sessionId: isThis ? w.sessionId : '5f3a9c1e-0000', status: 'idle' } as any,
+      // Two others there: one of another plan, and one that somebody opened under that name.
+      { id: '77aa0011', name: '2026-12-11-0900-invoices', cwd: FEAT, kind: 'background', sessionId: '77aa0011-0000', status: 'idle' } as any,
+      { name: RM_PIECE, cwd: FEAT, kind: 'interactive', sessionId: '1a2b3c4d-0000', status: 'idle' } as any,
+    ]
+    await w.clock.advance(31_000)
+    await pressKey(pane, w, `remove-${RM_PIECE}`)
+    expect((await goes(pane)).includes('5f3a9c1e')).toBe(!isThis)
+    await pressKey(pane, w, 'remove')
+    expect([w.procs.filter(one => one.argv[1] === 'stop').map(one => one.argv[2]), gits(w).at(-1)]).toEqual([isThis ? [] : ['5f3a9c1e'], `branch -D ${RM_BRANCH}`])
   })
 }
 

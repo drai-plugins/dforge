@@ -118,6 +118,8 @@ export type World = {
   onCopy: (() => void) | null
   onWrite: (() => void) | null
   failUsage: boolean
+  /** When what stands in a folder last changed; 0 for one that is not here. */
+  dirTimes: Record<string, number>
   /** While set, `vcs.detect` and `vcs.status` answer only once it resolves. */
   hold: Promise<void> | null
   /** While set, `session.usage` answers only once it resolves, with what stood as it was asked. */
@@ -478,6 +480,7 @@ export function world(on: any, given: Given = {}): World {
     procs: [],
     onProc: null,
     holdProc: null,
+    dirTimes: {},
     emptyDirs: new Set(),
     links: {},
     untracked: null,
@@ -759,7 +762,7 @@ export function world(on: any, given: Given = {}): World {
     if (at in w.links) return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: true, version: 1 } }
     if (e.resolve && real !== undefined) return { value: { kind: file === undefined ? 'dir' : 'file', size: 0, mtimeMs: 0, isLink: true, realPath: real } }
     // Where it really is is told of the cockpit's own folder alone, in the session's spelling: any other is where it is asked for.
-    if (file === undefined && w.dirs.has(at) && !w.failStat.has(at)) return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false, version: 1, ...(e.resolve && at.includes('/.dforge') ? { realPath: `${/^[A-Za-z]:/.exec(w.sessionRoot)?.[0] ?? ''}${at}` } : {}) } }
+    if (file === undefined && w.dirs.has(at) && !w.failStat.has(at)) return { value: { kind: 'dir', size: 0, mtimeMs: w.dirTimes[at] ?? 0, isLink: false, version: 1, ...(e.resolve && at.includes('/.dforge') ? { realPath: `${/^[A-Za-z]:/.exec(w.sessionRoot)?.[0] ?? ''}${at}` } : {}) } }
     // Only a deny brings its words to the mod; these are the engine's.
     if (file === undefined || w.failStat.has(at)) return { deny: `${e.path} failed: ${file === undefined ? 'ENOENT' : 'EACCES'}` }
     // A link's version is its own: it says nothing of a change in the file that it leads to.

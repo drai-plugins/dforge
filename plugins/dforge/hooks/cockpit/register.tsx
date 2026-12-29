@@ -4,7 +4,7 @@ import type { Register, TurnUsage } from 'claude-code'
 import type { CockpitAgents, CockpitAsk, CockpitAwaited, CockpitAway, CockpitCarried, CockpitClosing, CockpitContext, CockpitDeferred, CockpitDesign, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHandoff, CockpitInner, CockpitKnown, CockpitNext, CockpitNote, CockpitOptions, CockpitOwnLanding, CockpitPastLimit, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitSeen, CockpitSeenEntry, CockpitShells, CockpitSubs, CockpitShown, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree, OpenAtStart, CockpitHanded } from '../../types'
 import { accountFrom, effortValue, modelName, saidEffort, setEffort, startEffort } from './account.mjs'
 import type { Account } from './account.mjs'
-import { NO_AGENTS, addAgent, addUse, agentName, agentTotals, agentsFrom, asksAbove, asksOwner, awayText, endAgent, idleStep, sessionsIn, startedFor, isHeldFile, isJudge, isWatch, keepRunning, leftoverRows, leftoverText, nameOf, plainPath, readingJudge, readingWords, settleLeftover, shellName, shellsOf, waitAge, waitingOf, wakeText, watchText, workWords } from './agents.mjs'
+import { NO_AGENTS, addAgent, addUse, agentName, agentTotals, agentsFrom, asksAbove, asksNow, asksOwner, awayText, endAgent, idleStep, sessionsIn, startedFor, isHeldFile, isJudge, isWatch, keepRunning, leftoverRows, leftoverText, nameOf, plainPath, readingJudge, readingWords, settleLeftover, shellName, shellsOf, waitAge, waitingOf, wakeText, watchText, workWords } from './agents.mjs'
 import type { Settled, Task, Work } from './agents.mjs'
 import { OLD_REFS, isOwn, madeFrom, oldName, onRecord, pieceOf as madeForOf, recordsFrom as branchRecords, whyKept } from './branches.mjs'
 import type { BranchRecord, Made } from './branches.mjs'
@@ -2616,7 +2616,7 @@ async function hasPlans($: any): Promise<boolean> {
 
 /** What holds the end of a turn whose message asks its owner something; null where it may end. Nobody answers in a run's own turn, a landing or a turn of the cockpit's. */
 async function askInDialog($: any, answer: string): Promise<string | null> {
-  if (!isInteractive || askedBy !== null || !asksOwner(answer) || isEnding(answer) || (isRunsTurn && !hasOwnerTyped) || landingTurn() !== null) return null
+  if (!isInteractive || askedBy !== null || !asksNow(answer) || isEnding(answer) || (isRunsTurn && !hasOwnerTyped) || landingTurn() !== null) return null
   if (ownTurn === 'wake' || ownTurn === 'handoff' || writing !== null || !(await isSwitchOn($, 'askDialog'))) return null
   if (!(await awayNow($)).hasSkill && !(await hasPlans($))) return null
   const copy = await $.vcs.detect({ path: await currentRoot($) }).catch(() => null)
@@ -2807,13 +2807,18 @@ async function tick($: any): Promise<void> {
   movedAt ??= now
   const isIdle = !isTurnLive && now - movedAt! >= IDLE_MS && !isLive((await read($, runAtom))?.run ?? null)
   // The repository answers when it does: the plans do not wait for it.
-  if (now - lastRepoAt >= Math.max(isIdle ? IDLE_REPO_MS : REPO_MS, 20 * lastRepoMs)) void readRepo($).catch(() => undefined)
+  if (isRepoDue && repoRead === null) {
+    isRepoDue = false
+    void readRepo($, true).catch(() => undefined)
+  } else if (now - lastRepoAt >= Math.max(isIdle ? IDLE_REPO_MS : REPO_MS, 20 * lastRepoMs)) void readRepo($).catch(() => undefined)
   if (!isIdle || now - lastFilesAt >= IDLE_FILES_MS) {
     lastFilesAt = now
     await readPlans($)
   }
   // Right behind them, ahead of what starts processes: a plan whose landing has its files aside has its row here.
-  await readLandings($, isIdle ? IDLE_REPO_MS : REPO_MS).catch(() => undefined)
+  const lookedAt = landingsReadAt
+  await readLandings($, REPO_MS).catch(() => undefined)
+  if (landingsReadAt !== lookedAt) await seeMoves($).catch(() => undefined)
   await readWorktree($).catch(() => undefined)
   void readSubs($).catch(() => undefined)
   await readAwaited($).catch(() => undefined)
@@ -2845,6 +2850,9 @@ async function refreshNow($: any): Promise<string> {
   await readAll($)
   // From the plans just read: who builds elsewhere, what has not landed, what is left to the owner.
   await Promise.all([readWorktree($, true), readSubs($, true), readAwaited($, true), readLandings($, 0), readDeferred($, 0)].map(one => one.catch(() => undefined)))
+  // What it found is read by now.
+  await seeMoves($)
+  isRepoDue = false
   const after = await readings($)
   const changed = CARDS.filter(key => before[key] !== after[key]).map(key => TITLES[key])
   return changed.length === 0 ? 'Reread: no change' : `Reread: ${changed.join(', ')} changed`
@@ -7139,6 +7147,12 @@ const landingsSeen = new Map<string, { mtimeMs: number; record: Landing }>()
 let landingsReadAt = 0
 /** The plan that was on show at that reading: the row of one that has just landed takes its place at once. */
 let landingsReadBeside: string | null = null
+/** How the landings of this checkout stood at that reading, the one on show too. */
+let landingsStood = ''
+/** The checkout, its landings and the time of its worktrees' folder as last looked at: what another session landed, made or removed there has changed one of them. */
+let movesSeen: { root: string; sign: string } | null = null
+/** Whether such a change waits for the repository to be read whole. */
+let isRepoDue = false
 
 /**
  * The landings of the other plans of a main checkout, read each `everyMs` at
@@ -7175,6 +7189,7 @@ async function readLandings($: any, everyMs = 0): Promise<void> {
     const seen = (one: Landing) => (live === null ? one : seenNow(one, live.plan, live.report, live.items, now, wokeAt !== null && now - wokeAt < STALE_MS))
     records.push(seen(record) === record ? record : ((await changeLanding($, file, one => (one === null ? undefined : seen(one))).catch(() => null)) ?? record))
   }
+  if (root === here) landingsStood = JSON.stringify(records.map(one => [one.piece, one.landing?.state ?? null]).sort())
   const path = (await read($, snapshotAtom))?.shown?.path
   // The cockpit's own landing after a run is this session's to stop.
   const own = ownLanding !== null && folderKey(ownLanding.mainRoot) === folderKey(here) ? pieceName(ownLanding.path) : null
@@ -7187,6 +7202,16 @@ async function readLandings($: any, everyMs = 0): Promise<void> {
     return last?.refusal ? { ...one, refusal: last.refusal } : one
   })
   if (!same(before, value)) await update($, landingsAtom, () => value)
+}
+
+/** Looks for what another session has landed, made or removed here since the last look, by one question to the disk: the repository is read for it at once, once a change. */
+async function seeMoves($: any): Promise<void> {
+  const here = root
+  const changedAt = (await $.fs.stat(`${here}/.claude/worktrees`).catch(() => null))?.mtimeMs ?? null
+  if (root !== here) return
+  const sign = JSON.stringify([landingsStood, changedAt])
+  if (movesSeen !== null && movesSeen.root === here && movesSeen.sign !== sign) isRepoDue = true
+  movesSeen = { root: here, sign }
 }
 
 /** The landings as they stand now, where the pane or the card draws them: what the chat says of one, its row says in the same moment, not at the next look. */
@@ -9190,11 +9215,16 @@ const mainOfTree = (folder: string): string => slash(dirOf(dirOf(dirOf(folder)))
 type FileEntry = { name: string; kind: string; size: number; mtimeMs: number }
 
 /** Who holds a worktree: the owner's open session there, null for none, and the background ones, which a removal stops, the plan's own too once its landing took it to the main checkout, unless it is this one; null when the sessions cannot be listed. */
-async function whoStands($: any, folder: string): Promise<{ open: string | null; background: string[] } | null> {
+async function whoStands($: any, { piece, folder }: Pick<CockpitRemoval, 'piece' | 'folder'>): Promise<{ open: string | null; background: string[] } | null> {
   const list = await agentsListed($, 0)
   if (list === null) return null
   const own = await $.session.id()
-  const there = [...sessionsIn(list, folder), ...startedFor(list, folder, mainOfTree(folder)).filter(one => one.sessionId !== own && !ownSessions.has(one.sessionId))]
+  // It stands where it landed the plan: in the main checkout, or in the owner's worktree that has it.
+  const main = mainOfTree(folder)
+  const home = (await landedHome($, main, piece).catch(() => null))?.home ?? main
+  const homes = folderKey(home) === folderKey(main) ? [main] : [main, home]
+  const landed = homes.flatMap(at => startedFor(list, folder, at)).filter(one => one.sessionId !== own && !ownSessions.has(one.sessionId))
+  const there = [...sessionsIn(list, folder), ...landed].filter((one, at, all) => all.findIndex(other => other.id === one.id) === at)
   return { open: there.find(one => one.kind !== 'background')?.id ?? null, background: there.filter(one => one.kind === 'background').map(one => one.id) }
 }
 
@@ -9304,15 +9334,20 @@ async function seeGone($: any, one: CockpitRemoval, sessions: string[] | null): 
   return { status: [], ignored: [], made: [], more: [], missing: [], inner: [], sessions, branch, stays: await branchStays($, one), isGone: true }
 }
 
+/** Whether this session's process was started in `folder`. */
+const isStartedIn = (folder: string): boolean => startedIn !== null && folderKey(startedIn) === folderKey(folder)
+
 /**
  * What a press of Remove finds: the owner's open session that stands in the
- * worktree, else what goes with it. Rejects when that cannot be read whole:
+ * worktree, this one where it was started there, else what goes with it. Rejects when that cannot be read whole:
  * nothing is said to go, and nothing goes, after such a look.
  */
-async function seeIn($: any, one: CockpitRemoval): Promise<{ kind: 'held'; session: string } | { kind: 'seen'; seen: CockpitSeen; changed: null }> {
+async function seeIn($: any, one: CockpitRemoval): Promise<{ kind: 'held'; session: string | null; isOwn?: true } | { kind: 'seen'; seen: CockpitSeen; changed: null }> {
   const { piece, folder, branch } = one
-  const who = await whoStands($, folder)
+  const who = await whoStands($, one)
   if (who !== null && who.open !== null) return { kind: 'held', session: who.open }
+  // Windows gives this session's process the folder until it ends: nothing of a list would go.
+  if (isStartedIn(folder) && (await isWindows($))) return { kind: 'held', session: null, isOwn: true }
   if (!(await $.fs.exists(folder))) return { kind: 'seen', seen: await seeGone($, one, who === null ? null : who.background), changed: null }
   const ran = await gitAt($, folder, [...LOOSE_FILES])
   if (ran.exitCode !== 0) throw unread(gitWords(ran))
@@ -9443,7 +9478,7 @@ async function removeNow($: any, one: CockpitRemoval, isForce: boolean): Promise
   if (stopped.length > 0) acted($, 'removeEnds')
   for (const id of stopped) await $.process.run(['claude', 'stop', id], { timeoutMs: STOP_MS, ...env }).catch(() => undefined)
   agentsSeen = agentsHeard = null
-  const who = await whoStands($, folder)
+  const who = await whoStands($, one)
   // Only on Windows does the trial move below meet whoever stands there and is not listed.
   if (who === null && now.isUnseen) return void (await step({ kind: 'failed', words: `who stands in it could not be listed. Retry, or by hand: ${command(force.length > 0)}` }))
   const session = who === null ? null : (who.open ?? who.background[0] ?? null)
@@ -9459,7 +9494,7 @@ async function removeNow($: any, one: CockpitRemoval, isForce: boolean): Promise
     // Only a folder that the system does not give away is held by somebody: anything else that git says no closed terminal mends.
     const why = gitWords(ran)
     if (!why.includes('failed to move')) return void (await step({ kind: 'failed', words: why.includes('submodule') ? `${why}. By hand: ${command(true)}` : why }))
-    if ((tries -= 1) === 0) return void (await step({ kind: 'held', session: null, ...(startedIn !== null && folderKey(startedIn) === folderKey(folder) ? { isOwn: true as const } : {}) }))
+    if ((tries -= 1) === 0) return void (await step({ kind: 'held', session: null, ...(isStartedIn(folder) ? { isOwn: true as const } : {}) }))
     await $.clock.sleep(HOLD_PAUSE_MS)
   }
   if ((await moves(aside, folder)).exitCode !== 0) return void (await step({ kind: 'failed', words: `the folder is now at ${aside}, and nothing else ran. It gets its name back by itself in a minute or two: Retry then.` }))

@@ -159,8 +159,8 @@ That ends no plan. To leave a finished plan's branch as it is, type this in the 
 Remove a worktree through dforge. `git worktree remove` by hand takes files that Git ignores with it,
 your handoff note among them, and says nothing.
 
-In the main checkout the cockpit's Repo section lists each landed worktree with `[ Remove ]`. The
-**first press removes nothing.** It shows what would go:
+In the main checkout the cockpit's Repo section lists each landed worktree with `[ Remove ]`, within ten
+seconds of its landing. The **first press removes nothing.** It shows what would go:
 
 - untracked files with their sizes, and changed files;
 - dforge's own files there that the checkout it landed in lacks or has in an older form;
@@ -174,14 +174,16 @@ looked for.
 
 The **second press**, `Remove`, or `Force remove` when untracked or changed files, a repository or
 another worktree would go, reads it all again and removes nothing if anything has changed. Then the
-cockpit stops the background sessions there and removes the folder. `Keep it` and Escape take the
+cockpit stops the background sessions there, and the one that built the plan wherever it stands now,
+and removes the folder. `Keep it` and Escape take the
 first press back.
 
 - **The branch goes too** when Git says that its base branch or your default one, here or on the remote
   as last fetched, has its commits. Else it stays, also after a squash merge, and you get the command to
   delete it.
 - **When a session or a program still stands in the folder,** Repo says so and removes nothing.
-  A session that was started there holds it to its end, also after `Leave`: remove it from a new one. On
+  On Windows a session that was started there holds it to its end, also after `Leave`: the first press
+  says so, and you remove it from a new session. On
   Linux and macOS a terminal standing in it is not seen. There nothing is removed when the sessions
   cannot be listed.
 - **On Windows** Git leaves junctions, such as those that `pnpm` makes, with the folders around them.

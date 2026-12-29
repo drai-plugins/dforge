@@ -430,6 +430,23 @@ const withoutCode = text => text.replace(CHOSEN, '').replace(FENCED, '').replace
 /** An answer that asks its reader something: a question mark at the end of a word, outside code. */
 export const asksOwner = answer => ASKS.test(withoutCode(String(answer)));
 
+// A heading alone on its line, and a question that its writer puts off.
+const HEADING = /^\s*(?:#{1,6} .*|\*\*[^*\n]+\*\*)\s*$/;
+const LATER = /\?[^\n]*\bI(?:'|’)ll ask\b/;
+
+/**
+ * Whether an answer asks its reader something now, for the note that has it asked
+ * in a dialog: not by a question that heads two blocks or more, which answer it,
+ * nor by one that it says it will ask later. One that this misses stands in the
+ * message all the same, and `asksOwner` has it for everything else.
+ */
+export function asksNow(answer) {
+  const blocks = withoutCode(String(answer)).split(/\r?\n[ \t]*\r?\n/).filter(one => one.trim() !== '');
+  return blocks.some((block, at) =>
+    block.split(/\r?\n/).some((line, row) => ASKS.test(line) && !LATER.test(line) && !(row === 0 && HEADING.test(line) && blocks.length - at > 2)),
+  );
+}
+
 // What an answer only quotes, in one line: a test's title, a step's words. An apostrophe opens nothing.
 const QUOTED = /"[^"\n]*"|[“„][^“”\n]*[“”]|«[^»\n]*»|(?<![\p{L}\p{N}])['‘][^'‘’\n]*['’](?![\p{L}\p{N}])/gu;
 

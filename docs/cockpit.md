@@ -153,7 +153,8 @@ With `Open at start` on `Always` the pane opens when the app's window joins the 
 What a message of dforge asks you opens in Claude Code's question dialog, under the message, with the
 recommended answer first: pick one, or type your own. It comes as a step of its own because Claude
 Code shows what stands before a dialog in the same reply only in short, so you would not see the
-findings that the question rests on. An auto run opens none, and neither does a conversation that
+findings that the question rests on. A question that the message answers itself, or puts off, opens
+none. An auto run opens none, and neither does a conversation that
 used no dforge skill. `Ask in a dialog` under [Settings](settings.md#what-dforge-does-by-itself)
 turns it off.
 
