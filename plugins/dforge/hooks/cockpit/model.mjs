@@ -60,7 +60,7 @@ function unfenced(rows) {
 export const linesOf = text => unfenced(lines(text));
 
 // A field's line, its label written in any of the ways a hand writes it: `**Asked:**`, `**Asked**`, `**Asked**:`, and after a `- `. Asked may say more in brackets: a session noted there what the owner changed.
-const FIELDS = new Map(['Asked', 'Design', 'Panel', 'Approved', 'Closed', 'Landed', 'Branch', 'From', 'Worktree', 'Lands by', 'Pull request', 'Stacked on', 'Takes', 'Run', 'Where', 'Plan', 'Status', 'Reviewed', 'Confirmed and not fixed', 'Not confirmed by the review'].map(name => [name, new RegExp(`^(?:[-*]\\s+)?\\*\\*${name}${name === 'Asked' ? '(?: \\([^)*]{1,200}\\))?' : ''}(?::\\*\\*|\\*\\*:|\\*\\*(?=\\s|$))`, 'i')]));
+const FIELDS = new Map(['Asked', 'Design', 'Panel', 'Approved', 'Closed', 'Landed', 'Branch', 'From', 'Worktree', 'Lands by', 'Pull request', 'Stacked on', 'Place', 'Takes', 'Run', 'Where', 'Plan', 'Status', 'Reviewed', 'Confirmed and not fixed', 'Not confirmed by the review'].map(name => [name, new RegExp(`^(?:[-*]\\s+)?\\*\\*${name}${name === 'Asked' ? '(?: \\([^)*]{1,200}\\))?' : ''}(?::\\*\\*|\\*\\*:|\\*\\*(?=\\s|$))`, 'i')]));
 const FIELD_PATTERNS = [...FIELDS.values()];
 // Every label begins its line with - or *: any other line is read no further.
 const mayBeField = line => line[0] === '-' || line[0] === '*';
@@ -239,6 +239,14 @@ function parseBranch(value) {
 
 // Whether dforge made that branch for this very plan: the words that its session writes behind the name (branch-name.md, "Make it").
 const parseMade = value => parseBranch(value) !== null && /^(`?)[^\s`,;]+\1,\s*made for this plan\b/i.test(value);
+
+// Where the plan's own text needs it to be built, and why: "This checkout — <why>", the names as the question Where has them.
+const PLACE_NAMES = ['This checkout', 'New branch', 'New worktree', 'Background'];
+function parsePlace(value) {
+  const [, said, why = ''] = /^([a-z ]+?)(?:(?:\s+[-–—]|:)\s+(.*))?$/i.exec((value ?? '').replaceAll('`', '').trim()) ?? [];
+  const name = PLACE_NAMES.find(one => one.toLowerCase() === said?.toLowerCase());
+  return name === undefined ? null : { name, why: isPlaceholder(why) ? '' : why };
+}
 
 // The piece whose branch a part's own was made from, "<piece>, <its branch>; …", or as older versions wrote it the old name of the branch alone. Null once its From line names another one: its parent has landed, and it was moved onto the base.
 function parseStacked(value, from) {
@@ -555,6 +563,7 @@ export function readPlan(text) {
     from: parseFrom(fieldOf('From')),
     stackedOn: parseStacked(fieldOf('Stacked on'), parseFrom(fieldOf('From'))),
     landsBy: parseLandsBy(fieldOf('Lands by')),
+    place: parsePlace(fieldOf('Place')),
     // The line stands in every plan of today's form, answered or not.
     ...(fields.has('Lands by') ? { hasLandsBy: true } : {}),
     pullRequest: parseWords(fieldOf('Pull request')),

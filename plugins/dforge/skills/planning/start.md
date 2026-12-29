@@ -20,12 +20,14 @@ outside Git.
 - `Background`: only with the cockpit's line and in a main checkout, with the
   description that line gives, word for word.
 
-Recommended first: `Background` for a design's part and with uncommitted changes,
-without it `New worktree`; else `New branch` on the default branch, a detached head or
+Recommended first: the place on the plan's `**Place:**` line, where it has one, its
+reason ahead of that option's description. Else `Background` for a design's part and
+with uncommitted changes, without it `New worktree`; else `New branch` on the default branch, a detached head or
 another piece's branch; else `This checkout`. When another plan is in the
 way ([work-folder.md](../using-dforge/work-folder.md)) name it ahead of the question
 and offer `New worktree` and `Not now` alone, with the cockpit in a main checkout
-`Background` too, first; on `Not now` start nothing.
+`Background` too; first of these the plan's own place, for another one `New worktree`,
+without one `Background`; on `Not now` start nothing.
 
 **Header `Landing`,** the question `How should its branch land after the report?`:
 

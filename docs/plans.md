@@ -106,6 +106,9 @@ every checkout, whatever the plan recommends. The first two come in one dialog:
 | `merge` | The branch is merged into its base branch on this machine; nothing is pushed. |
 | `pull request` | The branch is pushed and a pull request opened. You merge it. |
 
+**A plan that needs a place says so:** `**Place:** This checkout — the test needs your phone at this desk`
+in its head. That answer then comes first, with the reason. You are asked all the same.
+
 **The base branch** is the one you were on: started from `feat/x`, a new branch or worktree lands in
 `feat/x`, not in `main`. The options name it. `This checkout` on a branch of your own lands that branch
 in your default one. A pull request goes to the default branch where the remote lacks the base branch.

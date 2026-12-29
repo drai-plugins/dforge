@@ -149,8 +149,9 @@ export function statusText(run: Run, choices: number, now: number, retryAt?: num
 /** The branch that a landing goes to, for a build in this checkout, null where nothing is left to land, and for one on a branch of its own; the same two for a pull request, as the remote has them. Undefined for one that nobody could name. */
 export type Bases = { here: string | null | undefined; made: string | undefined; hereOnRemote: string | null | undefined; madeOnRemote: string | undefined }
 /** What the checkout tells of the plan a start dialog names: `needsPlace` whether its owner has still to say where it is built and how it lands, `canPush` whether there is a remote, `liveElsewhere` the title of a run live in another session here, `aside` whether the plan has a run here a pick goes on with, stopped or set aside, `folder` the other checkout that the dialog's path names. */
-export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; needsPlace?: boolean; canPush?: boolean; folder?: string | null; waitsFor?: readonly CockpitAwaited[]; bases?: Bases }
+export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; place?: { name: string; why: string } | null; needsPlace?: boolean; canPush?: boolean; folder?: string | null; waitsFor?: readonly CockpitAwaited[]; bases?: Bases }
 export function questionPlan(input: unknown): string | null
+export function refusedThere(why: string): string
 export function checkQuestion(input: unknown, facts: QuestionFacts, denials?: number): { deny: string } | null
 /** The dialog with what the cockpit knows itself put right; null for one that is right, and for one that goes back. */
 export function mendQuestion<T>(input: T, facts: QuestionFacts): T | null

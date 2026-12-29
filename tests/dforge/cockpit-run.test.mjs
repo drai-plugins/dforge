@@ -1016,6 +1016,46 @@ test('mend: a way to land, a place or an order that the model left out is put ri
   assert.deepEqual(said(mendQuestion(whereAlone(['This checkout', 'New worktree']), FACTS)), [['This checkout', 'New worktree', 'Background']]);
 });
 
+// A plan whose own text needs a place says so in its Place line (planning's plan-template.md).
+test("place: a plan that names a place has it first and recommended, with its reason ahead, as a design's part too; another plan in the way puts New worktree there, never Background against its word", () => {
+  const phone = name => ({ ...NEEDS, place: { name, why: 'the test needs your phone at this desk' } });
+  const lead = 'The test needs your phone at this desk.';
+  const first = (asked, facts) => {
+    const mended = mendQuestion(asked, facts);
+    if (mended === null) return null;
+    assert.equal(checkQuestion(mended, facts), null, 'it passes once it is mended');
+    assert.equal(mendQuestion(mended, facts), null, 'and as it is from then on');
+    return [said(mended)[0], mended.questions[0].options[0].description];
+  };
+  const others = PLACES4.filter(one => one !== 'This checkout');
+  for (const facts of [phone('This checkout'), { ...phone('This checkout'), isPart: true }]) {
+    const [labels, words] = first(placeAsk(['Background (Recommended)', 'This checkout', 'New branch', 'New worktree'], landing()), facts);
+    assert.deepEqual([labels[0], labels.length, words.startsWith(`${lead} `)], ['This checkout (Recommended)', 4, true]);
+    assert.ok(labels.slice(1).every(one => others.includes(one)), labels.join());
+  }
+  for (const name of ['New branch', 'New worktree', 'Background']) assert.equal(first(placeAsk(PLACES4, landing()), phone(name))[0][0], `${name} (Recommended)`);
+  assert.equal(first(placeAsk(PLACES4, landing()), phone('Background'))[1], `${lead} ${BACKGROUND_WHY}`);
+  // Another plan in the way.
+  const way = name => first(placeAsk(PLACES4, landing()), { ...phone(name), isPart: true, blocker: 'Old work' })[0];
+  assert.deepEqual(['This checkout', 'New branch', 'New worktree'].map(way), Array(3).fill(['New worktree (Recommended)', 'Background', 'Not now']));
+  assert.deepEqual(way('Background'), ['Background (Recommended)', 'New worktree', 'Not now']);
+  // In a linked worktree Background is not offered: the model's own order stands.
+  assert.deepEqual(first(placeAsk(['New branch', 'This checkout', 'New worktree'], landing()), { ...phone('This checkout'), isLinked: true })[0], ['This checkout (Recommended)', 'New branch', 'New worktree']);
+  assert.equal(mendQuestion(placeAsk(['New branch', 'This checkout', 'New worktree'], landing()), { ...phone('Background'), isLinked: true }), null);
+  // Where it goes back, for nobody can mend what it means, the words name the place as well.
+  const sent = checkQuestion(placeAsk(['Somewhere', 'This checkout'], landing()), phone('This checkout')).deny;
+  assert.ok(sent.includes(`"This checkout" first, the recommended one, its description beginning with "${lead}"`), sent);
+  // Once the landing is settled New branch is not offered, and nothing is put in its place.
+  assert.deepEqual(first(whereAlone(['This checkout', 'New worktree']), { ...FACTS, isPart: true, place: { name: 'New branch', why: 'x' } })[0], ['This checkout', 'New worktree', 'Background']);
+});
+
+test('place: a Background pick is carried out with the reason of the plan ahead of its words', () => {
+  const asked = placeAsk(PLACES4, landing());
+  asked.questions[0].options[3].description = `The test takes all night. ${BACKGROUND_WHY}`;
+  assert.equal(backgroundPick(asked, { answers: { [WHERE_Q]: 'Background' } })?.plan ?? null, backgroundPick(placeAsk(PLACES4, landing()), { answers: { [WHERE_Q]: 'Background' } })?.plan ?? null);
+  assert.notEqual(backgroundPick(asked, { answers: { [WHERE_Q]: 'Background' } }), null);
+});
+
 // The branch that a merge goes into is Git's to say, not the model's (E3.462).
 test("mend: merge and pull request name the branch they go to, whatever the model wrote (E3.462)", () => {
   const of = (bases, labels = ['keep', 'merge', 'pull request']) => mendQuestion(placeAsk(PLACES4, landing(labels)), { ...NEEDS, bases });

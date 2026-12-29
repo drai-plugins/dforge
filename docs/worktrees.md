@@ -68,8 +68,9 @@ and then its branch [lands as the plan says](auto-run.md#after-the-report). It g
 the terminal.
 
 - **It has started once its run has begun.** The cockpit waits up to 5 seconds for the run's own record. Until
-  that is there you read that the session is there and its run has not begun yet.
-- **Your session tells you how it goes,** with the cockpit closed too: when a run has not begun after a
+  that is there you read that the session is there and its run has not begun yet. Where the run is
+  refused, because another plan is being built in that worktree for one, you read that and why.
+- **Your session tells you how it goes,** with the cockpit closed too: when a run did not start, and why, has not begun after a
   minute, waits at a prompt for a minute, waits for a limit, stops, has landed, or is finished and
   its branch stays with you. Each is one line in the transcript with the way on, and a notification,
   and no turn of Claude's. If you closed the session that started the run, another one open in the
@@ -133,7 +134,8 @@ A press is refused, with the reason under the buttons,
 - while this session works, holds text you have not sent, or runs an auto run;
 - while no checkout has the base branch out, or the one that has it has a build in hand (finish or close it
   first) or uncommitted
-  changes in tracked files, but for the lines that dforge itself wrote into a plan;
+  changes in tracked files, but for the lines that dforge itself wrote into a plan and your answers to it.
+  Of a changed plan you read the first line that holds the landing;
 - while another session lands a plan into the same checkout. Press again to land all the same.
   A session that has not been heard of for ten minutes is taken for gone, and the next one is told to
   look first for a landing half done;

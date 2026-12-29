@@ -616,11 +616,15 @@ function hunksOf(diff) {
 /**
  * Whether a diff without context adds lines that say where a plan is built, or
  * where its pull request is, and fills in what the plan was committed without,
- * its owner's answers, and does nothing else. `copy`: the text it leads to.
- * `live`: the plan as it is built elsewhere, null for none; an answer that this
- * one does not have is the owner's change.
+ * its owner's answers, also a Lands by line that it did not have, and does
+ * nothing else. `copy`: the text it leads to. `live`: the plan as it is built
+ * elsewhere, null for none; an answer that this one does not have is the
+ * owner's change.
  */
-export function addsPlaceOnly(diff, copy, live = null) {
+export const addsPlaceOnly = (diff, copy, live = null) => hunksOf(diff).some(({ gone, came }) => gone.length + came.length > 0) && ownersLine(diff, copy, live) === null;
+
+/** The first line of such a diff that is the owner's change: as it stands now, or as it was where nothing took its place; null for none. */
+export function ownersLine(diff, copy, live = null) {
   const hunks = hunksOf(diff);
   // The text from before it, each hunk with its place there.
   const now = copy.split(/\r?\n/);
@@ -638,14 +642,21 @@ export function addsPlaceOnly(diff, copy, live = null) {
   // The rows of a hunk that are of no step whose answer was judged.
   const others = (rows, from, all, theirs) => rows.filter((row, i) => !(isAnswered && all[from + i] === row && theirs.some(one => one.at <= from + i && from + i <= one.end)));
   const fields = live === null ? null : new Set(linesOf(live));
-  return hunks.some(({ gone, came }) => gone.length + came.length > 0) && hunks.every(({ at, before, gone, came }) => {
+  // A plan that was written before that line was in every head gets it once, with the answer.
+  let mayLand = parsePlan(was.join('\n')).hasLandsBy !== true;
+  const landsHere = parsePlan(copy).landsBy;
+  const isLands = row => mayLand && row.startsWith('**Lands by:** ') && landsHere !== null && parsePlan(`# x\n${row}`).landsBy === landsHere && (live === null || parsePlan(live).landsBy === landsHere) && !(mayLand = false);
+  for (const { at, before, gone, came } of hunks) {
     const rest = others(came, at, now, steps);
     // Each line that went came back filled in, and what came beside those says a place.
-    return others(gone, before, was, stepsWas).every(line => {
+    const left = others(gone, before, was, stepsWas).filter(line => {
       const found = rest.findIndex(row => fillsIn(line, row) && (fields === null || fields.has(row)));
-      return found !== -1 && rest.splice(found, 1).length === 1;
-    }) && rest.every(row => PLACE.test(row));
-  });
+      return found === -1 || rest.splice(found, 1).length === 0;
+    });
+    const own = rest.filter(row => !PLACE.test(row) && !isLands(row));
+    if (own.length + left.length > 0) return own[0] ?? left[0];
+  }
+  return null;
 }
 
 // The four last lines of a landing's message (dforge:verifying's landing.md §4).

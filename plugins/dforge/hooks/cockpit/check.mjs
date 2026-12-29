@@ -26,7 +26,7 @@ const withForm = words => {
   return form === undefined ? words : `${words.replace(/\.$/, '')}; ${form}`;
 };
 
-const FIELDS = ['Asked', 'Design', 'Panel', 'Approved', 'Closed', 'Branch', 'From', 'Worktree', 'Lands by', 'Takes'];
+const FIELDS = ['Asked', 'Design', 'Panel', 'Approved', 'Closed', 'Branch', 'From', 'Worktree', 'Lands by', 'Place', 'Takes'];
 const LABEL = new RegExp(`^(?:#+\\s|[-*_]|\\s)*(${FIELDS.join('|')})\\**_*\\s?:`, 'i');
 
 // Asked may hold in brackets what its owner changed, which the reader takes on purpose.
@@ -154,7 +154,9 @@ function planProblems(text, { known, isOwnerHere, isInGit }) {
   const steps = numbered.map(approvalFrom);
   // Asks that go unread for their label are told once, by the label.
   const isLabelled = one => one.words.startsWith('No asks read') && labels.some(label => label.words.includes('**Asked:**'));
-  return [...labels, ...problems.filter(one => !isLabelled(one)).map(one => ({ ...one, words: withForm(one.words) })), ...strayPhases(rows, plan.phases), ...sessionProblems(rows, plan), ...needsProblems(rows, plan.phases), ...takesProblems(fields, known), ...fromProblems(fields, plan), ...gatesProblems(rows), ...approvalProblems(numbered, steps, rows, plan, isOwnerHere), ...(isOwnerHere ? ownerProblems(steps, plan, fields, isInGit) : [])];
+  const place = fields.get('Place');
+  const places = place === undefined || plan.place !== null || isPlaceholder(place.value) ? [] : [{ at: place.at, words: '"**Place:**" names no place: write "This checkout", "New branch", "New worktree" or "Background", then " — <why>", or take the line out' }];
+  return [...labels, ...places, ...problems.filter(one => !isLabelled(one)).map(one => ({ ...one, words: withForm(one.words) })), ...strayPhases(rows, plan.phases), ...sessionProblems(rows, plan), ...needsProblems(rows, plan.phases), ...takesProblems(fields, known), ...fromProblems(fields, plan), ...gatesProblems(rows), ...approvalProblems(numbered, steps, rows, plan, isOwnerHere), ...(isOwnerHere ? ownerProblems(steps, plan, fields, isInGit) : [])];
 }
 
 // What contract.md has a design's status begin with.

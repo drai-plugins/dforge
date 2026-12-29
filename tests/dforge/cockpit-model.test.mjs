@@ -1504,3 +1504,11 @@ test("a stopped shell's output ends in the engine's own line, and nothing else c
   for (const tail of ['tick\n\n[killed]\n', 'tick\r\n\n[killed]\n', '[killed]\n', '\n[killed]']) assert.equal(isKilled(tail), true, JSON.stringify(tail));
   for (const tail of ['', '\n', 'the job was [killed]\n', '[killed] by hand\n', '[killed]\ntick\n', 'tick\n\n[exited with code 0]\n', 'tick\n\n[exited with code 137]\n']) assert.equal(isKilled(tail), false, JSON.stringify(tail));
 });
+
+test('place: the line in a plan\'s head that names a place and why, in each form that a hand writes; any other is none', () => {
+  const placeIn = line => parsePlan(`# Export\n\n**Approved:** 2026-12-10\n${line}\n\n## Asked\n\n1. a\n`).place;
+  const want = { name: 'This checkout', why: 'the test needs your phone at this desk' };
+  for (const line of ['**Place:** This checkout — the test needs your phone at this desk', '- **Place**: `this checkout` - the test needs your phone at this desk', '**Place:** This checkout: the test needs your phone at this desk']) assert.deepEqual(placeIn(line), want, line);
+  assert.deepEqual(placeIn('**Place:** New worktree'), { name: 'New worktree', why: '' });
+  for (const line of ['', '**Place:** -', '**Place:** Not now — later', '**Place:** <This checkout|New branch> — <why>', '**Place:** This checkoutx — y', '**Place:** at home']) assert.equal(placeIn(line), null, line);
+});

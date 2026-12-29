@@ -275,14 +275,15 @@ for (const [name, act, why] of [
 }
 
 /** The plan that lands, committed in the main checkout before its owner's answers, which stand there uncommitted: `landsBy` as that copy has it. */
-const committedBefore = (landsBy: string) => (w: World) => {
+const committedBefore = (landsBy: string, was: string | null = '**Lands by:** -') => (w: World) => {
   const text = w.files[`/repo/${D1}`]!.text.replace('**Lands by:** merge', `**Lands by:** ${landsBy}`)
   put(w, D1, text, NOW + 1)
   w.status = uncommitted(D1)
   const rows = text.split('\n')
   const filled = [`**Lands by:** ${landsBy}`, ...rows.filter(row => / — approved$/.test(row))].map(row => {
     const at = rows.indexOf(row) + 1
-    return `@@ -${at} +${at} @@\n-${row.startsWith('**') ? '**Lands by:** -' : row.replace(/ — approved$/, '')}\n+${row}\n`
+    const before = row.startsWith('**') ? was : row.replace(/ — approved$/, '')
+    return before === null ? `@@ -${at - 1},0 +${at} @@\n+${row}\n` : `@@ -${at} +${at} @@\n-${before}\n+${row}\n`
   })
   const { onProc } = w
   w.onProc = argv => (argv.includes('diff') && argv.at(-1) === D1 ? { exitCode: 0, stdout: `diff --git a/x b/x\n--- a/x\n+++ b/x\n${filled.join('')}`, stderr: '' } : onProc?.(argv))
@@ -296,7 +297,17 @@ test('landing by itself: a plan that was committed before its answers, "Lands by
 test("landing by itself: a plan that was committed before its answers, one of them another in the main checkout's copy than as it is built: it waits (E3.470)", async ($, on) => {
   const w = await reportsThere($, on, committedBefore('keep'))
   expect([closes(w), w.sessionRoot]).toEqual([[], WORKTREE])
-  expect(told(w).why ?? told(w).waits).toContain('uncommitted change')
+  expect(told(w)).toEqual({ state: 'waiting', why: `the main checkout has 1 uncommitted change: ${D1}, at "**Lands by:** keep"` })
+})
+
+test('landing by itself: a plan that was committed with no "Lands by" line lands with the answer it is built with (E3.346)', async ($, on) => {
+  const w = await reportsThere($, on, committedBefore('merge', null))
+  expect([closes(w).length, w.sessionRoot]).toEqual([1, '/repo'])
+})
+
+test('landing by itself: of a plan that was committed with no "Lands by" line, one that got another answer in the main checkout waits, and names it (E3.346)', async ($, on) => {
+  const w = await reportsThere($, on, committedBefore('keep', null))
+  expect([closes(w), told(w)]).toEqual([[], { state: 'waiting', why: `the main checkout has 1 uncommitted change: ${D1}, at "**Lands by:** keep"` }])
 })
 
 const WAITS_FOR_MAIN = (why: string) => `"${CSV}" waits to land: ${why}. It lands by itself once that is over, within a day.`

@@ -21,6 +21,7 @@ import {
   goOnPrompt,
   isEvidence,
   addsPlaceOnly,
+  ownersLine,
   isLandingStep,
   isOnOwners,
   isSpent,
@@ -1383,6 +1384,25 @@ test('a diff that only says where a plan is built is told from any other (E3.346
   for (const none of ['', null, undefined, 'Binary files a/x and b/x differ']) assert.equal(addsPlaceOnly(none, ''), false);
 });
 
+test('a plan that was committed without its Lands by line may get it, in its head, with the answer that it is built with; else the first line of the owner\'s is named (E3.346)', () => {
+  const read = (rows, live = null, before = ['# Export', '**Approved:** 2026-12-28'], after = ['', '## Asked', '', '1. a']) => {
+    const copy = [...before, ...rows.filter(row => row[0] === '+').map(row => row.slice(1)), ...after].join('\n');
+    const diff = ['diff --git a/x b/x', '--- a/x', '+++ b/x', `@@ -2,1 +${before.length + 1},${rows.length} @@`, ...rows].join('\n');
+    return [addsPlaceOnly(diff, copy, live), ownersLine(diff, copy, live)];
+  };
+  const built = by => `# Export\n\n**Approved:** 2026-12-28\n**Lands by:** ${by}\n`;
+  const line = '+**Lands by:** merge';
+  assert.deepEqual(read([line]), [true, null], 'no copy is built elsewhere');
+  assert.deepEqual(read(['+**Branch:** feat/x, made for this plan', line], built('merge')), [true, null]);
+  assert.deepEqual(read([line], built('keep')), [false, '**Lands by:** merge'], 'another answer than the one it is built with');
+  assert.deepEqual(read([line], '# Export\n'), [false, '**Lands by:** merge']);
+  assert.deepEqual(read([line], null, ['# Export', '**Lands by:** keep']), [false, '**Lands by:** merge'], 'a second one beside one that is there');
+  assert.deepEqual(read([line], null, ['# Export', '', '## Asked', '']), [false, '**Lands by:** merge'], 'not in the head');
+  assert.deepEqual(read(['-**Lands by:** pull request', '+**Lands by:** keep']), [false, '**Lands by:** keep'], 'what stands there now is named');
+  assert.deepEqual(read(['-3. Leave out the test orders.']), [false, '3. Leave out the test orders.'], 'and what went, where nothing came');
+  assert.deepEqual(read(['+**From:** main at abc1234', '+7. One more.']), [false, '7. One more.'], "not dforge's own line");
+});
+
 test("a diff that fills in what a plan was committed without, its owner's answers, is told from one that changes an answer (E3.470)", () => {
   // The diff of these hunks, and the text it leads to: each stands behind the heading of its section, a row that did not change as ` …`.
   const read = (hunks, live, heading = '## Approvals') => {
@@ -1415,7 +1435,8 @@ test("a diff that fills in what a plan was committed without, its owner's answer
     ['-**Closed:** -', '+**Closed:** 2026-12-28 — given up'],
     ['-**Lands by:** -'],
     ['-**Lands by:** -', '+**Approved:** 2026-12-28'],
-    ['+**Lands by:** merge'],
+    ['+**Lands by:** soon'],
+    ['+**Lands by:** merge', '+**Lands by:** keep'],
     [...lands, '+**Lands by:** keep'],
     [`-${step}`, '+1. `rm -rf new`, twice: the old exports; at most 3 files — approved'],
     [`-${step}`, `+${step}, all of them — approved`],

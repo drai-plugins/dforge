@@ -16,7 +16,7 @@ import { CLAIMS_FOLDER, claimFrom, claimName, claimText, claimWords, isMergeStal
 import type { Claim } from './claims.mjs'
 import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
 import type { NoteGap, PlanSizes } from './handoff.mjs'
-import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseOf, baseWhy, closeLookWords, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, requestInto, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
+import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, ownersLine, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseOf, baseWhy, closeLookWords, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, requestInto, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
 import type { CloseLooks, Landing } from './landing.mjs'
 import { actedFrom, checkoutName, cockpitFile, cockpitFrom, cockpitUnreadWords, copyFile, goneWords, isInUse, isOnlyStamped, joinRuns, lostWords, olderCockpit, olderUnreadWords, runsFile, runsUnreadWords, splitRuns, standIn, startsFile, staysThere, withOlderCockpit } from './kept.mjs'
 import type { Joined, Origin } from './kept.mjs'
@@ -32,7 +32,7 @@ import type { Fetch, FileStat, Track } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
-import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, pluginFolder, backgroundWords, cannotBuild, cannotRun, checkQuestion, mendQuestion, mendedWords, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords } from './run.mjs'
+import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, pluginFolder, backgroundWords, cannotBuild, cannotRun, checkQuestion, mendQuestion, mendedWords, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords, refusedThere } from './run.mjs'
 import type { Bases, QuestionFacts, Stop } from './run.mjs'
 import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, budgetFrom, differWords, escapeStep, givenOptions, handoffLines, isShare, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
 import type { CardKey, Safety, Switch } from './settings.mjs'
@@ -4887,6 +4887,8 @@ async function act($: any): Promise<void> {
         else notStarted($, why)
       })
       if (isPressed && refusedNow !== null && !step.isOver) await showRefused($, refusedNow)
+      // Something may have come in the way since the line was taken.
+      if (due.kind === 'start' && refusedNow !== null) await recordRefusal($, await currentRoot($), due.plan, refusedNow)
     } else if (isNoteDue) {
       await goOnFromNote($, step).catch((error: unknown) => step.isOver || dropPress($, whyNot(error)))
     } else if (ended !== null) {
@@ -5669,6 +5671,7 @@ async function questionFacts($: any, path: string): Promise<QuestionFacts | null
     isLinked,
     // A design's part: its Where has Background first.
     isPart: plan.plan.isPart,
+    place: plan.plan.place,
     // Asked of every plan in Git, but one that is begun or stands in the worktree made for it.
     needsPlace: copy !== null && plan.plan.hasLandsBy === true && !plan.plan.marked && plan.plan.worktree === null && !(await read($, placedAtom)).includes(path),
     canPush: Boolean(copy?.remote),
@@ -6095,7 +6098,10 @@ async function runPlanned($: any, path: string): Promise<string> {
     // A background session's first prompt: the press that started it has met the line, in the main checkout.
     why = codex === null || (await isBackground($)) ? cannot(facts!.building) : codex
   }
-  if (why !== null) return NOT_STARTED_AS(why)
+  if (why !== null) {
+    await recordRefusal($, await currentRoot($), path, why)
+    return NOT_STARTED_AS(why)
+  }
   if (!(await isBackground($))) {
     // The run of another plan here is asked about first, by the cockpit's own question.
     const at = await currentRoot($)
@@ -6218,8 +6224,8 @@ async function askAgents($: any): Promise<unknown[] | null> {
   }
 }
 
-/** `isStarted`: its session is there. `hasBegun`: so is its run, by its record. `isKept`: the start is on record, so that the cockpit can say later what became of it. `isUnknown`: it may have started all the same. `lands`: that its branch will not land by itself, and why; empty for nothing known. */
-type Started = { isStarted: boolean; hasBegun?: boolean; isKept?: boolean; isUnknown?: boolean; id: string | null; why: string | null; mode: string; worktree: string; lands: string }
+/** `isStarted`: its session is there. `hasBegun`: so is its run, by its record; `refused`: why that did not start, by its session's own word. `isKept`: the start is on record, so that the cockpit can say later what became of it. `isUnknown`: it may have started all the same. `lands`: that its branch will not land by itself, and why; empty for nothing known. */
+type Started = { isStarted: boolean; hasBegun?: boolean; refused?: string | null; isKept?: boolean; isUnknown?: boolean; id: string | null; why: string | null; mode: string; worktree: string; lands: string }
 const firstLine = (text: unknown): string => String(text ?? '').split(/\r?\n/).map(line => line.trim()).find(line => line !== '' && !/^Starting background service/i.test(line)) ?? ''
 /** What an error that was caught says for itself, in one line. */
 const causeOf = (error: unknown): string => firstLine((error as { message?: unknown } | null)?.message ?? error)
@@ -6257,11 +6263,14 @@ async function changeEntry($: any, { main, name }: Spot, change: (entry: SubEntr
   }
 }
 
-/** Whether the run of the session just started in `worktree` has begun, as its record says within BEGIN_MS. */
-async function waitsForRun($: any, worktree: string, plan: string, from: number): Promise<boolean> {
+/** Whether the run of the session just started in `worktree` has begun, as its record says within BEGIN_MS; or why it did not, once its session says so at `spot`. */
+async function waitsForRun($: any, worktree: string, plan: string, from: number, spot: Spot | null): Promise<{ hasBegun: boolean; refused: string | null }> {
   for (let waited = 0; ; waited += BEGIN_STEP_MS) {
-    if (hasBegun(await readRun($, worktree).catch(() => null), plan, from)) return true
-    if (waited >= BEGIN_MS) return false
+    if (hasBegun(await readRun($, worktree).catch(() => null), plan, from)) return { hasBegun: true, refused: null }
+    const kept = spot === null ? null : await lookKept($, startsFile(spot.main)).catch(() => null)
+    const entry = kept?.is === 'there' ? entriesFrom(kept.value)[spot!.name] : undefined
+    if (entry?.refused !== undefined && entry.at >= from) return { hasBegun: false, refused: entry.refused }
+    if (waited >= BEGIN_MS) return { hasBegun: false, refused: null }
     await $.clock.sleep(BEGIN_STEP_MS)
   }
 }
@@ -6281,8 +6290,25 @@ async function recordOwn($: any, at: string, plan: string): Promise<void> {
   const since = (await readRun($, at).catch(() => null))?.sessions.at(-1)?.startedAt ?? (await $.clock.now())
   const profile = await profileOf($)
   // The start's own entry stands, with the word that its run began: one of another session of this plan is of a run that is over.
-  const kept = await changeEntry($, await spotOf($, at), entry => (entry?.plan === plan && (id === null || entry.id === id) ? (entry.hasRun ? undefined : { ...entry, hasRun: true }) : { plan, title, worktree: at, id, profile, by: null, at: since, told: 'begun' }))
+  const kept = await changeEntry($, await spotOf($, at), entry => (entry?.plan === plan && (id === null || entry.id === id) ? (entry.hasRun ? undefined : { ...entry, hasRun: true, refused: undefined }) : { plan, title, worktree: at, id, profile, by: null, at: since, told: 'begun' }))
   isOnRecord = kept !== 'refused'
+}
+
+/**
+ * That the run this background session was started for did not start, and why:
+ * its owner reads no word of this session's, so the main one tells it. A start
+ * whose own entry is not written yet gets one. Nothing once its run has begun,
+ * and nothing of another plan that somebody asks for in here.
+ */
+async function recordRefusal($: any, at: string, plan: string, why: string): Promise<void> {
+  if (isOnRecord || !(await isBackground($))) return
+  const id = jobId(await $.env.get('CLAUDE_JOB_DIR').catch(() => ''))
+  const title = titleOf((await planText($, `${at}/${plan}`))?.title ?? plan)
+  const [profile, now, refused] = [await profileOf($), await $.clock.now(), String(withoutControls(refusedThere(why)))]
+  await changeEntry($, await spotOf($, at), entry => {
+    if (entry === null || (id !== null && entry.id !== null && entry.id !== id)) return { plan, title, worktree: at, id, profile, by: null, at: now, told: 'none', refused }
+    return entry.plan !== plan || didBegin(entry) ? undefined : { ...entry, refused }
+  }).catch(() => undefined)
 }
 
 /**
@@ -6326,14 +6352,15 @@ async function startBackground($: any, plan: string, worktree: string): Promise<
     const live = await planText($, `${worktree}/${plan}`)
     const entry: SubEntry = { plan, title: titleOf(live?.title ?? plan), worktree, id, profile, by: await $.session.id(), at: from, told: 'none' }
     const spot = await spotOf($, worktree).catch(() => null)
-    // Its session may have been faster, and said there that its run began.
-    const isKept = spot !== null && (await changeEntry($, spot, now => (now !== null && now.at >= from && didBegin(now) ? { ...entry, hasRun: true } : entry), true)) !== 'refused'
+    // Its session may have been faster, and said there that its run began, or why it did not.
+    const isKept = spot !== null && (await changeEntry($, spot, now => (now === null || now.at < from ? entry : didBegin(now) ? { ...entry, hasRun: true } : now.refused !== undefined && (now.id === null || now.id === id) ? { ...entry, refused: now.refused } : entry), true)) !== 'refused'
     startedHere.add(startKey(entry))
     const { not, late } = live === null ? NOTHING_AGAINST : await landsSoFar($, worktree, plan, live)
-    const begun = await waitsForRun($, worktree, plan, from)
+    const { hasBegun: begun, refused: whyNone } = await waitsForRun($, worktree, plan, from, spot)
     if (begun) answeredHere.add(startKey(entry))
-    if (begun && spot !== null) await changeEntry($, spot, now => (now?.id === id && now.at === from ? { ...now, told: 'begun' } : undefined))
-    return { isStarted: true, hasBegun: begun, isKept, id, why: null, mode, worktree, lands: not !== null ? ` ${landsNotWords(live!.title, not)}` : late !== null ? ` ${landsLateWords(live!.title, late)}` : '' }
+    // The answer says it: no line says it again.
+    if ((begun || whyNone !== null) && spot !== null) await changeEntry($, spot, now => (now?.id === id && now.at === from ? { ...now, told: begun ? 'begun' : 'refused' } : undefined))
+    return { isStarted: true, hasBegun: begun, refused: whyNone, isKept, id, why: null, mode, worktree, lands: not !== null ? ` ${landsNotWords(live!.title, not)}` : late !== null ? ` ${landsLateWords(live!.title, late)}` : '' }
   }
   if (ran === null && !isCut) return refused('claude could not start')
   const said = firstLine(ran?.stderr) || firstLine(ran?.stdout)
@@ -6541,6 +6568,8 @@ const startedWords = (started: Started): string =>
   started.isStarted
     ? started.hasBegun
       ? `Background session ${started.id} started in ${started.worktree}, in ${started.mode} mode: its run is on and shows in the cockpit; claude attach ${started.id} shows it, claude stop ${started.id} stops it.${started.lands}`
+      : started.refused
+      ? `Background session ${started.id} is there, and its auto run did not start: ${started.refused.replace(/\.$/, '')}. Look in with claude attach ${started.id}, or stop it with claude stop ${started.id}.`
       : `Background session ${started.id} is there, and its run has not begun yet: ${started.isKept ? 'the cockpit says here when it has, or that it has not' : `look in with claude attach ${started.id}`}.${started.lands}`
     : started.isUnknown
       ? `It is not known whether the background session started: ${started.why}. The Plans card shows it if it comes; if not, start it again.`
@@ -7524,6 +7553,8 @@ function offDefault(copy: any, plan: Plan | null, made: Made): string | null {
   return isOnDefault(copy) ? null : 'main or master'
 }
 
+/** How much of the owner's line in a plan is shown. */
+const OWNERS_LINE = 60
 const DESIGN_PATH = /^docs\/dforge\/work\/[\w.-]+\/design\.md$/
 
 /**
@@ -7535,19 +7566,24 @@ const DESIGN_PATH = /^docs\/dforge\/work\/[\w.-]+\/design\.md$/
  * of the plan that lands only those that stand in it as it is built, `live`,
  * for another is one that they changed since. In a design, anything, for each
  * part that is planned writes into its roadmap: but not when the branch changes
- * that design too, over which Git refuses the merge.
+ * that design too, over which Git refuses the merge. Null for what is not in its
+ * way, else the path as it is told, a plan's with the first line that is the
+ * owner's: nobody sees by the name alone which one dforge did not write.
  */
-async function isNotInWay($: any, mainRoot: string, path: string, branch: string | null, live: string | null): Promise<boolean> {
+async function inItsWayAs($: any, mainRoot: string, path: string, branch: string | null, live: string | null): Promise<string | null> {
   if (DESIGN_PATH.test(path)) {
-    if (branch === null) return false
+    if (branch === null) return path
     const ran = await gitAt($, mainRoot, ['--no-optional-locks', 'diff', '--name-only', `HEAD...refs/heads/${branch}`, '--', path])
-    return ran.exitCode === 0 && ran.stdout.trim() === ''
+    return ran.exitCode === 0 && ran.stdout.trim() === '' ? null : path
   }
-  if (!PLAN_PATH.test(path)) return false
+  if (!PLAN_PATH.test(path)) return path
   const ran = await gitAt($, mainRoot, ['--no-optional-locks', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', 'HEAD', '--', path])
-  if (ran.exitCode !== 0) return false
+  if (ran.exitCode !== 0) return path
   const textAt = (file: string): Promise<string> => $.fs.read(file).catch(() => '')
-  return addsPlaceOnly(ran.stdout, await textAt(`${mainRoot}/${path}`), live === null ? null : await textAt(live))
+  const [copy, built] = [await textAt(`${mainRoot}/${path}`), live === null ? null : await textAt(live)]
+  if (addsPlaceOnly(ran.stdout, copy, built)) return null
+  const line = String(withoutControls(ownersLine(ran.stdout, copy, built) ?? '')).trim()
+  return line === '' ? path : `${path}, at "${cutText(line, OWNERS_LINE)}"`
 }
 
 /** Close's step 2 for `plan`, built at `built`, read in the checkout it lands in, `home`: off the plan's base branch, a build in hand there, tracked files changed; null when none. */
@@ -7562,8 +7598,7 @@ async function closeRefusal($: any, home: string, plan: Plan | null, built: { at
   if (building !== null) return `${place} has a build in hand: "${cutText(building, BUILD_TITLE)}".`
   const status = await $.vcs.status({ path: home }).catch(() => null)
   const changed: string[] = Array.isArray(status?.changes) ? status.changes.filter((one: any) => one.state !== 'untracked').map((one: any) => String(one.path)) : []
-  const isFree = await Promise.all(changed.map(path => isNotInWay($, home, path, plan?.branch ?? null, path === built.path ? `${built.at}/${path}` : null)))
-  const tracked = changed.filter((_, at) => !isFree[at])
+  const tracked = (await Promise.all(changed.map(path => inItsWayAs($, home, path, plan?.branch ?? null, path === built.path ? `${built.at}/${path}` : null)))).filter((one): one is string => one !== null)
   if (tracked.length === 0) return null
   return `${place} has ${tracked.length} uncommitted change${tracked.length === 1 ? '' : 's'}: ${firstOf(tracked)}.`
 }

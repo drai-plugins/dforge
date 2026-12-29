@@ -49,6 +49,7 @@ export function neverLands(plan: Plan): string | null
 export type CloseLooks = { branch?: string | null; into?: string | null; doubts?: readonly string[]; hasMoved?: boolean; others?: readonly string[]; isPart?: boolean; isAfterRun?: boolean; isLate?: boolean }
 export function closeLookWords(given: CloseLooks & { landing: 'merge' | 'pr' | 'pr-merged'; skills: string }): string
 export function isLandingStep(line: unknown): boolean
+export function ownersLine(diff: string | null | undefined, copy: string, live?: string | null): string | null
 export function addsPlaceOnly(diff: string | null | undefined, copy: string, live?: string | null): boolean
 export function isEvidence(report: string, path: string): boolean
 export function coversTip(head: string | null, tip: string | null, files: readonly string[] | null, folder: string): boolean

@@ -708,7 +708,7 @@ export const PLANNING_LINE = `The dforge cockpit is on in this session: it carri
 /** Beside the answer to where a plan is built and how it lands: also for a session that read the pages without the skill, and so had no line of the cockpit's. */
 export const PLACED_LINE = 'dforge: write both answers into the plan as dforge:planning\'s start.md says, then ask "Build". The dforge cockpit is on in this session: it carries out `Auto run` and `New session`, so offer them.';
 
-const isBackground = option => labelOf(option?.label ?? '') === 'Background' && String(option?.description ?? '').replace(/\s+/g, ' ').trim() === BACKGROUND_WHY;
+const isBackground = option => labelOf(option?.label ?? '') === 'Background' && String(option?.description ?? '').replace(/\s+/g, ' ').trim().endsWith(BACKGROUND_WHY);
 // A model adds "(Recommended)" to the option it puts first, as its tool tells it to.
 const labelOf = label => String(label).replace(/\s*\(Recommended\)\s*$/i, '').trim();
 const pickOf = label => PICKS[labelOf(label)];
@@ -901,6 +901,9 @@ export function standsWords({ stands, worktree, branch = null, path }) {
 // What a second start in a checkout is refused with: `blocker` is the title of the plan being built in it.
 const BLOCKED = ' is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.';
 const blockedWords = blocker => (blocker === null ? null : `"${withoutControls(blocker)}"${BLOCKED}`);
+
+/** A refusal as the main session tells it of a background one: its reader stands on another branch than that session, and has nothing to switch there. */
+export const refusedThere = why => (why.endsWith(BLOCKED) ? `${why.slice(0, -BLOCKED.length)} is being built in its worktree already.` : why);
 
 /** That the plan is on in Codex, by its Run line. */
 export const codexSays = line => `the plan's Run line says "${withoutControls(line)}"`;
@@ -1160,6 +1163,37 @@ function isReadable(input) {
 const quoted = labels => labels.map(label => `"${label}"`).join(labels.length === 2 ? ' and ' : ', ').replace(/, ([^,]+)$/, ' and $1');
 const labelsIn = input => new Set((input?.questions ?? []).flatMap(one => (one.options ?? []).map(option => labelOf(option.label))));
 
+/**
+ * The place that comes first in Where and is the recommended one, and the words
+ * that say so; null where the model chooses. It is checked, as the model may
+ * not: the one that the plan names, for its own text needs it, else Background
+ * for a design's part and with another plan in the way. A plan that names
+ * another place is never recommended for the background.
+ */
+function firstOf({ place = null, isPart, needsPlace }, isMain, isInTheWay) {
+  if (place !== null) {
+    if (isInTheWay) return place.name === 'Background' && isMain ? ['Background', BACKGROUND_FIRST_WAY] : ['New worktree', WORKTREE_FIRST_WAY];
+    // New branch is offered with the landing alone.
+    const isOffered = place.name === 'Background' ? isMain : place.name !== 'New branch' || needsPlace === true;
+    return isOffered ? [place.name, `The plan's Place line puts "${place.name}" first, the recommended one.`] : [null, null];
+  }
+  if (!isMain || !(isInTheWay || isPart)) return [null, null];
+  return ['Background', isInTheWay ? BACKGROUND_FIRST_WAY : BACKGROUND_FIRST_PART];
+}
+
+/** Why the plan needs its place, as a sentence that stands ahead of what that option says; empty for none. */
+function placeLead(place) {
+  const why = withoutControls(place?.why ?? '').trim().replace(/[.;,]$/, '');
+  return why === '' ? '' : `${why[0].toUpperCase()}${why.slice(1)}.`;
+}
+/** A start dialog whose option for the plan's own place begins with why; the same one when it does already. */
+function withPlaceWhy(input, place) {
+  const lead = placeLead(place);
+  const isIts = option => labelOf(option.label) === place.name && !String(option.description ?? '').startsWith(lead);
+  if (lead === '' || !input.questions.some(one => one.header === 'Where' && (one.options ?? []).some(isIts))) return input;
+  return { ...input, questions: input.questions.map(one => (one.header === 'Where' ? { ...one, options: one.options.map(option => (isIts(option) ? { ...option, description: `${lead} ${option.description ?? ''}`.trim() } : option)) } : one)) };
+}
+
 /** What a start dialog for the plan at `path` may offer here, as `facts` have it: why nothing builds it or no run starts, what is in the way, and the places and landings, in their order. */
 function offerOf(path, facts) {
   const { folder = null, canPush = true } = facts;
@@ -1168,11 +1202,11 @@ function offerOf(path, facts) {
   const inTheWay = noBuild !== null ? null : facts.blocker !== null ? `"${withoutControls(facts.blocker)}" is being built in this checkout.` : facts.liveElsewhere !== null ? `An auto run of "${withoutControls(facts.liveElsewhere)}" is on in another session in this checkout.` : null;
   // A main checkout's Where offers Background too, in the cockpit's words.
   const isMain = !facts.isLinked;
-  const wayLabels = isMain ? ['Background', 'New worktree', 'Not now'] : ['New worktree', 'Not now'];
-  // A design's part, or another plan in the way, has Background first and recommended: checked, as the model may not.
-  const firstWhy = !isMain ? null : inTheWay !== null ? BACKGROUND_FIRST_WAY : facts.isPart ? BACKGROUND_FIRST_PART : null;
-  const places = isMain ? (firstWhy !== null ? ['Background', 'This checkout', 'New branch', 'New worktree'] : ['This checkout', 'New branch', 'New worktree', 'Background']) : ['This checkout', 'New branch', 'New worktree'];
-  return { noBuild, noRun, inTheWay, isMain, wayLabels, firstWhy, places, ways: canPush ? LANDING_WAYS : LANDING_WAYS.slice(0, 2) };
+  const [first, firstWhy] = firstOf(facts, isMain, inTheWay !== null);
+  const inOrder = labels => (first === null ? labels : [first, ...labels.filter(one => one !== first)]);
+  const wayLabels = inOrder(isMain ? ['Background', 'New worktree', 'Not now'] : ['New worktree', 'Not now']);
+  const places = inOrder(['This checkout', 'New branch', 'New worktree', ...(isMain ? ['Background'] : [])]);
+  return { noBuild, noRun, inTheWay, isMain, wayLabels, first, firstWhy, places, ways: canPush ? LANDING_WAYS : LANDING_WAYS.slice(0, 2) };
 }
 
 // An option that the model left out, in start.md's words.
@@ -1239,15 +1273,15 @@ export function mendQuestion(input, facts) {
   const path = questionPlan(input);
   if (path === null || facts.approved === null) return null;
   if (checkQuestion(input, facts) === null) {
-    const named = withLandingWhy(input, facts.bases);
+    const named = withLandingWhy(withPlaceWhy(input, facts.place), facts.bases);
     return named === input ? null : named;
   }
-  const { noBuild, noRun, inTheWay, wayLabels, firstWhy, places, ways } = offerOf(path, facts);
+  const { noBuild, noRun, inTheWay, wayLabels, first, places, ways } = offerOf(path, facts);
   if (noBuild !== null) return null;
   const wanted = inTheWay !== null ? wayLabels : facts.needsPlace ? places : places.filter(one => one !== 'New branch');
   const questions = input.questions.map(one => {
     if (one.header === 'Where') {
-      const options = mendOptions(one.options ?? [], wanted, Object.keys(PLACES), firstWhy === null ? null : 'Background');
+      const options = mendOptions(one.options ?? [], wanted, Object.keys(PLACES), first);
       const question = inTheWay === null || String(one.question).includes(inTheWay) ? one.question : `${inTheWay} Where should ${path} be built?`;
       return options && { ...one, question, options };
     }
@@ -1260,7 +1294,7 @@ export function mendQuestion(input, facts) {
     return { ...one, options: left.map(option => (pickOf(option.label) === 'here' ? { ...option, description: `${option.description ?? ''} No Auto run: ${noRun}`.trim() } : option)) };
   });
   if (questions.includes(null)) return null;
-  const mended = withLandingWhy({ ...input, questions }, facts.bases);
+  const mended = withLandingWhy(withPlaceWhy({ ...input, questions }, facts.place), facts.bases);
   return checkQuestion(mended, facts) !== null ? null : mended;
 }
 
@@ -1281,7 +1315,7 @@ export function checkQuestion(input, facts, denials = 0) {
   const path = questionPlan(input);
   if (path === null || denials >= 2) return null;
   const sentBack = words => ({ deny: `dforge sent this question back: ${words}` });
-  const { noBuild, noRun, inTheWay, isMain, wayLabels, firstWhy, places, ways } = offerOf(path, facts);
+  const { noBuild, noRun, inTheWay, isMain, wayLabels, first, firstWhy, places, ways } = offerOf(path, facts);
   if (facts.approved === null) return sentBack(`${path} is not approved, or its **Approved:** line does not begin with the date. With the owner's yes write it so, then ask this again; without it ask them first, as dforge:planning §4 says.`);
   const offered = labelsIn(input);
   const offers = label => offered.has(label);
@@ -1293,15 +1327,16 @@ export function checkQuestion(input, facts, denials = 0) {
   const whereLabels = new Set((where?.options ?? []).map(option => labelOf(option.label)));
   const hasBackground = !isMain || (where?.options ?? []).some(isBackground);
   const isWayOut = where !== undefined && hasBackground && whereLabels.size === wayLabels.length && wayLabels.every(label => whereLabels.has(label));
-  const isFirst = labelOf(where?.options?.[0]?.label ?? '') === 'Background';
+  const isFirst = labelOf(where?.options?.[0]?.label ?? '') === first;
   const described = `"Background" with the description "${BACKGROUND_WHY}", word for word.`;
-  const placesWords = firstWhy !== null ? `"Background" first, the recommended one; ${described}` : `the recommended one first, as dforge:planning's start.md says: "Background" with uncommitted changes; ${described}`;
+  const lead = placeLead(first === facts.place?.name ? facts.place : null);
+  const placesWords = first !== null ? `"${first}" first, the recommended one${lead === '' ? '' : `, its description beginning with "${lead}"`}; ${described}` : `the recommended one first, as dforge:planning's start.md says: "Background" with uncommitted changes; ${described}`;
   // Where is asked first and alone, in a main checkout or with another plan in the way; Build only after This checkout.
   const whereRow =
     inTheWay !== null
       ? `- Header "Where", the question "${inTheWay} Where should ${path} be built?", the options ${quoted(wayLabels)}, nothing else${isMain ? `, ${placesWords}` : '.'}`
       : isMain
-        ? `- Header "Where", the question "Where should ${path} be built?", the options ${quoted(firstWhy !== null ? ['Background', 'This checkout', 'New worktree'] : ['This checkout', 'New worktree', 'Background'])}, ${placesWords}`
+        ? `- Header "Where", the question "Where should ${path} be built?", the options ${quoted(first === null ? ['This checkout', 'New worktree', 'Background'] : places.filter(one => one !== 'New branch'))}, ${placesWords}`
         : null;
   const isUnreadable = where === undefined && startsAny && !isReadable(input);
   // Where and Landing stand in one dialog, ahead of Build: in every checkout, for a plan whose owner has not said yet.
@@ -1346,6 +1381,7 @@ export function checkQuestion(input, facts, denials = 0) {
 const READS_ONLY = 'the cockpit reads only the words below.';
 const NO_BACKGROUND = 'With the cockpit "Where" also offers "Background", in the words below.';
 const BACKGROUND_FIRST_PART = 'For a design\'s part "Background" comes first, the recommended one.';
+const WORKTREE_FIRST_WAY = 'With another plan in the way of one that names its place "New worktree" comes first, the recommended one.';
 const BACKGROUND_FIRST_WAY = 'With another plan in the way "Background" comes first, the recommended one.';
 const LABELS_OF_BUILD = ['Auto run', 'This session', 'New session'];
 

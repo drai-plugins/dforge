@@ -20,6 +20,8 @@ export type SubEntry = {
   told: string
   /** Its run has begun: the session's own word, for nobody else may have looked while it went. */
   hasRun?: boolean
+  /** Why its run did not start, in the words of the main session: the session's own word, until a run of it begins. */
+  refused?: string
 }
 
 /** Whether its session is in the list of sessions. */
@@ -27,6 +29,7 @@ export type Listed = 'there' | 'gone' | null
 export type SubState =
   | { kind: 'starting' | 'landing' | 'done' }
   | { kind: 'late'; listed: Listed }
+  | { kind: 'refused'; why: string }
   | { kind: 'running' | 'talks'; record: CockpitRun }
   /** Its session has not stamped since the machine slept; with no record it was landing its branch. */
   | { kind: 'unsure'; record: CockpitRun | null }

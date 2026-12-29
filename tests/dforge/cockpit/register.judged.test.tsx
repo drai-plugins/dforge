@@ -994,7 +994,7 @@ test('branch: a session that committed on main with no Branch line stops the run
   await pane.press({ key: 'run-fresh' })
   await w.clock.advance(SETTLE)
   const next = prompts(w).at(-1)!
-  expect(next).toContain("Make `dforge/2026-12-10-export-csv` from the present commit, switch to it, and write under the plan's \"**Approved:**\" line `**Branch:** dforge/2026-12-10-export-csv` and `**From:** main at c0c0c0c`")
+  expect(next).toContain("Then make a branch from the present commit, named by dforge:using-dforge's branch-name.md and put on record there (`git config branch.<its name>.dforge 2026-12-10-export-csv`), switch to it, and write under the plan's \"**Approved:**\" line `**Branch:** <its name>, made for this plan` and `**From:** main at c0c0c0c`")
   expect(next).not.toContain('what it asked of them is done')
   expect(next).not.toContain('ended early')
   // It does, and the run goes on to its end.
@@ -1030,7 +1030,7 @@ test('branch: a hand-off with nothing committed yet goes on, and the next sessio
   const w = await started($, on, { files: { [D1]: UNMARKED }, detect: commitsOn('main', 0) })
   await handsOffOn($, w, 'main', PLAN_TEXT, 0)
   expect([record(w).state, record(w).sessions.length]).toEqual(['running', 2])
-  expect(prompts(w).at(-1)).toContain('what is built of it stands on main, the default branch. Make `dforge/2026-12-10-export-csv` from the present commit')
+  expect(prompts(w).at(-1)).toContain('what is built of it stands on main, the default branch. Take "Before you build" of dforge:using-dforge\'s work-folder.md first. Then make a branch from the present commit')
 })
 
 // ---- Nobody is at the prompt (B3.72) ----

@@ -23,6 +23,8 @@ export type Plan = {
   stackedOn: string | null
   /** Its Branch line says that dforge made the branch for it. */
   isMade: boolean
+  /** Where its own text needs it to be built, and why; the reason empty where none is given. */
+  place: { name: 'This checkout' | 'New branch' | 'New worktree' | 'Background'; why: string } | null
   landsBy: 'merge' | 'pull request' | 'keep' | null
   /** The link of its open pull request. */
   pullRequest: string | null

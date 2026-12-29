@@ -37,6 +37,8 @@ export type Plan = {
   from: { branch: string; commit: string } | null
   /** The piece whose branch its own was made from, while its From line still names that one; null for none. */
   stackedOn: string | null
+  /** Where its own text needs it to be built, and why; the reason empty where none is given. */
+  place: { name: 'This checkout' | 'New branch' | 'New worktree' | 'Background'; why: string } | null
   landsBy: LandsBy | null
   /** Whether the plan has the line at all: one of an older form has none. */
   hasLandsBy?: true
