@@ -285,7 +285,8 @@ test('enters: the card has the Resume of the note in the worktree and its next s
 
 test('enters: in the app the note in the worktree has the two buttons for its prompt, which names its whole path there (B3.495)', async ($, on) => {
   const { w, pane } = await noteInTree($, on, undefined, { surface: 'desktop' })
-  expect(await buttonsOf(pane)).toEqual(['Copy prompt', 'Put in input'])
+  // The app draws the rule as a line of its own, with no words.
+  expect([await rowsOfPlan(pane), await buttonsOf(pane)]).toEqual([[CSV, '🔔 no session builds it', '🌳 worktree export-csv', '', '📝 handoff note 2', STEP_WORDS], ['Copy prompt', 'Put in input']])
   await pane.press({ key: 'copy-prompt' })
   expect(w.copies.at(-1)!.text).toBe(TREE_ROW)
 })
@@ -322,6 +323,53 @@ for (const [what, mtimeMs, row] of [
     const { pane } = await noteInTree($, on, w => put(w, NOTE, NOTE_AT(WORKTREE, THERE).replace('handoff 2', 'handoff 7'), mtimeMs))
     expect([await noteRow(pane), await buttonsOf(pane)]).toEqual([`📝 ${row}`, ['Run in background', 'Resume']])
   })
+
+for (const [what, isTyped] of [['just written', false], ['written before the last prompt', true]] as const)
+  test(`enters: the command goes by the newer note in the worktree, also after an older one of its own, ${what}, as the button does (B3.495)`, async ($, on) => {
+    const { w, pane } = await noteInTree($, on, w => delete w.files[IN_TREE])
+    await writesNote($, w)
+    await turnSays($, READY)
+    if (isTyped) {
+      await $.prompt.submit({ text: 'thanks', origin: { kind: 'composer' } } as any)
+      await turnSays($, 'Fine.')
+    }
+    w.doing = { status: 'idle' } as any
+    await w.clock.advance(6000)
+    // Alone, its own is the one meant.
+    expect(await resumes($, w)).not.toContain(WORKTREE)
+    put(w, IN_TREE, NOTE_TEXT.replace('handoff 2', 'handoff 9'), w.clock.now())
+    await w.clock.advance(6000)
+    expect(await noteRow(pane)).toBe('📝 handoff note 9')
+    expect(await resumes($, w)).toBe(`Clearing, then: ${TREE_ROW}`)
+  })
+
+for (const [what, act] of [
+  ['no note lies there', () => undefined],
+  ['a press on the one there would be refused', w => put(w, IN_TREE, NOTE_AT('/elsewhere', THERE), NOW + 50)],
+] as [string, (w: World) => unknown][])
+  test(`enters: the card keeps Open beside a note of this checkout alone, where ${what} (B3.495)`, async ($, on) => {
+    await noteInTree($, on, w => {
+      delete w.files[IN_TREE]
+      put(w, NOTE, NOTE_AT('/repo', 'main'), NOW - 50)
+      act(w)
+    }, NARROW)
+    const { words } = await cardRows($)
+    expect([words.includes('🔔 no session builds it'), words.includes('[Open]'), words.includes('Resume')]).toEqual([true, true, false])
+  })
+
+test('enters: while a new list of the sessions is long in coming the command goes by the last one, as the rows do (B3.495)', async ($, on) => {
+  const { w, pane } = await noteInTree($, on)
+  let answer = () => {}
+  w.holdProc = argv => (argv[1] === 'agents' ? new Promise<void>(resolve => (answer = resolve)) : undefined)
+  await w.clock.advance(31_000)
+  expect(await noteRow(pane)).toBe('📝 handoff note 2')
+  const said = answered($, 'resume')
+  await w.clock.advance(5100)
+  w.holdProc = undefined as any
+  answer()
+  await w.clock.advance(SETTLE)
+  expect(await said).toBe(`Clearing, then: ${TREE_ROW}`)
+})
 
 /** Another plan of the main checkout, with its note. */
 const withOther = (w: World) => {

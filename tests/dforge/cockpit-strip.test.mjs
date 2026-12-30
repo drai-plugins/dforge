@@ -212,14 +212,14 @@ test('beside a plan at rest the session’s own state comes first: its note, the
 });
 
 test('a plan that no session builds in its worktree has the Resume of the note there in the place of Open, but not after a start that failed (B3.495)', () => {
-  const at = (key, over = {}) => said({ shown: { ...PLANS[key], note: NOTE, noteEnd: 'main', ...over } });
+  const at = (key, over = {}) => said({ shown: { ...PLANS[key], note: NOTE, noteEnd: 'main', isNoteThere: true, ...over } });
   const next = `Next: ${NOTE.step}`;
   assert.deepEqual(at('WT1e'), ['no session builds it', 'Resume', next]);
   assert.deepEqual(at('WT1e', { note: { ...NOTE, step: null } }), ['no session builds it', 'Resume', '2026-12-21-0930-export-csv']);
   assert.deepEqual(at('WT1i').slice(0, 2), ['no session builds it', 'Open']);
   assert.match(at('WT1i')[2], /^Background session not started/);
-  // No note there, or one that nothing here goes on with.
-  for (const over of [{ note: null, noteEnd: null }, { noteEnd: null }, { noteEnd: 'used' }, { noteEnd: 'here' }]) assert.deepEqual(at('WT1e', over).slice(0, 2), ['no session builds it', 'Open']);
+  // No note there, one of this checkout alone, or one that nothing here goes on with.
+  for (const over of [{ isNoteThere: false }, { note: null, noteEnd: null }, { noteEnd: null }, { noteEnd: 'used' }, { noteEnd: 'here' }]) assert.deepEqual(at('WT1e', over).slice(0, 2), ['no session builds it', 'Open']);
 });
 
 test('what the session has to do is said while it builds too, and never over a run, a landing or a report', () => {

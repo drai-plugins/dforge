@@ -6303,6 +6303,9 @@ async function agentsAtHand($: any, again: () => Promise<unknown>): Promise<unkn
   return list
 }
 
+/** The list for a command, which has not the time of a slow machine: the last that was heard, as the pane goes by, where the new one is late. One that cannot be read is heard as such. */
+const agentsInTime = async ($: any): Promise<unknown[] | null> => (await within($, agentsListed($, LIST_MS), HOOK_LIST_MS)) ?? agentsHeard?.list ?? null
+
 async function askAgents($: any): Promise<unknown[] | null> {
   const profile = await profileOf($)
   const ran = await $.process.run(['claude', 'agents', '--json'], { timeoutMs: AGENTS_MS, ...(profile === null ? {} : { env: { CLAUDE_CONFIG_DIR: profile } }) }).catch(() => null)
@@ -6842,7 +6845,7 @@ async function noteThere($: any, at: string, folder: string, path: string, { tit
  * the live copy, else the run's record of that worktree with the session
  * there, a session with no run yet, or none, and then its handoff note there.
  * Read each REPO_MS at most; the sessions each LIST_MS. `isAsked`: a command
- * goes by it, which waits for the list of sessions as it is now. What it found
+ * goes by it, which waits for the list of sessions as it is now, but not for a late one. What it found
  * is given back too, for a later reading may be the one that is drawn;
  * undefined where none was due.
  */
@@ -6873,7 +6876,7 @@ async function readWorktree($: any, isForced = false, isAsked = false): Promise<
     if (isReadable(report)) view = { kind: 'report', summary: reportSummary(report as any) }
     else if (starting.has(folderKey(folder))) view = { kind: 'starting' }
     else {
-      const list = isAsked ? await within($, agentsListed($, LIST_MS), HOOK_LIST_MS) : await agentsAtHand($, () => readWorktree($, true))
+      const list = isAsked ? await agentsInTime($) : await agentsAtHand($, () => readWorktree($, true))
       const sessions = sessionsIn(list ?? [], folder)
       const one = sessions.find(session => session.kind === 'background') ?? sessions[0]
       const record = await readRun($, folder).catch(() => null)
@@ -10403,7 +10406,10 @@ async function askResume($: any): Promise<string> {
   const worktree = await readWorktree($, true, true).catch(() => null)
   const snapshot = await read($, snapshotAtom)
   const { notes, own } = waitingNotes(snapshot, thereIn(worktree ?? null))
-  const due = (await endedWith($, at, snapshot?.notes ?? [])) ?? (notes.length === 1 ? resumedNote(own?.root ?? at, notes[0]!) : null)
+  const ended = await endedWith($, at, snapshot?.notes ?? [])
+  // Its own older note of that plan gave way to the one in the worktree, as in what is drawn.
+  const isOlder = own !== null && ended?.target.root === at && snapshot!.notes.some(one => one.plan === own.plan && one.path === ended.target.path)
+  const due = (isOlder ? null : ended) ?? (own !== null && isOlder ? resumedNote(own.root, own.note) : notes.length === 1 ? resumedNote(own?.root ?? at, notes[0]!) : null)
   if (due === null) return notes.length === 0 ? 'No handoff note here.' : openList($)
   const why = await pressResume($, due)
   return why === null ? `Clearing, then: ${due.target.text}` : `Not resumed: ${why}`
@@ -10565,7 +10571,7 @@ function shelfOf({ snapshot, shownRun, step: said, list, isNew, canResume, took,
 }
 
 /** The note in the worktree as the plan's rows and the card draw one, in the place of this checkout's; nothing where that one stands. */
-const drawnNote = ({ there }: Shelf) => (there === null ? {} : { note: { n: there.n, next: there.step, step: there.step }, isNoteStale: false })
+const drawnNote = ({ there }: Shelf) => (there === null ? {} : { note: { n: there.n, next: there.step, step: there.step }, isNoteStale: false, isNoteThere: true })
 
 /** The shelf as the pane would draw it now, for a key. */
 async function shelfNow($: any): Promise<Shelf> {

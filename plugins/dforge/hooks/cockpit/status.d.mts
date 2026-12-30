@@ -84,7 +84,8 @@ export function deferredWords(count: DeferredCount): string
  * whose runs left some. `designs`: how many have no plan yet.
  */
 export type GlanceFacts = {
-  shown?: (StatusFacts & { noteEnd?: NoteEnd }) | null
+  /** `isNoteThere`: the note lies in the plan's worktree, seen from another checkout. */
+  shown?: (StatusFacts & { noteEnd?: NoteEnd; isNoteThere?: boolean }) | null
   fails?: 'reading' | 'broken' | null
   /** A run whose plan file is gone (view.d.mts). */
   lostRun?: { name: string; isOn: boolean } | null
