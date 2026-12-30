@@ -69,7 +69,8 @@ the terminal.
 
 - **It has started once its run has begun.** The cockpit waits up to 5 seconds for the run's own record. Until
   that is there you read that the session is there and its run has not begun yet. Where the run is
-  refused, because another plan is being built in that worktree for one, you read that and why.
+  refused, because another plan is being built or another session is at work in that worktree for
+  one, you read that and why, also where the plan was closed right then.
 - **Your session tells you how it goes,** with the cockpit closed too: when a run did not start, and why, has not begun after a
   minute, waits at a prompt for a minute, waits for a limit, stops, has landed, or is finished and
   its branch stays with you. Each is one line in the transcript with the way on, and a notification,

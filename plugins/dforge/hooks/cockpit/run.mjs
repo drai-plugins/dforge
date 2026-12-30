@@ -891,25 +891,46 @@ export function missedPick(input, result) {
   return null;
 }
 
-// The refusal of a plan that is built on another branch than the one out here.
-const BUILT_ON = 'Built on ';
-const THERE = ': start it there.';
+/**
+ * What a start is refused with that speaks of the place of its session, `{}`
+ * for each name in it: in that session's own words, and in those for a reader
+ * who is elsewhere. A run that is refused in its worktree is told in the main
+ * session, whose reader starts nothing there.
+ */
+export const PLACED = {
+  blocked: ['"{}" is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.', '"{}" is being built in its worktree already.'],
+  builtOn: ['Built on {}: start it there.', 'Its worktree stands on another branch, not on {}.'],
+  atWork: ['session {} is at work in this checkout, and both would change its files. Start it again to run beside it.', 'Session {} is at work in its worktree already, and both would change its files.'],
+  unread: ['the auto runs on record here cannot be read.', 'the auto runs on record in its worktree cannot be read.'],
+  mayBeOn: ['{} cannot be read and was written a moment ago, so an auto run may be on here in another session: three minutes will tell.', '{} cannot be read and was written a moment ago, so an auto run may be on in its worktree in another session.'],
+  older: ['the auto run on record here is in the hands of a session that was opened before dforge was updated: stop it first, or ask again in three minutes.', 'the auto run on record in its worktree is in the hands of a session that was opened before dforge was updated.'],
+  turnOn: ['the run this checkout holds still finishes its turn in its own session, so nothing was set aside. Pick Auto run again once that turn ends.', 'the run that its worktree holds still finishes its turn in its own session, so nothing was set aside.'],
+  lands: ['this session lands "{}": let it end, or end it with /{} stop.', 'its session lands "{}" first.'],
+};
+const filled = (words, values) => words.replaceAll('{}', () => values.shift() ?? '');
+
+/** The refusal `kind` of PLACED, in the words of the session that refuses. */
+export const placeSays = (kind, ...values) => filled(PLACED[kind][0], values);
+const HOLES = Object.values(PLACED).map(([own, there]) => [new RegExp(`^${own.split('{}').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.*)')}$`, 's'), there]);
 
 /** What a plan built elsewhere answers to a start from this checkout; null for one built here. */
 export function standsWords({ stands, worktree, branch = null, path }) {
   if (stands === 'gone') return `Its worktree is gone: say Continue ${pieceName(path)}.`;
   if (stands !== 'elsewhere') return null;
-  return branch === null ? `Built in ${worktree}: start it there.` : `${BUILT_ON}${withoutControls(branch)}${THERE}`;
+  return branch === null ? `Built in ${worktree}: start it there.` : placeSays('builtOn', withoutControls(branch));
 }
 
 // What a second start in a checkout is refused with: `blocker` is the title of the plan being built in it.
-const BLOCKED = ' is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.';
-const blockedWords = blocker => (blocker === null ? null : `"${withoutControls(blocker)}"${BLOCKED}`);
+const blockedWords = blocker => (blocker === null ? null : placeSays('blocked', withoutControls(blocker)));
+const BLOCKED = PLACED.blocked[0].split('{}')[1].slice(1);
 
-/** A refusal as the main session tells it of a background one: its reader stands on another branch than that session, which is in the plan's own worktree already. */
+/** A refusal of a session in a worktree in the words of the main one: what it says of its own place is said of that worktree. */
 export function refusedThere(why) {
-  if (why.endsWith(BLOCKED)) return `${why.slice(0, -BLOCKED.length)} is being built in its worktree already.`;
-  return why.startsWith(BUILT_ON) && why.endsWith(THERE) ? `Its worktree stands on another branch, not on ${why.slice(BUILT_ON.length, -THERE.length)}.` : why;
+  for (const [own, there] of HOLES) {
+    const found = own.exec(why);
+    if (found !== null) return filled(there, found.slice(1));
+  }
+  return why;
 }
 
 /** That the plan is on in Codex, by its Run line. */

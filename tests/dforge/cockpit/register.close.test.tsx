@@ -14,7 +14,7 @@ import {
   reportsThere, reportsFeat, inFeat, placedFeat, FEAT, FROM_FEAT, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS,
   IN_TREE, gitKeeps, KEPT_IMPORT, listRows, defers, pickItem, PLAN_THEM, STAND_IN, NOT_ALONE, IN_TREE_PROMPT, setOptions, setRuns, setPicked, LAND, BUILT_IN,
   compacts, SHELL, GATE, taskEnds, wokenTurn, runsBy, linked, CLOSED_FIRST, waited, NOT_SENT, denied, OWNERS_COMMITS, ALONG, LATER, AFTER, SWEPT, TWO_PLANS, followed,
-  STOPPED, asksNow, STATE,
+  STOPPED, asksNow, STATE, startsWriting, writes,
 } from './register.fixture'
 import { keptText } from './kept.mjs'
 
@@ -1691,6 +1691,29 @@ test('landing in hand: an auto run and a hand-off asked for while its gates run 
   await w.clock.advance(SETTLE)
   expect([record(w).plan, record(w).state, prompts(w).at(-1)]).toEqual([SECOND, 'running', expect.stringContaining(`Build ${SECOND}`)])
 })
+
+// The landing's turn left commands running: what they come to is seen by their output alone, or by the turn that the host begins as one ends.
+for (const [name, tasks, act, isAsked] of [
+  ['stopped from the tasks dialog, it is asked within ten seconds how it ended', [SHELL], ($: any, w: World) => writes(w, 'b1', 'tick\n\n[killed]\n'), true],
+  ['ended by itself, it waits for the turn that comes of that', [SHELL], ($: any) => taskEnds($, 'b1', 'completed'), false],
+  ['stopped, another one of it runs on, and it waits for that', [SHELL, { ...SHELL, id: 'b2' }], ($: any, w: World) => writes(w, 'b1', 'tick\n\n[killed]\n'), false],
+] as [string, { id: string }[], ($: any, w: World) => unknown, boolean][]) {
+  test(`landing in hand: the shell it waits for was ${name} (G3.487)`, async ($, on) => {
+    const w = await endsRun($, on)
+    await says($, w, 'busy')
+    await mainStep($)
+    for (const one of tasks) await startsWriting($, w, one)
+    await stopsWith($, tasks, 'The gates run.')
+    await turnEnd($, { ...TURN, answer: 'The gates run.' })
+    await says($, w, 'idle')
+    await w.clock.advance(60_000)
+    expect(prompts(w).length).toBe(2)
+    await act($, w)
+    await w.clock.advance(10_000)
+    expect([prompts(w).length, told(w).state]).toEqual(isAsked ? [3, 'asked'] : [2, 'landing'])
+    if (isAsked) expect(prompts(w).at(-1)).toContain('ended without one of the four last lines')
+  })
+}
 
 for (const [label, lead] of [['Auto run', 'Auto run not started'], ['New session', 'New session not started']] as [string, string][]) {
   test(`landing in hand: ${label}, picked before and due now, is not carried out over it (F3.300)`, async ($, on) => {

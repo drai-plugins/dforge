@@ -151,6 +151,8 @@ export type Bases = { here: string | null | undefined; made: string | undefined;
 /** What the checkout tells of the plan a start dialog names: `needsPlace` whether its owner has still to say where it is built and how it lands, `canPush` whether there is a remote, `liveElsewhere` the title of a run live in another session here, `aside` whether the plan has a run here a pick goes on with, stopped or set aside, `folder` the other checkout that the dialog's path names. */
 export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; place?: { name: string; why: string } | null; needsPlace?: boolean; canPush?: boolean; folder?: string | null; waitsFor?: readonly CockpitAwaited[]; bases?: Bases }
 export function questionPlan(input: unknown): string | null
+export const PLACED: Readonly<Record<'blocked' | 'builtOn' | 'atWork' | 'unread' | 'mayBeOn' | 'older' | 'turnOn' | 'lands', readonly [own: string, there: string]>>
+export function placeSays(kind: keyof typeof PLACED, ...values: string[]): string
 export function refusedThere(why: string): string
 export function checkQuestion(input: unknown, facts: QuestionFacts, denials?: number): { deny: string } | null
 /** The dialog with what the cockpit knows itself put right; null for one that is right, and for one that goes back. */

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { cannotRun, refusedThere, runFrom } from '../../plugins/dforge/hooks/cockpit/run.mjs';
+import { PLACED, cannotRun, placeSays, refusedThere, runFrom, standsWords } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { didBegin, entriesFrom, hasBegun, jobId, newsOf, subState } from '../../plugins/dforge/hooks/cockpit/subs.mjs';
 
 const PLAN = 'docs/dforge/work/2026-12-10-1000-export/plan.md';
@@ -251,4 +251,19 @@ test('a refusal in the words of the main session: the plan in the way is named, 
   for (const same of ['It has a report.', 'Not approved.', 'Plan mode cannot build.']) assert.equal(refusedThere(same), same);
   // The worktree is the plan's own: what is wrong there is the branch that is out.
   assert.equal(refusedThere(cannotRun({ isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [], stands: 'elsewhere', worktree: null, branch: 'feat/export' })), 'Its worktree stands on another branch, not on feat/export.');
+});
+
+test('no refusal of a start speaks in the main session of "this checkout", "this branch" or "here": each that speaks of the place of its own session has words for a reader elsewhere', () => {
+  const isOfAPlace = /\bthis (?:checkout|branch|session)\b|\bhere\b/i;
+  for (const kind of Object.keys(PLACED)) {
+    const own = placeSays(kind, 'one (of) $& two', 'dforge:cockpit');
+    const there = refusedThere(own);
+    assert.notEqual(there, own, kind);
+    assert.doesNotMatch(there, isOfAPlace, kind);
+    assert.equal(there.includes('{}'), false, kind);
+    // Who or what is in the way is named there too.
+    if (own.includes('one (of)')) assert.ok(there.includes('one (of) $& two'), kind);
+  }
+  assert.equal(refusedThere(placeSays('atWork', '8d21c0aa')), 'Session 8d21c0aa is at work in its worktree already, and both would change its files.');
+  assert.doesNotMatch(refusedThere(standsWords({ stands: 'elsewhere', worktree: 'D:/shop/.claude/worktrees/export', path: PLAN })), isOfAPlace);
 });

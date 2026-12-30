@@ -32,7 +32,7 @@ import type { Fetch, FileStat, Track } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
-import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, pluginFolder, backgroundWords, cannotBuild, cannotRun, checkQuestion, mendQuestion, mendedWords, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords, refusedThere } from './run.mjs'
+import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, pluginFolder, backgroundWords, cannotBuild, cannotRun, checkQuestion, mendQuestion, mendedWords, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords, refusedThere, placeSays } from './run.mjs'
 import type { Bases, QuestionFacts, Stop } from './run.mjs'
 import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, budgetFrom, differWords, escapeStep, givenOptions, handoffLines, isShare, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
 import type { CardKey, Safety, Switch } from './settings.mjs'
@@ -2282,6 +2282,12 @@ function taskEnded($: any, id: string, startsTurn = true): void {
     ended = { ...ended, dueAt: 0 }
     wake($)
   }
+  // A landing whose command was stopped: it is asked now how it ended. One that ends by itself begins the turn that says so.
+  const landing = ownLanding
+  if (left.length === 0 && !startsTurn && landing !== null && landing.ended !== null) {
+    landing.ended = { ...landing.ended, dueAt: 0 }
+    wakeLanding($)
+  }
   later($, async () => {
     await showWaiting($)
     await showLive($).catch(() => undefined)
@@ -3773,7 +3779,7 @@ async function runsKeptAt($: any, at: string): Promise<{ value: Values; shown: V
   const run = runFrom(value.run, 0)
   const writtenAt = kept.writtenAt ?? now
   if (run !== null) return { value, shown: { ...value, run: standIn(run, writtenAt, now) }, isUnread: true }
-  if (Math.abs(now - writtenAt) <= STALE_MS) throw new Refused(`${path} cannot be read and was written a moment ago, so an auto run may be on here in another session: three minutes will tell.`)
+  if (Math.abs(now - writtenAt) <= STALE_MS) throw new Refused(placeSays('mayBeOn', path))
   return { value, shown: value, isUnread: true }
 }
 
@@ -3811,7 +3817,7 @@ async function readRun($: any, at: string): Promise<CockpitRun | null> {
   return settledRun(await runsAt($, at), at, await $.clock.now()).run
 }
 
-const IN_OLDER = 'the auto run on record here is in the hands of a session that was opened before dforge was updated: stop it first, or ask again in three minutes.'
+const IN_OLDER = placeSays('older')
 
 /**
  * Changes the runs of the checkout at `at` with compare-and-set, since every
@@ -5299,7 +5305,7 @@ async function grant($: any, due: Wish, step: Step): Promise<void> {
     const mode = await permissionMode($)
     if (due.kind === 'start' && due.isPicked && modeRefusal(mode) !== null) return waitForMode($, due, mode!)
     // Nothing that the cockpit starts by itself is written over what cannot be read.
-    if (due.follows === true && (await runsKeptAt($, here)).isUnread) return refuse('the auto runs on record here cannot be read.')
+    if (due.follows === true && (await runsKeptAt($, here)).isUnread) return refuse(placeSays('unread'))
     // Only Auto run picked touches the run the checkout holds; any start goes on with the plan's own run set aside, the plan kept to follow a run too.
     const hasAside = asideKeyIn(await runsAt($, here), here, due.plan) !== null
     // One that follows a run by itself has nobody at the prompt to press again.
@@ -5460,7 +5466,7 @@ async function besideRefusal($: any, at: string, path: string): Promise<string |
   const isTold = now - (besideTold.get(key) ?? -Infinity) < BESIDE_MS
   if (isTold) besideTold.delete(key)
   else besideTold.set(key, now)
-  return isTold ? null : `session ${other.id} is at work in this checkout, and both would change its files. Start it again to run beside it.`
+  return isTold ? null : placeSays('atWork', other.id)
 }
 
 const codexTold = new Map<string, string>()
@@ -5781,7 +5787,7 @@ type StartWish = Extract<Wish, { kind: 'start' | 'new' }>
 const isTurnOnElsewhere = (run: CockpitRun, at: string, now: number): boolean => !isHeld(run, at) && isTurnElsewhere(run, now)
 /** The words for a plan kept to follow a run that is set aside, and so follows it no more; none when it is the plan that starts. */
 const noLongerFollows = (then: string | undefined, starts: string): string => (then === undefined || then === starts ? '' : ` ${then} no longer follows it.`)
-const OLD_TURN_ON = 'the run this checkout holds still finishes its turn in its own session, so nothing was set aside. Pick Auto run again once that turn ends.'
+const OLD_TURN_ON = placeSays('turnOn')
 
 /** Whether `run` is still the record the owner settled: its plan, session and count, stopped, or live in this session. */
 function isOldOne(run: CockpitRun | null, old: AskedRun, at: string): run is CockpitRun {
@@ -6440,7 +6446,8 @@ async function stateOf($: any, main: string, entry: SubEntry, now: number): Prom
   const isToldOf = entry.told === 'finished' || entry.told.startsWith('landing:')
   if (!['done', 'late', 'refused', 'stopped'].includes(state.kind) || (state.kind === 'done' && isToldOf)) return state
   const plan = await planText($, `${entry.worktree}/${entry.plan}`)
-  if ((plan?.closed ?? null) !== null) return subState({ ...given, isClosed: true })
+  // Closed before anybody was told why it did not start: that is told first.
+  if ((plan?.closed ?? null) !== null) return state.kind === 'refused' && entry.told === 'none' ? state : subState({ ...given, isClosed: true })
   // A run that never began has no end: the report is of a build by hand.
   if (['refused', 'stopped'].includes(state.kind) || plan === null || (state.kind === 'late' && !didBegin(entry))) return state
   // The record of a run that is through goes with its report, which ends it. Where no landing follows none tells of that.
@@ -7924,7 +7931,7 @@ function promptIsOf(own: OwnLanding | null): void {
   if (ownLanding !== null) ownLanding.hasPrompt = ownLanding === own
 }
 /** Why nothing else is begun in this conversation: a landing's prompt is in, and what came of it is not judged yet; null for none. One that only waits ends for whatever begins. */
-const landsHere = (): string | null => (ownLanding?.isSent === true ? `this session lands "${ownLanding.title}": let it end, or end it with /${hasShort ? SHORT : COMMAND} stop.` : null)
+const landsHere = (): string | null => (ownLanding?.isSent === true ? placeSays('lands', ownLanding.title, hasShort ? SHORT : COMMAND) : null)
 let landTimer: { cancel: () => void } | null = null
 let landBeat: { cancel: () => void } | null = null
 /** How long a landing waits for another one, or for text not sent yet; how often the prompt goes again after the default branch was merged in. */

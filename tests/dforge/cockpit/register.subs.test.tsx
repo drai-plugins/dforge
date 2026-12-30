@@ -325,6 +325,33 @@ test('subs: a refusal is said in the main session once and at once, with its rea
   expect(await cardText(pane, 'subs')).not.toContain('did not start')
 })
 
+test('subs: a background session whose run does not start for another one at work in its worktree says so in words for the main session (G3.486)', async ($, on) => {
+  const w = await runSession($, on, IN_BACKGROUND)
+  makesWorktree(w)
+  stands(w, WORKTREE)
+  w.agentsList = [{ id: '8d21c0aa', kind: 'interactive', cwd: WORKTREE, sessionId: '8d21c0aa-0000', name: 'export', startedAt: NOW, status: 'busy' }]
+  await answered($, `run ${D1}`)
+  await w.clock.advance(SETTLE)
+  expect([w.clears, entryOf(w)]).toEqual([0, expect.objectContaining({ told: 'none', refused: 'Session 8d21c0aa is at work in its worktree already, and both would change its files.' })])
+})
+
+test('subs: a refusal whose plan is closed before it was told is told all the same, once, and its row is then as that of any that is over (G3.488)', async ($, on) => {
+  const w = await subs($, on, { told: 'none', at: NOW, refused: THERE_NOW })
+  setRuns(w, {})
+  delete w.files[Object.keys(w.files).find(path => path.includes('/.dforge/runs/export-csv'))!]
+  w.agentsList = [{ id: '5f3a9c1e', kind: 'background', cwd: WORKTREE, sessionId: '5f3a9c1e-0000', name: '2026-12-10-export-csv', startedAt: NOW, status: 'idle' }]
+  const file = w.files[`${WORKTREE}/${D1}`]!
+  w.files[`${WORKTREE}/${D1}`] = { text: CLOSED(file.text, '2026-12-10 — built by hand'), mtimeMs: file.mtimeMs + 1 }
+  await answered($, '')
+  const pane = await paneOf($)
+  await w.clock.advance(6000)
+  const line = `${THE_RUN} did not start: ${THERE_NOW} Look in: claude attach 5f3a9c1e · Stop it: claude stop 5f3a9c1e`
+  expect([saidOf(w), entryOf(w).told]).toEqual([[line], 'refused'])
+  await w.clock.advance(120_000)
+  const text = await cardText(pane, 'subs')
+  expect([saidOf(w), text.includes('did not start'), text.includes('done, idle')]).toEqual([[line], false, true])
+})
+
 test('subs: a refused start of a plan that is closed since asks for nobody: its row is as that of any that is over', async ($, on) => {
   const w = await subs($, on, { told: 'none', at: NOW, refused: THERE_NOW })
   setRuns(w, {})

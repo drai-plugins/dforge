@@ -308,6 +308,23 @@ test('waiting: a shell stopped from the tasks dialog leaves within five seconds,
   expect((await shellText(pane)).length).toBe(3)
 })
 
+test('waiting: a shell whose output says [killed] for less than two seconds, and goes on, stays (G3.469)', async ($, on) => {
+  const w = world(on)
+  const pane = await opened($)
+  await mainStep($)
+  await startsWriting($, w, { id: 'b1' })
+  await leaves($, w, [background('b1', 'npm test')])
+  await w.clock.advance(4000)
+  // What the command itself prints may read so for a moment.
+  for (let n = 1; n <= 4; n += 1) {
+    writes(w, 'b1', `${'tick\n'.repeat(n)}\n[killed]\n`)
+    await w.clock.advance(1900)
+  }
+  expect(await headline(pane, 'shells')).toBe('1 running')
+  await w.clock.advance(4000)
+  expect(await headline(pane, 'shells')).not.toBe('1 running')
+})
+
 test('waiting: a shell stopped from the tasks dialog wakes nothing, with the cockpit closed too (G3.469)', LONG, async ($, on) => {
   const w = await closedSession($, on, { ttl: '1h', life: 15 })
   await mainStep($)
