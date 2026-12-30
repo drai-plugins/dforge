@@ -68,6 +68,9 @@ brings the old conversation back, and the note stays on disk.
 - **Work that lives in a worktree.** A press in the main checkout on a note that names a worktree of this repository,
   or on a next step whose plan is built in one, takes the session in there first, and Plans then shows that plan.
   Nothing changes in the folder it leaves. When the conversation could not be cleared the session goes back.
+- **A note that lies in the worktree.** While no session builds the plan there, the main checkout shows that note
+  under the plan, with its next step and its `Resume`, beside `Run in background`. It stands in the list too. When the main
+  checkout has a note of the same plan, the newer of the two is shown.
 - **A press that sends nothing** says why in red under the row, until your next press or the end of a turn.
 - **`/dforge:cockpit resume`** does the same with the cockpit closed. When there are several notes it
   opens the list.

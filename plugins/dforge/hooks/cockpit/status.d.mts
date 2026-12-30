@@ -21,7 +21,7 @@ export type Told = { icon: IconName; words: string; look: Look }
 export type StatusFacts = {
   plan: Plan | null
   path: string
-  note?: Handoff | null
+  note?: Pick<Handoff, 'n' | 'next' | 'step'> | null
   error?: string | null
   last?: Plan | null
   report?: Report | null

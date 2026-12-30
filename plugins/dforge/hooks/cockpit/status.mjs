@@ -345,7 +345,10 @@ function ofPlan({ shown, duty, step }) {
   const { note = null, noteEnd = null } = shown;
   if (duty !== null && (state.isAtRest || state.icon === '▸')) return { state: dutyState(duty), press: duty.press };
   if (step !== null && [null, 'Open', 'Auto run'].includes(state.card)) return { state, press: 'Resume', near: step };
-  if (state.isAtRest && note !== null && noteEnd !== null && noteEnd !== 'used' && noteEnd !== 'here') {
+  const isOffered = note !== null && noteEnd !== null && noteEnd !== 'used' && noteEnd !== 'here';
+  // Nobody builds it in its worktree, and its note lies there. Why a start failed comes first.
+  if (isOffered && shown.worktree?.kind === 'none' && state.card === 'Open' && state.why === null) return { state, press: 'Resume', near: nextOf(note.step) };
+  if (state.isAtRest && isOffered) {
     return { state: whole({ icon: 'note', words: ['handoff', note.n, 'ready'].filter(one => one !== null).join(' '), look: loud('blue') }), press: 'Resume', near: nextOf(note.step) };
   }
   return { state, press: state.card };

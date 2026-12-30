@@ -630,6 +630,8 @@ export type CockpitLanding = { piece: string; title: string; landing: CockpitLan
 /** What the main checkout's Plans shows of a plan a worktree builds: its run, its session, one that starts, none, a list of sessions that could not be read, or its report; `said`, why the last start came to nothing. For any plan on a branch of dforge's: what it offers for its landing. */
 export type CockpitWorktree = {
   path: string
+  /** That worktree, seen from another checkout. */
+  folder: string | null
   view:
     | { kind: 'run'; record: CockpitRun; id: string; now: number }
     | { kind: 'session'; id: string; isLate?: boolean }
@@ -639,6 +641,8 @@ export type CockpitWorktree = {
     | { kind: 'report'; summary: { done: number; total: number; gatesPass: number; gatesTotal: number; finished: boolean } }
     | null
   said: string | null
+  /** The newest handoff note of the plan there, while nobody builds it and a press on it would go in. */
+  note: CockpitNote | null
   /** Land it (Merge, Pull request) or a pull request open (It is merged), and why the last press landed nothing. */
   land?: { kind: 'land' | 'pull request'; isUnopened?: boolean; refusal: string | null } | null
   /** Where that landing stands. */
