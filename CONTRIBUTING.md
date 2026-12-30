@@ -11,7 +11,9 @@ what it does before you write it.
 3. Make the change, with its test and the page that tells of it.
 4. Run `node scripts/check.mjs`. When you touched `plugins/dforge/hooks/cockpit`, run its test
    files for that too, by topic: `node scripts/test-mod.mjs --files told,enters`. CI runs all
-   of them on your pull request. Both use no model and leave your own settings alone.
+   of them on your pull request; only what goes to `main` without one needs
+   `node scripts/check.mjs --all` first. All of these use no model and leave your own
+   settings alone.
 5. Open a pull request. Say what changed and why, what you checked, and what you did not.
    Commits have the form `fix(cockpit): what is different now`, with no AI attribution.
 
