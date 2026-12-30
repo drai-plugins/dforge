@@ -7712,7 +7712,7 @@ async function mergeRefusal($: any, home: string, path: string): Promise<string 
   return mergeClaimWords(claim)
 }
 
-/** The Close this session carries out in the checkout that the plan lands in, `home`: from its prompt until the plan's copy there, `main`, has its Landed line, a clear, or the session's end, in a run no further than to the next prompt. `at`, `path`: where the plan was built, and its path there. `turn`: its own, by `turnsBegun`. `step`: which part of a landing into a worktree of the owner's its turn carries out; for a request `home` is where the plan was built. `isLast`: it is over with that turn, or with the one that runs behind it. `known`: what was last read of its plan, which stands while the merge has the plan's files aside, in a later turn too. */
+/** The Close this session carries out in the checkout that the plan lands in, `home`: from its prompt until the plan's copy there, `main`, has its Landed line, a clear, or the session's end, in a run no further than to the next prompt. `at`, `path`: where the plan was built, and its path there. `turn`: its own, by `turnsBegun`. `step`: which part of a landing into a worktree of the owner's its turn carries out, where standsFor says. `isLast`: it is over with that turn, or with the one that runs behind it. `known`: what was last read of its plan, which stands while the merge has the plan's files aside, in a later turn too. */
 type Closing = { mainRoot: string; home: string; main: string; at: string; path: string; landing: 'merge' | 'pr' | 'pr-merged'; isTold: boolean; turn: number; step?: CockpitLandingStep | undefined; isLast?: boolean; known?: { title: string; into: string } | undefined }
 let closing: Closing | null = null
 /** The owner's next prompt after a Close that they typed into a run: the way out is open no longer, for nobody is at the prompt of the turns to come. One typed before the turn of that Close is over leaves it to that turn, begun or not. */
@@ -7740,7 +7740,7 @@ async function heardClose($: any, text: string): Promise<void> {
   const own = await planText($, `${here}/${path}`)
   const folder = own?.worktree ? worktreeFolder({ worktree: own.worktree }, mainRoot) : whole.slice(0, at)
   // In the middle of a landing the merge has the plan's files aside: its home was found before.
-  const known = close.step === 'request' ? folder : closing?.path === path && closing.step !== 'request' ? closing.home : ownLanding?.path === path ? homeNow(ownLanding) : null
+  const known = closing?.path === path ? closing.home : ownLanding?.path === path ? homeNow(ownLanding) : null
   const there = (await planText($, `${folder}/${path}`)) ?? own
   const home = known ?? (await landingHome($, { at: folder, path, mainRoot }, close.landing === 'pr-merged' ? await requested($, mainRoot, there) : there))
   if (folderKey(here) !== folderKey(standsFor(close.step, folder, home))) return
@@ -8494,6 +8494,8 @@ async function waitForHome($: any, own: OwnLanding, why: string): Promise<void> 
   own.busySince = since
   // What passes by itself has its own 45 minutes again.
   own.waitsSince = null
+  // It may be long: the remote is asked anew before the merge.
+  delete own.isBrought
   closing = null
   await giveMerge($).catch(() => undefined)
   if (now - since >= MAIN_WAIT_MS) return endLanding($, own, notLanded(`${why}, still after a day`))

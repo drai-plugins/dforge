@@ -465,6 +465,18 @@ test("landing by itself: with the owner's worktree busy it waits, and lands ther
   expect([closes(w), w.sessionRoot, told(w)]).toEqual([[TO_FEAT('branch')], WORKTREE, FEAT_VIEW])
 })
 
+test("landing by itself: once it had to wait for the owner's worktree, the look at the remote is old, and the branch is brought up to date anew before the merge (E3.489)", async ($, on) => {
+  const w = await reportsFeat($, on)
+  w.status = status({ modified: 1 }, 0)
+  await lands($, w, UPDATED)
+  expect([closes(w), told(w)]).toEqual([[TO_FEAT('branch')], { state: 'waiting', why: `${FEAT} has 1 uncommitted change: modified-0` }])
+  w.status = CLEAN
+  await w.clock.advance(60_000)
+  expect([closes(w), w.sessionRoot]).toEqual([[TO_FEAT('branch'), TO_FEAT('branch')], WORKTREE])
+  await lands($, w, UPDATED)
+  expect([closes(w).at(-1), w.sessionRoot]).toEqual([TO_FEAT('home'), FEAT])
+})
+
 test("landing by itself: words of the owner's in the copy of their worktree keep the landing from beginning (E3.464)", async ($, on) => {
   const w = await reportsFeat($, on, one => put(one, `${FEAT}/${D1}`, one.files[`${FEAT}/${D1}`]!.text.replace('## Phases', '7. Leave out the test orders.\n\n## Phases'), NOW + 600_000))
   expect([closes(w), told(w)]).toEqual([[], NOT_LANDED(`your copy of the plan in ${FEAT} says more: "7. Leave out the test orders."`)])

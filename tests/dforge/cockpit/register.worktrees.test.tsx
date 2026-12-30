@@ -18,7 +18,7 @@ import {
   CLAIMS, PR_OPEN, HAS_LANDED, BUILT, CSV_PIECE, FEAT, FROM_FEAT, TREES, placedFeat, inFeat, landingFeat,
   WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, WT_COPY, placedAt, LAND, MERGE_CLAIM, THEIRS, cardText, claimOf, closes,
   landing, pressKey, BUILT_OTHER, CHILD, RM_PIECE, RM_FOLDER, RM_BRANCH, RM_ASIDE, gits, gitSays, looseIn, removable, REMOVED, LANDED, PORCELAIN, told, lands, set_builtNo,
-  signed, outThere, DONE_PLAN, FROM_MAIN, STEP_OF,
+  signed, outThere, DONE_PLAN, FROM_MAIN, STEP_OF, branchIs, GREEN, LATER, AFTER,
   setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding, shownOf,
 } from './register.fixture'
 
@@ -1367,6 +1367,28 @@ test("worktrees: a Pull request pressed for a plan that lands in a worktree of t
   expect([w.sessionRoot, prompts(w).at(-1)]).toEqual([FEAT, LAND('pull request, merged') + STEP_OF('home')])
   await mainStep($)
   expect(w.said().some(one => one.includes(closeWhereWords(FEAT, false)))).toBe(true)
+})
+
+test("worktrees: a Pull request for such a landing that broke off once the plan's lines were out where it was built is told, pressed again, what speaks against the branch, and is over once the plan has landed at home (E3.104, E3.489)", async ($, on) => {
+  const { w, pane } = await landingFeat($, on, '/repo')
+  put(w, `${WORKTREE}/${REPORT}`, GREEN, NOW + 9000)
+  put(w, `${WORKTREE}/${D1}`, w.files[`${WORKTREE}/${D1}`]!.text.replace(/\*\*(Branch|Worktree):\*\*.*\n/g, ''), NOW + 9000)
+  const git = w.onProc!
+  branchIs(w, LATER)
+  const branch = w.onProc!
+  w.onProc = (argv, ...rest) => (branch as any)(argv, ...rest) ?? (git as any)?.(argv, ...rest)
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, `land-pr-${CSV_PIECE}`)
+  expect([w.sessionRoot, prompts(w)]).toEqual([WORKTREE, [LAND('pull request, before the push') + STEP_OF('request')]])
+  await mainStep($)
+  expect(w.said().filter(one => one.includes('its step `request`') && one.includes(`${AFTER}. Say so and ask them before you land anything.`)).length).toBe(1)
+  expect(await buttonsOf(pane)).toContain('Stop')
+  // Another session has pressed "It is merged".
+  put(w, `${FEAT}/${D1}`, HAS_LANDED(FROM_FEAT(BUILT(PLAN_TEXT))), NOW + 10_000)
+  await turn($, w, 'Not landed: a key in src/a.ts')
+  await says($, w, 'busy')
+  await mainStep($)
+  expect(await buttonsOf(pane)).not.toContain('Stop')
 })
 
 test("worktrees: a Close typed in the owner's worktree that a plan lands in is told that step's page (E3.489)", async ($, on) => {
