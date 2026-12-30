@@ -94,7 +94,8 @@ the terminal.
   prompt until you answer in `claude attach`.
 - **When its session is gone,** Plans says `▲ no session builds it  [ Run in background ]`. The
   button starts it again, and so does `/dforge:cockpit run <plan>` typed in the main checkout. A plan
-  that has its report gets no session: it waits [to land](#landing-a-branch).
+  that has its report gets no session: it waits [to land](#landing-a-branch). When the last session left
+  a handoff note there, its [`Resume`](handoff.md#resume) stands below and goes on in this terminal.
 - **Where the cockpit cannot start one** (no terminal, a background session itself, a session already
   there, a list of sessions that cannot be read), you get the line to run yourself.
 - **When a start gives no answer in 30 seconds** and no session is found there, nobody knows whether

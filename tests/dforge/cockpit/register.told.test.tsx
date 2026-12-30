@@ -7,7 +7,7 @@ import {
   closes, compacts, cutRun, cutTurn, described, edits, expectState, fullAt, headline, judges, landsHere, mainStep, makesWorktree, paneOf, passes, picks, picksWhere, pressKey, prompts, put, record, recordAt, runSession, runsFileOf, says, sessionStart, setOptions, setRuns, stands, started, startedThere, starts,
   stopsWith, turn, turnEnd, usesSkill, shellText, waitsFor, wakeUps, wakeWords, withChoices, withRun, world, claims, ownerWrites, owners, resumable, resumes, HOUR, always, IN_WORKTREE, buttonsOf, rowText, CLEAN,
   PIECE_NOTE, PIECE_PLAN, PIECE_QUESTIONS, PIECE_ROW, STUDIO, runsBy,
-  inWorktree, placedAt, PIECE_TEXT, WT_MAIN, norm,
+  inWorktree, placedAt, PIECE_TEXT, WT_MAIN, norm, BAND, OTHER, SECOND, itemRowsOf, CSV,
 } from './register.fixture'
 
 test("prompts: each session of a run is told where the skills of this version are, by their whole path (B3.24)", async ($, on) => {
@@ -517,6 +517,156 @@ test('another worktree: a plan that is built here is not heard anew where the se
   await enters($, w)
   expect(heard(w)).toEqual([D1, 3, null])
 })
+
+// ---- The phase that a line of the owner's takes up ----
+
+/** How the plan on show stands: the first words of its row. */
+const standing = async (pane: any) => (await rowText(pane, 'plans'))[1]!.trim()
+const LEFT = '🔔 phase 3 was left half built'
+const BUILDS = '▸ building phase 3'
+const HALF_OTHER = OTHER('Import orders').replace('### Phase 2: Last', '### Phase 2: Last (building from 1a2b3c4)')
+/** A session that began after the plan's phase 3 was marked, its pane up. */
+async function afterMark($: any, on: any, given = {}) {
+  const w = world(on, { status: CLEAN, files: { [D1]: HALF_BUILT }, startedAt: NOW, agentsList: [], ...given })
+  w.engine = $
+  await sessionStart($, START)
+  return { w, pane: await paneOf($) }
+}
+/** The conversation is left, or opened again by the host, a minute on. */
+async function beginsAnew($: any, w: World, source: string) {
+  if (source === 'clear') await $.command.run({ command: 'clear' })
+  w.startedAt += MINUTE
+  await sessionStart($, { ...START, source } as any)
+  await passes(w, SETTLE)
+}
+/** The arrows, until the plan of that title is on show. */
+async function turnsTo(w: World, pane: any, title: string) {
+  for (let i = 0; i < 3 && !(await cardText(pane, 'plans')).includes(title); i += 1) {
+    await pane.press({ key: 'plan-next' })
+    await passes(w, 1000)
+  }
+}
+const cardWords = async ($: any) => {
+  const card = await $.ui.mount({ ...BAND(80), surface: 'terminal' })
+  const text = (await itemRowsOf(card, 'card-')).flat().map((one: any) => (Array.isArray(one) ? one[0] : one.button)).join('')
+  await card.unmount()
+  return text
+}
+
+for (const [what, text] of [
+  ['Continue with its plan', `Continue ${D1}`],
+  ['Continue from its note', ROW],
+  ['Build', `Build ${D1} (dforge:using-dforge).`],
+])
+  test(`phase in hand: ${what} takes the marked phase up, and it is not left half built (G3.496)`, async ($, on) => {
+    const { w, pane } = await afterMark($, on, { files: { [D1]: HALF_BUILT, [NOTE]: NOTE_TEXT } })
+    expect(await standing(pane)).toBe(LEFT)
+    await types($, w, text!)
+    await passes(w, 1000)
+    expect(await standing(pane)).toBe(BUILDS)
+  })
+
+test('phase in hand: a Resume takes it up in the conversation it begins (G3.496)', async ($, on) => {
+  const { w, pane } = await afterMark($, on, { files: { [D1]: HALF_BUILT, [NOTE]: NOTE_TEXT } })
+  // The host starts its count over with the conversation.
+  w.onClear = async () => void (w.startedAt += MINUTE)
+  await resumes($, w)
+  await passes(w, 1000)
+  expect([w.clears, prompts(w), await standing(pane)]).toEqual([1, [ROW], BUILDS])
+})
+
+test('phase in hand: the card says it too (G3.496)', async ($, on) => {
+  const w = world(on, { status: CLEAN, files: { [D1]: HALF_BUILT }, startedAt: NOW, agentsList: [], isPlaced: false })
+  w.engine = $
+  await sessionStart($, START)
+  await passes(w, SETTLE)
+  expect(await cardWords($)).toContain('phase 3 was left half built')
+  await types($, w, `Continue ${D1}`)
+  await passes(w, 1000)
+  expect(await cardWords($)).toContain('building phase 3')
+})
+
+for (const [what, source] of [
+  ['a new conversation, which took nothing up', 'clear'],
+  ['one that crashed and is opened again by the host', 'resume'],
+])
+  test(`phase in hand: ${what} reads it as left half built (G3.496, G3.75)`, async ($, on) => {
+    const { w, pane } = await afterMark($, on)
+    await types($, w, `Continue ${D1}`)
+    await passes(w, 1000)
+    expect(await standing(pane)).toBe(BUILDS)
+    await beginsAnew($, w, source!)
+    expect(await standing(pane)).toBe(LEFT)
+  })
+
+test('phase in hand: after a clear the conversation that was left is not named as another session at work (G3.496)', async ($, on) => {
+  const { w, pane } = await afterMark($, on, { agentsList: [{ ...BUSY, sessionId: 's1' }] })
+  await types($, w, `Continue ${D1}`)
+  await passes(w, 1000)
+  expect(await standing(pane)).toBe(BUILDS)
+  // The host lists this process under its new conversation at once.
+  await ($ as any).command.run({ command: 'clear' })
+  w.startedAt += MINUTE
+  w.agentsList = [{ ...BUSY, sessionId: w.sessionId, status: 'idle' }]
+  await passes(w, 6000)
+  expect([w.sessionId === 's1', await standing(pane)]).toEqual([false, LEFT])
+})
+
+test('phase in hand: a conversation that was on another plan takes up the one it is told to go on with (G3.496)', async ($, on) => {
+  const { w, pane } = await afterMark($, on, { files: { [D1]: HALF_BUILT, [SECOND]: { text: HALF_OTHER, mtimeMs: NOW - HOUR } } })
+  await types($, w, `Continue ${SECOND}`)
+  await passes(w, 1000)
+  await turnsTo(w, pane, 'Import orders')
+  expect(await standing(pane)).toBe('▸ building phase 2')
+  await turnsTo(w, pane, CSV)
+  expect(await standing(pane)).toBe(LEFT)
+  await types($, w, `Continue ${D1}`)
+  await passes(w, 1000)
+  expect(await standing(pane)).toBe(BUILDS)
+})
+
+test('phase in hand: a phase that somebody else marked since, before this session read it, is not taken up by the line of another (G3.496)', async ($, on) => {
+  const { w, pane } = await afterMark($, on)
+  await types($, w, `Continue ${D1}`)
+  put(w, D1, HALF_BUILT.replace(' (building from 1a2b3c4)', ' (done)').replace(/(### Phase 4: [^\n]+)/, '$1 (building from 5d6e7f8)'), NOW - 1)
+  await passes(w, 10_000)
+  expect(await standing(pane)).toBe('🔔 phase 4 was left half built')
+})
+
+test('phase in hand: with several phases marked and one of them taken up the row names all as being built (G3.496)', async ($, on) => {
+  const { w, pane } = await afterMark($, on, { files: { [D1]: HALF_BUILT.replace(/(### Phase 4: [^\n]+)/, '$1 (building from 5d6e7f8)') } })
+  await types($, w, `Continue ${D1}`)
+  await passes(w, 1000)
+  expect(await standing(pane)).toBe('▸ building phases 3-4')
+})
+
+test('phase in hand: another session at work on it comes first, with no Resume; once that is gone it is this one\'s (G3.496, B3.50)', async ($, on) => {
+  const { w, pane } = await afterMark($, on, { files: { [D1]: HALF_BUILT, [NOTE]: NOTE_TEXT }, agentsList: [{ ...BUSY, id: 'bbbb2222' }] })
+  await types($, w, `Continue ${D1}`)
+  await passes(w, 1000)
+  expect([await standing(pane), (await buttonsOf(pane)).includes('Resume')]).toEqual(['⏳ phase 3 is being built', false])
+  w.agentsList = []
+  await passes(w, MINUTE)
+  expect(await standing(pane)).toBe(BUILDS)
+})
+
+for (const [what, copy] of [
+  ['marks the same phase', HALF_BUILT],
+  ['marks none', PLAN_TEXT],
+  ['marks another phase', PLAN_TEXT.replace(/(### Phase 4: [^\n]+)/, '$1 (building from 5d6e7f8)')],
+])
+  test(`phase in hand: a line for a plan of a worktree, whose copy here ${what}, takes it up there once the session has gone in (G3.496)`, async ($, on) => {
+    const { w, pane } = await afterMark($, on, { files: { [PIECE_PLAN]: PIECE_TEXT } })
+    inWorktree(w, HALF_BUILT)
+    put(w, D1, WT_MAIN(copy!), NOW - 2)
+    put(w, `${WORKTREE}/${D1}`, WT_MAIN(HALF_BUILT), NOW - 1)
+    placedAt(w, '/repo')
+    await passes(w, 10_000)
+    await types($, w, `Continue ${D1}`)
+    await enters($, w)
+    await passes(w, 10_000)
+    expect(await standing(pane)).toBe(BUILDS)
+  })
 
 // ---- What another program's list holds ----
 

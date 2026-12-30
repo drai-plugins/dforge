@@ -1488,7 +1488,7 @@ const PLAN_PATH = /^docs\/dforge\/(?:work\/[\w.-]+\/plan|plans\/(?:[\w.-]+\/)?[\
 /** The kept state as read back: the transcript file can be edited, so each field is checked. */
 function handoffFrom(value: unknown): CockpitHandoff {
   const kept = (value ?? {}) as Partial<CockpitHandoff>
-  const { noted, plan, piece, idle, took } = kept
+  const { noted, plan, piece, idle, took, takes } = kept
   const { n, from } = kept.phase ?? {}
   const hasPlan = typeof plan === 'string' && PLAN_PATH.test(plan)
   const isPhase = hasPlan && Number.isInteger(n) && (from === null || (typeof from === 'number' && Number.isFinite(from) && from >= 0))
@@ -1503,6 +1503,7 @@ function handoffFrom(value: unknown): CockpitHandoff {
     ...(hasPlan && !isPhase && typeof idle === 'number' && Number.isFinite(idle) && idle >= 0 ? { idle } : {}),
     ...(hasPlan && kept.verify === true ? { verify: true } : {}),
     ...(typeof took?.path === 'string' && typeof took.mtimeMs === 'number' ? { took: { path: took.path, mtimeMs: took.mtimeMs } } : {}),
+    ...(typeof takes?.plan === 'string' && PLAN_PATH.test(takes.plan) && Number.isInteger(takes.n) && Number.isFinite(takes.startedAt) ? { takes: { plan: takes.plan, n: takes.n, startedAt: takes.startedAt } } : {}),
   }
 }
 
@@ -1766,9 +1767,20 @@ async function keepNote($: any, text: string): Promise<void> {
   await setHandoff($, kept => ({ ...kept, took: { path, mtimeMs } }))
 }
 
+/** A line that goes on with a plan takes up the phase marked there, whichever plan the conversation was on: kept with the session's start, for a conversation that is opened again has nobody at work on it. */
+async function keepTaken($: any, text: string): Promise<void> {
+  const at = await currentRoot($)
+  const piece = goesOnWith(text) || promptNote(text, at) !== null ? promptWork(text, at) : null
+  if (piece === null) return
+  const n = buildingPhases((await pieceNow($, at, piece)).phases).at(-1)
+  const startedAt = n === undefined ? undefined : (await $.session.usage()).startedAt
+  await setHandoff($, ({ takes: _, ...kept }) => (n === undefined || startedAt === undefined ? kept : { ...kept, takes: { plan: planIn(piece), n, startedAt } }))
+}
+
 /** A prompt that starts on a piece of work says which plan the session is on, until it marks a phase itself; the phase in hand there is taken up with it. */
 async function heardPrompt($: any, text: string): Promise<void> {
   await keepNote($, text).catch(() => undefined)
+  await keepTaken($, text).catch(() => undefined)
   if ((await handoffNow($)).plan !== undefined) return
   const at = await currentRoot($)
   const piece = promptWork(text, at)
@@ -2822,6 +2834,8 @@ async function checkSession($: any): Promise<boolean> {
   root = ''
   rootStart = ''
   lastRepoAt = 0
+  // The list of before still has the conversation that was left, at work under an id that is this session's no more.
+  agentsSeen = null
   texts.clear()
   listed.clear()
   await loadOptions($)
@@ -3144,13 +3158,13 @@ async function glanceNow($: any): Promise<{ facts: GlanceFacts; shelf: Shelf }> 
   const piece = shown === null ? null : pieceName(shown.path)
   const words = (group: CockpitDeferred) => group.items.map(one => one.what)
   const facts: GlanceFacts = {
-    shown: shown === null || shelf.isList ? null : { ...shown, deferred: deferredCount(groups, piece), noteEnd: shelf.noteEnd },
+    shown: shown === null || shelf.isList ? null : { ...shown, ...drawnNote(shelf), deferred: deferredCount(groups, piece), noteEnd: shelf.noteEnd },
     fails: snapshot === null ? 'reading' : null,
     lostRun: lostRunOf(shownRun, snapshot),
     hand: hand.words === null && !hand.isWriting && hand.lacks === null ? null : { ...hand, hasButton: hasHandButton(hand, shownRun) },
     waiting,
     next: shelf.next,
-    notes: snapshot?.notes ?? [],
+    notes: shelf.notes,
     items: groups.filter(one => one.piece === piece).flatMap(words),
     left: groups.flatMap(words),
     landings: landingsDrawn({ landings, closes, sending: pressing.has('send') ? pressed : null, shown: snapshot?.shown?.path ?? null }),
@@ -4314,15 +4328,18 @@ function isLeftHalf(shownRun: CockpitShownRun | null, shown: CockpitShown, start
 }
 
 /** What of the cockpit's state says how the plan on show stands. */
-type PlanSeen = { shown: CockpitShown; shownRun: CockpitShownRun | null; asides: Record<string, CockpitRun>; startedAt: number | undefined; now: number; worktree: CockpitWorktree | null; sending: string | null; begins: string | null; closes: CockpitClosing | null; starts: { plan: string; mode: string } | null; worker: { plan: string; id: string } | null; awaited: { path: string; parts: CockpitAwaited[] } | null }
+type PlanSeen = { shown: CockpitShown; shownRun: CockpitShownRun | null; asides: Record<string, CockpitRun>; startedAt: number | undefined; now: number; worktree: CockpitWorktree | null; sending: string | null; begins: string | null; closes: CockpitClosing | null; starts: { plan: string; mode: string } | null; worker: { plan: string; id: string } | null; awaited: { path: string; parts: CockpitAwaited[] } | null; takes: CockpitHandoff['takes'] }
 
 /** The facts of the plan on show, for statusOf, Plans and the card above the input alike: put together here alone, so that no two of them say different things of it. */
-function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending, begins, closes, starts, worker, awaited }: PlanSeen): StatusFacts {
+function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending, begins, closes, starts, worker, awaited, takes }: PlanSeen): StatusFacts {
   const { path } = shown
   const run = autoRunOf(shownRun, shown, asides)
   const isOwnRun = shownRun !== null && shownRun.run.plan === path
   const own = worktree?.path === path ? worktree : null
-  const isLeft = isLeftHalf(shownRun, shown, startedAt)
+  const isOld = isLeftHalf(shownRun, shown, startedAt)
+  const other = isOld && worker?.plan === path ? worker.id : null
+  // Another session at work on it comes first; else what a line of the owner's took up here is being built.
+  const isTaken = other === null && takes?.plan === path && takes.startedAt === startedAt && buildingPhases(shown.plan?.phases ?? null).includes(takes.n)
   const closed = closingRow(closes, pieceName(path), sending)
   return {
     plan: shown.error === null ? shown.plan : null,
@@ -4334,7 +4351,7 @@ function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending,
     run,
     choices: shown.choices,
     now,
-    isLeft,
+    isLeft: isOld && !isTaken,
     stands: shown.stands,
     worktree: worktreeShown(own?.view ?? null, now),
     land: own?.land && !closed ? { ...own.land, isSending: sending === pieceName(path) } : null,
@@ -4345,14 +4362,14 @@ function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending,
     waitsFor: awaited?.path === path ? awaited.parts : [],
     waits: isOwnRun ? shownRun.waits : null,
     then: isOwnRun ? shownRun.then : null,
-    worker: isLeft && worker?.plan === path ? worker.id : null,
+    worker: other,
   }
 }
 
 /** The same, read now: for a key, and for whatever draws outside the pane; null with no plan on show. */
 async function factsNow($: any): Promise<StatusFacts | null> {
-  const [snapshot, shownRun, asides, context, now, worktree, pressed, starts, worker, begins, closes, awaited] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, asideAtom), read($, contextAtom), read($, minuteAtom), read($, worktreeAtom), read($, sendingAtom), read($, startsAtom), read($, workerAtom), read($, startingAtom), read($, closingAtom), read($, awaitedAtom)])
-  return snapshot?.shown ? planFacts({ shown: snapshot.shown, shownRun, asides, startedAt: context?.startedAt, now, worktree, sending: pressing.has('send') ? pressed : null, begins, closes, starts, worker, awaited }) : null
+  const [snapshot, shownRun, asides, context, now, worktree, pressed, starts, worker, begins, closes, awaited, { takes }] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, asideAtom), read($, contextAtom), read($, minuteAtom), read($, worktreeAtom), read($, sendingAtom), read($, startsAtom), read($, workerAtom), read($, startingAtom), read($, closingAtom), read($, awaitedAtom), handoffNow($)])
+  return snapshot?.shown ? planFacts({ shown: snapshot.shown, shownRun, asides, startedAt: context?.startedAt, now, worktree, sending: pressing.has('send') ? pressed : null, begins, closes, starts, worker, awaited, takes }) : null
 }
 
 /** Which other session works in this checkout while a phase of the plan on show is marked from before this one: nothing was left half built then. The list of sessions is a process, asked for in that case alone. */
@@ -6278,13 +6295,16 @@ async function agentsListed($: any, maxAgeMs: number): Promise<unknown[] | null>
  * out, and `again` once that is there. A slow machine takes its time over it, and
  * how a run stands is in files.
  */
-async function agentsAtHand($: any, again: () => Promise<void>): Promise<unknown[] | null> {
+async function agentsAtHand($: any, again: () => Promise<unknown>): Promise<unknown[] | null> {
   const asked = agentsListed($, LIST_MS)
   if (agentsHeard === null) return asked
   const { list } = agentsHeard
   void asked.then(one => (one === list ? undefined : again())).catch(() => undefined)
   return list
 }
+
+/** The list for a command, which has not the time of a slow machine: the last that was heard, as the pane goes by, where the new one is late. One that cannot be read is heard as such. */
+const agentsInTime = async ($: any): Promise<unknown[] | null> => (await within($, agentsListed($, LIST_MS), HOOK_LIST_MS)) ?? agentsHeard?.list ?? null
 
 async function askAgents($: any): Promise<unknown[] | null> {
   const profile = await profileOf($)
@@ -6797,7 +6817,7 @@ async function pressBackground($: any): Promise<void> {
   // The session's row has no place for what speaks against its landing.
   if (isFirst && started?.isStarted && started.lands !== '') say($, started.lands.trim())
   const before = await read($, worktreeAtom)
-  await update($, worktreeAtom, () => ({ path: shown.path, view: before?.path === shown.path ? before.view : null, said }))
+  await update($, worktreeAtom, () => ({ ...(before?.path === shown.path ? before : { path: shown.path, folder: null, view: null, note: null }), said }))
   await readWorktree($, true).catch(() => undefined)
 }
 
@@ -6808,13 +6828,28 @@ let worktreeReadAt = 0
 let worktreeReadOf: string | null = null
 /** How many readings of it have begun: the list of sessions may be long in coming, and only the last one to begin is drawn. */
 let worktreeReads = 0
+/** The newest note of the plan at `path` that lies in its worktree `folder`, `at` being another checkout; null for none, and where a press on it from here would not go in there. */
+async function noteThere($: any, at: string, folder: string, path: string, { title }: Plan): Promise<CockpitNote | null> {
+  const listing = await listFolder($, folder, dirOf(path)).catch(() => undefined)
+  const newest = listing && notesIn([listing], {}).find(one => one.plan === path)
+  if (!newest) return null
+  const said = parseHandoff(await textOf($, `${folder}/${newest.path}`, newest.mtimeMs).catch(() => ''))
+  const note = { ...newest, name: title || newest.name, n: said?.n ?? null, date: said?.date ?? null, step: said?.step ?? null }
+  const { target, drawnAt } = resumedNote(folder, note)
+  const { why, home } = await noteWay($, at, target, drawnAt, false)
+  return why === null && folderKey(home) !== folderKey(at) ? note : null
+}
+
 /**
  * The main checkout's reading of a plan a worktree builds: its report from
  * the live copy, else the run's record of that worktree with the session
- * there, a session with no run yet, or none. Read each REPO_MS at most; the
- * sessions each LIST_MS.
+ * there, a session with no run yet, or none, and then its handoff note there.
+ * Read each REPO_MS at most; the sessions each LIST_MS. `isAsked`: a command
+ * goes by it, which waits for the list of sessions as it is now, but not for a late one. What it found
+ * is given back too, for a later reading may be the one that is drawn;
+ * undefined where none was due.
  */
-async function readWorktree($: any, isForced = false): Promise<void> {
+async function readWorktree($: any, isForced = false, isAsked = false): Promise<CockpitWorktree | null | undefined> {
   const now = await $.clock.now()
   const drawn = (await read($, snapshotAtom))?.shown?.path ?? null
   // Another plan is read at once: nothing is known of where it is built.
@@ -6837,34 +6872,37 @@ async function readWorktree($: any, isForced = false): Promise<void> {
     const text = await $.fs.read(`${folder}/${placeOf(shown.path).report}`).catch(() => null)
     const report = text === null ? null : parseReport(text)
     let view: WorktreeView
+    let note: CockpitNote | null = null
     if (isReadable(report)) view = { kind: 'report', summary: reportSummary(report as any) }
     else if (starting.has(folderKey(folder))) view = { kind: 'starting' }
     else {
-      const list = await agentsAtHand($, () => readWorktree($, true))
+      const list = isAsked ? await agentsInTime($) : await agentsAtHand($, () => readWorktree($, true))
       const sessions = sessionsIn(list ?? [], folder)
       const one = sessions.find(session => session.kind === 'background') ?? sessions[0]
       const record = await readRun($, folder).catch(() => null)
       view = one !== undefined ? (record !== null ? { kind: 'run', record, id: one.id, now: 0 } : { kind: 'session', id: one.id, ...(one.kind === 'background' && now - sinceIn(list, one.sessionId) >= MINUTE_MS ? { isLate: true } : {}) }) : list === null ? { kind: 'unlisted' } : { kind: 'none', said }
+      if (view.kind === 'none') note = await noteThere($, here!, folder, shown.path, plan).catch(() => null)
     }
     const live = isReadable(report) ? await planText($, `${folder}/${shown.path}`) : null
     const landed = live === null ? NO_LANDING : await landOf($, mainRoot, plan, { plan: live, report: report as Report, items: await itemsAt($, folder, shown.path) }, before, shown.path)
     // Why a start came to nothing stands until the worktree shows a session, a run or a report, or the next start.
-    value = { path: shown.path, view, said: view.kind === 'none' ? said : null, ...landed }
+    value = { path: shown.path, folder, view, said: view.kind === 'none' ? said : null, note, ...landed }
   } else if (shown !== null && plan !== null && here !== null && mainRoot !== null && shown.stands === 'here' && folderKey(here) !== folderKey(mainRoot)) {
     // The worktree's own cockpit: the copy where it lands says whether it is landed.
     const main = await copyThere($, { at: here, path: shown.path, mainRoot }, plan)
     // One that was written in a worktree of the owner's and built there has none: its own lines say it.
     const isKnown = main !== null || plan.worktree === null
     const landed = !isKnown || !isReadable(shown.report) ? NO_LANDING : await landOf($, mainRoot, main, { plan, report: shown.report as Report, items: await itemsAt($, here, shown.path) }, before, shown.path)
-    value = landed.land === null && landed.landing === null ? null : { path: shown.path, view: null, said: null, ...landed }
+    value = landed.land === null && landed.landing === null ? null : { path: shown.path, folder: null, view: null, said: null, note: null, ...landed }
   } else if (shown !== null && plan !== null && plan.worktree === null && here !== null && mainRoot !== null && folderKey(here) === folderKey(mainRoot)) {
     // One the main checkout built itself, on this branch or while another is out.
     const landed = await landOf($, mainRoot, null, { plan, report: shown.report, items: await itemsAt($, here, shown.path) }, before, shown.path)
-    value = landed.land === null && landed.landing === null ? null : { path: shown.path, view: null, said: null, ...landed }
+    value = landed.land === null && landed.landing === null ? null : { path: shown.path, folder: null, view: null, said: null, note: null, ...landed }
   }
   // A merge may bring the plan without its Branch line: its landing is still told, and there is no branch for a press to land.
   if (value !== null && plan?.branch === null) value = { ...value, land: null }
   if (no === worktreeReads && !same(before, value)) await update($, worktreeAtom, () => value)
+  return value
 }
 
 /** Git's last list of the worktrees of a repository, from when on: the pane looks every few seconds, and each list is a process. */
@@ -10254,7 +10292,7 @@ async function resume($: any, due: Resumed, step: Step, lead = NOT_RESUMED): Pro
   const refuse = async (why: string): Promise<false> => {
     if (step.isOver) return false
     say($, `${lead}: ${why}`)
-    await readFiles($, true).catch(() => undefined)
+    await readRefused($)
     return false
   }
   if (isStarting(step)) return refuse(START_DUE)
@@ -10365,8 +10403,13 @@ async function askResume($: any): Promise<string> {
   if (writing !== null) return `Not resumed: ${WRITING}`
   const at = await currentRoot($)
   await readFiles($, true)
-  const notes = (await read($, snapshotAtom))?.notes ?? []
-  const due = (await endedWith($, at, notes)) ?? (notes.length === 1 ? resumedNote(at, notes[0]!) : null)
+  const worktree = await readWorktree($, true, true).catch(() => null)
+  const snapshot = await read($, snapshotAtom)
+  const { notes, own } = waitingNotes(snapshot, thereIn(worktree ?? null))
+  const ended = await endedWith($, at, snapshot?.notes ?? [])
+  // Its own older note of that plan gave way to the one in the worktree, as in what is drawn.
+  const isOlder = own !== null && ended?.target.root === at && snapshot!.notes.some(one => one.plan === own.plan && one.path === ended.target.path)
+  const due = (isOlder ? null : ended) ?? (own !== null && isOlder ? resumedNote(own.root, own.note) : notes.length === 1 ? resumedNote(own?.root ?? at, notes[0]!) : null)
   if (due === null) return notes.length === 0 ? 'No handoff note here.' : openList($)
   const why = await pressResume($, due)
   return why === null ? `Clearing, then: ${due.target.text}` : `Not resumed: ${why}`
@@ -10473,11 +10516,25 @@ async function leaveList($: any): Promise<string | null> {
  * what stands beside the plan. `resumes`: what each Resume sends, as it is
  * drawn, by the name of its button, '' for the one on show.
  */
-type Shelf = { isList: boolean; usedPlan: string | null; noteEnd: NoteEnd; others: number; next: NextStep | null; resumes: Map<string, Resumed> }
-type ShelfSeen = { snapshot: CockpitSnapshot | null; shownRun: CockpitShownRun | null; step: CockpitNext | null; list: boolean | null; isNew: boolean; canResume: boolean; took: CockpitHandoff['took']; worker: { plan: string; id: string } | null }
+type Shelf = { isList: boolean; notes: readonly CockpitNote[]; there: CockpitNote | null; usedPlan: string | null; noteEnd: NoteEnd; others: number; next: NextStep | null; resumes: Map<string, Resumed> }
+type ShelfSeen = { snapshot: CockpitSnapshot | null; shownRun: CockpitShownRun | null; step: CockpitNext | null; list: boolean | null; isNew: boolean; canResume: boolean; took: CockpitHandoff['took']; worker: { plan: string; id: string } | null; there: NoteThere | null }
 
-function shelfOf({ snapshot, shownRun, step: said, list, isNew, canResume, took, worker }: ShelfSeen): Shelf {
-  const notes = snapshot?.notes ?? []
+/** The note of a plan in its worktree, `root`. */
+type NoteThere = { plan: string; root: string; note: CockpitNote }
+const thereIn = (worktree: CockpitWorktree | null): NoteThere | null =>
+  worktree === null || worktree.note === null || worktree.folder === null ? null : { plan: worktree.path, root: worktree.folder, note: worktree.note }
+
+/** The notes that wait, the newest first: those of this checkout, with the one in the worktree of the plan on show in the place of that plan's own, unless one of these is as new. `own`: that one, null where it does not stand there. */
+function waitingNotes(snapshot: CockpitSnapshot | null, there: NoteThere | null): { notes: readonly CockpitNote[]; own: NoteThere | null } {
+  const here = snapshot?.notes ?? []
+  // Gone into that worktree, the session has the note in its own folder: the reading of it from outside may stand a moment longer.
+  if (there === null || snapshot?.shown?.path !== there.plan || snapshot.shown.stands !== 'elsewhere' || here.some(one => one.plan === there.plan && one.mtimeMs >= there.note.mtimeMs)) return { notes: here, own: null }
+  return { notes: [...here.filter(one => one.plan !== there.plan), there.note].sort((a, b) => b.mtimeMs - a.mtimeMs), own: there }
+}
+
+function shelfOf({ snapshot, shownRun, step: said, list, isNew, canResume, took, worker, there: seen }: ShelfSeen): Shelf {
+  const { notes, own: there } = waitingNotes(snapshot, seen)
+  const resumeOf = (note: CockpitNote) => resumedNote(note === there?.note ? there.root : root, note)
   const shown = snapshot?.shown ?? null
   const run = shownRun?.run ?? null
   // One that waits for a limit goes on by itself: the note is its own until then.
@@ -10486,15 +10543,15 @@ function shelfOf({ snapshot, shownRun, step: said, list, isNew, canResume, took,
   const due = usedPlan === null ? said : null
   const resumes = new Map<string, Resumed>()
   // A run whose plan file is gone has its row, and the button that ends it, before any note.
-  const isDue = shown === null ? due === null && lostRunOf(shownRun, snapshot) === null : isNew && run === null && due === null && notes.length > 1
+  const isDue = shown === null ? due === null && lostRunOf(shownRun, snapshot) === null : isNew && run === null && due === null && (snapshot?.notes.length ?? 0) > 1
   if (notes.length > 0 && (list ?? isDue)) {
-    for (const note of notes) if (canResume && (note.plan === null || note.plan !== usedPlan)) resumes.set(notes.length === 1 ? '' : note.path, resumedNote(root, note))
-    return { isList: true, usedPlan, noteEnd: null, others: 0, next: null, resumes }
+    for (const note of notes) if (canResume && (note.plan === null || note.plan !== usedPlan)) resumes.set(notes.length === 1 ? '' : note.path, resumeOf(note))
+    return { isList: true, notes, there: null, usedPlan, noteEnd: null, others: 0, next: null, resumes }
   }
 
-  const path = shown === null ? null : placeOf(shown.path).note
+  const path = there !== null ? there.note.path : shown === null ? null : placeOf(shown.path).note
   // Only the note whose step is the one drawn: what you see is what is sent.
-  const own = notes.find(one => one.path === path && !shown!.isNoteStale && one.step === shown!.note?.step)
+  const own = there !== null ? there.note : notes.find(one => one.path === path && !shown!.isNoteStale && one.step === shown!.note?.step)
   const isTaken = own !== undefined && own.path === took?.path && own.mtimeMs === took.mtimeMs
   const isSent = canResume && own !== undefined && !isTaken && worker?.plan !== shown?.path
   // An answer that ends with going on with this very plan, and gives no reason, says what its note's Resume does, and that knows more.
@@ -10508,15 +10565,18 @@ function shelfOf({ snapshot, shownRun, step: said, list, isNew, canResume, took,
   // Beside a session at work on the marked phase nobody goes on from its note.
   else if (isSent) {
     noteEnd = sent === null ? 'main' : { at: own.path }
-    resumes.set(sent === null ? '' : own.path, resumedNote(root, own))
+    resumes.set(sent === null ? '' : own.path, resumeOf(own))
   }
-  return { isList: false, usedPlan, noteEnd, others: notes.filter(one => one.path !== path).length, next: step === null ? null : { text: step.text, isAsking: step.isAsking, canResume: sent !== null }, resumes }
+  return { isList: false, notes, there: there?.note ?? null, usedPlan, noteEnd, others: notes.filter(one => one.path !== path).length, next: step === null ? null : { text: step.text, isAsking: step.isAsking, canResume: sent !== null }, resumes }
 }
+
+/** The note in the worktree as the plan's rows and the card draw one, in the place of this checkout's; nothing where that one stands. */
+const drawnNote = ({ there }: Shelf) => (there === null ? {} : { note: { n: there.n, next: there.step, step: there.step }, isNoteStale: false, isNoteThere: true })
 
 /** The shelf as the pane would draw it now, for a key. */
 async function shelfNow($: any): Promise<Shelf> {
-  const [snapshot, shownRun, step, list, spent, picked, handoff, worker] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, nextAtom), read($, listAtom), read($, tokensAtom), read($, planAtom), read($, handoffAtom), read($, workerAtom)])
-  return shelfOf({ snapshot, shownRun, step, list, isNew: isNewChat(spent, picked), canResume: isTerminal, took: handoff.took, worker })
+  const [snapshot, shownRun, step, list, spent, picked, handoff, worker, worktree] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, nextAtom), read($, listAtom), read($, tokensAtom), read($, planAtom), read($, handoffAtom), read($, workerAtom), read($, worktreeAtom)])
+  return shelfOf({ snapshot, shownRun, step, list, isNew: isNewChat(spent, picked), canResume: isTerminal, took: handoff.took, worker, there: thereIn(worktree) })
 }
 
 /** A conversation with no turn yet, in which no plan was picked: its counts are kept with it. */
@@ -10528,7 +10588,7 @@ const isNewChat = (spent: unknown, picked: string | null): boolean => {
 /** A press on a button of the handoffs: a Resume sends what was drawn beside it. */
 async function pressHandoff($: any, label: string, due: Resumed | undefined): Promise<void> {
   if (label === 'More') {
-    const pages = handoffPages((await read($, snapshotAtom))?.notes.length ?? 0)
+    const pages = handoffPages((await shelfNow($)).notes.length)
     await update($, pageAtom, page => (page + 1) % pages)
     return
   }
@@ -10537,7 +10597,13 @@ async function pressHandoff($: any, label: string, due: Resumed | undefined): Pr
   const why = await pressResume($, due).catch(whyNot)
   if (why === null) return
   notResumed($, why)
+  await readRefused($)
+}
+
+/** After a press that sent nothing: what was drawn is read anew at once, a note in a worktree too. */
+async function readRefused($: any): Promise<void> {
   await readFiles($, true).catch(() => undefined)
+  await readWorktree($, true).catch(() => undefined)
 }
 
 /** Whether another list stands where the handoffs' would. */
@@ -10557,8 +10623,8 @@ async function hiddenHandoff($: any, hotkey: string): Promise<{ label: string; d
   const [view, options, snapshot] = await Promise.all([read($, viewAtom), read($, optionsAtom), read($, snapshotAtom)])
   if (view !== 'cards' || options.hidden.includes('plans') || snapshot === null) return undefined
   const isFolded = options.collapsed.includes('plans')
-  const { isList, others, resumes } = await shelfNow($)
-  if (hotkey === 'l') return snapshot.notes.length > 0 && (isFolded || isList || others === 0 || (await isListUnder($))) ? { label: 'Handoffs' } : undefined
+  const { isList, notes, others, resumes } = await shelfNow($)
+  if (hotkey === 'l') return notes.length > 0 && (isFolded || isList || others === 0 || (await isListUnder($))) ? { label: 'Handoffs' } : undefined
   const due = isFolded ? resumes.get('') : undefined
   return due === undefined ? undefined : { label: 'Resume', due }
 }
@@ -11533,7 +11599,7 @@ export const register: Register = on => {
     // Only there a press clears the conversation; the app has the prompt to copy where the terminal has Resume.
     const canResume = isTerminal && e.surface === 'terminal'
     const hasPrompt = canResume || table.isDesktop
-    const shelf = shelfOf({ snapshot, shownRun, step, list: listOpen, isNew: isNewChat(spent, picked), canResume: hasPrompt, took: handoff.took, worker })
+    const shelf = shelfOf({ snapshot, shownRun, step, list: listOpen, isNew: isNewChat(spent, picked), canResume: hasPrompt, took: handoff.took, worker, there: thereIn(worktree) })
     const { noteEnd, others, next } = shelf
     const designs = snapshot?.designs ?? []
     const areDesignsShown = areDesignsOpen(designing, snapshot)
@@ -11570,15 +11636,16 @@ export const register: Register = on => {
           : areDesignsShown
             ? designsCard({ designs, page: designing.page, now: minute, said: designing.said }, width, ic)
           : shelf.isList
-            ? handoffsCard({ notes: snapshot.notes, page, usedPlan: shelf.usedPlan, canResume: hasPrompt, now: minute, notResumed: isWhole ? null : notSent }, width, ic)
+            ? handoffsCard({ notes: shelf.notes, page, usedPlan: shelf.usedPlan, canResume: hasPrompt, now: minute, notResumed: isWhole ? null : notSent }, width, ic)
             : shown === null
               ? noPlansCard({ oldPlans: snapshot.oldPlans, unread: snapshot.unread, lostRun: lostRunOf(shownRun, snapshot), others, next, landings: landed, deferred, designs, notPlanned: designing.said, notResumed: isWhole ? null : notSent }, width, ic)
               : plansCard(
                 {
-                  ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, begins, closes, starts, worker, awaited }),
+                  ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, begins, closes, starts, worker, awaited, takes: handoff.takes }),
                   // The fact stands in one place: here again while that section draws no row of it.
                   isInSubs: !isFolded('subs') && subs.rows.slice(0, SUBS_SHOWN).some(one => one.plan === shown.path),
                   isNoteStale: shown.isNoteStale,
+                  ...drawnNote(shelf),
                   reportPath: shown.reportPath,
                   isCollapsed: isFolded('plans'),
                   isWhole,
