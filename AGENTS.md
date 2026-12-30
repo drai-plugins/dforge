@@ -17,8 +17,13 @@ beside it stays here. `CLAUDE.md` holds one line, `@AGENTS.md`, so both hosts re
 - **Before a commit:** `node scripts/check.mjs`, about half a minute. It reads the manifests,
   links and commit messages, runs the node tests, and checks the mod's types where a session
   has laid them. It names what it left out.
-- **Before a push that touches `hooks/`:** `node scripts/check.mjs --all`, some three
-  minutes: the cockpit's own tests and the slow node tests too.
+- **While you change the cockpit, and before a push of a branch that lands by a pull
+  request:** the test files your work touched, by topic:
+  `node scripts/test-mod.mjs --files told,enters`. All of the cockpit's tests are CI's
+  there: a plan names that gate `on CI`, and nobody merges before `Check` is green.
+- **Before anything that touches `hooks/` goes to `main` without a pull request:**
+  `node scripts/check.mjs --all`, some three minutes: the cockpit's own tests and the slow
+  node tests too. The cockpit's part can take eleven when late tests get their second try.
 
 CI runs the same again. What no test sees, do by hand and say so in the commit, or say
 there that you did not:

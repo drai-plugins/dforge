@@ -1,6 +1,7 @@
 // The one check of this repository, the same for whoever changes it and for CI:
 //   node scripts/check.mjs                 before a commit: all but the slowest, under half a minute; it names what it left out
-//   node scripts/check.mjs --all           before a push that touches the cockpit: everything
+//   node scripts/check.mjs --all           before anything that touches the cockpit goes to main without a pull request: everything
+//                                          (a pull request has CI for it: run the files you touched, scripts/test-mod.mjs --files)
 //   node scripts/check.mjs <part>...       only these parts, each whole, as CI's jobs do
 //     manifests  names, addresses and versions agree: the plugin's, the oldest Claude Code, and CI's
 //     pages      every relative link, anchor and picture of a page is there, and a picture has its words
@@ -326,7 +327,7 @@ const results = [
   ...await Promise.all(work.filter(([name]) => name !== 'cockpit').map(doPart)),
   ...await Promise.all(work.filter(([name]) => name === 'cockpit').map(doPart)),
 ];
-const left = [...results.filter(one => one.left !== undefined).map(one => `${one.name}: ${one.left}`), ...(isWhole || isInstalled ? [] : ["cockpit: its own tests, which take minutes: node scripts/check.mjs --all"])];
+const left = [...results.filter(one => one.left !== undefined).map(one => `${one.name}: ${one.left}`), ...(isWhole || isInstalled ? [] : ["cockpit: its own tests: those you touched by node scripts/test-mod.mjs --files <topic>[,<topic>…]; all of them run in CI on a pull request, and before main without one by node scripts/check.mjs --all"])];
 for (const one of left) console.log(`${process.env.CI ? '::notice::' : ''}not checked: ${one}`);
 const bad = results.filter(one => one.isBad).map(one => one.name);
 if (bad.length > 0) console.log(`Failed: ${bad.join(', ')}`);
