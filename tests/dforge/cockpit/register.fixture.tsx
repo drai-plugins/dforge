@@ -2919,3 +2919,21 @@ export async function followed($: any, on: any, act: (w: World) => void = () => 
 export const STOPPED = `The landing of "${CSV}" is stopped, its branch is kept.`
 /** What a question of the model's, asked in the turn that runs, is refused with. */
 export const asksNow = async ($: any): Promise<string | undefined> => (await $.tool.call({ tool: 'AskUserQuestion', questions: [{ question: 'Merge or squash?', header: 'Merge', multiSelect: false, options: ['Merge', 'Squash'].map(label => ({ label, description: 'x' })) }] })).deny
+
+// ---- What register.close.test.tsx and register.closestop.test.tsx share ----
+
+/** What a session is told at the first step of its Close: pressed in the pane by `key`, or typed. */
+export async function closesHere($: any, on: any, { by = 'merge', key = 'land-merge', typed = null, files = {}, refs = {}, act = () => {} }: { by?: string; key?: string; typed?: string | null; files?: Record<string, string>; refs?: Partial<Branch>; act?: (w: World) => void } = {}) {
+  const { w, pane } = await landsHere($, on, { [D1]: LANDS(by), [REPORT]: GREEN, ...files }, { status: CLEAN, shellAnswer: DONE })
+  putLanding(w)
+  const git = branchIs(w, refs)
+  act(w)
+  await w.clock.advance(READ_AGAIN)
+  if (typed === null) await pressKey(pane, w, key)
+  else await ownerTypes($, typed)
+  await says($, w, 'busy')
+  await mainStep($)
+  const said = w.said().filter(one => one.startsWith(closeWhereWords('/repo')))
+  expect(said.length).toBe(1)
+  return { w, git, said: said[0]!.slice(closeWhereWords('/repo').length + 1).replace(/`[^`]*\/skills\//g, '`…/') }
+}
