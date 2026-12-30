@@ -438,6 +438,9 @@ export function setFetched(w: World, fetched: Record<string, unknown>): void {
 export const fetchedOf = (w: World): Record<string, number> => Object.fromEntries(projects(w, 'cockpit.json').flatMap(([main, value]) => (value.fetchedAt === undefined ? [] : [[`${main}/.git`, value.fetchedAt]])))
 
 export function world(on: any, given: Given = {}): World {
+  // Each test counts from the start, so that none rests on how many ran before it in its file.
+  stepNo = writtenAt = builtNo = 0
+  configNo = NOW
   // Before the kit's clock, which answers and asks no hook beneath it. `passes` has the poll of each second rest.
   on('clock.every', { ms: 1000 }, (_: unknown, e: any, next: any) => next({ ...e, ms: Math.max(e.ms, w.restsUntil - w.clock.now()) }))
   const files: Record<string, File> = {}
