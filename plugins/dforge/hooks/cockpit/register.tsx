@@ -1488,7 +1488,7 @@ const PLAN_PATH = /^docs\/dforge\/(?:work\/[\w.-]+\/plan|plans\/(?:[\w.-]+\/)?[\
 /** The kept state as read back: the transcript file can be edited, so each field is checked. */
 function handoffFrom(value: unknown): CockpitHandoff {
   const kept = (value ?? {}) as Partial<CockpitHandoff>
-  const { noted, plan, piece, idle, took } = kept
+  const { noted, plan, piece, idle, took, takes } = kept
   const { n, from } = kept.phase ?? {}
   const hasPlan = typeof plan === 'string' && PLAN_PATH.test(plan)
   const isPhase = hasPlan && Number.isInteger(n) && (from === null || (typeof from === 'number' && Number.isFinite(from) && from >= 0))
@@ -1503,6 +1503,7 @@ function handoffFrom(value: unknown): CockpitHandoff {
     ...(hasPlan && !isPhase && typeof idle === 'number' && Number.isFinite(idle) && idle >= 0 ? { idle } : {}),
     ...(hasPlan && kept.verify === true ? { verify: true } : {}),
     ...(typeof took?.path === 'string' && typeof took.mtimeMs === 'number' ? { took: { path: took.path, mtimeMs: took.mtimeMs } } : {}),
+    ...(typeof takes?.plan === 'string' && PLAN_PATH.test(takes.plan) && Number.isInteger(takes.n) && Number.isFinite(takes.startedAt) ? { takes: { plan: takes.plan, n: takes.n, startedAt: takes.startedAt } } : {}),
   }
 }
 
@@ -1766,9 +1767,20 @@ async function keepNote($: any, text: string): Promise<void> {
   await setHandoff($, kept => ({ ...kept, took: { path, mtimeMs } }))
 }
 
+/** A line that goes on with a plan takes up the phase marked there, whichever plan the conversation was on: kept with the session's start, for a conversation that is opened again has nobody at work on it. */
+async function keepTaken($: any, text: string): Promise<void> {
+  const at = await currentRoot($)
+  const piece = goesOnWith(text) || promptNote(text, at) !== null ? promptWork(text, at) : null
+  if (piece === null) return
+  const n = buildingPhases((await pieceNow($, at, piece)).phases).at(-1)
+  const startedAt = n === undefined ? undefined : (await $.session.usage()).startedAt
+  await setHandoff($, ({ takes: _, ...kept }) => (n === undefined || startedAt === undefined ? kept : { ...kept, takes: { plan: planIn(piece), n, startedAt } }))
+}
+
 /** A prompt that starts on a piece of work says which plan the session is on, until it marks a phase itself; the phase in hand there is taken up with it. */
 async function heardPrompt($: any, text: string): Promise<void> {
   await keepNote($, text).catch(() => undefined)
+  await keepTaken($, text).catch(() => undefined)
   if ((await handoffNow($)).plan !== undefined) return
   const at = await currentRoot($)
   const piece = promptWork(text, at)
@@ -4314,15 +4326,18 @@ function isLeftHalf(shownRun: CockpitShownRun | null, shown: CockpitShown, start
 }
 
 /** What of the cockpit's state says how the plan on show stands. */
-type PlanSeen = { shown: CockpitShown; shownRun: CockpitShownRun | null; asides: Record<string, CockpitRun>; startedAt: number | undefined; now: number; worktree: CockpitWorktree | null; sending: string | null; begins: string | null; closes: CockpitClosing | null; starts: { plan: string; mode: string } | null; worker: { plan: string; id: string } | null; awaited: { path: string; parts: CockpitAwaited[] } | null }
+type PlanSeen = { shown: CockpitShown; shownRun: CockpitShownRun | null; asides: Record<string, CockpitRun>; startedAt: number | undefined; now: number; worktree: CockpitWorktree | null; sending: string | null; begins: string | null; closes: CockpitClosing | null; starts: { plan: string; mode: string } | null; worker: { plan: string; id: string } | null; awaited: { path: string; parts: CockpitAwaited[] } | null; takes: CockpitHandoff['takes'] }
 
 /** The facts of the plan on show, for statusOf, Plans and the card above the input alike: put together here alone, so that no two of them say different things of it. */
-function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending, begins, closes, starts, worker, awaited }: PlanSeen): StatusFacts {
+function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending, begins, closes, starts, worker, awaited, takes }: PlanSeen): StatusFacts {
   const { path } = shown
   const run = autoRunOf(shownRun, shown, asides)
   const isOwnRun = shownRun !== null && shownRun.run.plan === path
   const own = worktree?.path === path ? worktree : null
-  const isLeft = isLeftHalf(shownRun, shown, startedAt)
+  const isOld = isLeftHalf(shownRun, shown, startedAt)
+  const other = isOld && worker?.plan === path ? worker.id : null
+  // Another session at work on it comes first; else what a line of the owner's took up here is being built.
+  const isTaken = other === null && takes?.plan === path && takes.startedAt === startedAt && buildingPhases(shown.plan?.phases ?? null).includes(takes.n)
   const closed = closingRow(closes, pieceName(path), sending)
   return {
     plan: shown.error === null ? shown.plan : null,
@@ -4334,7 +4349,7 @@ function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending,
     run,
     choices: shown.choices,
     now,
-    isLeft,
+    isLeft: isOld && !isTaken,
     stands: shown.stands,
     worktree: worktreeShown(own?.view ?? null, now),
     land: own?.land && !closed ? { ...own.land, isSending: sending === pieceName(path) } : null,
@@ -4345,14 +4360,14 @@ function planFacts({ shown, shownRun, asides, startedAt, now, worktree, sending,
     waitsFor: awaited?.path === path ? awaited.parts : [],
     waits: isOwnRun ? shownRun.waits : null,
     then: isOwnRun ? shownRun.then : null,
-    worker: isLeft && worker?.plan === path ? worker.id : null,
+    worker: other,
   }
 }
 
 /** The same, read now: for a key, and for whatever draws outside the pane; null with no plan on show. */
 async function factsNow($: any): Promise<StatusFacts | null> {
-  const [snapshot, shownRun, asides, context, now, worktree, pressed, starts, worker, begins, closes, awaited] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, asideAtom), read($, contextAtom), read($, minuteAtom), read($, worktreeAtom), read($, sendingAtom), read($, startsAtom), read($, workerAtom), read($, startingAtom), read($, closingAtom), read($, awaitedAtom)])
-  return snapshot?.shown ? planFacts({ shown: snapshot.shown, shownRun, asides, startedAt: context?.startedAt, now, worktree, sending: pressing.has('send') ? pressed : null, begins, closes, starts, worker, awaited }) : null
+  const [snapshot, shownRun, asides, context, now, worktree, pressed, starts, worker, begins, closes, awaited, { takes }] = await Promise.all([read($, snapshotAtom), read($, runAtom), read($, asideAtom), read($, contextAtom), read($, minuteAtom), read($, worktreeAtom), read($, sendingAtom), read($, startsAtom), read($, workerAtom), read($, startingAtom), read($, closingAtom), read($, awaitedAtom), handoffNow($)])
+  return snapshot?.shown ? planFacts({ shown: snapshot.shown, shownRun, asides, startedAt: context?.startedAt, now, worktree, sending: pressing.has('send') ? pressed : null, begins, closes, starts, worker, awaited, takes }) : null
 }
 
 /** Which other session works in this checkout while a phase of the plan on show is marked from before this one: nothing was left half built then. The list of sessions is a process, asked for in that case alone. */
@@ -11575,7 +11590,7 @@ export const register: Register = on => {
               ? noPlansCard({ oldPlans: snapshot.oldPlans, unread: snapshot.unread, lostRun: lostRunOf(shownRun, snapshot), others, next, landings: landed, deferred, designs, notPlanned: designing.said, notResumed: isWhole ? null : notSent }, width, ic)
               : plansCard(
                 {
-                  ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, begins, closes, starts, worker, awaited }),
+                  ...planFacts({ shown, shownRun, asides, startedAt: context?.startedAt, now: minute, worktree, sending, begins, closes, starts, worker, awaited, takes: handoff.takes }),
                   // The fact stands in one place: here again while that section draws no row of it.
                   isInSubs: !isFolded('subs') && subs.rows.slice(0, SUBS_SHOWN).some(one => one.plan === shown.path),
                   isNoteStale: shown.isNoteStale,

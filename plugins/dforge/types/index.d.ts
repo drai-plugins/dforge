@@ -325,6 +325,8 @@ export type CockpitHandoff = {
   idle?: number
   /** The handoff note this conversation went on from, as it stood then. */
   took?: { path: string; mtimeMs: number }
+  /** The marked phase that a line of the owner's took up, and when the session began that heard it. */
+  takes?: { plan: string; n: number; startedAt: number }
   /** This conversation runs Verify of that plan: it has read dforge:verifying. */
   verify?: true
 }
