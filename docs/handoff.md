@@ -76,9 +76,11 @@ In the desktop app a plugin cannot clear a conversation. There a note has
 [`Copy prompt` and `Put in input`](cockpit.md#in-the-desktop-app).
 
 **When another session has the same work.** A press on a note that another session went on from is told
-who took it. Pressing again takes it all the same. A `Continue …` that you type goes in whatever else
-is on. When an auto run of that plan is on elsewhere, or another session is at work on it in this
-checkout, a `dforge:` line says so, and the session asks you before it changes a file.
+who took it. Pressing again takes it all the same. So is a press that goes into a worktree where another
+session is at work: it names that session, and pressing again goes in beside it. A `Continue …` that you
+type goes in whatever else is on. When an auto run of that plan is on elsewhere, or another session is at
+work on it in this checkout or in the worktree that the line leads to, a `dforge:` line says so, and the
+session asks you before it changes a file.
 
 ## Hand off
 

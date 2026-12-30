@@ -83,6 +83,7 @@ for (const [name, act, why = PASTE()] of [
   ['the plan cannot be read there', w => delete w.files[`${WORKTREE}/${D1}`]],
   ['an auto run is on there', w => setRuns(w, { [WORKTREE]: { ...LIVE_THERE, plan: D1, stampedAt: w.clock.now() } })],
   ['a newer note of the plan lies there', w => put(w, `${WORKTREE}/${NOTE}`, NOTE_AT(WORKTREE, THERE), NOW + 90)],
+  ['a newer note with questions of the plan lies there', w => put(w, `${WORKTREE}/${NOTE.replace('.handoff.md', '-questions.handoff.md')}`, NOTE_AT(WORKTREE, THERE), NOW + 90)],
   ['the plan has a report there since', w => put(w, `${WORKTREE}/${REPORT}`, FINISHED_REPORT, NOW + 90), 'its plan has a report.'],
   ['the plan is closed there', w => put(w, `${WORKTREE}/${D1}`, CLOSED(w.files[`${WORKTREE}/${D1}`]!.text, '2026-12-15 — done')), 'its plan is closed.'],
 ] as [string, (w: World) => unknown, string?][])
@@ -125,6 +126,33 @@ test('enters: refused, a note that another session took moves nothing; a second 
   await resumes($, w)
   expect([w.enters, w.clears, prompts(w)]).toEqual([[WORKTREE], 1, [ROW]])
 })
+
+const AT_WORK = { cwd: WORKTREE, sessionId: 'bbbb2222-0000', kind: 'interactive', status: 'busy' }
+const BESIDE = REFUSED('session bbbb2222 is at work in the worktree this goes into, and both would change its files. Press Resume again to go in beside it.')
+test('enters: a session at work in the worktree is named and nothing moves; a second press goes in beside it, for a note and for a next step (B3.492)', async ($, on) => {
+  const w = await noteHere($, on)
+  w.agentsList = [AT_WORK]
+  expect(await resumes($, w)).toBe(BESIDE)
+  expect(stays(w)).toEqual(NOTHING)
+  expect(await resumes($, w)).toBe(`Clearing, then: ${ROW}`)
+  expect([w.enters, w.clears, prompts(w)]).toEqual([[WORKTREE], 1, [ROW]])
+  delete w.files[`/repo/${NOTE}`]
+  w.sessionRoot = '/repo'
+  // It is named anew after ten minutes. The step is still offered: the press alone is held back.
+  await w.clock.advance(11 * 60_000)
+  expect(await next($, w, VERIFIED(BUILD))).toBe(BESIDE)
+  expect([w.enters.length, w.clears]).toEqual([1, 1])
+  expect(await resumes($, w)).toBe(`Clearing, then: ${BUILD}`)
+  expect([w.enters.length, w.clears, prompts(w).at(-1)]).toEqual([2, 2, BUILD])
+})
+
+for (const [who, one] of [['that rests in the worktree', { ...AT_WORK, status: 'idle' }], ['at work in the folder it leaves', { ...AT_WORK, cwd: '/repo' }]] as const)
+  test(`enters: a session ${who} holds no press back (B3.492)`, async ($, on) => {
+    const w = await noteHere($, on)
+    w.agentsList = [one]
+    await resumes($, w)
+    expect([w.enters, w.clears, prompts(w)]).toEqual([[WORKTREE], 1, [ROW]])
+  })
 
 test('enters: a move that failed leaves no claim and clears nothing (B3.491)', async ($, on) => {
   const w = await noteHere($, on)

@@ -124,6 +124,7 @@ export function inWords(numbers: readonly (number | string)[]): string
 export function phaseWords(numbers: readonly number[]): string
 type Place = { name: string; folder: string; note: string; report: string; isOld: boolean }
 export function placeOf(path: string): Place
+export function notesOf(path: string): string[]
 export function pieceName(path: string): string
 /** A folder of the repository, its path from the root, with the text of its Markdown files by name. */
 export type Listed = { folder: string; files: readonly { name: string; mtimeMs: number }[]; heads?: Record<string, string> }

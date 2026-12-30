@@ -25,7 +25,7 @@ import type { IconSet } from './icons.mjs'
 import { kTokens, windowLabel, withoutControls } from './meter.mjs'
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows, titleRow } from './pages.mjs'
 import { APP, paint, paletteFor } from './palette.mjs'
-import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isKilled, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, partOf, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
+import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isKilled, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, notesOf, parseHandoff, parsePlan, parseReport, partOf, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
 import type { LandsBy, GoodReport, Plan, Report, Stands } from './model.mjs'
 import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, committedArgs, committedFrom, fetchFrom, fetchHeadPaths, fetchWords, gitDirOf, ignoredIn, recordedFolder, repoFrom, statusFrom, trackFrom, unlandedFrom, unreadArgs } from './repo.mjs'
 import type { Fetch, FileStat, Track } from './repo.mjs'
@@ -5514,16 +5514,18 @@ async function runElsewhere($: any, at: string): Promise<string | null> {
 const besideTold = new Map<string, number>()
 /** How long a session that was named as being at work in a checkout lets the owner's second press go by. */
 const BESIDE_MS = 10 * 60_000
-/** Why the owner's start waits for a second press: a session of this profile is in the middle of a turn in the checkout. Null for nobody, for one named within ten minutes, and where the list cannot be read. */
-async function besideRefusal($: any, at: string, path: string): Promise<string | null> {
+/** Why the owner's start waits for a second press, or their Resume that goes into the worktree `at` (`isEntering`): a session of this profile is in the middle of a turn in there. Null for nobody, for one named within ten minutes, and where the list cannot be read. */
+async function besideRefusal($: any, at: string, path: string, isEntering = false): Promise<string | null> {
   const [list, own, now] = await Promise.all([within($, agentsListed($, 0), HOOK_LIST_MS), $.session.id(), $.clock.now()])
   const other = sessionsIn(list ?? [], at).find(one => isInTurn(one, own))
   if (other === undefined) return null
   const key = `${at}\n${path}\n${other.id}`
   const isTold = now - (besideTold.get(key) ?? -Infinity) < BESIDE_MS
-  if (isTold) besideTold.delete(key)
-  else besideTold.set(key, now)
-  return isTold ? null : placeSays('atWork', other.id)
+  // A Resume may be held back once more, by the note's claim: that press is not to name this session anew.
+  if (!isTold) besideTold.set(key, now)
+  else if (!isEntering) besideTold.delete(key)
+  if (isTold) return null
+  return isEntering ? `session ${other.id} is at work in the worktree this goes into, and both would change its files. Press Resume again to go in beside it.` : placeSays('atWork', other.id)
 }
 
 const codexTold = new Map<string, string>()
@@ -10114,9 +10116,9 @@ async function noteWay($: any, at: string, { root: drawnIn, path, text }: Resume
   }
   if (stands.kind === 'folder' && !isHanding && (drawnIn === at || where.folder === null || folderKey(where.folder) === folderKey(drawnIn))) {
     const there = planPath === null ? null : await planAlone($, stands.folder, planPath)
-    // A newer note of the same plan there is the live one.
-    const newer = Number((await $.fs.stat(`${stands.folder}/${path}`).catch(() => null))?.mtimeMs ?? 0) > stat.mtimeMs
-    const home = there === undefined || newer ? null : await entersAt($, at, { folder: stands.folder, branch: there?.plan.branch ?? plan?.branch ?? where.branch })
+    // A newer note of the same plan there is the live one, by either of its names.
+    const times = await Promise.all([...new Set([path, ...(planPath === null ? [] : notesOf(planPath))])].map(async one => Number((await $.fs.stat(`${stands.folder}/${one}`).catch(() => null))?.mtimeMs ?? 0)))
+    const home = there === undefined || times.some(one => one > stat.mtimeMs) ? null : await entersAt($, at, { folder: stands.folder, branch: there?.plan.branch ?? plan?.branch ?? where.branch })
     if (home !== null) return { why: planRefusal(there, stat.mtimeMs), home, plan: planPath }
   }
   return { why: standsRefusal(stands, file, step, await profileOf($)), home: at, plan: planPath }
@@ -10315,6 +10317,9 @@ async function pressResume($: any, due: Resumed): Promise<string | null> {
   if (why !== null) return why
   const codex = plan === null ? null : await codexAt($, home, plan, true)
   if (codex !== null) return codex
+  // Named at the press alone: a step is offered all the same.
+  const beside = due.target.kind === 'plan' || folderKey(home) === folderKey(at) ? null : await besideRefusal($, home, plan ?? due.target.path, true)
+  if (beside !== null) return beside
   // A turn or a start that began while all that was read.
   if (isTurnLive) return WORKING
   if (isStarting()) return START_DUE

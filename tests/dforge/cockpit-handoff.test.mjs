@@ -482,6 +482,8 @@ test('lineUnder: a whole path is written for the new root, whatever its spelling
   const [line, under] = [at => `Continue ${at}${PLAN}: fix F3`, `Continue D:/w/$&/${PLAN}: fix F3`];
   assert.equal(lineUnder(line(`${ROOT}/`), 'D:/w/$&'), under);
   assert.equal(lineUnder(`Build ${`C:/a b/${PLAN}`.replaceAll('/', '\\')} (dforge:using-dforge).`, '/r'), `Build /r/docs/dforge/${PLAN.slice('docs/dforge/'.length).replaceAll('/', '\\')} (dforge:using-dforge).`);
+  // The path that the line begins with counts, not one in its reason.
+  assert.equal(lineUnder(`${line('')}, see ${ROOT}/${PLAN}`, '/r'), `${line('')}, see ${ROOT}/${PLAN}`);
   for (const text of [line(''), 'Continue 2026-05-02-0930-export', `Continue from ${ROOT}/${NOTE}: x.`]) assert.equal(lineUnder(text, '/r'), text);
 });
 
