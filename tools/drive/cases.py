@@ -166,7 +166,7 @@ class Shop:
     def note(self, done):
         following = f'Phase {done + 1}: {PHASES[done].name.lower()}, its test first.' if done < len(PHASES) else 'Verify the whole plan with dforge:verifying.'
         return (f'# {TITLE} handoff {done} — 2026-12-11\n**Where:** {self.at.as_posix()} · {BRANCH} · {self.head}\n'
-                '**Resume:** with dforge:handoff. In any other folder, or on a branch that neither this nor the plan names, change nothing anywhere: say where this is, and stop.\n\n'
+                '**Resume:** with dforge:handoff, whose "Resume" says when a session that stands elsewhere goes in here. In every other case, or on a branch that neither this nor the plan names, change nothing anywhere: say where this is, and stop.\n\n'
                 f'## Where things are\n\n- The plan: {FOLDER}/plan.md; {done} of {len(PHASES)} phases are done\n\n## Commands\n\n- `npm test`\n\n## Next\n\n1. {following}\n')
 
     def landed(self):

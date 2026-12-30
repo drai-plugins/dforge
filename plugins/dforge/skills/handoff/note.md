@@ -13,7 +13,7 @@ each, unless Git ignores the note already; one that is there stays
 ```markdown
 # <title> handoff <n> — <date>
 **Where:** <this checkout's folder> · <its branch, or detached> · <sha7>
-**Resume:** with dforge:handoff. In any other folder, or on a branch that neither this nor the plan names, change nothing anywhere: say where this is, and stop.
+**Resume:** with dforge:handoff, whose "Resume" says when a session that stands elsewhere goes in here. In every other case, or on a branch that neither this nor the plan names, change nothing anywhere: say where this is, and stop.
 
 <the owner's standing rules for this work, in their words, one line each: those of the note before this one too>
 

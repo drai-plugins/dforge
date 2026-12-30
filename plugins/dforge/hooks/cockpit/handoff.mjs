@@ -275,6 +275,18 @@ export function promptNote(text, root) {
   return found !== null && isUnder(found[1], root) ? found[2] : null;
 }
 
+/**
+ * The line that a session still has to hear once it stands where its note does:
+ * `text` itself where it goes on from a note outside the checkout at `root`,
+ * `kept` where it names no piece of work, as "go in", and null for one that does.
+ */
+export function lineElsewhere(text, root, kept) {
+  const said = String(text).replace(/\\/g, '/');
+  const from = /^`?Continue from (.*?)docs\/dforge\/(?:work|plans)\/[\w./-]*handoff\.md(?![\w-])/.exec(said);
+  if (from !== null) return isUnder(from[1], root) ? null : text;
+  return /^`?(?:Continue|Build|Plan|Auto run|Close) .*docs\/dforge\//.test(said) || promptWork(said, root) !== null ? null : kept;
+}
+
 /** The file of a piece as workNamed gives it. */
 export const planIn = piece => (piece.endsWith('.md') ? piece : `${piece}/plan.md`);
 /** The piece a plan is of, as workNamed gives it. */

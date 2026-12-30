@@ -906,6 +906,19 @@ for (const [label, prompt] of [['Auto run', 'as an auto run'], ['New session', D
     expect(prompts(w)[0]).toContain(prompt)
   })
 
+test("another worktree: a move of the cockpit's own hears nothing of a line whose note lies there (B3.489)", async ($, on) => {
+  const w = await runSession($, on)
+  madeThere(w)
+  put(w, `${WORKTREE}/${NOTE}`, NOTE_TEXT, NOW + 5)
+  w.onEnter = () => stands(w, WORKTREE)
+  await ownerTypes($, `Continue from ${WORKTREE}/${NOTE}: phase 3, streaming writer.`)
+  await w.clock.advance(0)
+  await picks($, w, 'New session')
+  await stopsWith($, [], 'Starts.')
+  await w.clock.advance(0)
+  expect([w.enters, claims(w)]).toEqual([[WORKTREE], []])
+})
+
 test('worktrees: a pick whose plan stands in a worktree that the host does not let this session enter starts nothing here, and gives the line (D3.460)', async ($, on) => {
   const w = await runSession($, on)
   madeThere(w)

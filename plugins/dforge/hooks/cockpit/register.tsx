@@ -14,7 +14,7 @@ import type { Group, Item, Place } from './deferred.mjs'
 import { appMark, appRow, appRun, appWidget } from './desktop'
 import { CLAIMS_FOLDER, claimFrom, claimName, claimText, claimWords, isMergeStale, MERGE_STALE_MS, keyName, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, moreAgainWords, moreTurnWords, moreWords, closeThereWords, closeWhereWords, landingHereWords, staleClaims } from './claims.mjs'
 import type { Claim } from './claims.mjs'
-import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
+import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksWords, largestPhase, lineElsewhere, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
 import type { NoteGap, PlanSizes } from './handoff.mjs'
 import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, ownersLine, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseOf, baseWhy, closeLookWords, landingStep, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, requestInto, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
 import type { CloseLooks, Landing } from './landing.mjs'
@@ -1784,6 +1784,31 @@ async function heardPrompt($: any, text: string): Promise<void> {
 /** Whether a session of `claude agents` is in the middle of a turn, at a dialog too, and is none of this process. */
 const isInTurn = (one: { sessionId: string; status: string }, own: string): boolean => ['busy', 'waiting'].includes(one.status) && one.sessionId !== own && !ownSessions.has(one.sessionId)
 
+/** The owner's last line that goes on from a note outside this checkout: heard once the session has gone in there. */
+let lineThere: string | null = null
+
+/** The owner goes on with a piece of work by a line of theirs: who else is on it, in words for the session, and the note is claimed. Null for nobody else. */
+async function takesUp($: any, text: string): Promise<string | null> {
+  const other = await elseOn($, text).catch(() => null)
+  if (other !== null) {
+    acted($, 'secondBuild')
+    say($, `${other}: this one asks you before it changes a file.`)
+  }
+  // A session that was just named for the handoff keeps its claim: the owner has not answered yet, and a press elsewhere is told of that one.
+  if (!other?.includes(TOOK)) later($, () => claimTyped($, text))
+  return other === null ? null : `dforge: ${other}. Say so and ask the owner before you change a file.`
+}
+
+/** The model took the session into another worktree. Where that is the one of the note that its owner's line names, the line is heard as if it had been typed there: `called`, with who else is on it. */
+async function heardThere($: any, called: any): Promise<any> {
+  const text = lineThere
+  if (text === null || !hasMovedBy(called) || promptNote(text, await currentRoot($)) === null) return called
+  lineThere = null
+  const other = await takesUp($, text)
+  await heardPrompt($, text).catch(() => undefined)
+  return other === null ? called : { ...called, context: [...(called.context ?? []), other] }
+}
+
 /** By these words elseOn names the session that the handoff belongs to. */
 const TOOK = 'took this handoff'
 
@@ -2056,6 +2081,7 @@ function forgetWritten(): void {
   forgetNotes()
   others = null
   writing = null
+  lineThere = null
   written.clear()
   changedFiles.clear()
   toldProblems.clear()
@@ -10805,6 +10831,11 @@ export const register: Register = on => {
   // Before its permission is asked for: once it runs, the engine lets no hook change it.
   on('tool.call', { tool: 'Bash' }, ($, e, next) => heardWork($, e, e.command, () => holdShell($, e, sent => counted($, sent, next)))).catch(($, e, next) => next(e))
   on('tool.call', { tool: 'PowerShell' }, ($, e, next) => heardWork($, e, e.command, () => holdShell($, e, sent => counted($, sent, next)))).catch(($, e, next) => next(e))
+  // The model goes into another worktree; the cockpit's own moves have their prompt after them.
+  on('tool.call', { tool: 'EnterWorktree' }, async ($, e, next) => {
+    const called = await next(e)
+    return e.agentId === undefined && next.origin?.plugin === 'engine' ? heardThere($, called).catch(() => called) : called
+  }).catch(($, e, next) => next(e))
   // Any other call that a line of the Approvals may name, a paid tool of an MCP server before all.
   on('tool.call', ($, e, next) => (COUNTED_ABOVE.includes(e.tool) ? next(e) : counted($, e, next))).catch(($, e, next) => next(e))
 
@@ -10987,14 +11018,11 @@ export const register: Register = on => {
       later($, () => keepKnown($))
     }
     // Asked ahead of heardPrompt, which takes a phase in hand for this session's own.
-    const other = isOwners ? await elseOn($, e.text).catch(() => null) : null
-    if (other !== null) {
-      acted($, 'secondBuild')
-      say($, `${other}: this one asks you before it changes a file.`)
-      beside.push(`dforge: ${other}. Say so and ask the owner before you change a file.`)
+    if (isOwners) {
+      const other = await takesUp($, e.text)
+      if (other !== null) beside.push(other)
+      lineThere = lineElsewhere(e.text, await currentRoot($).catch(() => ''), lineThere)
     }
-    // A session that was just named for the handoff keeps its claim: the owner has not answered yet, and a press elsewhere is told of that one.
-    if (isOwners && !other?.includes(TOOK)) later($, () => claimTyped($, e.text))
     await heardPrompt($, e.text).catch(() => undefined)
     if (isOwners) closePassed(e.text)
     await heardClose($, e.text).catch(() => undefined)

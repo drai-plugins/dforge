@@ -7,6 +7,7 @@ import {
   closes, compacts, cutRun, cutTurn, described, edits, expectState, fullAt, headline, judges, landsHere, mainStep, makesWorktree, paneOf, passes, picks, picksWhere, pressKey, prompts, put, record, recordAt, runSession, runsFileOf, says, sessionStart, setOptions, setRuns, stands, started, startedThere, starts,
   stopsWith, turn, turnEnd, usesSkill, shellText, waitsFor, wakeUps, wakeWords, withChoices, withRun, world, claims, ownerWrites, owners, resumable, resumes, HOUR, always, IN_WORKTREE, buttonsOf, rowText, CLEAN,
   PIECE_NOTE, PIECE_PLAN, PIECE_QUESTIONS, PIECE_ROW, STUDIO, runsBy,
+  inWorktree, placedAt, PIECE_TEXT,
 } from './register.fixture'
 
 test("prompts: each session of a run is told where the skills of this version are, by their whole path (B3.24)", async ($, on) => {
@@ -340,6 +341,108 @@ test("another session: a run's own sessions hear of no other, inside a phase and
   // As the cockpit sends it, in a run and at a press.
   expect(await beside($, `Continue ${D1}`, 'plugin')).toEqual([])
   expect([w.logs, w.said().filter(text => text.includes('another session')), looks()]).toEqual([[], [], 1])
+})
+
+// ---- A prompt whose note lies in a worktree, heard once the session has gone in there ----
+
+const THERE = `${WORKTREE}/${NOTE}`
+const LINE_THERE = `Continue from ${THERE}: phase 3, streaming writer.`
+const NOTE_CLAIM = `${CLAIMS}/${claimName(THERE, NOTE_TEXT)}`
+const takenBy = (w: World) => (w.files[NOTE_CLAIM] === undefined ? null : JSON.parse(w.files[NOTE_CLAIM]!.text).session)
+/** A session in the main checkout, and a worktree that builds the plan, with its note. */
+async function besideTree($: any, on: any, given = {}) {
+  const w = await closedSession($, on, { files: { [PIECE_PLAN]: PIECE_TEXT, [PIECE_NOTE]: NOTE_TEXT }, window: 1_000_000, ...given })
+  inWorktree(w, HALF_BUILT)
+  put(w, THERE, NOTE_TEXT, NOW + 5)
+  placedAt(w, '/repo')
+  return w
+}
+/** The model's own call, and what came back beside its answer. */
+async function enters($: any, w: World, to = WORKTREE, answer: unknown = { result: {} }) {
+  w.enterAnswer = answer as any
+  w.onEnter = () => void ((answer as any).isError || (w.sessionRoot = to))
+  const called = await $.tool.call({ tool: 'EnterWorktree', path: to } as any)
+  await w.clock.advance(0)
+  return called.context ?? []
+}
+/** The owner's prompt, with all that it sets off. */
+const types = async ($: any, w: World, text: string) => {
+  await ownerWrites($, text)
+  await w.clock.advance(0)
+}
+/** Which plan the session is on, by the kept state of its handoff. */
+const planOf = (w: World) => (w.sets.at(-1)?.value as any)?.plan
+
+test('another worktree: a line whose note lies in one is heard once the session has gone in there: it is on that plan, and the note is taken (B3.489)', async ($, on) => {
+  const w = await besideTree($, on)
+  expect(await hears($, w, LINE_THERE)).toEqual(NOTHING)
+  expect([planOf(w), takenBy(w)]).toEqual([undefined, null])
+  expect(await enters($, w)).toEqual([])
+  expect([planOf(w), takenBy(w)]).toEqual([D1, 's1'])
+  // Once: going out and in again takes nothing a second time.
+  delete w.files[NOTE_CLAIM]
+  await enters($, w)
+  expect(takenBy(w)).toBe(null)
+})
+
+test('another worktree: a session at work there is named in the result of the call that goes in, and one that took the note keeps it (B3.489)', async ($, on) => {
+  const there = { ...BUSY, cwd: WORKTREE }
+  const w = await besideTree($, on, { agentsList: [there] })
+  await types($, w, LINE_THERE)
+  w.logs.length = 0
+  const [, asks] = ASKS_FIRST(AT_WORK) as [string[], string[]]
+  expect(await enters($, w)).toEqual(asks)
+  expect(w.logs.some(line => line.includes(AT_WORK))).toBe(true)
+})
+
+test('another worktree: one that took the handoff there keeps its claim, and is named (B3.489)', async ($, on) => {
+  const w = await besideTree($, on, { agentsList: [{ ...BUSY, cwd: WORKTREE }] })
+  inWorktree(w)
+  put(w, NOTE_CLAIM, claimText(BUSY.sessionId, NOW), NOW)
+  await types($, w, LINE_THERE)
+  expect((await enters($, w)).join()).toContain('session bbbb2222 took this handoff and works in this checkout')
+  expect(takenBy(w)).toBe(BUSY.sessionId)
+})
+
+for (const [what, before, to, answer] of [
+  ['a call that failed', [], WORKTREE, { isError: true, result: 'refused' }],
+  ['one into another worktree', [], '/repo/.claude/worktrees/other', undefined],
+  ['one after a prompt that names other work', [`Build ${PIECE_PLAN} (dforge:using-dforge).`], WORKTREE, undefined],
+  ['one after a Close of another plan', [`Close /repo/${PIECE_PLAN}: merge.`], WORKTREE, undefined],
+] as [string, string[], string, unknown][])
+  test(`another worktree: ${what} hears nothing of the line (B3.489)`, async ($, on) => {
+    const w = await besideTree($, on)
+    await types($, w, LINE_THERE)
+    for (const text of before) await types($, w, text)
+    await enters($, w, to, answer)
+    expect([planOf(w) === D1, takenBy(w)]).toEqual([false, null])
+  })
+
+test('another worktree: a line that a session only answered is heard once it was told "go in" (B3.489)', async ($, on) => {
+  const w = await besideTree($, on)
+  await types($, w, LINE_THERE)
+  await turn($, w, 'The work is in another folder.')
+  await types($, w, 'go in')
+  await enters($, w)
+  expect([planOf(w), takenBy(w)]).toEqual([D1, 's1'])
+})
+
+test('another worktree: a clear forgets the line (B3.489)', async ($, on) => {
+  const w = await besideTree($, on)
+  await types($, w, LINE_THERE)
+  await sessionStart($, { ...START, source: 'clear' } as any)
+  await w.clock.advance(SETTLE)
+  await enters($, w)
+  expect(takenBy(w)).toBe(null)
+})
+
+test("another worktree: gone into another one first, the line is still heard in its own (B3.489)", async ($, on) => {
+  const w = await besideTree($, on)
+  await types($, w, LINE_THERE)
+  await enters($, w, '/repo/.claude/worktrees/other')
+  expect(takenBy(w)).toBe(null)
+  await enters($, w)
+  expect(takenBy(w)).toBe('s1')
 })
 
 // ---- What another program's list holds ----

@@ -36,8 +36,14 @@ Continue from D:/work/shop/docs/dforge/work/2026-05-02-0930-export/handoff.md: p
 
 Open a new session in the same folder, or clear this one, and paste it. The next session checks the
 note against the repository, tells you of commits or changes that the note does not know, asks you
-what the note has as open questions, and goes on. A note that belongs to another folder or branch is
-not built from here: the session says where the work is.
+what the note has as open questions, and goes on.
+
+**You can also paste it in the main checkout** when the note lies in a worktree of the same repository.
+In Claude Code the session goes into that worktree and goes on there, with nothing changed in the folder it
+leaves. For a worktree outside `.claude/worktrees` Claude Code asks you first. The cockpit then shows that
+plan, and names another session that is at work there. When the worktree is on another branch, the note is of
+another repository, or the note is of the main checkout and the session in a worktree, the session changes
+nothing and says where the work is. So does one in Codex.
 
 After a crash there may be no note. `Continue <the plan's path>` takes up what the last session left.
 

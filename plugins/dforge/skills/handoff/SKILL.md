@@ -60,16 +60,16 @@ ends with the prompt.
 
 ## Resume
 
-1. Hold its `**Where:**` line against this folder and branch before anything else.
-   - Another folder: read no further, change nothing, say where the work is and
-     give the line to paste there.
+1. First hold its `**Where:**` line against this folder and branch.
+   - Another folder: read no further, change nothing; [elsewhere.md](elsewhere.md)
+     says when you go in there, and when you give the line to paste there.
    - This folder on another branch: the plan's `**Branch:**` line wins over the
      note's. When it is not this one either, offer to switch when nothing is
      uncommitted.
    - A folder that is gone or a branch Git does not know: ask, as "Before you
      build" in [work-folder.md](../using-dforge/work-folder.md) says.
-   - A note without that line: go by where its text or its plan says the work is.
-     When neither does and there is more than one worktree, ask.
+   - No such line: go by where its text or its plan says the work is. When neither
+     does and there is more than one worktree, ask.
 2. Read the note, then the plan; read only the files the next phase touches, and
    only search a transcript the note names. When the plan's `**Branch:**` line names
    this branch, leave work-folder.md unread. Else take its "Before you build", and
