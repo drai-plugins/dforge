@@ -17,24 +17,39 @@ const filesOf = dir => readdirSync(dir, { recursive: true, withFileTypes: true }
 const isTest = file => /\.test\.tsx?$/.test(file);
 const testsIn = text => text.match(/^[ \t]*test\(/gm)?.length ?? 0;
 
-// As the kit does, it says at the end how many tests it ran in how many files. Asked to hang, it starts one program more, as
+// As the kit does, it names each test under its file, says at the end how many it ran in how many files, and fails a file that
+// declares none. With KIT_RUNS
+// it runs the files, and tells what each test was given; else it counts their tests. Asked to hang, it starts one program more, as
 // the kit starts one for each file, and talks on; both last half a minute at most. A deaf one heeds neither SIGTERM nor that
 // nobody reads it any more.
 const KIT = `import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-const { KIT_LOG, KIT_RAN, KIT_CODE = '0', KIT_HANGS, KIT_GO } = process.env;
+const { KIT_LOG, KIT_RAN, KIT_CODE = '0', KIT_HANGS, KIT_GO, KIT_RUNS } = process.env;
 const [,, command, what, folder] = process.argv;
 const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name));
 writeFileSync(KIT_LOG, JSON.stringify({ homes: [process.env.HOME, process.env.USERPROFILE, process.env.CLAUDE_CONFIG_DIR], asked: [command, what], folder, files: files.map(file => file.slice(folder.length + 1).replaceAll('\\\\', '/')).sort() }));
 console.log('Testing the mod in ' + folder);
 const until = (isSo, then, end = Date.now() + 30_000) => { if (isSo() || Date.now() > end) then(); else setTimeout(until, 50, isSo, then, end); };
-const finish = () => {
+const module = text => 'data:text/javascript,' + encodeURIComponent(text);
+const finish = async () => {
   const tests = files.filter(file => /\\.test\\.tsx?$/.test(file));
-  const ran = tests.reduce((sum, file) => sum + readFileSync(file, 'utf8').match(/^[ \\t]*test\\(/gm).length, 0);
+  let ran = 0, empty = false;
+  for (const file of tests) {
+    const text = readFileSync(file, 'utf8');
+    globalThis.declared = text.match(/^[ \\t]*test\\(/gm)?.map((_, i) => [String(i)]) ?? [];
+    if (KIT_RUNS) {
+      globalThis.declared = [];
+      await import(module(text.replace("'claude-code/testing'", JSON.stringify(module('export const expect = 0, mock = 0, test = (...given) => { declared.push(given); }')))));
+    }
+    console.log('\\n' + file.slice(folder.length + 1) + ':');
+    for (const [title, ...rest] of declared) console.log('(pass) ' + title + ' [0.01ms]' + (rest.length > 0 ? '\\n  given ' + JSON.stringify(rest.map(one => (typeof one === 'function' ? 'a body' : one))) : ''));
+    if (declared.length === 0) { console.log('it declares no test()'); empty = true; }
+    ran += declared.length;
+  }
   console.log(KIT_RAN ?? 'Ran ' + ran + (ran === 1 ? ' test' : ' tests') + ' across ' + tests.length + (tests.length === 1 ? ' file' : ' files') + '. [0.01s]');
   if (KIT_CODE.startsWith('SIG')) process.kill(process.pid, KIT_CODE);
-  process.exitCode = Number(KIT_CODE);
+  process.exitCode = empty ? 1 : Number(KIT_CODE);
 };
 if (KIT_HANGS) {
   if (KIT_HANGS === 'deaf') { process.on('SIGTERM', () => {}); process.stdout.on('error', () => {}); }
@@ -96,7 +111,7 @@ function world(t) {
   return { dir, temp, repo, bin, log, start, kit: () => (existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : undefined) };
 }
 
-test("each test file of the cockpit is in exactly one shard, of one to four, and of three none is half again as heavy as another", async t => {
+test("each test file of the cockpit is in exactly one shard, of one to four and of the gate's six, and of three none is half again as heavy as another", async t => {
   const w = world(t);
   const [plugin, beside] = ['plugins/dforge', 'tests/dforge/cockpit'].map(folder => join(ROOT, folder));
   assert.deepEqual(filesOf(plugin).filter(file => /\.(?:test|fixture)\b/.test(file)), [], 'people download no tests');
@@ -112,7 +127,7 @@ test("each test file of the cockpit is in exactly one shard, of one to four, and
     }
     return shards;
   };
-  for (const count of [1, 2, 3, 4]) {
+  for (const count of [1, 2, 3, 4, 6]) {
     const shards = await shardsOf(count);
     assert.ok(shards.every(files => files.length > 0), `${count}: ${shards.join(' | ')}`);
     assert.deepEqual(shards.flat().sort(), all.filter(isTest), `of ${count}`);
@@ -178,6 +193,82 @@ test('fewer tests or files than were counted fail a shard that the kit calls gre
   }
 });
 
+test('a red shard that ran fewer tests or files than it has says so too, and keeps the code of the kit', async t => {
+  const w = world(t);
+  const run = w.start(['--shard', '1/2'], { KIT_CODE: '3', KIT_RAN: 'Ran 6 tests across 2 files. [0.01s]' });
+  assert.equal(await run.ended, 3, run.said);
+  assert.match(run.said, /^test-mod: tests run: 6, files: 2; shard 1\/2 has at least 7 tests in 2 files$/m);
+  const whole = w.start(['--shard', '1/2'], { KIT_CODE: '3' });
+  assert.deepEqual([await whole.ended, whole.said], [3, '']);
+});
+
+test('a file in which over 150 tests ran is told by a warning, also of a red shard: split it', async t => {
+  const w = world(t);
+  const file = join(w.repo, 'tests/dforge/cockpit/a.test.tsx');
+  // Counted as they ran: those that a loop makes stand once in the text.
+  const loop = count => `import { expect, test } from 'claude-code/testing'\nfor (let i = 0; i < ${count}; i += 1) {\n  test(String(i), () => {})\n}\n`;
+  for (const [count, env, warnings] of [[150, { KIT_CODE: '0' }, []], [151, { KIT_CODE: '0' }, ['::warning::a.test.tsx: 151 tests ran in it, more than 150: split it.']], [151, { KIT_CODE: '3' }, ['::warning::a.test.tsx: 151 tests ran in it, more than 150: split it.']]]) {
+    writeFileSync(file, loop(count));
+    const run = w.start(['--files', 'a'], { KIT_RUNS: '1', ...env });
+    assert.equal(await run.ended, Number(env.KIT_CODE), run.said);
+    assert.deepEqual(run.out.split(/\r?\n/).filter(line => line.startsWith('::')), warnings);
+  }
+});
+
+test('--files runs the files of these topics on the same copy, and no other; a topic with no file runs nothing and names those there are', async t => {
+  const w = world(t);
+  writeFileSync(join(w.repo, 'tests/dforge/cockpit/register.told.test.tsx'), some(2));
+  const run = w.start(['--files', 'told,b']);
+  assert.equal(await run.ended, 0, run.said);
+  const { asked, homes, folder, files } = w.kit();
+  assert.deepEqual([asked, files], [['plugin', 'test'], [...REST, 'hooks/cockpit/b.test.ts', 'hooks/cockpit/register.told.test.tsx'].sort()]);
+  assert.ok(homes.every(home => home.startsWith(dirname(folder))), homes.join());
+  assert.match(run.out, /^Ran 6 tests across 2 files\./m);
+  assert.match(run.out, /^Files told,b took \d+ s of its 360 s\.$/m);
+  rmSync(w.log);
+  for (const topics of ['told,tolt', '']) {
+    const none = w.start(['--files', topics]);
+    assert.equal(await none.ended, 2);
+    assert.match(none.said, new RegExp(`^test-mod: no test file has the topic "${topics.split(',').at(-1)}"; there are a, b, c, d, told$`, 'm'));
+  }
+  assert.deepEqual([w.kit(), readdirSync(w.temp)], [undefined, []]);
+});
+
+// Quotes, backslashes and what a replacement or a template would take for its own.
+const ODD = 'it\'s "odd": \\ and \\n, $& $1 ${x} `y` %PATH% ✓';
+test("--only runs the tests of these whole titles, with all they are given, by a filter in the copy alone", async t => {
+  const w = world(t);
+  const file = join(w.repo, 'tests/dforge/cockpit/register.told.test.tsx');
+  for (const names of ['expect, test', 'expect, mock, test']) {
+    const text = `// First.\nimport { ${names} } from 'claude-code/testing'\ntest('one', () => {})\ntest('one more', () => {})\ntest(${JSON.stringify(ODD)}, { timeoutMs: 60_000 }, () => {})\n`;
+    writeFileSync(file, text);
+    const run = w.start(['--files', 'told', '--only', 'one', '--only', ODD], { KIT_RUNS: '1' });
+    assert.equal(await run.ended, 0, run.out + run.said);
+    assert.deepEqual(run.out.split(/\r?\n/).filter(line => /^\(|^  given/.test(line)), ['(pass) one [0.01ms]', '  given ["a body"]', `(pass) ${ODD} [0.01ms]`, '  given [{"timeoutMs":60000},"a body"]']);
+    assert.equal(readFileSync(file, 'utf8'), text);
+  }
+});
+
+test('--only fails where a title matches no test and names it, and where a file imports `test` in another form it runs nothing', async t => {
+  const w = world(t);
+  const file = join(w.repo, 'tests/dforge/cockpit/register.told.test.tsx');
+  writeFileSync(file, "import { expect, test } from 'claude-code/testing'\ntest('one', () => {})\ntest('one', () => {})\n");
+  for (const titles of [['one', 'thre'], ['thre']]) {
+    const run = w.start(['--files', 'told', ...titles.flatMap(title => ['--only', title])], { KIT_RUNS: '1' });
+    assert.equal(await run.ended, 1, run.out);
+    assert.match(run.said, /^test-mod: register\.told\.test\.tsx ran no test with the title: thre$/m);
+    assert.doesNotMatch(run.said, /title: one/);
+  }
+  rmSync(w.log);
+  for (const form of ['{ test as it }', '{\n  test,\n}', '* as kit']) {
+    writeFileSync(file, `import ${form} from 'claude-code/testing'\ntest('one', () => {})\n`);
+    const run = w.start(['--files', 'told', '--only', 'one']);
+    assert.equal(await run.ended, 1, form);
+    assert.match(run.said, /^test-mod: register\.told\.test\.tsx imports `test` in a form that --only does not know: /m);
+  }
+  assert.deepEqual([w.kit(), readdirSync(w.temp)], [undefined, []]);
+});
+
 test('a shard that no test file is left for fails and says so, and runs no kit', async t => {
   const w = world(t);
   const run = w.start(['--shard', '5/5']);
@@ -222,7 +313,7 @@ test('without CLAUDE it runs the claude on PATH', async t => {
 
 test('called wrongly it runs nothing', async t => {
   const w = world(t);
-  for (const args of [[], ['plugins/dforge', '--shard', '1/2'], ['--shard', '1/2', '--types'], ['--shard', '1/2', '--limit', '0'], ['--shard', '1/2', '--limit', 'long'], ['--shard', '3/2'], ['--shard', '0/2'], ['--shard', '2']]) {
+  for (const args of [[], ['plugins/dforge', '--shard', '1/2'], ['--shard', '1/2', '--types'], ['--shard', '1/2', '--limit', '0'], ['--shard', '1/2', '--limit', 'long'], ['--shard', '3/2'], ['--shard', '0/2'], ['--shard', '2'], ['--only', '0'], ['--shard', '1/2', '--only', '0'], ['--files', 'a,b', '--only', '0'], ['--files', 'a', '--shard', '1/2'], ['--files', 'a', '--types']]) {
     const run = w.start(args);
     assert.equal(await run.ended, 2, args.join(' '));
     assert.match(run.said, /^test-mod: /);
