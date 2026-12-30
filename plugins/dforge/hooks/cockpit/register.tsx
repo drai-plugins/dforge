@@ -2834,6 +2834,8 @@ async function checkSession($: any): Promise<boolean> {
   root = ''
   rootStart = ''
   lastRepoAt = 0
+  // The list of before still has the conversation that was left, at work under an id that is this session's no more.
+  agentsSeen = null
   texts.clear()
   listed.clear()
   await loadOptions($)

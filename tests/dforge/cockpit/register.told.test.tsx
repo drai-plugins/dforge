@@ -599,6 +599,19 @@ for (const [what, source] of [
     expect(await standing(pane)).toBe(LEFT)
   })
 
+test('phase in hand: after a clear the conversation that was left is not named as another session at work (G3.496)', async ($, on) => {
+  const { w, pane } = await afterMark($, on, { agentsList: [{ ...BUSY, sessionId: 's1' }] })
+  await types($, w, `Continue ${D1}`)
+  await passes(w, 1000)
+  expect(await standing(pane)).toBe(BUILDS)
+  // The host lists this process under its new conversation at once.
+  await ($ as any).command.run({ command: 'clear' })
+  w.startedAt += MINUTE
+  w.agentsList = [{ ...BUSY, sessionId: w.sessionId, status: 'idle' }]
+  await passes(w, 6000)
+  expect([w.sessionId === 's1', await standing(pane)]).toEqual([false, LEFT])
+})
+
 test('phase in hand: a conversation that was on another plan takes up the one it is told to go on with (G3.496)', async ($, on) => {
   const { w, pane } = await afterMark($, on, { files: { [D1]: HALF_BUILT, [SECOND]: { text: HALF_OTHER, mtimeMs: NOW - HOUR } } })
   await types($, w, `Continue ${SECOND}`)
