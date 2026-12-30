@@ -1,6 +1,7 @@
 // The one check of this repository, the same for whoever changes it and for CI:
 //   node scripts/check.mjs                 before a commit: all but the slowest, under half a minute; it names what it left out
-//   node scripts/check.mjs --all           before a push that touches the cockpit: everything
+//   node scripts/check.mjs --all           before anything that touches the cockpit goes to main without a pull request: everything
+//                                          (a pull request has CI for it: run the files you touched, scripts/test-mod.mjs --files)
 //   node scripts/check.mjs <part>...       only these parts, each whole, as CI's jobs do
 //     manifests  names, addresses and versions agree: the plugin's, the oldest Claude Code, and CI's
 //     pages      every relative link, anchor and picture of a page is there, and a picture has its words
@@ -56,7 +57,7 @@ function run(command, args, { limit, env = process.env }) {
       else try { process.kill(-child.pid, 'SIGKILL'); } catch {}
     };
     const timer = setTimeout(() => { said += `\nended after its limit of ${limit} s`; end(); }, limit * 1000);
-    for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { said += chunk; });
+    for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', chunk => { said += chunk; });
     child.on('error', error => { clearTimeout(timer); done({ code: error.code === 'ENOENT' ? null : 1, said: error.message }); });
     child.on('close', code => { clearTimeout(timer); done({ code: code ?? 1, said }); });
   });
@@ -197,12 +198,66 @@ async function tests({ isWhole }) {
   return { ...outcome({ ...ran, said: end < 0 ? ran.said : ran.said.slice(end) }), saw: `${count ?? 'no'} tests`, ...(left.length === 0 ? {} : { left: `${left.join(' and ')}: nothing they test has changed` }) };
 }
 
+/** The seconds that all second tries have together. */
+const SECOND_TRIES = 300;
+/** The titles that go into one command, for the longest have 260 characters and Windows takes 32,000 in all. */
+const TITLES = 40;
+const ranIn = said => Number(/^Ran (\d+) tests?\b/m.exec(said)?.[1] ?? 0);
+/**
+ * The tests of a red run of test-mod.mjs, each { file, title, ms }, when all that failed there ran past their time and
+ * nothing else is wrong; null where a failure is of another kind, or the run did not reach its end with all its tests.
+ */
+function lateIn(said) {
+  if (/^test-mod: |^ended after its limit/m.test(said) || ranIn(said) === 0) return null;
+  const late = [];
+  let file;
+  const all = said.split(/\r?\n/);
+  for (const [index, line] of all.entries()) {
+    file = /^\S.*?([^\\/]+\.test\.tsx?):$/.exec(line)?.[1] ?? file;
+    const [, title, ms] = /^\(fail\) (.*) \[([\d.]+)ms\]$/.exec(line) ?? [];
+    if (title === undefined) continue;
+    // By its time too: a test can throw the same words.
+    const limit = /^ +Error: timed out after (\d+) ms$/.exec(all[index + 1] ?? '')?.[1];
+    if (file === undefined || limit === undefined || Number(ms) < Number(limit)) return null;
+    late.push({ file, title, ms: Number(ms) });
+  }
+  return late.length > 0 && late.length === Number(/^ *(\d+) fail$/m.exec(said)?.[1]) ? late : null;
+}
+/** Runs each file's late tests once more, one file after another with nothing beside them, under the limits they had. */
+async function tryAgain(late) {
+  const end = Date.now() + SECOND_TRIES * 1000;
+  const faults = [], notes = [];
+  const files = [...new Set(late.map(one => one.file))].map(file => late.filter(one => one.file === file));
+  const turns = files.flatMap(tests => Array.from({ length: Math.ceil(tests.length / TITLES) }, (_, k) => tests.slice(k * TITLES, (k + 1) * TITLES)));
+  let isOver = false;
+  for (const tests of turns) {
+    // It ends by its own limit, and has some seconds then to end what it started.
+    const limit = Math.floor((end - Date.now()) / 1000) - 20;
+    isOver ||= limit < 1;
+    const topic = tests[0].file.replace(/^register\.|\.test\.tsx?$/g, '');
+    const { code, said } = isOver ? { code: 1, said: '' } : await run(process.execPath, ['scripts/test-mod.mjs', '--files', topic, ...tests.map(one => `--only=${one.title}`), '--limit', String(limit)], { limit: limit + 20 });
+    isOver ||= code === 124;
+    const isGreen = code === 0 && ranIn(said) >= tests.length;
+    if (!isGreen) faults.push(`the second try of ${tests[0].file}: ${said.trim() || (isOver ? 'it did not come' : `ended with ${code}`)}`);
+    for (const { file, title, ms } of tests) {
+      const then = said.split(/\r?\n/).find(line => line.startsWith(`(pass) ${title} [`))?.slice(`(pass) ${title} [`.length);
+      notes.push(`${file}: ${title}: ${Math.round(ms)} ms, ${then === undefined ? 'and not green on the second try' : `on the second try ${Math.round(parseFloat(then))} ms`}`);
+    }
+  }
+  if (isOver) faults.push(`the second tries have ${SECOND_TRIES} s together, and that was not enough`);
+  return { faults, notes };
+}
 async function cockpit({ isWhole }) {
   if (!hasClaude()) return needsClaude(isWhole);
-  // Three are what CI's machines have the processors for; a big one runs six, of the same tests.
+  // The kit runs a shard's files side by side, so a machine with few processors gets fewer shards, of the same tests.
   const count = availableParallelism() >= 24 ? 6 : 3;
   const ran = await Promise.all(Array.from({ length: count }, (_, k) => run(process.execPath, ['scripts/test-mod.mjs', '--shard', `${k + 1}/${count}`], { limit: 380 })));
-  return { faults: ran.flatMap(one => outcome(one).faults), saw: `${ran.reduce((sum, { said }) => sum + Number(/^Ran (\d+) tests?\b/m.exec(said)?.[1] ?? 0), 0)} tests` };
+  const saw = `${ran.reduce((sum, { said }) => sum + ranIn(said), 0)} tests`;
+  const warnings = ran.flatMap(({ said }) => said.match(/^::warning::.*$/gm) ?? []);
+  // The kit gives a test five seconds of the clock, and on a machine with other work a good one can run past them.
+  const late = ran.filter(({ code }) => code !== 0).map(({ said }) => lateIn(said));
+  if (late.length === 0 || late.includes(null)) return { faults: ran.flatMap(one => outcome(one).faults), saw, warnings };
+  return { ...await tryAgain(late.flat()), saw: `${saw}, ${late.flat().length} on a second try`, warnings };
 }
 
 const PARTS = { manifests, pages, messages, validate, types, tests, cockpit };
@@ -263,6 +318,8 @@ const doPart = async ([name, does]) => {
   const [isLeft, isBad] = [result.left !== undefined && result.saw === undefined, result.faults.length > 0];
   if (isBad) console.log(`${name}: FAILED${result.saw === undefined ? '' : `, ${result.saw}`}\n${result.faults.map(one => `  ${one.replace(/\n/g, '\n  ')}`).join('\n')}`);
   else if (!isLeft) console.log(`${name}: ok${result.saw === undefined ? '' : `, ${result.saw}`}${seconds > 1 ? `, ${seconds} s` : ''}`);
+  for (const one of result.notes ?? []) console.log(`  ${one}`);
+  for (const one of result.warnings ?? []) console.log(one);
   return { name, isBad, left: result.left };
 };
 // Side by side, but the cockpit's tests after the rest: its kit gives a test five seconds of the clock, however busy the processor is.
@@ -270,7 +327,7 @@ const results = [
   ...await Promise.all(work.filter(([name]) => name !== 'cockpit').map(doPart)),
   ...await Promise.all(work.filter(([name]) => name === 'cockpit').map(doPart)),
 ];
-const left = [...results.filter(one => one.left !== undefined).map(one => `${one.name}: ${one.left}`), ...(isWhole || isInstalled ? [] : ["cockpit: its own tests, which take minutes: node scripts/check.mjs --all"])];
+const left = [...results.filter(one => one.left !== undefined).map(one => `${one.name}: ${one.left}`), ...(isWhole || isInstalled ? [] : ["cockpit: its own tests: those you touched by node scripts/test-mod.mjs --files <topic>[,<topic>…]; all of them run in CI on a pull request, and before main without one by node scripts/check.mjs --all"])];
 for (const one of left) console.log(`${process.env.CI ? '::notice::' : ''}not checked: ${one}`);
 const bad = results.filter(one => one.isBad).map(one => one.name);
 if (bad.length > 0) console.log(`Failed: ${bad.join(', ')}`);

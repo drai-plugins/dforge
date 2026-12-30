@@ -1,7 +1,7 @@
 // scripts/check.mjs in small repositories of their own, each with one fault: the check names it and ends with 1. Programs of
 // these tests stand in for Claude Code and Codex.
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -221,6 +221,132 @@ test('without Claude Code a check that was asked for fails, and only the quick o
     assert.deepEqual([status, out.includes('Claude Code is not installed')], [1, true], `${args}: ${out}`);
   }
   assert.deepEqual([w.check([]).status, w.check([], { CI: 'true' }).status], [0, 1]);
+});
+
+// Stands in for scripts/test-mod.mjs: says what says.json has for its shard or its topic, and notes when it began and ended.
+// A shard that is not named there is green; a second try passes each title it is given.
+const MOD = `import { appendFileSync, readFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+const after = name => args[args.indexOf(name) + 1];
+const { shards = {}, again = {} } = JSON.parse(readFileSync('says.json', 'utf8'));
+const only = args.filter(one => one.startsWith('--only=')).map(one => one.slice(7));
+const note = what => appendFileSync('log.txt', JSON.stringify({ what, args, only }) + '\\n');
+const passes = [\`register.\${after('--files')}.test.tsx:\`, ...only.map(title => \`(pass) \${title} [812.40ms]\`), '', \` \${only.length} pass\`, ' 0 fail', \`Ran \${only.length} tests across 1 file. [0.10s]\`].join('\\n');
+const { said, code = 0, wait = 0 } = (args.includes('--shard') ? shards[after('--shard').split('/')[0]] : again[after('--files')]) ?? { said: args.includes('--shard') ? ' 2 pass\\n 0 fail\\nRan 2 tests across 1 file. [0.10s]' : passes };
+note('begins');
+// As the real one does, it ends by its limit.
+const limit = args.includes('--limit') ? Number(after('--limit')) * 1000 : Infinity;
+setTimeout(() => {
+  console.log(wait < limit ? said : 'test-mod: cut off by its limit');
+  process.exitCode = wait < limit ? code : 124;
+  note('ends');
+}, Math.min(wait, limit));
+`;
+/** What a red shard says, as the kit does: its files with their tests, [title, ms, error], one without an error passed. */
+function red(files, { fail, after = '' } = {}) {
+  const all = Object.values(files).flat();
+  const bad = all.filter(([, , error]) => error !== undefined).length;
+  const each = Object.entries(files).map(([topic, tests]) => `\nhooks${WINDOWS ? '\\' : '/'}cockpit${WINDOWS ? '\\' : '/'}register.${topic}.test.tsx:\n${tests.map(([title, ms, error]) => `(${error === undefined ? 'pass' : 'fail'}) ${title} [${ms.toFixed(2)}ms]${error === undefined ? '' : `\n  ${error}`}`).join('\n')}`);
+  return { code: 1, said: `Testing the mod in /tmp/x${each.join('\n')}\n\n ${all.length - bad} pass\n ${fail ?? bad} fail\nRan ${all.length} tests across ${each.length} files. [9.00s]${after}` };
+}
+const LATE = 'Error: timed out after 5000 ms';
+const late = title => [title, 5002.16, LATE];
+const WRONG = ['a wrong one', 12, 'AssertionError: expect(received).toBe()\n  \n  Expected: 2\n  Received: 1'];
+/** The part `cockpit` on these words: how it ended, what it said, and the second tries that ran. */
+async function gate(says, change = text => text) {
+  const w = world({ 'scripts/test-mod.mjs': MOD, 'says.json': JSON.stringify(says) });
+  w.write('scripts/check.mjs', change(readFileSync(SCRIPT, 'utf8')));
+  // Not `w.check`, which waits: the cases of a test run side by side.
+  const child = spawn(process.execPath, ['scripts/check.mjs', 'cockpit'], { cwd: w.repo, env: { ...env, CLAUDE: process.execPath }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 });
+  let out = '';
+  for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', chunk => { out += chunk; });
+  const status = await new Promise(done => child.on('close', done));
+  const log = readFileSync(join(w.repo, 'log.txt'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  return { status, out, log, tries: log.filter(one => one.what === 'begins' && one.args.includes('--files')).map(({ args, only }) => [args[args.indexOf('--files') + 1], only]) };
+}
+
+test('cockpit: what a part warns of is passed on, also of a green one', async () => {
+  const warning = '::warning::register.close.test.tsx: 220 tests ran in it, more than 150: split it.';
+  const { status, out } = await gate({ shards: { 2: { said: `Ran 2 tests across 1 file. [0.10s]\n${warning}` } } });
+  assert.equal(status, 0, out);
+  assert.match(out, /^cockpit: ok, \d+ tests/m);
+  assert.ok(out.split(/\r?\n/).includes(warning), out);
+});
+
+test('cockpit: tests that were only late run once more by themselves, and leave the check green, counted and named', async () => {
+  // What a shell, a pattern or a replacement would take for its own.
+  const odd = 'it\'s "odd": C:\\a\\ and \\n, $& $1 ${x} `y` %PATH% [3ms] ✓';
+  const { status, out, log, tries } = await gate({ shards: {
+    1: { ...red({ close: [late('one'), ['fine', 3], late(odd)], run: [late('one'), ['slow by itself', 60_004.5, 'Error: timed out after 60000 ms\n  a hook was skipped']] }), wait: 1500 },
+    2: red({ pane: [late('two')] }),
+  } });
+  assert.equal(status, 0, out);
+  // The same title in two files is tried in each of them.
+  assert.deepEqual(tries, [['close', ['one', odd]], ['run', ['one', 'slow by itself']], ['pane', ['two']]]);
+  assert.match(out, /^cockpit: ok, \d+ tests, 5 on a second try/m);
+  for (const line of [`  register.close.test.tsx: ${odd}: 5002 ms, on the second try 812 ms`, '  register.run.test.tsx: slow by itself: 60005 ms, on the second try 812 ms', '  register.pane.test.tsx: two: 5002 ms, on the second try 812 ms']) assert.ok(out.split(/\r?\n/).includes(line), `${line}\n${out}`);
+  // One after another, once the last part has ended.
+  const first = log.findIndex(one => one.args.includes('--files'));
+  assert.ok(log.slice(first).every(one => one.args.includes('--files')), 'every part had ended');
+  assert.deepEqual(log.slice(first).map(one => one.what), ['begins', 'ends', 'begins', 'ends', 'begins', 'ends']);
+});
+
+test('cockpit: a second try is for however many were late', async () => {
+  const titles = Array.from({ length: 132 }, (_, i) => `late ${i} ${'x'.repeat(300)}`);
+  const { status, out, tries } = await gate({ shards: { 1: red({ close: titles.map(late) }) } });
+  assert.equal(status, 0, out);
+  assert.deepEqual(tries.flatMap(([, only]) => only), titles);
+  assert.match(out, /^cockpit: ok, \d+ tests, 132 on a second try/m);
+});
+
+test('cockpit: one that is late or wrong on its second try, or does not run there, leaves the check red, and there is no third', async () => {
+  const shards = { 1: red({ close: [late('one')], run: [late('two')] }) };
+  await Promise.all([
+    [red({ close: [late('one')] }), LATE],
+    [red({ close: [['one', 12, WRONG[2]]] }), 'Expected: 2'],
+    [{ said: ' 0 pass\n 0 fail\nRan 0 tests across 1 file. [0.10s]' }, 'Ran 0 tests'],
+    [{ said: '', code: 1 }, 'ended with 1'],
+  ].map(async ([again, words]) => {
+    const { status, out, tries } = await gate({ shards, again: { close: again } });
+    assert.equal(status, 1, out);
+    assert.deepEqual(tries, [['close', ['one']], ['run', ['two']]]);
+    assert.match(out, /^cockpit: FAILED, \d+ tests, 2 on a second try/m);
+    assert.ok(out.includes(words), out);
+    assert.match(out, /register\.close\.test\.tsx: one: 5002 ms, and not green on the second try$/m);
+    assert.match(out, /register\.run\.test\.tsx: two: 5002 ms, on the second try 812 ms$/m);
+  }));
+});
+
+test('cockpit: a wrong result, a part that was cut off or ran too few, and words that do not add up get no second try', async () => {
+  const lates = { close: [late('one')] };
+  await Promise.all([
+    ['a wrong result beside a late one', red({ close: [late('one'), WRONG] })],
+    ['a wrong result that speaks of time', red({ close: [late('one'), ['quick', 0.38, LATE]] })],
+    ['cut off', { ...red(lates, { after: '\ntest-mod: cut off by its limit of 360 s' }), code: 124 }],
+    ['too few', red(lates, { after: '\ntest-mod: tests run: 1, files: 1; shard 1/3 has at least 7 tests in 2 files' })],
+    ['more failures than are named', red(lates, { fail: 2 })],
+    ['no end', { code: 1, said: red(lates).said.replace(/^Ran .*/m, '') }],
+    ['no test at all', { code: 1, said: 'The mod does not load.' }],
+    ['green tests, and red', red({ close: [['one', 3]] })],
+  ].map(async ([what, part]) => {
+    // Another part's late test does not get one either: the check is red anyway.
+    const { status, out, tries } = await gate({ shards: { 1: part, 2: red({ pane: [late('two')] }) } });
+    assert.deepEqual([status, tries], [1, []], `${what}: ${out}`);
+    assert.match(out, /^cockpit: FAILED, \d+ tests(?:, \d+ s)?$/m, what);
+  }));
+});
+
+test('cockpit: the second tries end by themselves, and past their time the check is red and says so', async () => {
+  const started = Date.now();
+  const { status, out, tries } = await gate({ shards: { 1: red({ close: [late('one')], run: [late('two')] }) }, again: { close: { said: '', wait: 40_000 } } }, text => {
+    assert.match(text, /^const SECOND_TRIES = 300;$/m);
+    return text.replace('const SECOND_TRIES = 300;', 'const SECOND_TRIES = 22;');
+  });
+  assert.equal(status, 1, out);
+  assert.ok(Date.now() - started < 30_000);
+  assert.deepEqual(tries, [['close', ['one']]]);
+  assert.match(out, /the second tries have 22 s together, and that was not enough/);
+  for (const line of ['close.test.tsx: one', 'run.test.tsx: two']) assert.ok(out.includes(`register.${line}: 5002 ms, and not green on the second try`), out);
 });
 
 test('installed: both apps have to bring the released version, whole and without a test', () => {

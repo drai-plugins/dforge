@@ -14,9 +14,12 @@ const inCodex = (text = UNMARKED, line = SINCE) => ON(HERE, text).replace(`**Bra
 const SAID = (line = SINCE) => `The plan's Run line says "${line}". If that run is over, press again to start all the same.`
 const NOT_STARTED = (line?: string) => `Auto run not started: ${SAID(line)}`
 const NOT_RESUMED = (line = SINCE) => `the plan's Run line says "${line}". If that run is over, press again to resume all the same.`
-let lineAt = NOW
+const lineAt = new WeakMap<World, number>()
 /** The plan as the session in Codex writes it, each time a moment later than the last. */
-const writes = (w: World, path: string, text: string) => put(w, path, text, (lineAt = Math.max(lineAt + 1, w.clock.now())))
+const writes = (w: World, path: string, text: string) => {
+  lineAt.set(w, Math.max((lineAt.get(w) ?? NOW) + 1, w.clock.now()))
+  return put(w, path, text, lineAt.get(w)!)
+}
 const writesLine = (w: World, line: string, text = UNMARKED) => writes(w, D1, inCodex(text, line))
 /** A button of the question that a press of Auto run or Go on opened, and the moment after it. */
 async function chooses(w: World, pane: any, key: string) {
