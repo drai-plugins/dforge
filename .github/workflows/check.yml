@@ -66,17 +66,6 @@ jobs:
         with: { version: "${{ env.CLAUDE_VERSION }}" }
       - run: timeout --kill-after=10s 370s node scripts/test-mod.mjs --shard ${{ matrix.part }}/3
 
-  # The release does not wait for it: GitHub runs short of Macs. When it fails, the commit turns red all the same.
-  mac:
-    name: tests (Mac)
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: "22" }
-      - run: node scripts/check.mjs tests
-
   release:
     needs: [plugin, tests, cockpit]
     if: github.ref == 'refs/heads/main'

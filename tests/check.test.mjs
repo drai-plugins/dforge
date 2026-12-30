@@ -249,11 +249,12 @@ test('called wrongly it checks nothing', () => {
   for (const args of [['links'], ['--none'], ['--installed', 'pages']]) assert.deepEqual([w.check(args).status, w.check(args).out], [2, ''], args.join(' '));
 });
 
-// ---- CI's own file: what only GitHub runs, and so no test above sees ----
+// ---- CI's own files: what only GitHub runs, and so no test above sees ----
 
-const YML = readFileSync(new URL('../.github/workflows/check.yml', import.meta.url), 'utf8');
+const workflow = name => readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), 'utf8');
+const YML = workflow('check');
 /** A job's lines, by its name. */
-const job = name => new RegExp(`^  ${name}:\\n((?:(?: {4}.*)?\\n)+)`, 'm').exec(YML)?.[1] ?? assert.fail(`no job ${name}`);
+const job = (name, yml = YML) => new RegExp(`^  ${name}:\\n((?:(?: {4}.*)?\\n)+)`, 'm').exec(yml)?.[1] ?? assert.fail(`no job ${name}`);
 
 test("CI: a release waits for the checks, the tests on Linux and Windows and the cockpit's, and only a release is installed", () => {
   assert.match(job('release'), /^    needs: \[plugin, tests, cockpit\]\n    if: github\.ref == 'refs\/heads\/main'$/m);
@@ -267,6 +268,16 @@ test("CI: a release waits for the checks, the tests on Linux and Windows and the
 
 test('CI: the node tests run whole on Linux, Windows and macOS, the last without holding a release up', () => {
   assert.match(job('tests'), /on: \[ubuntu-latest, windows-latest\]/);
-  assert.match(job('mac'), /runs-on: macos-15/);
-  for (const name of ['tests', 'mac']) assert.match(job(name), /^      - run: node scripts\/check\.mjs tests$/m);
+  assert.match(job('tests'), /^      - run: node scripts\/check\.mjs tests$/m);
+  // The Mac's have a run of their own: one that no Mac takes up leaves `Check` green.
+  assert.doesNotMatch(YML, /macos/i);
+  const mac = workflow('mac');
+  assert.match(job('mac', mac), /^    runs-on: macos-15$/m);
+  assert.match(job('mac', mac), /^      - run: node scripts\/check\.mjs tests$/m);
+  const triggers = yml => /^on:\n(?: .*\n)+/m.exec(yml)?.[0] ?? assert.fail('no triggers');
+  assert.equal(triggers(mac), triggers(YML));
+  assert.match(mac, /^permissions:\n  contents: read$/m);
+  assert.doesNotMatch(mac, /: write/);
+  // A newer push ends the older run of its pull request; each run of main has a group of its own, and not `Check`'s.
+  assert.match(mac, /^  group: mac-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}$/m);
 });
