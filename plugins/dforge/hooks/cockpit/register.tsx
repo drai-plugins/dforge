@@ -853,11 +853,11 @@ const lostRunOf = (shownRun: CockpitShownRun | null, snapshot: CockpitSnapshot |
 
 /**
  * The designs in these folders that no plan takes up yet, the newest first, nor
- * one in another checkout. None in a worktree under `.claude/worktrees/`, which
- * was made for one plan; a worktree of the owner's has its own.
+ * one in another checkout. None in a worktree that dforge made for one plan; one
+ * of the owner's has its own.
  */
 async function readDesigns($: any, at: string, listings: Listing[], failed: Set<string>): Promise<CockpitDesign[]> {
-  if (isPieceTree(at, await mainOf($, at))) return []
+  if (await isPieceTree($, at, await mainOf($, at))) return []
   const found = await Promise.all(
     listings.map(async ({ folder, files }): Promise<CockpitDesign[]> => {
       const file = folder.startsWith(`${WORK_FOLDER}/`) ? files.find(one => one.name === 'design.md') : undefined
@@ -6737,8 +6737,8 @@ async function backgroundRun($: any, written: string): Promise<string | null> {
   if (found === null || folderKey(here) !== folderKey(mainRoot)) return null
   const place = await worktreeOf($, found.plan)
   // A background session is for a worktree of dforge's own; one of the owner's is theirs.
-  if (place !== null && !folderKey(place.worktree).startsWith(folderKey(`${mainRoot}/.claude/worktrees/`))) return null
-  if (place === null || (found.folder !== null && folderKey(found.folder) !== folderKey(place.worktree))) return null
+  if (place === null || !(await isPieceTree($, place.worktree, mainRoot))) return null
+  if (found.folder !== null && folderKey(found.folder) !== folderKey(place.worktree)) return null
   const started = await startOnce($, found.plan, place.worktree)
   await readWorktree($, true).catch(() => undefined)
   return started.isStarted || started.isUnknown ? startedWords(started) : `Auto run not started: ${started.why}.`
@@ -8829,14 +8829,13 @@ async function plansInTree($: any, at: string, branch: string, own: string | nul
 const plansOf = async ($: any, at: string, isForced: boolean): Promise<Found[]> =>
   !isForced && foundHere?.root === at ? foundHere.found : (await plansIn($, at, (await listPieces($, at, true)).listings)).found
 
-/** The plans of the owner's worktrees as last read: a list of folders for each. */
-let treesRead: { of: string; at: number; places: Place<Found>[] } | null = null
+/** The plans of the owner's worktrees as last read, or being read, for all who ask: a list of folders for each. */
+let treesRead: { of: string; at: number; places: Promise<Place<Found>[]> } | null = null
 /** The plans that stand in the worktrees of the owner's, where those made there stay (A3.465). */
 async function inOwnersTrees($: any, mainRoot: string, isForced: boolean): Promise<Place<Found>[]> {
   const now = await $.clock.now()
   if (!isForced && treesRead !== null && treesRead.of === mainRoot && now - treesRead.at < LIST_MS) return treesRead.places
-  const trees = await ownersTrees($, mainRoot).catch(() => [])
-  const places = await Promise.all(trees.map(async (folder): Promise<Place<Found>> => ({ branch: null, folder, found: await plansOf($, folder, isForced).catch(() => []) })))
+  const places = ownersTrees($, mainRoot).catch(() => []).then(trees => Promise.all(trees.map(async (folder): Promise<Place<Found>> => ({ branch: null, folder, found: await plansOf($, folder, isForced).catch(() => []) }))))
   treesRead = { of: mainRoot, at: now, places }
   return places
 }
@@ -8966,12 +8965,28 @@ async function planDesign($: any, path: string): Promise<string | null> {
   return sendPlan($, { branch: null, folder: await planHome($, here, await mainOf($, here)) }, () => `Plan ${path}${parts === null ? '' : ` part ${parts.next}`} with dforge:planning.`)
 }
 
-/** Whether a checkout is a worktree under `.claude/worktrees/`, which was made for one plan and goes with it. */
-const isPieceTree = (folder: string, mainRoot: string): boolean => folderKey(folder).startsWith(`${folderKey(`${mainRoot}/.claude/worktrees`)}/`)
+/**
+ * Whether a checkout is a worktree that dforge made for one plan, which goes with
+ * it: under `.claude/worktrees/`, where Claude Code puts its own too, and with a
+ * plan's date in its name, or, as an older dforge named it, that of a plan which
+ * stands in it. A phase's and one that a removal has aside count as their plan's.
+ */
+async function isPieceTree($: any, folder: string, mainRoot: string): Promise<boolean> {
+  const at = slash(folder)
+  if (!folderKey(at).startsWith(`${folderKey(`${mainRoot}/.claude/worktrees`)}/`)) return false
+  const name = at.slice(at.lastIndexOf('/') + 1).replace(CHECK_TAIL, '')
+  if (/^\d{4}-\d\d-\d\d-/.test(name)) return true
+  const names = [name, name.replace(/-p\d+$/, '')]
+  const isIts = (piece: string): boolean => names.includes(piece) || names.includes(piece.replace(/^\d{4}-\d\d-\d\d-(?:\d{4}-)?/, ''))
+  const [works, plans] = (await Promise.all([WORK_FOLDER, PLANS_FOLDER].map(one => $.fs.list(`${at}/${one}`).catch(() => [])))) as [FileEntry[], FileEntry[]]
+  if (plans.some(one => one.name.endsWith('.md') && isIts(one.name.slice(0, -'.md'.length)))) return true
+  const there = await Promise.all(works.filter(one => one.kind === 'dir' && isIts(one.name)).map(one => $.fs.exists(`${at}/${WORK_FOLDER}/${one.name}/plan.md`).catch(() => false)))
+  return there.includes(true)
+}
 
 /** The checkout that a plan made by a session at `here` stays in: that one; for a worktree made for one plan, which Remove takes, the one where that plan was made. */
 async function planHome($: any, here: string, mainRoot: string): Promise<string> {
-  if (!isPieceTree(here, mainRoot)) return here
+  if (!(await isPieceTree($, here, mainRoot))) return here
   const piece = here.slice(here.lastIndexOf('/') + 1)
   const having: string[] = []
   for (const at of [mainRoot, ...(await ownersTrees($, mainRoot))]) {
@@ -8985,26 +9000,39 @@ async function planHome($: any, here: string, mainRoot: string): Promise<string>
 
 /** Stands among the parts that are taken for a design with no roadmap, whose plan stands beside it there. */
 const WHOLE = ''
-let takenSeen: { of: string; at: number; parts: Map<string, string[]> } | null = null
-/** The parts of each design that plans in the other checkouts take, the main one and the owner's worktrees, by the design's path; read again past `maxAgeMs`. One that was given up takes none. */
+let takenSeen: { of: string; at: number; parts: Promise<Map<string, string[]>> } | null = null
+/** The parts of each design that plans in the other checkouts take, by the design's path; read again past `maxAgeMs`, once for all who ask meanwhile. */
 async function takenElsewhere($: any, here: string, maxAgeMs: number): Promise<Map<string, string[]>> {
   const now = await $.clock.now()
   if (takenSeen !== null && takenSeen.of === here && now - takenSeen.at < maxAgeMs) return takenSeen.parts
+  const parts = takenIn($, here)
+  const seen = (takenSeen = { of: here, at: now, parts })
+  parts.catch(() => void (takenSeen === seen && (takenSeen = null)))
+  return parts
+}
+
+/** The same, read now from the main checkout and the owner's worktrees. A plan that was given up takes none, nor does a copy of one that the main checkout has as given up: where Git tracks plans, a worktree holds each as of its own first day. */
+async function takenIn($: any, here: string): Promise<Map<string, string[]>> {
   const mainRoot = await mainOf($, here)
   const parts = new Map<string, string[]>()
-  for (const folder of [mainRoot, ...(await ownersTrees($, mainRoot))].filter(one => folderKey(one) !== folderKey(here))) {
-    const pieces = ((await $.fs.list(`${folder}/${WORK_FOLDER}`).catch(() => [])) as { name: string; kind: string }[]).filter(one => one.kind === 'dir')
+  const givenUp = new Set<string>()
+  const isHere = (folder: string): boolean => folderKey(folder) === folderKey(here)
+  const readIn = async (folder: string): Promise<void> => {
+    const pieces = ((await $.fs.list(`${folder}/${WORK_FOLDER}`).catch(() => [])) as { name: string; kind: string }[]).filter(one => one.kind === 'dir' && !givenUp.has(one.name))
     await Promise.all(pieces.map(async ({ name }) => {
       const file = `${folder}/${WORK_FOLDER}/${name}/plan.md`
       const text = await $.fs.stat(file).then((one: any) => textOf($, file, Number(one.mtimeMs))).catch(() => null)
       const plan = text === null ? null : parsePlan(text)
-      if (plan === null || (plan.closed !== null && plan.landed === null)) return
+      const isGivenUp = plan !== null && plan.closed !== null && plan.landed === null
+      if (isGivenUp && folder === mainRoot) givenUp.add(name)
+      if (plan === null || isGivenUp || isHere(folder)) return
       const own = partOf(text)
       const design = own?.design ?? `${WORK_FOLDER}/${name}/design.md`
       parts.set(design, [...(parts.get(design) ?? []), ...(own?.ids ?? [WHOLE])])
     }))
   }
-  takenSeen = { of: here, at: now, parts }
+  await readIn(mainRoot)
+  await Promise.all((await ownersTrees($, mainRoot)).filter(one => !isHere(one)).map(readIn))
   return parts
 }
 
@@ -9134,7 +9162,7 @@ async function branchesIn($: any, at: string, made: Made, ref: string, tips: str
   return branches
 }
 
-/** The worktrees of the owner's, by Git's records of them, with no process: each linked one but those under `.claude/worktrees/`. */
+/** The worktrees of the owner's, by Git's records of them, with no process: each linked one but those that dforge made for a plan. */
 async function ownersTrees($: any, mainRoot: string): Promise<string[]> {
   const common = await commonOf($, mainRoot)
   const names = common === null ? [] : await recordNames($, common, false)
@@ -9142,7 +9170,9 @@ async function ownersTrees($: any, mainRoot: string): Promise<string[]> {
     const record = `${common}/worktrees/${name}`
     return recordedFolder(await $.fs.read(`${record}/gitdir`).catch(() => null), record)
   }))
-  return folders.filter((folder): folder is string => folder !== null && !isPieceTree(folder, mainRoot)).map(slash)
+  const there = folders.filter((folder): folder is string => folder !== null).map(slash)
+  const isIts = await Promise.all(there.map(folder => isPieceTree($, folder, mainRoot)))
+  return there.filter((_, k) => !isIts[k])
 }
 
 /** The first of `folders` that has the plan of `piece`, with its report; null for none. */
@@ -9154,20 +9184,17 @@ async function pieceFoundIn($: any, folders: readonly string[], piece: string): 
   return null
 }
 
-/** The checkout that `piece` has landed in, the main one or a worktree of the owner's, with its plan there; null while no copy says so. */
-async function landedHome($: any, mainRoot: string, piece: string): Promise<{ home: string; plan: Plan } | null> {
+/** The checkout that `piece` has landed in, the main one or a worktree of the owner's, with its plan there; null while no copy says so. `trees`: those of the owner's, where they are read already. */
+async function landedHome($: any, mainRoot: string, piece: string, trees?: readonly string[]): Promise<{ home: string; plan: Plan } | null> {
   const main = await pieceAt($, mainRoot, piece)
   if (main !== null && main.landed !== null) return { home: mainRoot, plan: main }
-  for (const home of await ownersTrees($, mainRoot)) {
-    const plan = await pieceAt($, home, piece)
-    if (plan !== null && plan.landed !== null) return { home, plan }
-  }
-  return null
+  const homes = await Promise.all((trees ?? (await ownersTrees($, mainRoot))).map(async home => ({ home, plan: await pieceAt($, home, piece) })))
+  return homes.find((one): one is { home: string; plan: Plan } => one.plan !== null && one.plan.landed !== null) ?? null
 }
 
 /**
  * Repo's landed worktrees in a main checkout: each `.claude/worktrees/<piece>`
- * whose plan has landed, here or in a worktree of the owner's. A removal under way keeps its
+ * of dforge's whose plan has landed, here or in a worktree of the owner's. A removal under way keeps its
  * row; a folder that a removal left behind goes when no file is in it, and one
  * that was cut off between its two moves gets its name back. One whose folder
  * somebody has deleted is among them while Git still keeps it.
@@ -9179,7 +9206,11 @@ async function readRemovals($: any, at: string): Promise<void> {
   const folders = isThere ? ((await $.fs.list(base).catch(() => [])) as { name: string; kind: string }[]).filter(one => one.kind === 'dir') : []
   const recorded = await recordsIn($, at, base)
   const landed: string[] = []
-  for (const name of new Set([...folders.map(one => one.name), ...recorded.keys()])) if ((await landedHome($, at, name.replace(CHECK_TAIL, ''))) !== null) landed.push(name)
+  // One of the owner's goes with no plan, a landed one of its name neither; whose a folder was that is gone, nobody can see.
+  const trees = await ownersTrees($, at)
+  const owners = new Set(trees.map(folderKey))
+  const isOwners = (name: string): boolean => owners.has(folderKey(`${base}/${name}`)) && folders.some(one => one.name === name)
+  for (const name of new Set([...folders.map(one => one.name), ...recorded.keys()])) if (!isOwners(name) && (await landedHome($, at, name.replace(CHECK_TAIL, ''), trees)) !== null) landed.push(name)
   let found: { piece: string; folder: string; branch: string }[] = []
   if (landed.length > 0) {
     const ran = await gitAt($, at, ['worktree', 'list', '--porcelain'])
@@ -9203,6 +9234,7 @@ async function readRemovals($: any, at: string): Promise<void> {
     // One whose folder is not there is offered only where git says that too, and no removal has it aside.
     for (const row of toRemove(worktrees, made, landed)) {
       const isGone = !(await isHere(row.folder))
+      if (!isGone && !(await isPieceTree($, row.folder, at))) continue
       if (!isGone || (worktrees.some(one => one.isPrunable && folderKey(one.folder) === folderKey(row.folder)) && !(await isHere(row.folder + CHECK_SUFFIX)))) found.push(row)
     }
     // What a removal left of its folder, git's no more, goes while it is folders and links alone.

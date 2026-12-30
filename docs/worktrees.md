@@ -39,6 +39,13 @@ that in the line, because a plain `claude` opens your default profile, with anot
 A plan belongs to one place, and [stays where you made it](plans.md#where-a-plan-stays). A copy of it in another checkout is not taken for a second build: a
 session there builds nothing and says which branch and folder the plan belongs to.
 
+### Worktrees of your own
+
+One that you made, wherever it stands, keeps the plans made in it, and dforge neither offers to remove
+it nor starts a background session in it. Claude Code puts its own under `.claude/worktrees/` too, with
+names such as `nice-bhaskara-95d3f8`. There dforge takes for its own only a folder whose name begins with
+a date, as `2026-12-10-1000-order-export`, or that has the plan of its name in it.
+
 ## Ignored files: `.worktreeinclude`
 
 A new worktree has only what Git tracks. Files that Git ignores, such as `.env`, are missing, and a
@@ -166,8 +173,9 @@ That ends no plan. To leave a finished plan's branch as it is, type this in the 
 Remove a worktree through dforge. `git worktree remove` by hand takes files that Git ignores with it,
 your handoff note among them, and says nothing.
 
-In the main checkout the cockpit's Repo section lists each landed worktree with `[ Remove ]`, within ten
-seconds of its landing. The **first press removes nothing.** It shows what would go:
+In the main checkout the cockpit's Repo section lists each worktree of a landed plan with `[ Remove ]`,
+within ten seconds of its landing, there or in a [worktree of your own](#worktrees-of-your-own).
+The **first press removes nothing.** It shows what would go:
 
 - untracked files with their sizes, and changed files;
 - dforge's own files there that the checkout it landed in lacks or has in an older form;

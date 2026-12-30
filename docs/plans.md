@@ -198,7 +198,7 @@ and its folder.
 
 ## Where a plan stays
 
-A plan stays in the checkout you made it in: your main one, or a worktree of yours. Its report, its
+A plan stays in the checkout you made it in: your main one, or a [worktree of yours](worktrees.md#worktrees-of-your-own). Its report, its
 deferred items and the design's roadmap stay beside it, also after its branch has landed. In a worktree the
 session copies the design there first when it is missing, and tells you.
 
