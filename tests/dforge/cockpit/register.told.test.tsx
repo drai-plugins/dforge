@@ -7,7 +7,7 @@ import {
   closes, compacts, cutRun, cutTurn, described, edits, expectState, fullAt, headline, judges, landsHere, mainStep, makesWorktree, paneOf, passes, picks, picksWhere, pressKey, prompts, put, record, recordAt, runSession, runsFileOf, says, sessionStart, setOptions, setRuns, stands, started, startedThere, starts,
   stopsWith, turn, turnEnd, usesSkill, shellText, waitsFor, wakeUps, wakeWords, withChoices, withRun, world, claims, ownerWrites, owners, resumable, resumes, HOUR, always, IN_WORKTREE, buttonsOf, rowText, CLEAN,
   PIECE_NOTE, PIECE_PLAN, PIECE_QUESTIONS, PIECE_ROW, STUDIO, runsBy,
-  inWorktree, placedAt, PIECE_TEXT,
+  inWorktree, placedAt, PIECE_TEXT, WT_MAIN, norm,
 } from './register.fixture'
 
 test("prompts: each session of a run is told where the skills of this version are, by their whole path (B3.24)", async ($, on) => {
@@ -443,6 +443,79 @@ test("another worktree: gone into another one first, the line is still heard in 
   expect(takenBy(w)).toBe(null)
   await enters($, w)
   expect(takenBy(w)).toBe('s1')
+})
+
+/** The main checkout's copy of the plan has its lines and no mark: only the one in the worktree tells that phase 3 is in hand. */
+async function besidePlan($: any, on: any, given = {}) {
+  const w = await besideTree($, on, given)
+  put(w, D1, WT_MAIN(PLAN_TEXT), NOW + 6)
+  return w
+}
+const phaseOf = (w: World) => (w.sets.at(-1)?.value as any)?.phase?.n
+const HEARD = [D1, 3, 's1']
+const heard = (w: World) => [planOf(w), phaseOf(w), takenBy(w)]
+
+for (const [what, text] of [
+  ["Continue with the worktree's path", `Continue ${WORKTREE}/${D1}`],
+  ["Build with the worktree's path", `Build ${WORKTREE}/${D1} (dforge:using-dforge).`],
+  ["Continue with the main checkout's path", `Continue /repo/${D1}: fix F3`],
+  ["Build with the path from the root", `Build ${D1} (dforge:using-dforge).`],
+  ['Continue with the name alone', 'Continue 2026-12-10-export-csv'],
+])
+  test(`another worktree: ${what} is heard once the session has gone in there, and a note there is taken (B3.489)`, async ($, on) => {
+    const w = await besidePlan($, on)
+    await types($, w, text!)
+    expect([phaseOf(w), takenBy(w)]).toEqual([undefined, null])
+    expect(await enters($, w)).toEqual([])
+    expect(heard(w)).toEqual(HEARD)
+  })
+
+test('another worktree: a plan with no note there is heard, and one that only the worktree has by its name alone (B3.489)', async ($, on) => {
+  const w = await besidePlan($, on)
+  delete w.files[THERE]
+  delete w.files[`/repo/${D1}`]
+  await types($, w, 'Continue 2026-12-10-export-csv')
+  await enters($, w)
+  expect(heard(w)).toEqual([D1, 3, null])
+})
+
+test('another worktree: a session at work there on the plan that a line names is named in the result of the call that goes in (B3.489)', async ($, on) => {
+  const w = await besidePlan($, on, { agentsList: [{ ...BUSY, cwd: WORKTREE }] })
+  await types($, w, `Continue ${D1}`)
+  const [, asks] = ASKS_FIRST(AT_WORK) as [string[], string[]]
+  expect(await enters($, w)).toEqual(asks)
+})
+
+const OTHER_TREE = '/repo/.claude/worktrees/other'
+/** Another worktree, on a branch of its own, with the copy of the plan that Git laid there. */
+function otherTree(w: World) {
+  put(w, `${OTHER_TREE}/${D1}`, WT_MAIN(HALF_BUILT), NOW + 7)
+  put(w, `${OTHER_TREE}/${NOTE}`, NOTE_TEXT, NOW + 7)
+  const rest = w.detect as (path: string) => any
+  w.detect = ((path: string) => (norm(path).startsWith(OTHER_TREE) ? { ...rest(WORKTREE), root: OTHER_TREE, branch: 'feat/other' } : rest(path))) as any
+}
+for (const [what, text, before, to, answer] of [
+  ['a call that failed', `Continue ${D1}`, [], WORKTREE, { isError: true, result: 'refused' }],
+  ['one into another worktree, which has a copy of the plan,', `Continue ${D1}`, [], OTHER_TREE, undefined],
+  ["one into another worktree than the line's", `Continue ${WORKTREE}/${D1}`, [], OTHER_TREE, undefined],
+  ['one after a prompt that names other work', `Continue ${D1}`, [`Build ${PIECE_PLAN} (dforge:using-dforge).`], WORKTREE, undefined],
+  ['one after a line that starts a run', `Auto run ${WORKTREE}/${D1} (dforge:handoff).`, [], WORKTREE, undefined],
+] as [string, string, string[], string, unknown][])
+  test(`another worktree: ${what} hears nothing of a line that names a plan (B3.489)`, async ($, on) => {
+    const w = await besidePlan($, on)
+    otherTree(w)
+    await types($, w, text)
+    for (const one of before) await types($, w, one)
+    await enters($, w, to, answer)
+    expect([phaseOf(w), claims(w)]).toEqual([undefined, []])
+  })
+
+test('another worktree: a plan that is built here is not heard anew where the session goes later (B3.489)', async ($, on) => {
+  const w = await besidePlan($, on)
+  put(w, D1, HALF_BUILT, NOW + 8)
+  await types($, w, `Continue ${D1}`)
+  await enters($, w)
+  expect(heard(w)).toEqual([D1, 3, null])
 })
 
 // ---- What another program's list holds ----

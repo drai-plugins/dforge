@@ -468,7 +468,14 @@ test('lineElsewhere: a line whose note lies outside is kept, over words that nam
   assert.equal(lineElsewhere(line, ROOT, null), line);
   assert.equal(lineElsewhere(`Continue from D:/work/third/${NOTE}: y.`, ROOT, line), `Continue from D:/work/third/${NOTE}: y.`);
   for (const text of ['go in', 'Continue.', `What does ${NOTE} say?`]) assert.equal(lineElsewhere(text, ROOT, line), line, text);
-  for (const text of [`Continue from ${ROOT}/${NOTE}: x.`, `Continue from ${NOTE}: x.`, `Continue ${PLAN}`, 'Continue 2026-05-02-0930-export', `Build D:/work/other/${PLAN} (dforge:using-dforge).`, `Close ${PLAN}: merge.`]) assert.equal(lineElsewhere(text, ROOT, line), null, text);
+  for (const text of [`Continue from ${ROOT}/${NOTE}: x.`, `Continue from ${NOTE}: x.`, `Continue ${PLAN}`, 'Continue 2026-05-02-0930-export', `Plan D:/work/other/${PLAN} with dforge:planning.`, `Auto run D:/work/other/${PLAN} (dforge:handoff).`, `Close ${PLAN}: merge.`]) assert.equal(lineElsewhere(text, ROOT, line), null, text);
+});
+
+test('lineElsewhere: a line with a plan outside is kept, and one with a plan here that is built elsewhere, by its path from the root', () => {
+  for (const text of [`Continue D:/work/other/${PLAN}`, `Build D:/work/other/${PLAN} (dforge:using-dforge).`, `Continue D:\\work\\other\\${PLAN.replaceAll('/', '\\')}: fix F3`]) assert.equal(lineElsewhere(text, ROOT, null), text, text);
+  for (const text of [`Continue ${ROOT}/${PLAN}: fix F3`, `Continue ${PLAN}`, 'Continue 2026-05-02-0930-export', `Build ${ROOT}/${PLAN} (dforge:using-dforge).`]) assert.equal(lineElsewhere(text, ROOT, null, true), `Continue ${PLAN}`, text);
+  // Neither a note here, nor a line that only plans or starts a run.
+  for (const text of [`Continue from ${ROOT}/${NOTE}: x.`, `Plan ${PLAN} with dforge:planning.`, `Auto run ${PLAN} (dforge:handoff).`, `Close ${PLAN}: merge.`]) assert.equal(lineElsewhere(text, ROOT, null, true), null, text);
 });
 
 test('lineUnder: a whole path is written for the new root, whatever its spelling; a line with none, a name alone and one from a note stay', () => {

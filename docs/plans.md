@@ -150,7 +150,8 @@ plan and the finished work have an effort of their own, whatever you set.
 **Phases.** A phase's heading says `(building from <commit>)` while it is built and `(done)` after.
 When a crash or a closed terminal ends a session in between, type `Continue <the plan's path>`: the
 next session finds the commits, the uncommitted files and the processes that were left, tells you,
-and finishes the phase.
+and finishes the phase. For a plan that a worktree builds you can type it in the main checkout too:
+the session [goes in there](handoff.md).
 
 **The branch.** The plan's `**Branch:**` line says where it is built. A plan built in your checkout
 uses the branch you are on. Only on the default branch, on a detached head, on the branch that dforge

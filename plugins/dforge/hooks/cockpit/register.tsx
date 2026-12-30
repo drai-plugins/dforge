@@ -14,7 +14,7 @@ import type { Group, Item, Place } from './deferred.mjs'
 import { appMark, appRow, appRun, appWidget } from './desktop'
 import { CLAIMS_FOLDER, claimFrom, claimName, claimText, claimWords, isMergeStale, MERGE_STALE_MS, keyName, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, moreAgainWords, moreTurnWords, moreWords, closeThereWords, closeWhereWords, landingHereWords, staleClaims } from './claims.mjs'
 import type { Claim } from './claims.mjs'
-import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksWords, largestPhase, lineElsewhere, lineUnder, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
+import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, goesOnWith, groupFiles, isNextTooBig, lacksWords, largestPhase, lineElsewhere, lineUnder, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
 import type { NoteGap, PlanSizes } from './handoff.mjs'
 import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, ownersLine, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseOf, baseWhy, closeLookWords, landingStep, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, requestInto, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
 import type { CloseLooks, Landing } from './landing.mjs'
@@ -1784,7 +1784,7 @@ async function heardPrompt($: any, text: string): Promise<void> {
 /** Whether a session of `claude agents` is in the middle of a turn, at a dialog too, and is none of this process. */
 const isInTurn = (one: { sessionId: string; status: string }, own: string): boolean => ['busy', 'waiting'].includes(one.status) && one.sessionId !== own && !ownSessions.has(one.sessionId)
 
-/** The owner's last line that goes on from a note outside this checkout: heard once the session has gone in there. */
+/** The owner's last line that goes on with work outside this checkout: heard once the session has gone in there. */
 let lineThere: string | null = null
 
 /** The owner goes on with a piece of work by a line of theirs: who else is on it, in words for the session, and the note is claimed. Null for nobody else. */
@@ -1799,11 +1799,42 @@ async function takesUp($: any, text: string): Promise<string | null> {
   return other === null ? null : `dforge: ${other}. Say so and ask the owner before you change a file.`
 }
 
-/** The model took the session into another worktree. Where that is the one of the note that its owner's line names, the line is heard as if it had been typed there: `called`, with who else is on it. */
+/** Whether the plan here that a line of the owner's goes on with is built elsewhere, by its own lines, or lies in another worktree alone. */
+async function isBuiltAway($: any, at: string, text: string): Promise<boolean> {
+  const piece = goesOnWith(text) ? promptWork(text, at) : null
+  if (piece === null) return false
+  const { text: planned } = await pieceNow($, at, piece)
+  return planned === null || (await standsAt($, at, parsePlan(planned), (await copyNow($, at))?.branch)) === 'elsewhere'
+}
+
+/** The owner's line as it is heard at `at`, where the session went in: one of a note there; one of a plan whose own lines say that it is built there, from its note where it has one. Null for any other. */
+async function lineAt($: any, at: string, text: string): Promise<string | null> {
+  if (promptNote(text, at) !== null) return text
+  const piece = promptWork(text, at)
+  const planned = piece === null ? null : (await pieceNow($, at, piece)).text
+  if (planned === null) return null
+  const plan = parsePlan(planned)
+  // A copy that Git laid in some other worktree has no lines, or names another branch.
+  if ((plan.branch === null && plan.worktree === null) || (await standsAt($, at, plan, (await copyNow($, at))?.branch)) !== 'here') return null
+  const { note } = placeOf(planIn(piece!))
+  return (await $.fs.exists(`${at}/${note}`).catch(() => false)) ? `Continue from ${at}/${note}` : text
+}
+
+/** The model took the session into another worktree. Where that is the one of the work that its owner's line names, the line is heard as if it had been typed there: `called`, with who else is on it. */
 async function heardThere($: any, called: any): Promise<any> {
-  const text = lineThere
-  if (text === null || !hasMovedBy(called) || promptNote(text, await currentRoot($)) === null) return called
+  if (lineThere === null || !hasMovedBy(called)) return called
+  const at = await currentRoot($)
+  const text = await lineAt($, at, lineThere)
+  if (text === null) return called
   lineThere = null
+  // The copy in the folder it left was heard as the line was sent, and nothing is heard over a plan.
+  const heard = promptWork(text, at)
+  await countPhase($, at).catch(() => undefined)
+  await setHandoff($, kept => {
+    if (heard === null || kept.plan !== planIn(heard)) return kept
+    const { plan: _plan, phase: _phase, verify: _verify, idle: _idle, ...rest } = kept
+    return rest
+  })
   const other = await takesUp($, text)
   await heardPrompt($, text).catch(() => undefined)
   return other === null ? called : { ...called, context: [...(called.context ?? []), other] }
@@ -11110,7 +11141,8 @@ export const register: Register = on => {
     if (isOwners) {
       const other = await takesUp($, e.text)
       if (other !== null) beside.push(other)
-      lineThere = lineElsewhere(e.text, await currentRoot($).catch(() => ''), lineThere)
+      const at = await currentRoot($).catch(() => '')
+      lineThere = lineElsewhere(e.text, at, lineThere, await isBuiltAway($, at, e.text).catch(() => false))
     }
     await heardPrompt($, e.text).catch(() => undefined)
     if (isOwners) closePassed(e.text)

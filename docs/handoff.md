@@ -46,6 +46,8 @@ another repository, or the note is of the main checkout and the session in a wor
 nothing and says where the work is. So does one in Codex.
 
 After a crash there may be no note. `Continue <the plan's path>` takes up what the last session left.
+Typed in the main checkout, with the path or the name of the plan's folder alone, it goes into the worktree
+that builds the plan in the same way, and so does `Build <the plan's path>`.
 
 With the cockpit you need no pasting.
 
