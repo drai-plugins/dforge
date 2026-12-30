@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { mergeClaimName, mergeTurnWords, closeWhereWords } from './claims.mjs'
+import { claimText, mergeClaimName, mergeTurnWords, closeWhereWords } from './claims.mjs'
 import { mockOf } from './mockups.fixture.mjs'
 import type { World, Given, Branch } from './register.fixture'
 import {
@@ -14,7 +14,7 @@ import {
   reportsThere, reportsFeat, inFeat, placedFeat, FEAT, FROM_FEAT, claimsIt, UP, ASKS, THERE, DEFERRED, DONE_PLAN, IN_PIECE, IMPORT, SMALL, ROADMAP, IMPORTS,
   IN_TREE, gitKeeps, KEPT_IMPORT, listRows, defers, pickItem, PLAN_THEM, STAND_IN, NOT_ALONE, IN_TREE_PROMPT, setOptions, setRuns, setPicked, LAND, BUILT_IN,
   compacts, SHELL, GATE, taskEnds, wokenTurn, runsBy, linked, CLOSED_FIRST, waited, NOT_SENT, denied, OWNERS_COMMITS, ALONG, LATER, AFTER, SWEPT, TWO_PLANS, followed,
-  STOPPED, asksNow, STATE, startsWriting, writes,
+  STOPPED, asksNow, STATE, startsWriting, writes, STEP_OF, PR_CLOSE, UPDATED,
 } from './register.fixture'
 import { keptText } from './kept.mjs'
 
@@ -337,22 +337,32 @@ for (const [name, act, why] of [
 const FEAT_VIEW = { ...LANDING_VIEW, into: 'feat/x' }
 const featClaim = (w: World) => w.files[`${HOME}/.darkraise/dforge/claims/${mergeClaimName(FEAT)}`] !== undefined
 const landsInFeat = (w: World) => put(w, `${FEAT}/${D1}`, HAS_LANDED(FROM_FEAT(BUILT(PLAN_TEXT))), NOW + 2000)
-for (const [name, exitTo] of [["the owner's worktree", FEAT], ['the main checkout', '/repo']] as [string, string][]) {
-  test(`landing by itself: a run in a worktree made from the owner's lands in the owner's, by a session started in ${name} (E3.464)`, async ($, on) => {
+const TO_FEAT = (step: string, landing = 'merge') => `${OWN_CLOSE(landing, WORKTREE)}${STEP_OF(step)}`
+for (const [name, exitTo] of [["the owner's worktree", FEAT], ['the main checkout', '/repo'], ["the plan's own worktree, as a run in the background is", WORKTREE]] as [string, string][]) {
+  test(`landing by itself: a run in a worktree made from the owner's lands in the owner's, by a session started in ${name}: the branch brought up to date where it was built, then the merge where it lands (E3.464, E3.489)`, async ($, on) => {
     const w = await reportsFeat($, on, undefined, exitTo)
-    expect([w.sessionRoot, closes(w), told(w)]).toEqual([FEAT, [OWN_CLOSE('merge', WORKTREE)], FEAT_VIEW])
+    expect([w.sessionRoot, closes(w), told(w)]).toEqual([WORKTREE, [TO_FEAT('branch')], FEAT_VIEW])
     expect(w.branch.asked).toEqual(['refs/heads/feat/x', 'refs/remotes/origin/feat/x'])
     await says($, w, 'busy')
     await mainStep($)
+    // Nobody else lands there meanwhile.
+    expect([featClaim(w), claimOf(w)]).toEqual([true, null])
+    expect(w.said().filter(one => one.includes('this session stands in'))).toEqual([expect.stringContaining(`the worktree that built the plan, ${WORKTREE}, where this step of its landing is taken.`)])
+    await lands($, w, UPDATED)
+    expect([w.sessionRoot, closes(w), told(w)]).toEqual([FEAT, [TO_FEAT('branch'), TO_FEAT('home')], FEAT_VIEW])
+    await says($, w, 'busy')
+    await mainStep($)
+    expect(w.said().filter(one => one.includes('this session stands in')).at(-1)).toContain(closeWhereWords(FEAT, false))
     expect([featClaim(w), claimOf(w)]).toEqual([true, null])
     await lands($, w, 'Landed: def5678', () => landsInFeat(w))
-    expect([told(w), featClaim(w), w.sessionRoot]).toEqual([{ state: 'landed', by: 'merge', into: 'feat/x' }, false, FEAT])
+    expect([told(w), featClaim(w), w.sessionRoot, closes(w).length]).toEqual([{ state: 'landed', by: 'merge', into: 'feat/x' }, false, FEAT, 2])
     expect(w.notices.at(-1)).toBe(MERGED_SAID.replace('into main', 'into feat/x'))
   })
 }
 
 test("landing by itself: the plugin loaded anew in the middle of a landing in the owner's worktree goes on there (E3.464)", async ($, on) => {
   const w = await reportsFeat($, on)
+  await lands($, w, UPDATED)
   await says($, w, 'busy')
   await mainStep($)
   await w.clock.advance(0)
@@ -367,13 +377,84 @@ test("landing by itself: the plugin loaded anew in the middle of a landing in th
   await turnEnd($, { ...TURN, answer: 'Landed: def5678' })
   await says($, w, 'idle')
   await w.clock.advance(SETTLE)
-  expect([told(w), featClaim(w), closes(w).length]).toEqual([{ state: 'landed', by: 'merge', into: 'feat/x' }, false, 1])
+  expect([told(w), featClaim(w), closes(w).length]).toEqual([{ state: 'landed', by: 'merge', into: 'feat/x' }, false, 2])
 })
 
-test("landing by itself: sent again once its base moved, it stays in the owner's worktree, whose copy of the plan the merge has aside (E3.464)", async ($, on) => {
+test("landing by itself: what lies uncommitted where the plan was built is named in both of its places (E3.489)", async ($, on) => {
+  const w = await reportsFeat($, on, one => {
+    one.status = ((at: string) => (at.startsWith(WORKTREE) ? uncommitted('notes.md') : CLEAN)) as any
+  })
+  const named = () => w.said().filter(one => one.includes('Not committed where it was built, and so not in the branch: notes.md.')).length
+  await says($, w, 'busy')
+  await mainStep($)
+  expect([w.sessionRoot, named()]).toEqual([WORKTREE, 1])
+  await lands($, w, UPDATED)
+  await says($, w, 'busy')
+  await mainStep($)
+  expect([w.sessionRoot, named()]).toEqual([FEAT, 2])
+})
+
+test("landing by itself: loaded anew in the step that brings the branch up to date it goes on to the merge (E3.489)", async ($, on) => {
   const w = await reportsFeat($, on)
-  await turn($, w, 'Brought up to date: 1a2b3c4', 'answer', () => void delete w.files[`${FEAT}/${D1}`])
-  expect([closes(w).length, w.sessionRoot, told(w).into, told(w).why]).toEqual([2, FEAT, 'feat/x', undefined])
+  await says($, w, 'busy')
+  await mainStep($)
+  await w.clock.advance(0)
+  await sessionStart($, START)
+  await w.clock.advance(SETTLE)
+  expect([featClaim(w), w.sessionRoot]).toEqual([true, WORKTREE])
+  await turnEnd($, { ...TURN, answer: UPDATED })
+  await says($, w, 'idle')
+  await w.clock.advance(SETTLE)
+  expect([closes(w), w.sessionRoot]).toEqual([[TO_FEAT('branch'), TO_FEAT('home')], FEAT])
+})
+
+test("landing by itself: found behind again once it is at home, it goes back to where the plan was built, twice at most (E3.464, E3.489)", async ($, on) => {
+  const w = await reportsFeat($, on)
+  const stood: string[] = [w.sessionRoot]
+  // Each time the branch has been brought up to date another landing goes in there first.
+  w.branch.lacks = ['refs/heads/feat/x']
+  for (let n = 0; n < 3; n += 1) {
+    await lands($, w, UPDATED)
+    stood.push(w.sessionRoot)
+  }
+  expect([closes(w), stood]).toEqual([[TO_FEAT('branch'), TO_FEAT('branch'), TO_FEAT('branch')], [WORKTREE, WORKTREE, WORKTREE, WORKTREE]])
+  expect(told(w)).toEqual(NOT_LANDED('feat/x moved again each time the branch was brought up to date'))
+})
+
+test("landing by itself: the merge refused at home for a base that has moved ends the landing with Git's reason, and one sent there goes back once Git here sees it (E3.489)", async ($, on) => {
+  const w = await reportsFeat($, on)
+  await lands($, w, UPDATED)
+  expect(w.sessionRoot).toBe(FEAT)
+  w.branch.lacks = ['refs/heads/feat/x']
+  await lands($, w, 'Brought up to date: 1a2b3c4')
+  expect([closes(w), w.sessionRoot]).toEqual([[TO_FEAT('branch'), TO_FEAT('home'), TO_FEAT('branch')], WORKTREE])
+  w.branch.lacks = []
+  await lands($, w, UPDATED)
+  await lands($, w, 'Not landed: feat/x has moved')
+  expect([closes(w).length, told(w)]).toEqual([4, TO_MEND('feat/x has moved')])
+})
+
+test("landing by itself: a pull request goes out from where the plan was built, beside another landing into the owner's worktree and what lies uncommitted there (E3.489)", async ($, on) => {
+  const w = await reportsFeat(
+    $,
+    on,
+    one => {
+      one.status = status({ modified: 1 }, 0)
+      const other = THEIRS(one, 0)
+      put(one, `${HOME}/.darkraise/dforge/claims/${mergeClaimName(FEAT)}`, claimText(other.session, other.at), other.at)
+    },
+    FEAT,
+    'pull request',
+  )
+  expect([closes(w), w.sessionRoot]).toEqual([[TO_FEAT('request', PR_CLOSE)], WORKTREE])
+  await says($, w, 'busy')
+  await mainStep($)
+  // It may push, and holds nobody up.
+  w.shellAnswer = DONE
+  expect(await denied($, 'git push -u origin dforge/export-csv')).toBe(undefined)
+  expect(w.said().filter(one => one.includes('another session is landing'))).toEqual([])
+  await lands($, w, 'Pull request: https://example.com/pull/7', () => put(w, `${WORKTREE}/${D1}`, PR_OPEN(FROM_FEAT(BUILT(PLAN_TEXT))), NOW + 2000))
+  expect([told(w).state, w.enters.includes(FEAT), closes(w).length, w.sessionRoot]).toEqual(['pull request', false, 1, WORKTREE])
 })
 
 test("landing by itself: with the owner's worktree busy it waits, and lands there once that is over (E3.464)", async ($, on) => {
@@ -381,7 +462,7 @@ test("landing by itself: with the owner's worktree busy it waits, and lands ther
   expect([closes(w), told(w), w.sessionRoot]).toEqual([[], { state: 'waiting', why: `${FEAT} has 1 uncommitted change: modified-0` }, WORKTREE])
   w.status = CLEAN
   await w.clock.advance(60_000)
-  expect([closes(w).length, w.sessionRoot, told(w)]).toEqual([1, FEAT, FEAT_VIEW])
+  expect([closes(w), w.sessionRoot, told(w)]).toEqual([[TO_FEAT('branch')], WORKTREE, FEAT_VIEW])
 })
 
 test("landing by itself: words of the owner's in the copy of their worktree keep the landing from beginning (E3.464)", async ($, on) => {

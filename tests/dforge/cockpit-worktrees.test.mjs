@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { madeFrom } from '../../plugins/dforge/hooks/cockpit/branches.mjs';
 import { sessionsIn, startedFor } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
 import { claimFrom, claimText, isMergeStale, landingHereWords, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, MERGE_STALE_MS, moreAgainWords, moreTurnWords, moreWords, staleClaims } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
-import { closeLookWords } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
+import { closeLookWords, landingStep } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
 import { insideOf, isClosed, isOver, landingState, parsePlan, parseReport, ownersLines, toRemove } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { LOOSE_FILES, SEES_ALL, committedArgs, committedFrom, ignoredIn, recordedFolder, statusFrom, trackFrom, unreadArgs } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { BACKGROUND_WHY, backgroundArgv, backgroundWords, closeOf, landingAsk, landingPrompt, pluginFolder } from '../../plugins/dforge/hooks/cockpit/run.mjs';
@@ -200,6 +200,34 @@ test('landingPrompt and closeOf: the three landings, and look-alikes', () => {
   assert.equal(closeOf(landingAsk(path, rules)), null);
   assert.equal(closeOf(''), null);
   assert.equal(closeOf(undefined), null);
+});
+
+test("a landing into a worktree of the owner's goes in steps, each where the host lets its session take it; into the main checkout none is named (E3.489)", () => {
+  const step = given => landingStep({ isApart: true, landing: 'merge', isBehind: false, isBrought: true, ...given });
+  // After a run the branch is brought up to date first, always; a press does that only where it is behind.
+  assert.deepEqual([step({ isBrought: false }), step({}), step({ isBehind: true })], ['branch', 'home', 'branch']);
+  assert.deepEqual([step({ landing: 'pr', isBehind: true, isBrought: false }), step({ landing: 'pr' }), step({ landing: 'pr-merged', isBehind: true })], ['request', 'request', 'home']);
+  for (const landing of ['merge', 'pr', 'pr-merged']) for (const isBrought of [true, false]) assert.equal(step({ isApart: false, landing, isBrought, isBehind: true }), null);
+
+  const path = 'D:/work/orders/.claude/worktrees/2026-12-21-0930-export-csv/docs/dforge/work/2026-12-21-0930-export-csv/plan.md';
+  const rules = 'C:/plugins/dforge 7/skills/verifying/landing.md';
+  for (const [landing, one] of [['merge', 'branch'], ['merge', 'home'], ['pr', 'request'], ['pr-merged', 'home']]) {
+    const words = `It lands in a worktree of the owner's: in this turn take the step \`${one}\` of \`C:/plugins/dforge 7/skills/verifying/landing-elsewhere.md\` (dforge:verifying's landing-elsewhere.md), and no other.`;
+    assert.equal(landingPrompt(path, landing, { rules, step: one }), `${landingPrompt(path, landing)}\n${words}`);
+    assert.equal(landingPrompt(path, landing, { rules, step: one, isAfterRun: true }), `${landingPrompt(path, landing, { rules, isAfterRun: true })}\n${words}`);
+    assert.deepEqual(closeOf(landingPrompt(path, landing, { rules, step: one, isAfterRun: true })), { plan: path, landing, step: one });
+  }
+
+  // A pressed one is told its page in place of the steps that the host refuses, and nothing of landing in a turn that does not.
+  const said = over => closeLookWords({ landing: 'merge', skills: 'D:/p/skills', branch: 'dforge/csv', into: 'feat/x', ...over });
+  const page = one => `Read \`D:/p/skills/verifying/landing-elsewhere.md\`, its step \`${one}\`, first, and look before each thing: a Close that broke off may have done a part.`;
+  assert.equal(said({ step: 'branch', hasMoved: true, isPart: true }), page('branch'));
+  assert.equal(said({ step: 'home' }), page('home'));
+  assert.equal(said({ step: 'request', landing: 'pr' }), page('request'));
+  assert.match(said({ step: 'request', landing: 'pr', hasMoved: true }), /land it in this same turn/);
+  assert.match(said({ step: 'home', landing: 'pr-merged' }), /Write its Landed line only when, after the pull/);
+  for (const one of ['branch', 'home']) assert.doesNotMatch(said({ step: one, isLate: true }), /this same turn/);
+  for (const one of ['branch', 'home', 'request']) assert.match(said({ step: one, others: ['notes.md'] }), /in the branch: notes\.md\./);
 });
 
 test('a Close is told the rules it lands by and what the cockpit sees of its branch: one question to the owner for all that speaks against it (E3.104, E3.156, E3.154, E3.168)', () => {

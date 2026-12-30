@@ -108,6 +108,12 @@ out: your main checkout, or a worktree of yours. Started from a worktree on `fea
 `main` does not move. A part stacked on another plan's branch lands where that plan does. The session goes to
 that checkout by itself.
 
+Claude Code lets a session that stands in one worktree run no Git command in another. So a plan that lands in a
+worktree of yours is brought up to date in its own worktree first and merged in yours after it. An auto run does both by itself.
+When your branch has moved since, a press of `Merge` does the first, and says to press `Merge` once more.
+A pull request goes out from the plan's worktree and changes nothing in yours. A plan built on your own
+branch in a worktree looks open there after the merge, until you run the `git merge --ff-only` that the last message gives you.
+
 **With the cockpit** Plans shows `Land it  [ Merge ]  [ Pull request ]`, in the plan's worktree, in the
 checkout it lands in and in the main one. A press is your word on the report as it stands.
 

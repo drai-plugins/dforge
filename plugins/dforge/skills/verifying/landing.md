@@ -1,9 +1,7 @@
 # Landing after an auto run
 
-For a `Close <plan>: <landing>.` whose second line says it came after an auto
-run's report. The cockpit sent it: the report is clean, or lacks only a check of
-the owner's, and the plan's `**Lands by:**` line is their word for this landing and
-no other. Nobody is at the prompt: ask nothing. Where dforge:planning's
+For a `Close <plan>: <landing>.` that the cockpit sent after an auto run's
+report: the plan's `**Lands by:**` line is the owner's word for this landing and no other. Nobody is at the prompt: ask nothing. Where dforge:planning's
 [worktree.md](../planning/worktree.md) says to ask or to stop, end with `Not landed:
 <why>`.
 
@@ -26,7 +24,8 @@ Read the plan and its report whole: where Git tracks their folder, a switch
 takes them off the disk until the merge.
 
 - A plan in a worktree: stay where you are, and run what is
-  the branch's own in the plan's folder.
+  the branch's own in the plan's folder. A prompt that names a step: by
+  [landing-elsewhere.md](landing-elsewhere.md).
 - A plan in this checkout: stand on `<branch>`. From another branch `git switch` to
   it, but never while an open plan without a report names this branch.
 

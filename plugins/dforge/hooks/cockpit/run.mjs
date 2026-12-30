@@ -841,14 +841,16 @@ const LANDINGS = { merge: 'merge', pr: 'pull request, before the push', 'pr-merg
  * version's. `isAfterRun`: the cockpit sends it by itself. `moved`: the default
  * branch, when it has commits that the plan's lacks, so that this turn lands
  * nothing. `branch`: the plan's own, for a plan of this checkout that stands on
- * another now, where its file may be missing.
+ * another now, where its file may be missing. `step`: which one of
+ * landing-elsewhere.md this turn takes, null for a landing in the main checkout.
  */
-export const landingPrompt = (planPath, landing, { rules = null, isAfterRun = false, moved = null, branch = null } = {}) =>
+export const landingPrompt = (planPath, landing, { rules = null, isAfterRun = false, moved = null, branch = null, step = null } = {}) =>
   [
     `Close ${planPath}: ${LANDINGS[landing]}.`,
     ...(isAfterRun ? [`The cockpit sent this after the auto run's report, and nobody is at the prompt. Read \`${rules}\` (dforge:verifying's landing.md) first, then land the branch as it says.`] : []),
     ...(moved === null ? [] : [`${withoutControls(moved)} has commits that the plan's branch lacks: in this turn bring the branch up to date, as §2 there says, and land nothing.`]),
     ...(branch === null ? [] : [`The plan is on its branch ${withoutControls(branch)}, and this checkout stands on another: go there first, as §1 of \`${rules}\` (dforge:verifying's landing.md) says.`]),
+    ...(step === null ? [] : [`It lands in a worktree of the owner's: in this turn take the step \`${step}\` of \`${rules.replace(/landing\.md$/, 'landing-elsewhere.md')}\` (dforge:verifying's landing-elsewhere.md), and no other.`]),
   ].join('\n');
 
 /** What the session of a landing is asked, once, when its message or the plan does not say how it ended. */
@@ -861,14 +863,16 @@ export const landingFalse = (planPath, against, rules) =>
 
 /**
  * The plan and landing of a Close prompt that merges into the main checkout,
- * by its first line; null for any other text, and for `leave the branch`.
+ * by its first line, and the `step` that a line below it names, if one does;
+ * null for any other text, and for `leave the branch`.
  */
 export function closeOf(text) {
   const found = /^Close\s+(.+?):\s+(merge|pull request, before the push|pull request, merged)\.?$/.exec(String(text ?? '').trim().split(/\r?\n/, 1)[0].trimEnd());
   if (found === null) return null;
   const plan = found[1].trim().replace(/^(['"`])(.*)\1$/, '$2').replace(/\\/g, '/');
   const landing = Object.keys(LANDINGS).find(key => LANDINGS[key] === found[2]);
-  return PLAN_PATH.test(plan) ? { plan, landing } : null;
+  const step = /^It lands in a worktree of the owner's: in this turn take the step `(branch|home|request)` /m.exec(text)?.[1];
+  return PLAN_PATH.test(plan) ? { plan, landing, ...(step === undefined ? {} : { step }) } : null;
 }
 
 /** The word after `run` that is no path: a plan's folder by its name; null for anything else. */

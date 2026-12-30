@@ -18,7 +18,7 @@ import {
   CLAIMS, PR_OPEN, HAS_LANDED, BUILT, CSV_PIECE, FEAT, FROM_FEAT, TREES, placedFeat, inFeat, landingFeat,
   WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, WT_COPY, placedAt, LAND, MERGE_CLAIM, THEIRS, cardText, claimOf, closes,
   landing, pressKey, BUILT_OTHER, CHILD, RM_PIECE, RM_FOLDER, RM_BRANCH, RM_ASIDE, gits, gitSays, looseIn, removable, REMOVED, LANDED, PORCELAIN, told, lands, set_builtNo,
-  signed, outThere, DONE_PLAN, FROM_MAIN,
+  signed, outThere, DONE_PLAN, FROM_MAIN, STEP_OF,
   setRuns, linked, DONE, pickedOf, runsFileOf, setPicked, setSizes, sizesOf, eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding, shownOf,
 } from './register.fixture'
 
@@ -1295,7 +1295,7 @@ for (const [name, at, exitTo, moves, key] of [
     const { w, pane } = await landingFeat($, on, at)
     w.exitTo = exitTo
     await pressKey(pane, w, key)
-    expect([w.sessionRoot, w.exits.length, w.enters, w.cds, prompts(w)]).toEqual([FEAT, ...moves, [], [LAND('merge')]])
+    expect([w.sessionRoot, w.exits.length, w.enters, w.cds, prompts(w)]).toEqual([FEAT, ...moves, [], [LAND('merge') + STEP_OF('home')]])
     await mainStep($)
     // One landing at a time in that checkout, and none in the way of another's.
     expect([w.files[FEAT_CLAIM] === undefined, claimOf(w)]).toEqual([false, null])
@@ -1310,6 +1310,70 @@ for (const [name, at, exitTo, moves, key] of [
     expect(landingRecord(w).landing.state).toBe('landed')
   })
 }
+
+for (const [name, at, exitTo] of [['the new worktree', WORKTREE, WORKTREE], ['the main checkout', '/repo', '/repo']] as [string, string, string][]) {
+  test(`worktrees: into a worktree of the owner's whose branch has moved, Merge pressed in ${name} brings the branch up to date where it was built, holds no claim behind that turn, and pressed again merges (E3.490)`, async ($, on) => {
+    const { w, pane } = await landingFeat($, on, at)
+    const git = w.onProc!
+    let isBehind = true
+    w.onProc = (argv, ...rest) => (argv.includes('--is-ancestor') && argv.at(-2) === 'refs/heads/feat/x' ? { exitCode: isBehind ? 1 : 0, stdout: '', stderr: '' } : (git as any)(argv, ...rest))
+    w.exitTo = exitTo
+    const key = at === '/repo' ? `land-merge-${CSV_PIECE}` : 'land-merge'
+    await pressKey(pane, w, key)
+    expect([w.sessionRoot, prompts(w)]).toEqual([WORKTREE, [LAND('merge') + STEP_OF('branch')]])
+    await mainStep($)
+    expect(w.said().some(one => one.includes(`the worktree that built the plan, ${WORKTREE}`) && one.includes('its step `branch`') && !one.includes('this same turn'))).toBe(true)
+    expect(w.files[FEAT_CLAIM] === undefined).toBe(false)
+    isBehind = false
+    await turn($, w, 'Brought up to date: 1a2b3c4. Press Merge once more.')
+    await turn($, w, 'Something else.')
+    expect(w.files[FEAT_CLAIM]).toBe(undefined)
+    // The buttons are back.
+    await w.clock.advance(READ_AGAIN)
+    await pressKey(pane, w, 'land-merge')
+    expect([w.sessionRoot, prompts(w).at(-1)]).toEqual([FEAT, LAND('merge') + STEP_OF('home')])
+  })
+}
+
+test("worktrees: a Pull request pressed for a plan that lands in a worktree of the owner's opens where it was built, with that one busy (E3.489)", async ($, on) => {
+  const { w, pane } = await landingFeat($, on, '/repo')
+  w.status = uncommitted('src/a.ts') as any
+  await pressKey(pane, w, `land-pr-${CSV_PIECE}`)
+  expect([w.sessionRoot, prompts(w)]).toEqual([WORKTREE, [LAND('pull request, before the push') + STEP_OF('request')]])
+  await mainStep($)
+  expect(w.said().some(one => one.includes('its step `request`'))).toBe(true)
+  expect(w.files[FEAT_CLAIM]).toBe(undefined)
+  // Once it is merged its Close is heard where the base is out, though this session opened it.
+  w.status = CLEAN
+  for (const at of [FEAT, WORKTREE]) put(w, `${at}/${D1}`, PR_OPEN(FROM_FEAT(BUILT(PLAN_TEXT))), NOW + 9000)
+  const git = w.onProc!
+  w.onProc = argv => (argv.includes('for-each-ref') && argv.includes('refs/remotes/origin/feat/x') ? { exitCode: 0, stdout: 'refs/remotes/origin/feat/x\n', stderr: '' } : (git as any)(argv))
+  await turn($, w, 'Pull request: https://github.com/acme/orders/pull/7')
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, 'land-merged')
+  expect([w.sessionRoot, prompts(w).at(-1)]).toEqual([FEAT, LAND('pull request, merged') + STEP_OF('home')])
+  await mainStep($)
+  expect(w.said().some(one => one.includes(closeWhereWords(FEAT, false)))).toBe(true)
+})
+
+test("worktrees: a Close typed in the owner's worktree that a plan lands in is told that step's page (E3.489)", async ($, on) => {
+  const { w } = await landingFeat($, on, FEAT)
+  await ownerTypes($, LAND('merge'))
+  await says($, w, 'busy')
+  await mainStep($)
+  expect(w.said().some(one => one.includes(closeWhereWords(FEAT, false)) && one.includes('its step `home`'))).toBe(true)
+})
+
+test("worktrees: a landing in the owner's worktree that broke off between the merge and its commit has not landed, and Merge takes it up at home (E3.490)", async ($, on) => {
+  const { w, pane } = await landingFeat($, on, WORKTREE)
+  // The merge brought the plan with its lines, and the report.
+  put(w, `${FEAT}/${D1}`, w.files[`${WORKTREE}/${D1}`]!.text, NOW + 9000)
+  put(w, `${FEAT}/${REPORT}`, FINISHED_REPORT, NOW + 9000)
+  await w.clock.advance(READ_AGAIN)
+  expect(landingRecord(w).landing.state).not.toBe('landed')
+  await pressKey(pane, w, 'land-merge')
+  expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [LAND('merge') + STEP_OF('home')]])
+})
 
 for (const [name, branch, act, why] of [
   ["the owner's worktree is on another branch", 'fix/tax', () => undefined, 'the main checkout is on main, not feat/x.'],
@@ -1365,7 +1429,7 @@ for (const [name, from, line] of [
     for (const at of [FEAT, WORKTREE]) put(w, `${at}/${D1}`, FROM_FEAT(BUILT(PLAN_TEXT)).replace('**From:** feat/x at abc1234', `**From:** ${from} at abc1234${line === '' ? '' : `\n${line}`}`), NOW + 9000)
     await w.clock.advance(READ_AGAIN)
     await pressKey(pane, w, 'land-merge')
-    expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [LAND('merge')]])
+    expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [LAND('merge') + STEP_OF('home')]])
     await mainStep($)
     expect(w.said().some(one => one.includes(`its branch was made from ${from}, not from feat/x`))).toBe(true)
     expect(await cardText(pane, 'plans')).toContain('into feat/x')
@@ -1384,7 +1448,7 @@ for (const [name, line, onRemote, root] of [
     for (const at of [FEAT, WORKTREE]) put(w, `${at}/${D1}`, PR_OPEN(FROM_FEAT(BUILT(PLAN_TEXT))).replace('pull/7', `pull/7${line}`), NOW + 9000)
     await w.clock.advance(READ_AGAIN)
     await pressKey(pane, w, 'land-merged')
-    expect([w.sessionRoot, prompts(w)]).toEqual([root, [LAND('pull request, merged')]])
+    expect([w.sessionRoot, prompts(w)]).toEqual([root, [LAND('pull request, merged') + (root === FEAT ? STEP_OF('home') : '')]])
     // And its Close is heard there.
     await mainStep($)
     expect(w.said().some(one => one.includes(closeWhereWords(root, root === '/repo')))).toBe(true)
@@ -1408,7 +1472,7 @@ for (const [name, branch, root] of [["it lands in the owner's worktree", 'feat/x
   delete w.files[`/repo/${SECOND}`]
   expect(landingRecord(w).worktree).toBe(BUILT_IN)
   await pressKey(pane, w, `land-merge-${CSV_PIECE}`)
-  expect([w.sessionRoot, prompts(w)]).toEqual([root, root === FEAT ? [LAND('merge')] : []])
+  expect([w.sessionRoot, prompts(w)]).toEqual([root, root === FEAT ? [LAND('merge') + STEP_OF('home')] : []])
 })
 
 test("worktrees: New worktree picked in a worktree of the owner's moves the session into the new one (E3.464)", async ($, on) => {

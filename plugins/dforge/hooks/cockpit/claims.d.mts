@@ -21,3 +21,4 @@ export function moreWords(more: readonly string[], place?: string): string | nul
 export function moreAgainWords(words: string): string
 export function moreTurnWords(more: readonly string[], copy: string, place?: string): string
 export function closeWhereWords(home: string, isMain?: boolean): string
+export function closeThereWords(at: string): string

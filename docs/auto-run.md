@@ -190,6 +190,11 @@ When the base branch has moved, the session merges it into the plan's branch fir
 and brings the report up to date. The cockpit waits up to 45 minutes for another landing, or for text you
 have not sent.
 
+**Into a worktree of yours** the landing takes two prompts for a merge, because Claude Code lets a session that
+stands in one worktree run no Git command in another. The first brings the branch up to date in the plan's own
+worktree, the second merges it in yours. A pull request goes out from the plan's worktree: yours is left
+as it is, and need not be free.
+
 **The checkout it lands in is busy** when a plan was built in a worktree and that checkout, the main one or
 a worktree of yours, has uncommitted changes, another branch out or a build in hand.
 What dforge wrote into a plan you had committed, your answers among it, does not count as a change.

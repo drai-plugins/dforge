@@ -3,6 +3,7 @@ import type { Item } from './deferred.mjs'
 import type { GateRow, GoodReport, LandsBy, Plan, Report } from './model.mjs'
 import type { theirFiles } from './run.mjs'
 import type { LandingView, OtherLanding } from './view.mjs'
+import type { CockpitLandingStep as LandingStep } from '../../types'
 
 /** A line of a plan's Approvals. `times`: null for as often as needed. `words`: what a tool's input must hold. */
 export type Approval = { n: number; command: string | null; tool: string | null; words: string[]; times: number | null; limit: string; answer: 'approved' | 'rejected' | null }
@@ -46,7 +47,8 @@ export function baseWhy(plan: Plan, made: Made, copy: Copy | null, on: string | 
 export function alongWords(base: string, commits: readonly string[] | null, into?: string): string | null
 export function neverLands(plan: Plan): string | null
 /** What the cockpit sees of a branch as a Close begins. */
-export type CloseLooks = { branch?: string | null; into?: string | null; doubts?: readonly string[]; hasMoved?: boolean; others?: readonly string[]; isPart?: boolean; isAfterRun?: boolean; isLate?: boolean }
+export type CloseLooks = { branch?: string | null; into?: string | null; doubts?: readonly string[]; hasMoved?: boolean; others?: readonly string[]; isPart?: boolean; isAfterRun?: boolean; isLate?: boolean; step?: LandingStep | null }
+export function landingStep(given: { isApart: boolean; landing: 'merge' | 'pr' | 'pr-merged'; isBehind: boolean; isBrought: boolean }): LandingStep | null
 export function closeLookWords(given: CloseLooks & { landing: 'merge' | 'pr' | 'pr-merged'; skills: string }): string
 export function isLandingStep(line: unknown): boolean
 export function ownersLine(diff: string | null | undefined, copy: string, live?: string | null): string | null

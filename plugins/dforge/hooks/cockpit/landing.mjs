@@ -676,6 +676,21 @@ export function endOfLanding(answer) {
   return found === null ? null : { said: ENDS[found[1].toLowerCase()], what: withoutControls(found[2]).trim().replace(/\.$/, '').slice(0, WHY) };
 }
 
+/**
+ * Which step of landing-elsewhere.md a turn takes for a plan that lands in a
+ * worktree of the owner's, for the host refuses a session that stands in one
+ * worktree each `git` command and edit in another: 'branch' and 'request' where
+ * the plan was built, 'home' where it lands. Null for any other landing, whose
+ * session stands where all of it goes. `isApart`: it lands in such a worktree,
+ * which is not the one that built it. `isBrought`: this landing has brought the
+ * branch up to date once; for a press that is done only where it `isBehind`.
+ */
+export function landingStep({ isApart, landing, isBehind, isBrought }) {
+  if (!isApart) return null;
+  if (landing === 'pr') return 'request';
+  return landing === 'merge' && (isBehind || !isBrought) ? 'branch' : 'home';
+}
+
 /** How many files a note names. */
 const FILES = 20;
 
@@ -686,23 +701,27 @@ const FILES = 20;
  * the card, `doubts`; that the branch it lands in, `into`, `hasMoved`; the `others`
  * that lie uncommitted where the plan was built. `isLate`: the look took too
  * long, so the session looks itself. The landing after a run has asked all but
- * the last itself, and its prompt names its own rules.
+ * the last itself, and its prompt names its own rules. `step`: as landingStep has it.
  */
-export function closeLookWords({ landing, skills, branch = null, into = null, doubts = [], hasMoved = false, others = [], isPart = false, isAfterRun = false, isLate = false }) {
+export function closeLookWords({ landing, skills, branch = null, into = null, doubts = [], hasMoved = false, others = [], isPart = false, isAfterRun = false, isLate = false, step = null }) {
   const loose = others.length === 0 ? [] : [`Not committed where it was built, and so not in the branch: ${others.slice(0, FILES).join(', ')}${others.length > FILES ? `, and ${others.length - FILES} more` : ''}. Name that in your message and leave it as it is; it holds nothing up.`];
   const isIn = branch === null || into === null ? '' : `\`git merge-base --is-ancestor ${branch} ${into}\` or `;
   const bringUp = `first bring the branch up to date as §2 of \`${skills}/verifying/landing.md\` says, its gates too; once they pass land it in this same turn, else land nothing and say why.`;
+  // The steps `branch` and `home` have one half of it each, and a turn of its own.
+  const landsNow = step === null || step === 'request';
   const rows = isAfterRun
     ? loose
     : [
-        `Read \`${skills}/planning/worktree.md\`, "Close it", first, and look before each step: a Close that broke off may have done a part.`,
-        ...(landing === 'pr' ? [`Its pull request is the step of that name in §3 of \`${skills}/verifying/landing.md\`: push, open it, write its line into the plan.`] : []),
+        step === null
+          ? `Read \`${skills}/planning/worktree.md\`, "Close it", first, and look before each step: a Close that broke off may have done a part.`
+          : `Read \`${skills}/verifying/landing-elsewhere.md\`, its step \`${step}\`, first, and look before each thing: a Close that broke off may have done a part.`,
+        ...(landing === 'pr' && step === null ? [`Its pull request is the step of that name in §3 of \`${skills}/verifying/landing.md\`: push, open it, write its line into the plan.`] : []),
         ...(landing === 'pr-merged' ? [`Write its Landed line only when, after the pull, ${isIn}\`gh pr view${branch === null ? '' : ` ${branch}`}\` says that it is merged; else write nothing and say so.`] : []),
-        ...(isLate && landing !== 'pr-merged' ? [`The cockpit could not look at the branch in time: look yourself. When code was committed after the commits that the report's Head and Reviewed lines name, say so and ask the owner before you land anything. When its base branch, that of the plan's From line, has commits that the branch lacks, ${bringUp}`] : []),
+        ...(isLate && landing !== 'pr-merged' ? [`The cockpit could not look at the branch in time: look yourself. When code was committed after the commits that the report's Head and Reviewed lines name, say so and ask the owner before you land anything.${landsNow ? ` When its base branch, that of the plan's From line, has commits that the branch lacks, ${bringUp}` : ''}`] : []),
         ...(doubts.length === 0 ? [] : [`The cockpit sees what the owner may not know: ${doubts.join('; ')}. Say so and ask them before you land anything.`]),
-        ...(hasMoved ? [`${into} has commits that the branch lacks: ${bringUp}`] : []),
+        ...(hasMoved && landsNow ? [`${into} has commits that the branch lacks: ${bringUp}`] : []),
         ...loose,
-        ...(isPart ? [`It is a part of a design: when it is the last one to land, take "The last part to land" of \`${skills}/planning/parts.md\` too.`] : []),
+        ...(isPart && step !== 'branch' ? [`It is a part of a design: when it is the last one to land, take "The last part to land" of \`${skills}/planning/parts.md\` too.`] : []),
       ];
   return withoutControls(rows.join(' '));
 }

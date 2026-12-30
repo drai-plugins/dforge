@@ -86,6 +86,8 @@ export const moreTurnWords = (more, copy, place = 'the main checkout') =>
  * that took the shell's folder for its own refused.
  */
 export const closeWhereWords = (home, isMain = true) => `dforge: this session stands in ${isMain ? 'the main checkout' : "the checkout of the plan's base branch"}, ${home}, where this Close lands the plan. A cd of your shell into the worktree moved no session: take Close's steps from here.`;
+/** The same for a step that is taken in the worktree which built the plan. */
+export const closeThereWords = at => `dforge: this session stands in the worktree that built the plan, ${at}, where this step of its landing is taken. Go to no other checkout.`;
 const AGAIN = 'Press again to take it all the same.';
 
 /** When something was, for the owner: the time, and the day when that was another one. */

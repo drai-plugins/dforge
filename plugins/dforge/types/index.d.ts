@@ -476,6 +476,9 @@ export type CockpitCarried = {
 /** A part that another one waits for: its name while it has no report, or with the branch that it has landed in, where that is not the other's. */
 export type CockpitAwaited = string | { label: string; landedIn: string }
 
+/** What one turn of a landing into a worktree of the owner's does, and where: 'branch' and 'request' in the worktree that built the plan, 'home' in the one that it lands in. */
+export type CockpitLandingStep = 'branch' | 'home' | 'request'
+
 /** The landing that a session carries out for the run it finished: from the report until it has ended, however it ended. */
 export type CockpitOwnLanding = {
   /** Where the run built its plan, the plan's path and title there, and the main checkout. */
@@ -512,6 +515,9 @@ export type CockpitOwnLanding = {
   isTaken: boolean
   /** It waited at the last look for a command that its session named as staying, and that may bring what the report lacks. */
   isMending: boolean
+  /** The step that its last prompt named, null or absent for a landing in the main checkout, and whether the branch was brought up to date once. */
+  step?: CockpitLandingStep | null
+  isBrought?: boolean
   /** How often the branch was brought up to date, since when it waits, and how many looks found the session idle with nothing to judge. */
   moves: number
   waitsSince: number | null

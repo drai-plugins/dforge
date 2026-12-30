@@ -732,11 +732,11 @@ export function world(on: any, given: Given = {}): World {
     if (w.failVcs) throw new Error('git failed')
     return answer
   })
-  on('vcs.status', async () => {
+  on('vcs.status', async (_: unknown, e: any) => {
     w.calls.push('vcs.status')
     if (w.hold !== null) await w.hold
     if (w.failVcs) throw new Error('git failed')
-    return w.status
+    return typeof w.status === 'function' ? (w.status as any)(norm(e?.path ?? '')) : w.status
   })
   // Untracked files one by one, as git lists them; null: the engine does not say.
   on('vcs.diff', (_: unknown, e: any) => {
@@ -1736,7 +1736,7 @@ export const LABELS = ['Auto run', 'This session', 'New session']
 export const QUESTION = `How should ${D1} be built?`
 export const record = (w: World): any => recordAt(w, '/repo')
 // The rules of a landing and the skills' files stand under the plugin's own root, wherever that is here.
-export const prompts = (w: World) => w.prompts.map(one => one.text.replace(/`[^`\n]*\/skills\/verifying\/landing\.md`/g, '`…/landing.md`').replace(/ The skills' files are in `[^`\n]*\/skills`: read no other version's\.(?: Read there at the start [^\n]*? for the step in hand\.)?/, ''))
+export const prompts = (w: World) => w.prompts.map(one => one.text.replace(/`[^`\n]*\/skills\/verifying\/(landing(?:-elsewhere)?\.md)`/g, '`…/$1`').replace(/ The skills' files are in `[^`\n]*\/skills`: read no other version's\.(?: Read there at the start [^\n]*? for the step in hand\.)?/, ''))
 // What the mod does follows the end of a turn by a moment, so the session can settle.
 export const SETTLE = 1000
 
@@ -2680,6 +2680,8 @@ export const BY_ITSELF = "\nThe cockpit sent this after the auto run's report, a
 export const BRING_UP = '\nmain has commits that the plan\'s branch lacks: in this turn bring the branch up to date, as §2 there says, and land nothing.'
 export const OWN_CLOSE = (landing = 'merge', at = '/repo') => `Close ${at}/${D1}: ${landing}.${BY_ITSELF}`
 export const PR_CLOSE = 'pull request, before the push'
+/** The line below a Close into a worktree of the owner's: which step of the page its turn takes. */
+export const STEP_OF = (step: string) => `\nIt lands in a worktree of the owner's: in this turn take the step \`${step}\` of \`…/landing-elsewhere.md\` (dforge:verifying's landing-elsewhere.md), and no other.`
 export const closes = (w: World) => prompts(w).filter(text => text.startsWith('Close '))
 export const told = (w: World) => {
   const { at: _, ...view } = landingRecord(w)?.landing ?? {}
@@ -2761,9 +2763,11 @@ export async function reportsThere($: any, on: any, act: (w: World) => void = ()
 }
 
 /** The same for a plan that was written in the owner's worktree: `exitTo`, where the session was started. */
-export async function reportsFeat($: any, on: any, act: (w: World) => void = () => {}, exitTo = FEAT) {
+export async function reportsFeat($: any, on: any, act: (w: World) => void = () => {}, exitTo = FEAT, by = 'merge') {
   const w = await runSession($, on, { tokens: 100_000 })
+  const lands = (text: string) => text.replace('**Lands by:** merge', `**Lands by:** ${by}`)
   inFeat(w)
+  for (const at of [FEAT, WORKTREE]) w.files[`${at}/${D1}`]!.text = lands(w.files[`${at}/${D1}`]!.text)
   const branch = branchIs(w)
   placedFeat(w, WORKTREE, 'feat/x', w.onProc!)
   Object.assign(w, { exitAnswer: { result: {} }, exitTo, onEnter: () => (w.sessionRoot = w.enters.at(-1)!) })
@@ -2771,7 +2775,7 @@ export async function reportsFeat($: any, on: any, act: (w: World) => void = () 
   await turn($, w, 'The cockpit starts it.')
   await mainStep($)
   await turn($, w, 'Verified.', 'answer', () => {
-    put(w, `${WORKTREE}/${D1}`, FROM_FEAT(BUILT(PLAN_TEXT)), NOW + 1000)
+    put(w, `${WORKTREE}/${D1}`, lands(FROM_FEAT(BUILT(PLAN_TEXT))), NOW + 1000)
     put(w, `${WORKTREE}/${REPORT}`, GREEN, NOW + 1000)
     act(w)
   })
@@ -2784,6 +2788,8 @@ export const claimsIt = (w: World, ago = 0) => {
   put(w, MERGE_CLAIM, claimText(theirs.session, theirs.at), theirs.at)
 }
 
+/** The end of the step `branch`, whether or not anything was merged in. */
+export const UPDATED = 'Brought up to date: cccc0000'
 export const UP = 'main was merged in, the gates ran again.\n\nBrought up to date: cccc0000'
 
 export const ASKS = `The landing of /repo/${D1} ended without one of the four last lines`

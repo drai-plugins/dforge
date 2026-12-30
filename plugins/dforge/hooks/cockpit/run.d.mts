@@ -1,4 +1,4 @@
-import type { CockpitAwaited, CockpitRun, CockpitRunStop } from '../../types'
+import type { CockpitAwaited, CockpitLandingStep as LandingStep, CockpitRun, CockpitRunStop } from '../../types'
 import type { Approval } from './landing.mjs'
 import type { Effort } from './account.mjs'
 import type { LandsBy, NoteStands, Plan, Stands } from './model.mjs'
@@ -175,7 +175,7 @@ export function clockWords(at: number, now: number): string
 export function backgroundArgv(seen: { piece: string; mode: string | null | undefined; plan: string; plugin?: string | null }): string[]
 export function pluginFolder(root: string | null | undefined, at: { profile: string | null; home: string }): string | null
 export type Landing = 'merge' | 'pr' | 'pr-merged'
-export function landingPrompt(planPath: string, landing: Landing, more?: { rules?: string | null; isAfterRun?: boolean; moved?: string | null; branch?: string | null }): string
+export function landingPrompt(planPath: string, landing: Landing, more?: { rules?: string | null; isAfterRun?: boolean; moved?: string | null; branch?: string | null; step?: LandingStep | null }): string
 export function landingAsk(planPath: string, rules: string): string
 export function landingFalse(planPath: string, against: string, rules: string): string
-export function closeOf(text: string | null | undefined): { plan: string; landing: Landing } | null
+export function closeOf(text: string | null | undefined): { plan: string; landing: Landing; step?: LandingStep } | null
