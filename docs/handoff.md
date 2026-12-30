@@ -46,6 +46,8 @@ another repository, or the note is of the main checkout and the session in a wor
 nothing and says where the work is. So does one in Codex.
 
 After a crash there may be no note. `Continue <the plan's path>` takes up what the last session left.
+Typed in the main checkout, with the path or the name of the plan's folder alone, it goes into the worktree
+that builds the plan in the same way, and so does `Build <the plan's path>`.
 
 With the cockpit you need no pasting.
 
@@ -63,6 +65,9 @@ brings the old conversation back, and the note stays on disk.
   start, such as `Plan … with dforge:planning.` or `Continue …/plan.md: fix F3`, Plans shows it as
   `next step` with a `Resume` of its own. A line such as `git …` is shown only to copy.
   A step that only goes on with the plan whose note stands there gets no row beside it.
+- **Work that lives in a worktree.** A press in the main checkout on a note that names a worktree of this repository,
+  or on a next step whose plan is built in one, takes the session in there first, and Plans then shows that plan.
+  Nothing changes in the folder it leaves. When the conversation could not be cleared the session goes back.
 - **A press that sends nothing** says why in red under the row, until your next press or the end of a turn.
 - **`/dforge:cockpit resume`** does the same with the cockpit closed. When there are several notes it
   opens the list.
@@ -71,9 +76,11 @@ In the desktop app a plugin cannot clear a conversation. There a note has
 [`Copy prompt` and `Put in input`](cockpit.md#in-the-desktop-app).
 
 **When another session has the same work.** A press on a note that another session went on from is told
-who took it. Pressing again takes it all the same. A `Continue …` that you type goes in whatever else
-is on. When an auto run of that plan is on elsewhere, or another session is at work on it in this
-checkout, a `dforge:` line says so, and the session asks you before it changes a file.
+who took it. Pressing again takes it all the same. So is a press that goes into a worktree where another
+session is at work: it names that session, and pressing again goes in beside it. A `Continue …` that you
+type goes in whatever else is on. When an auto run of that plan is on elsewhere, or another session is at
+work on it in this checkout or in the worktree that the line leads to, a `dforge:` line says so, and the
+session asks you before it changes a file.
 
 ## Hand off
 
@@ -102,7 +109,10 @@ A line `dforge: not resumed:` or `dforge: not handed off:` says why. A press wai
 - while an auto run is on in this checkout;
 - when the note has changed since it was drawn;
 - when its plan is closed, or has a clean report or one written after the note;
-- when the note belongs to another folder or branch. For a folder the line to paste there comes with
-  it.
+- when the note belongs to another branch, or to a folder that a press does not go into: one of another
+  repository, the main checkout from a worktree, or a worktree that is on another branch, has an auto run on or a
+  newer note of the same plan. For a folder the line to paste there comes with it.
+
+When a press had moved the session already and it could not go back, the line says where it stands now.
 
 A prompt that does not go in after the clearing is put in your input.

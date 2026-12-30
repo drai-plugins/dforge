@@ -1,0 +1,27 @@
+name: Mac
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request ends its older run, and none of main's.
+concurrency:
+  group: mac-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  # A run beside `Check`, for GitHub runs short of Macs: one that never comes turns neither that run nor its badge red.
+  mac:
+    name: tests (Mac)
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "22" }
+      - run: node scripts/check.mjs tests

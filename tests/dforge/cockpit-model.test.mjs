@@ -31,6 +31,7 @@ import {
   parsePlan,
   parseReport,
   piecesIn,
+  notesOf,
   placeOf,
   planOrder,
   promptForm,
@@ -399,6 +400,8 @@ test('a note alone, a design alone and an unknown file are no plan', () => {
 test("a plan's path gives its piece's name and where its own files are", () => {
   assert.deepEqual(placeOf(`${WORK}/plan.md`), { name: PIECE, folder: WORK, note: `${WORK}/handoff.md`, report: `${WORK}/verify.md`, isOld: false });
   assert.deepEqual(placeOf(`docs/dforge/plans/${PIECE}.md`), { name: PIECE, folder: 'docs/dforge/plans', note: `docs/dforge/plans/${PIECE}.handoff.md`, report: `docs/dforge/plans/${PIECE}.verify.md`, isOld: true });
+  assert.deepEqual(notesOf(`${WORK}/plan.md`), [`${WORK}/handoff.md`, `${WORK}/questions.handoff.md`]);
+  assert.deepEqual(notesOf(`docs/dforge/plans/${PIECE}.md`), [`docs/dforge/plans/${PIECE}.handoff.md`, `docs/dforge/plans/${PIECE}-questions.handoff.md`]);
 });
 
 test('a Branch line says where a plan is built: here on that branch alone, whatever folder the copy lies in', () => {

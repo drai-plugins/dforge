@@ -14,7 +14,7 @@ import type { Group, Item, Place } from './deferred.mjs'
 import { appMark, appRow, appRun, appWidget } from './desktop'
 import { CLAIMS_FOLDER, claimFrom, claimName, claimText, claimWords, isMergeStale, MERGE_STALE_MS, keyName, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, moreAgainWords, moreTurnWords, moreWords, closeThereWords, closeWhereWords, landingHereWords, staleClaims } from './claims.mjs'
 import type { Claim } from './claims.mjs'
-import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksWords, largestPhase, lineElsewhere, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
+import { ASKED_GAP, RUN_GOES_ON, budgetWords, compactedWords, goesOnWith, groupFiles, isNextTooBig, lacksWords, largestPhase, lineElsewhere, lineUnder, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, pieceOf, planIn, pressPrompt, promptNote, promptWork, runLacks, secondWords, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from './handoff.mjs'
 import type { NoteGap, PlanSizes } from './handoff.mjs'
 import { LANDINGS_FOLDER, NO_REMOTE, YOU_STOPPED, addsPlaceOnly, ownersLine, alongWords, answersChanged, answersLost, answersTaken, approvalsLeft, approvalsOf, baseOf, baseWhy, closeLookWords, landingStep, coversTip, endOfLanding, isEvidence, isLandingOn, isLandingStep, isOnOwners, isOpened, requestInto, isSpent, isStopped, landingFrom, landingName, landingNow, landingOffer, landingWords, neverLands, otherLandings, outcomeOf, seenNow, sendWhy, stamped, toldIn, usesLostWords, verdictOf, withLanding, withUse } from './landing.mjs'
 import type { CloseLooks, Landing } from './landing.mjs'
@@ -25,7 +25,7 @@ import type { IconSet } from './icons.mjs'
 import { kTokens, windowLabel, withoutControls } from './meter.mjs'
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows, titleRow } from './pages.mjs'
 import { APP, paint, paletteFor } from './palette.mjs'
-import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isKilled, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, parseHandoff, parsePlan, parseReport, partOf, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
+import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isKilled, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, notesOf, parseHandoff, parsePlan, parseReport, partOf, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
 import type { LandsBy, GoodReport, Plan, Report, Stands } from './model.mjs'
 import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, committedArgs, committedFrom, fetchFrom, fetchHeadPaths, fetchWords, gitDirOf, ignoredIn, recordedFolder, repoFrom, statusFrom, trackFrom, unlandedFrom, unreadArgs } from './repo.mjs'
 import type { Fetch, FileStat, Track } from './repo.mjs'
@@ -853,11 +853,11 @@ const lostRunOf = (shownRun: CockpitShownRun | null, snapshot: CockpitSnapshot |
 
 /**
  * The designs in these folders that no plan takes up yet, the newest first, nor
- * one in another checkout. None in a worktree under `.claude/worktrees/`, which
- * was made for one plan; a worktree of the owner's has its own.
+ * one in another checkout. None in a worktree that dforge made for one plan; one
+ * of the owner's has its own.
  */
 async function readDesigns($: any, at: string, listings: Listing[], failed: Set<string>): Promise<CockpitDesign[]> {
-  if (isPieceTree(at, await mainOf($, at))) return []
+  if (await isPieceTree($, at, await mainOf($, at))) return []
   const found = await Promise.all(
     listings.map(async ({ folder, files }): Promise<CockpitDesign[]> => {
       const file = folder.startsWith(`${WORK_FOLDER}/`) ? files.find(one => one.name === 'design.md') : undefined
@@ -1784,7 +1784,7 @@ async function heardPrompt($: any, text: string): Promise<void> {
 /** Whether a session of `claude agents` is in the middle of a turn, at a dialog too, and is none of this process. */
 const isInTurn = (one: { sessionId: string; status: string }, own: string): boolean => ['busy', 'waiting'].includes(one.status) && one.sessionId !== own && !ownSessions.has(one.sessionId)
 
-/** The owner's last line that goes on from a note outside this checkout: heard once the session has gone in there. */
+/** The owner's last line that goes on with work outside this checkout: heard once the session has gone in there. */
 let lineThere: string | null = null
 
 /** The owner goes on with a piece of work by a line of theirs: who else is on it, in words for the session, and the note is claimed. Null for nobody else. */
@@ -1799,11 +1799,42 @@ async function takesUp($: any, text: string): Promise<string | null> {
   return other === null ? null : `dforge: ${other}. Say so and ask the owner before you change a file.`
 }
 
-/** The model took the session into another worktree. Where that is the one of the note that its owner's line names, the line is heard as if it had been typed there: `called`, with who else is on it. */
+/** Whether the plan here that a line of the owner's goes on with is built elsewhere, by its own lines, or lies in another worktree alone. */
+async function isBuiltAway($: any, at: string, text: string): Promise<boolean> {
+  const piece = goesOnWith(text) ? promptWork(text, at) : null
+  if (piece === null) return false
+  const { text: planned } = await pieceNow($, at, piece)
+  return planned === null || (await standsAt($, at, parsePlan(planned), (await copyNow($, at))?.branch)) === 'elsewhere'
+}
+
+/** The owner's line as it is heard at `at`, where the session went in: one of a note there; one of a plan whose own lines say that it is built there, from its note where it has one. Null for any other. */
+async function lineAt($: any, at: string, text: string): Promise<string | null> {
+  if (promptNote(text, at) !== null) return text
+  const piece = promptWork(text, at)
+  const planned = piece === null ? null : (await pieceNow($, at, piece)).text
+  if (planned === null) return null
+  const plan = parsePlan(planned)
+  // A copy that Git laid in some other worktree has no lines, or names another branch.
+  if ((plan.branch === null && plan.worktree === null) || (await standsAt($, at, plan, (await copyNow($, at))?.branch)) !== 'here') return null
+  const { note } = placeOf(planIn(piece!))
+  return (await $.fs.exists(`${at}/${note}`).catch(() => false)) ? `Continue from ${at}/${note}` : text
+}
+
+/** The model took the session into another worktree. Where that is the one of the work that its owner's line names, the line is heard as if it had been typed there: `called`, with who else is on it. */
 async function heardThere($: any, called: any): Promise<any> {
-  const text = lineThere
-  if (text === null || !hasMovedBy(called) || promptNote(text, await currentRoot($)) === null) return called
+  if (lineThere === null || !hasMovedBy(called)) return called
+  const at = await currentRoot($)
+  const text = await lineAt($, at, lineThere)
+  if (text === null) return called
   lineThere = null
+  // The copy in the folder it left was heard as the line was sent, and nothing is heard over a plan.
+  const heard = promptWork(text, at)
+  await countPhase($, at).catch(() => undefined)
+  await setHandoff($, kept => {
+    if (heard === null || kept.plan !== planIn(heard)) return kept
+    const { plan: _plan, phase: _phase, verify: _verify, idle: _idle, ...rest } = kept
+    return rest
+  })
   const other = await takesUp($, text)
   await heardPrompt($, text).catch(() => undefined)
   return other === null ? called : { ...called, context: [...(called.context ?? []), other] }
@@ -5483,16 +5514,18 @@ async function runElsewhere($: any, at: string): Promise<string | null> {
 const besideTold = new Map<string, number>()
 /** How long a session that was named as being at work in a checkout lets the owner's second press go by. */
 const BESIDE_MS = 10 * 60_000
-/** Why the owner's start waits for a second press: a session of this profile is in the middle of a turn in the checkout. Null for nobody, for one named within ten minutes, and where the list cannot be read. */
-async function besideRefusal($: any, at: string, path: string): Promise<string | null> {
+/** Why the owner's start waits for a second press, or their Resume that goes into the worktree `at` (`isEntering`): a session of this profile is in the middle of a turn in there. Null for nobody, for one named within ten minutes, and where the list cannot be read. */
+async function besideRefusal($: any, at: string, path: string, isEntering = false): Promise<string | null> {
   const [list, own, now] = await Promise.all([within($, agentsListed($, 0), HOOK_LIST_MS), $.session.id(), $.clock.now()])
   const other = sessionsIn(list ?? [], at).find(one => isInTurn(one, own))
   if (other === undefined) return null
   const key = `${at}\n${path}\n${other.id}`
   const isTold = now - (besideTold.get(key) ?? -Infinity) < BESIDE_MS
-  if (isTold) besideTold.delete(key)
-  else besideTold.set(key, now)
-  return isTold ? null : placeSays('atWork', other.id)
+  // A Resume may be held back once more, by the note's claim: that press is not to name this session anew.
+  if (!isTold) besideTold.set(key, now)
+  else if (!isEntering) besideTold.delete(key)
+  if (isTold) return null
+  return isEntering ? `session ${other.id} is at work in the worktree this goes into, and both would change its files. Press Resume again to go in beside it.` : placeSays('atWork', other.id)
 }
 
 const codexTold = new Map<string, string>()
@@ -6737,8 +6770,8 @@ async function backgroundRun($: any, written: string): Promise<string | null> {
   if (found === null || folderKey(here) !== folderKey(mainRoot)) return null
   const place = await worktreeOf($, found.plan)
   // A background session is for a worktree of dforge's own; one of the owner's is theirs.
-  if (place !== null && !folderKey(place.worktree).startsWith(folderKey(`${mainRoot}/.claude/worktrees/`))) return null
-  if (place === null || (found.folder !== null && folderKey(found.folder) !== folderKey(place.worktree))) return null
+  if (place === null || !(await isPieceTree($, place.worktree, mainRoot))) return null
+  if (found.folder !== null && folderKey(found.folder) !== folderKey(place.worktree)) return null
   const started = await startOnce($, found.plan, place.worktree)
   await readWorktree($, true).catch(() => undefined)
   return started.isStarted || started.isUnknown ? startedWords(started) : `Auto run not started: ${started.why}.`
@@ -8829,14 +8862,13 @@ async function plansInTree($: any, at: string, branch: string, own: string | nul
 const plansOf = async ($: any, at: string, isForced: boolean): Promise<Found[]> =>
   !isForced && foundHere?.root === at ? foundHere.found : (await plansIn($, at, (await listPieces($, at, true)).listings)).found
 
-/** The plans of the owner's worktrees as last read: a list of folders for each. */
-let treesRead: { of: string; at: number; places: Place<Found>[] } | null = null
+/** The plans of the owner's worktrees as last read, or being read, for all who ask: a list of folders for each. */
+let treesRead: { of: string; at: number; places: Promise<Place<Found>[]> } | null = null
 /** The plans that stand in the worktrees of the owner's, where those made there stay (A3.465). */
 async function inOwnersTrees($: any, mainRoot: string, isForced: boolean): Promise<Place<Found>[]> {
   const now = await $.clock.now()
   if (!isForced && treesRead !== null && treesRead.of === mainRoot && now - treesRead.at < LIST_MS) return treesRead.places
-  const trees = await ownersTrees($, mainRoot).catch(() => [])
-  const places = await Promise.all(trees.map(async (folder): Promise<Place<Found>> => ({ branch: null, folder, found: await plansOf($, folder, isForced).catch(() => []) })))
+  const places = ownersTrees($, mainRoot).catch(() => []).then(trees => Promise.all(trees.map(async (folder): Promise<Place<Found>> => ({ branch: null, folder, found: await plansOf($, folder, isForced).catch(() => []) }))))
   treesRead = { of: mainRoot, at: now, places }
   return places
 }
@@ -8966,12 +8998,28 @@ async function planDesign($: any, path: string): Promise<string | null> {
   return sendPlan($, { branch: null, folder: await planHome($, here, await mainOf($, here)) }, () => `Plan ${path}${parts === null ? '' : ` part ${parts.next}`} with dforge:planning.`)
 }
 
-/** Whether a checkout is a worktree under `.claude/worktrees/`, which was made for one plan and goes with it. */
-const isPieceTree = (folder: string, mainRoot: string): boolean => folderKey(folder).startsWith(`${folderKey(`${mainRoot}/.claude/worktrees`)}/`)
+/**
+ * Whether a checkout is a worktree that dforge made for one plan, which goes with
+ * it: under `.claude/worktrees/`, where Claude Code puts its own too, and with a
+ * plan's date in its name, or, as an older dforge named it, that of a plan which
+ * stands in it. A phase's and one that a removal has aside count as their plan's.
+ */
+async function isPieceTree($: any, folder: string, mainRoot: string): Promise<boolean> {
+  const at = slash(folder)
+  if (!folderKey(at).startsWith(`${folderKey(`${mainRoot}/.claude/worktrees`)}/`)) return false
+  const name = at.slice(at.lastIndexOf('/') + 1).replace(CHECK_TAIL, '')
+  if (/^\d{4}-\d\d-\d\d-/.test(name)) return true
+  const names = [name, name.replace(/-p\d+$/, '')]
+  const isIts = (piece: string): boolean => names.includes(piece) || names.includes(piece.replace(/^\d{4}-\d\d-\d\d-(?:\d{4}-)?/, ''))
+  const [works, plans] = (await Promise.all([WORK_FOLDER, PLANS_FOLDER].map(one => $.fs.list(`${at}/${one}`).catch(() => [])))) as [FileEntry[], FileEntry[]]
+  if (plans.some(one => one.name.endsWith('.md') && isIts(one.name.slice(0, -'.md'.length)))) return true
+  const there = await Promise.all(works.filter(one => one.kind === 'dir' && isIts(one.name)).map(one => $.fs.exists(`${at}/${WORK_FOLDER}/${one.name}/plan.md`).catch(() => false)))
+  return there.includes(true)
+}
 
 /** The checkout that a plan made by a session at `here` stays in: that one; for a worktree made for one plan, which Remove takes, the one where that plan was made. */
 async function planHome($: any, here: string, mainRoot: string): Promise<string> {
-  if (!isPieceTree(here, mainRoot)) return here
+  if (!(await isPieceTree($, here, mainRoot))) return here
   const piece = here.slice(here.lastIndexOf('/') + 1)
   const having: string[] = []
   for (const at of [mainRoot, ...(await ownersTrees($, mainRoot))]) {
@@ -8985,26 +9033,39 @@ async function planHome($: any, here: string, mainRoot: string): Promise<string>
 
 /** Stands among the parts that are taken for a design with no roadmap, whose plan stands beside it there. */
 const WHOLE = ''
-let takenSeen: { of: string; at: number; parts: Map<string, string[]> } | null = null
-/** The parts of each design that plans in the other checkouts take, the main one and the owner's worktrees, by the design's path; read again past `maxAgeMs`. One that was given up takes none. */
+let takenSeen: { of: string; at: number; parts: Promise<Map<string, string[]>> } | null = null
+/** The parts of each design that plans in the other checkouts take, by the design's path; read again past `maxAgeMs`, once for all who ask meanwhile. */
 async function takenElsewhere($: any, here: string, maxAgeMs: number): Promise<Map<string, string[]>> {
   const now = await $.clock.now()
   if (takenSeen !== null && takenSeen.of === here && now - takenSeen.at < maxAgeMs) return takenSeen.parts
+  const parts = takenIn($, here)
+  const seen = (takenSeen = { of: here, at: now, parts })
+  parts.catch(() => void (takenSeen === seen && (takenSeen = null)))
+  return parts
+}
+
+/** The same, read now from the main checkout and the owner's worktrees. A plan that was given up takes none, nor does a copy of one that the main checkout has as given up: where Git tracks plans, a worktree holds each as of its own first day. */
+async function takenIn($: any, here: string): Promise<Map<string, string[]>> {
   const mainRoot = await mainOf($, here)
   const parts = new Map<string, string[]>()
-  for (const folder of [mainRoot, ...(await ownersTrees($, mainRoot))].filter(one => folderKey(one) !== folderKey(here))) {
-    const pieces = ((await $.fs.list(`${folder}/${WORK_FOLDER}`).catch(() => [])) as { name: string; kind: string }[]).filter(one => one.kind === 'dir')
+  const givenUp = new Set<string>()
+  const isHere = (folder: string): boolean => folderKey(folder) === folderKey(here)
+  const readIn = async (folder: string): Promise<void> => {
+    const pieces = ((await $.fs.list(`${folder}/${WORK_FOLDER}`).catch(() => [])) as { name: string; kind: string }[]).filter(one => one.kind === 'dir' && !givenUp.has(one.name))
     await Promise.all(pieces.map(async ({ name }) => {
       const file = `${folder}/${WORK_FOLDER}/${name}/plan.md`
       const text = await $.fs.stat(file).then((one: any) => textOf($, file, Number(one.mtimeMs))).catch(() => null)
       const plan = text === null ? null : parsePlan(text)
-      if (plan === null || (plan.closed !== null && plan.landed === null)) return
+      const isGivenUp = plan !== null && plan.closed !== null && plan.landed === null
+      if (isGivenUp && folder === mainRoot) givenUp.add(name)
+      if (plan === null || isGivenUp || isHere(folder)) return
       const own = partOf(text)
       const design = own?.design ?? `${WORK_FOLDER}/${name}/design.md`
       parts.set(design, [...(parts.get(design) ?? []), ...(own?.ids ?? [WHOLE])])
     }))
   }
-  takenSeen = { of: here, at: now, parts }
+  await readIn(mainRoot)
+  await Promise.all((await ownersTrees($, mainRoot)).filter(one => !isHere(one)).map(readIn))
   return parts
 }
 
@@ -9134,15 +9195,22 @@ async function branchesIn($: any, at: string, made: Made, ref: string, tips: str
   return branches
 }
 
-/** The worktrees of the owner's, by Git's records of them, with no process: each linked one but those under `.claude/worktrees/`. */
-async function ownersTrees($: any, mainRoot: string): Promise<string[]> {
+/** The linked worktrees of the repository, by Git's records of them, with no process. */
+async function linkedTrees($: any, mainRoot: string): Promise<string[]> {
   const common = await commonOf($, mainRoot)
   const names = common === null ? [] : await recordNames($, common, false)
   const folders = await Promise.all(names.map(async name => {
     const record = `${common}/worktrees/${name}`
     return recordedFolder(await $.fs.read(`${record}/gitdir`).catch(() => null), record)
   }))
-  return folders.filter((folder): folder is string => folder !== null && !isPieceTree(folder, mainRoot)).map(slash)
+  return folders.filter((folder): folder is string => folder !== null).map(slash)
+}
+
+/** The worktrees of the owner's: each linked one but those that dforge made for a plan. */
+async function ownersTrees($: any, mainRoot: string): Promise<string[]> {
+  const there = await linkedTrees($, mainRoot)
+  const isIts = await Promise.all(there.map(folder => isPieceTree($, folder, mainRoot)))
+  return there.filter((_, k) => !isIts[k])
 }
 
 /** The first of `folders` that has the plan of `piece`, with its report; null for none. */
@@ -9154,20 +9222,17 @@ async function pieceFoundIn($: any, folders: readonly string[], piece: string): 
   return null
 }
 
-/** The checkout that `piece` has landed in, the main one or a worktree of the owner's, with its plan there; null while no copy says so. */
-async function landedHome($: any, mainRoot: string, piece: string): Promise<{ home: string; plan: Plan } | null> {
+/** The checkout that `piece` has landed in, the main one or a worktree of the owner's, with its plan there; null while no copy says so. `trees`: those of the owner's, where they are read already. */
+async function landedHome($: any, mainRoot: string, piece: string, trees?: readonly string[]): Promise<{ home: string; plan: Plan } | null> {
   const main = await pieceAt($, mainRoot, piece)
   if (main !== null && main.landed !== null) return { home: mainRoot, plan: main }
-  for (const home of await ownersTrees($, mainRoot)) {
-    const plan = await pieceAt($, home, piece)
-    if (plan !== null && plan.landed !== null) return { home, plan }
-  }
-  return null
+  const homes = await Promise.all((trees ?? (await ownersTrees($, mainRoot))).map(async home => ({ home, plan: await pieceAt($, home, piece) })))
+  return homes.find((one): one is { home: string; plan: Plan } => one.plan !== null && one.plan.landed !== null) ?? null
 }
 
 /**
  * Repo's landed worktrees in a main checkout: each `.claude/worktrees/<piece>`
- * whose plan has landed, here or in a worktree of the owner's. A removal under way keeps its
+ * of dforge's whose plan has landed, here or in a worktree of the owner's. A removal under way keeps its
  * row; a folder that a removal left behind goes when no file is in it, and one
  * that was cut off between its two moves gets its name back. One whose folder
  * somebody has deleted is among them while Git still keeps it.
@@ -9179,7 +9244,11 @@ async function readRemovals($: any, at: string): Promise<void> {
   const folders = isThere ? ((await $.fs.list(base).catch(() => [])) as { name: string; kind: string }[]).filter(one => one.kind === 'dir') : []
   const recorded = await recordsIn($, at, base)
   const landed: string[] = []
-  for (const name of new Set([...folders.map(one => one.name), ...recorded.keys()])) if ((await landedHome($, at, name.replace(CHECK_TAIL, ''))) !== null) landed.push(name)
+  // One of the owner's goes with no plan, a landed one of its name neither; whose a folder was that is gone, nobody can see.
+  const trees = await ownersTrees($, at)
+  const owners = new Set(trees.map(folderKey))
+  const isOwners = (name: string): boolean => owners.has(folderKey(`${base}/${name}`)) && folders.some(one => one.name === name)
+  for (const name of new Set([...folders.map(one => one.name), ...recorded.keys()])) if (!isOwners(name) && (await landedHome($, at, name.replace(CHECK_TAIL, ''), trees)) !== null) landed.push(name)
   let found: { piece: string; folder: string; branch: string }[] = []
   if (landed.length > 0) {
     const ran = await gitAt($, at, ['worktree', 'list', '--porcelain'])
@@ -9203,6 +9272,7 @@ async function readRemovals($: any, at: string): Promise<void> {
     // One whose folder is not there is offered only where git says that too, and no removal has it aside.
     for (const row of toRemove(worktrees, made, landed)) {
       const isGone = !(await isHere(row.folder))
+      if (!isGone && !(await isPieceTree($, row.folder, at))) continue
       if (!isGone || (worktrees.some(one => one.isPrunable && folderKey(one.folder) === folderKey(row.folder)) && !(await isHere(row.folder + CHECK_SUFFIX)))) found.push(row)
     }
     // What a removal left of its folder, git's no more, goes while it is folders and links alone.
@@ -9950,13 +10020,7 @@ const START_DUE = 'a start is already on its way.'
 
 const dirOf = (path: string): string => path.replace(/\/[^/]*$/, '')
 
-/** The plan beside a note, read now: null for a note with none, undefined when it cannot be read. */
-async function planBeside($: any, at: string, note: string): Promise<PlanAlone | null | undefined> {
-  const path = await pathBeside($, at, note)
-  return typeof path === 'string' ? planAlone($, at, path) : path
-}
-
-/** The same plan's path. */
+/** The path of the plan beside a note, read now: null for a note with none, undefined when it cannot be read. */
 async function pathBeside($: any, at: string, note: string): Promise<string | null | undefined> {
   if (!note.includes('/')) return null
   const listing = await listFolder($, at, dirOf(note)).catch(() => undefined)
@@ -9998,55 +10062,98 @@ async function copyNow($: any, at: string): Promise<{ root?: string; mainRoot?: 
 }
 const NO_BRANCH = 'the branch of this checkout cannot be read.'
 
-/** Why the note `target` draws cannot be gone on from here now; null when it can. */
-async function noteRefusal($: any, at: string, { root: drawnIn, path, text }: ResumeTarget, drawnAt: number | null): Promise<string | null> {
-  const file = `${drawnIn}/${path}`
-  const stat = await $.fs.stat(file).catch(() => null)
-  if (stat === null && !(await $.fs.exists(file).catch(() => true))) return 'the note is gone.'
-  const content = stat === null ? null : await $.fs.read(file).catch(() => null)
-  if (content === null) return 'the note cannot be read.'
-  const step = parseHandoff(content)?.step ?? null
-  // What was drawn is what is sent.
-  if (stat.mtimeMs !== drawnAt || handoffPrompt(file, step) !== text) return 'the note has changed: look again.'
-  const beside = await planBeside($, drawnIn, path)
-  const over = planRefusal(beside, stat.mtimeMs)
-  if (over !== null) return over
-  const profile = await profileOf($)
-  // The session has moved to another checkout since it was drawn.
-  if (drawnIn !== at) return standsRefusal({ kind: 'folder', folder: drawnIn }, file, step, profile)
-  const copy = await copyNow($, at)
-  if (copy === undefined) return NO_BRANCH
-  const mainRoot = slash(copy?.mainRoot ?? copy?.root ?? at)
-  const where = whereOf(content)
-  const plan = beside?.plan ?? null
-  const stands = noteStands({
-    where: { ...where, folder: where.folder === null ? null : await realOf($, where.folder) },
-    plan: plan === null ? null : { branch: plan.branch, folder: plan.worktree === null ? null : worktreeFolder({ worktree: plan.worktree }, mainRoot) },
-    root: at,
-    branch: copy?.branch,
-    worktrees: await worktreesAt($, mainRoot),
-  })
-  return standsRefusal(stands, file, step, profile)
+/** What a press finds: why it does nothing, or null; and where the work goes on, the checkout and the plan's path in it, null for none. */
+type Way = { why: string | null; home: string; plan: string | null }
+
+/**
+ * The worktree that a press at `at` goes into: `folder`, where that is a linked
+ * one of this repository by Git's records, `branch` is out there and no auto run
+ * is on in it; else null.
+ */
+async function entersAt($: any, at: string, { folder, branch }: { folder: string; branch: string | null }): Promise<string | null> {
+  if (branch === null) return null
+  const key = folderKey(await realOf($, folder))
+  const trees = await Promise.all((await linkedTrees($, await mainOf($, at))).map(one => realOf($, one)))
+  const home = trees.find(one => folderKey(one) === key)
+  if (home === undefined || key === folderKey(at)) return null
+  const copy = await copyNow($, home)
+  return copy?.branch === branch && folderKey(await realOf($, slash(copy.root ?? ''))) === key && (await runRefusal($, home)) === null ? home : null
 }
 
-/** Why a step that an answer ended with cannot be sent here now; null when it can. */
-async function stepRefusal($: any, at: string, kind: 'plan' | 'build', path: string): Promise<string | null> {
+/** Whether the note `target` draws can be gone on from now, and where: here, or in the worktree that it names, unless `isHanding`, for a note that was just written is checked against this checkout alone. */
+async function noteWay($: any, at: string, { root: drawnIn, path, text }: ResumeTarget, drawnAt: number | null, isHanding: boolean): Promise<Way> {
+  const refused = (why: string): Way => ({ why, home: at, plan: null })
+  const file = `${drawnIn}/${path}`
+  const stat = await $.fs.stat(file).catch(() => null)
+  if (stat === null && !(await $.fs.exists(file).catch(() => true))) return refused('the note is gone.')
+  const content = stat === null ? null : await $.fs.read(file).catch(() => null)
+  if (content === null) return refused('the note cannot be read.')
+  const step = parseHandoff(content)?.step ?? null
+  // What was drawn is what is sent.
+  if (stat.mtimeMs !== drawnAt || handoffPrompt(file, step) !== text) return refused('the note has changed: look again.')
+  const beside = await pathBeside($, drawnIn, path)
+  const own = typeof beside === 'string' ? await planAlone($, drawnIn, beside) : beside
+  const over = planRefusal(own, stat.mtimeMs)
+  if (over !== null) return refused(over)
+  const planPath = beside ?? null
+  const said = whereOf(content)
+  const where = { ...said, folder: said.folder === null ? null : await realOf($, said.folder) }
+  const plan = own?.plan ?? null
+  let stands: ReturnType<typeof noteStands>
+  // The session has moved to another checkout since it was drawn: that is the note's place.
+  if (drawnIn !== at) stands = { kind: 'folder', folder: drawnIn }
+  else {
+    const copy = await copyNow($, at)
+    if (copy === undefined) return refused(NO_BRANCH)
+    const mainRoot = slash(copy?.mainRoot ?? copy?.root ?? at)
+    stands = noteStands({
+      where,
+      plan: plan === null ? null : { branch: plan.branch, folder: plan.worktree === null ? null : worktreeFolder({ worktree: plan.worktree }, mainRoot) },
+      root: at,
+      branch: copy?.branch,
+      worktrees: await worktreesAt($, mainRoot),
+    })
+  }
+  if (stands.kind === 'folder' && !isHanding && (drawnIn === at || where.folder === null || folderKey(where.folder) === folderKey(drawnIn))) {
+    const there = planPath === null ? null : await planAlone($, stands.folder, planPath)
+    // A newer note of the same plan there is the live one, by either of its names.
+    const times = await Promise.all([...new Set([path, ...(planPath === null ? [] : notesOf(planPath))])].map(async one => Number((await $.fs.stat(`${stands.folder}/${one}`).catch(() => null))?.mtimeMs ?? 0)))
+    const home = there === undefined || times.some(one => one > stat.mtimeMs) ? null : await entersAt($, at, { folder: stands.folder, branch: there?.plan.branch ?? plan?.branch ?? where.branch })
+    if (home !== null) return { why: planRefusal(there, stat.mtimeMs), home, plan: planPath }
+  }
+  return { why: standsRefusal(stands, file, step, await profileOf($)), home: at, plan: planPath }
+}
+
+/** Whether a step that an answer ended with can be sent now, and where: here, or in the worktree that its plan is built in. */
+async function stepWay($: any, at: string, kind: 'plan' | 'build', path: string): Promise<Way> {
   const copy = await copyNow($, at)
-  if (copy === undefined) return NO_BRANCH
+  if (copy === undefined) return { why: NO_BRANCH, home: at, plan: null }
   const own = slash(copy?.root ?? at)
   const mainRoot = slash(copy?.mainRoot ?? own)
   if (kind === 'plan') {
     const home = await planHome($, own, mainRoot)
-    if (!(await $.fs.exists(`${home}/${path}`).catch(() => false))) return 'the design it names is gone.'
-    return folderKey(home) === folderKey(own) ? null : runRefusal($, home)
+    const isThere = await $.fs.exists(`${home}/${path}`).catch(() => false)
+    return { why: !isThere ? 'the design it names is gone.' : folderKey(home) === folderKey(own) ? null : await runRefusal($, home), home, plan: null }
   }
   const found = await planAlone($, at, path)
-  return planRefusal(found) ?? standsWords({ ...placed({ path, plan: found!.plan, stands: await standsAt($, at, found!.plan, copy?.branch) }) })
+  const over = planRefusal(found)
+  if (over !== null) return { why: over, home: at, plan: path }
+  const { plan } = found!
+  const stands = await standsAt($, at, plan, copy?.branch)
+  if (stands === 'elsewhere' && plan.worktree !== null) {
+    const folder = worktreeFolder({ worktree: plan.worktree }, mainRoot)
+    const there = await planAlone($, folder, path)
+    const home = there === undefined ? null : await entersAt($, at, { folder, branch: there.plan.branch ?? plan.branch })
+    if (home !== null) return { why: planRefusal(there), home, plan: path }
+  }
+  return { why: standsWords(placed({ path, plan, stands })), home: at, plan: path }
 }
 
-/** Why a press does nothing, all of it read now; null when it may go on. */
-async function resumeRefusal($: any, at: string, { target, drawnAt }: Resumed): Promise<string | null> {
-  return (await busyRefusal($)) ?? (await runRefusal($, at)) ?? (target.kind === 'note' ? noteRefusal($, at, target, drawnAt) : stepRefusal($, at, target.kind, target.path))
+/** What a press finds, all of it read now. */
+async function resumeWay($: any, at: string, { target, drawnAt }: Resumed, isHanding = false): Promise<Way> {
+  const why = (await busyRefusal($)) ?? (await runRefusal($, at))
+  if (why !== null) return { why, home: at, plan: null }
+  return target.kind === 'note' ? noteWay($, at, target, drawnAt, isHanding) : stepWay($, at, target.kind, target.path)
 }
 
 /** The next step an answer ends with, when it can be sent or pasted here: read at the turn's end. */
@@ -10055,7 +10162,7 @@ async function readNext($: any, answer: string): Promise<void> {
   const prompt = nextPrompt(answer)
   const at = prompt !== null && hasForm(prompt) ? await currentRoot($) : null
   const form = at === null ? null : promptForm(prompt!, at)
-  const isOffered = form !== null && (form.kind === 'copy' || (await stepRefusal($, at!, form.kind, form.path)) === null)
+  const isOffered = form !== null && (form.kind === 'copy' || (await stepWay($, at!, form.kind, form.path)).why === null)
   const value: CockpitNext | null = isOffered ? { kind: form.kind, text: prompt!.text, path: form.kind === 'copy' ? null : form.path, isAsking: asksOwner(answer) } : null
   if (!same(await read($, nextAtom), value)) await update($, nextAtom, () => value)
 }
@@ -10132,7 +10239,7 @@ async function dropStaleClaims($: any): Promise<void> {
   for (const name of staleClaims(await $.fs.list(folder), await $.clock.now())) await $.fs.remove(`${folder}/${name}`).catch(() => undefined)
 }
 
-/** The owner's Resume, carried out: everything is looked at again, the note claimed, the conversation cleared and the prompt sent. */
+/** The owner's Resume, carried out: everything is looked at again, the note claimed, the session taken to where the work is, the conversation cleared and the prompt sent. */
 async function resume($: any, due: Resumed, step: Step, lead = NOT_RESUMED): Promise<boolean> {
   const turn = turnsBegun
   const isTurnBegun = () => isTurnLive || turnsBegun !== turn
@@ -10150,38 +10257,51 @@ async function resume($: any, due: Resumed, step: Step, lead = NOT_RESUMED): Pro
     await readFiles($, true).catch(() => undefined)
     return false
   }
-  const why = isStarting(step) ? START_DUE : ((await resumeRefusal($, await currentRoot($), due)) ?? ((await isBusyNow()) ? WORKING : null))
-  if (why !== null) return refuse(why)
-  if (due.target.kind === 'plan') {
-    // Where the design is planned: a worktree that was made for one plan goes with it.
-    const here = await currentRoot($)
-    const mainRoot = await mainOf($, here)
-    const home = await planHome($, here, mainRoot)
-    const left = await goHome($, home, mainRoot)
-    if (left !== null) return refuse(left)
-    if (folderKey(home) !== folderKey(here)) {
-      due = { ...due, target: { ...due.target, root: home, text: due.target.text.replace(/^Plan .+?\.md/, `Plan ${due.target.path}`) } }
-      void readRepo($, true).catch(() => undefined)
-    }
-  }
-  const taken = due.target.kind === 'note' ? await takeNote($, due.target) : null
+  if (isStarting(step)) return refuse(START_DUE)
+  const here = await currentRoot($)
+  const { why, home, plan } = await resumeWay($, here, due, lead === NOT_HANDED)
+  if (why !== null || (await isBusyNow())) return refuse(why ?? WORKING)
+  const { target } = due
+  const mainRoot = await mainOf($, here)
+  const taken = target.kind === 'note' ? await takeNote($, target) : null
   if (taken !== null && 'why' in taken) return refuse(taken.why)
+  const isAway = folderKey(home) !== folderKey(here)
+  // Nothing is left behind of a press that did not go through; where the session could not go back, or a turn has it, the words say where it is.
+  const undo = async (said: string): Promise<false> => {
+    if (taken !== null) await giveBack($, taken)
+    const now = await currentRoot($)
+    if (isAway) void readRepo($, true).catch(() => undefined)
+    if (folderKey(now) === folderKey(here)) return refuse(said)
+    // Said of a press that was given up too.
+    say($, `${lead}: ${said} This session stands in ${withoutControls(now)} now.`)
+    await readFiles($, true).catch(() => undefined)
+    return false
+  }
+  if (isAway) {
+    const left = (await isOver()) ? WORKING : await goHome($, home, mainRoot)
+    if (left !== null) return undo(left)
+    void readRepo($, true).catch(() => undefined)
+  }
   const session = await clearConversation($, isOver)
   if (session === null) {
-    if (taken !== null) await giveBack($, taken)
-    return refuse(isTaken || isTurnBegun() ? WORKING : NOT_CLEARED)
+    const said = isTaken || isTurnBegun() ? WORKING : NOT_CLEARED
+    // A turn's folder is never changed under it.
+    if (isAway && !isTurnBegun() && !(await isBusyNow()) && !isTurnBegun()) await goHome($, here, mainRoot)
+    return undo(said)
   }
   ownSessions.add(session)
   if (taken !== null) await $.fs.write(taken.file, claimText(session, await $.clock.now()), { ifVersion: taken.version }).catch(() => undefined)
   await leaveRun($, 'cleared').catch(() => undefined)
-  await sendOrKeep($, due.target.text, () => step.isOver)
-  later($, () => showResumed($, due.target))
+  // The line of a note that lies elsewhere names no plan of this checkout.
+  if (isAway && plan !== null) await heardPrompt($, `Continue ${plan}`).catch(() => undefined)
+  await sendOrKeep($, isAway && target.kind !== 'note' ? lineUnder(target.text, home) : target.text, () => step.isOver)
+  later($, () => showResumed($, isAway ? { kind: 'build', root: home, path: plan } : target))
   if (taken !== null) later($, () => dropStaleClaims($))
   return true
 }
 
 /** Plans shows the plan that goes on, in the list's place, and not the one picked before. A part that is still to be planned has none. */
-async function showResumed($: any, { kind, root: at, path }: ResumeTarget): Promise<void> {
+async function showResumed($: any, { kind, root: at, path }: Pick<ResumeTarget, 'kind' | 'root'> & { path: string | null }): Promise<void> {
   if (at !== root) return
   const plan = kind === 'build' ? path : ((await read($, snapshotAtom))?.notes.find(one => one.path === path)?.plan ?? null)
   if (kind === 'plan' || plan === null) return
@@ -10193,12 +10313,13 @@ async function showResumed($: any, { kind, root: at, path }: ResumeTarget): Prom
 async function pressResume($: any, due: Resumed): Promise<string | null> {
   if (writing !== null) return WRITING
   const at = await currentRoot($)
-  const { kind, path } = due.target
-  const why = await resumeRefusal($, at, due)
+  const { why, home, plan } = await resumeWay($, at, due)
   if (why !== null) return why
-  const plan = kind === 'note' ? await pathBeside($, at, path) : kind === 'build' ? path : null
-  const codex = typeof plan === 'string' ? await codexAt($, at, plan, true) : null
+  const codex = plan === null ? null : await codexAt($, home, plan, true)
   if (codex !== null) return codex
+  // Named at the press alone: a step is offered all the same.
+  const beside = due.target.kind === 'plan' || folderKey(home) === folderKey(at) ? null : await besideRefusal($, home, plan ?? due.target.path, true)
+  if (beside !== null) return beside
   // A turn or a start that began while all that was read.
   if (isTurnLive) return WORKING
   if (isStarting()) return START_DUE
@@ -10214,8 +10335,9 @@ const resumedStep = (at: string, next: CockpitNext): Resumed | null => (next.kin
 
 /** A note this conversation wrote that the list does not hold, since its plan is over or its name is another: the press says what is in its way. */
 async function resumedFile($: any, at: string, { path, mtimeMs }: { path: string; mtimeMs: number }): Promise<Resumed> {
-  const place = path.indexOf('/docs/dforge/')
-  const root = path.startsWith(`${at}/`) ? at : place === -1 ? dirOf(path) : path.slice(0, place)
+  // The folder nearest to it: a worktree under .claude/worktrees/ lies in the main checkout.
+  const place = path.lastIndexOf('/docs/dforge/')
+  const root = place !== -1 ? path.slice(0, place) : path.startsWith(`${at}/`) ? at : dirOf(path)
   const text = await $.fs.read(path).catch(() => '')
   return { target: { kind: 'note', root, path: path.slice(root.length + 1), text: handoffPrompt(path, parseHandoff(text)?.step ?? null) }, drawnAt: mtimeMs }
 }
@@ -11024,7 +11146,8 @@ export const register: Register = on => {
     if (isOwners) {
       const other = await takesUp($, e.text)
       if (other !== null) beside.push(other)
-      lineThere = lineElsewhere(e.text, await currentRoot($).catch(() => ''), lineThere)
+      const at = await currentRoot($).catch(() => '')
+      lineThere = lineElsewhere(e.text, at, lineThere, await isBuiltAway($, at, e.text).catch(() => false))
     }
     await heardPrompt($, e.text).catch(() => undefined)
     if (isOwners) closePassed(e.text)

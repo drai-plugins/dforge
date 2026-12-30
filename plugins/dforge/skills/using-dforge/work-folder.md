@@ -59,10 +59,10 @@ else looks at the plan's line first. An auto run stops wherever this says to ask
 or to stop.
 
 1. **It names this branch.** Go on, and look no further.
-2. **It names another branch or folder.** Stop, build nothing, say which, and in
-   which folder `git worktree list` has it. One that `git branch --list` does not
-   know was renamed, landed or deleted: change nothing, say so and ask which; on
-   the answer write the new name, or take the line out. Follow
+2. **It names another branch or folder.** dforge:handoff's elsewhere.md says when
+   you go in there; else stop, build nothing. One that `git branch --list`
+   does not know was renamed, landed or deleted: change nothing, say so and ask
+   which; on the answer write the new name, or take the line out. Follow
    dforge:handoff's reconcile.md when that folder is gone.
 3. **There is none.** Look at the same work in the other folders of `git worktree
    list`, and for this piece's branch ([branch-name.md](branch-name.md)):

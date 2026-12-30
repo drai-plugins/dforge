@@ -61,4 +61,5 @@ there that you did not:
 - A change that a user sees changes the page that tells of it in the same commit.
 - Merging to `main` releases by itself once the checks on Linux and Windows pass, and moves
   `stable`, which people install from. The release does not wait for the Mac.
-- A push is done when its whole run is green, the Mac's job too.
+- A push is done once `Check` is green. The Mac's tests are a run of their own, `Mac`, for a
+  Mac can be hours away: whoever works here next reads it when it has ended.

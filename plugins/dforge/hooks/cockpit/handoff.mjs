@@ -276,16 +276,27 @@ export function promptNote(text, root) {
 }
 
 /**
- * The line that a session still has to hear once it stands where its note does:
- * `text` itself where it goes on from a note outside the checkout at `root`,
- * `kept` where it names no piece of work, as "go in", and null for one that does.
+ * The line that a session still has to hear once it stands where its work is:
+ * `text` itself where it goes on from a note, or with a plan, outside the
+ * checkout at `root`; the plan by its path from the root where it is one here
+ * that is built elsewhere, `isAway`; `kept` where it names no piece of work, as
+ * "go in", and null for any other that does.
  */
-export function lineElsewhere(text, root, kept) {
+export function lineElsewhere(text, root, kept, isAway = false) {
   const said = String(text).replace(/\\/g, '/');
   const from = /^`?Continue from (.*?)docs\/dforge\/(?:work|plans)\/[\w./-]*handoff\.md(?![\w-])/.exec(said);
   if (from !== null) return isUnder(from[1], root) ? null : text;
-  return /^`?(?:Continue|Build|Plan|Auto run|Close) .*docs\/dforge\//.test(said) || promptWork(said, root) !== null ? null : kept;
+  const piece = promptWork(said, root);
+  if (goesOnWith(said) && piece !== null) return isAway ? `Continue ${planIn(piece)}` : null;
+  if (goesOnWith(said) && /docs\/dforge\/(?:work|plans)\//.test(said)) return text;
+  return /^`?(?:Continue|Build|Plan|Auto run|Close) .*docs\/dforge\//.test(said) || piece !== null ? null : kept;
 }
+
+/** Whether a prompt goes on with a plan that it names, and not from a note. */
+export const goesOnWith = text => /^`?(?:Continue|Build) (?!from )/.test(text);
+
+/** A line that names a plan or a design by a whole path, with that path under `root`; any other line as it is, also with a whole path in its reason. */
+export const lineUnder = (text, root) => text.replace(/^(`?(?:Continue|Build|Plan) )(?=[A-Za-z]:[\\/]|[\\/])\S.*?[\\/]docs[\\/]dforge[\\/]/, (_, verb) => `${verb}${root}/docs/dforge/`);
 
 /** The file of a piece as workNamed gives it. */
 export const planIn = piece => (piece.endsWith('.md') ? piece : `${piece}/plan.md`);

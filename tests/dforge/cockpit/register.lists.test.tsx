@@ -59,7 +59,7 @@ const inTree = (files: Record<string, string>) => Object.fromEntries(Object.entr
 const PART_3 = PLAN_TEXT.replace('**Approved:**', `**Design:** ${PROGRAMME} · part 3 of 3\n**Approved:**`)
 
 test("designs: an owner's worktree lists its own, one of dforge's none; its Plan is sent there (A3.465)", async ($, on) => {
-  const { w, pane } = await defers($, on, { ...FEAT_TREE, ...inTree(DESIGNS), [`${WORKTREE}/${GALLERY}`]: DESIGNS[GALLERY]!, [`${WORKTREE}/.git`]: 'gitdir: /repo/.git/worktrees/export-csv\n', '/repo/.git/worktrees/export-csv/commondir': '../..\n' })
+  const { w, pane } = await defers($, on, { ...FEAT_TREE, ...inTree(DESIGNS), [`${WORKTREE}/${GALLERY}`]: DESIGNS[GALLERY]!, [`${WORKTREE}/${D1}`]: PLAN_TEXT, [`${WORKTREE}/.git`]: 'gitdir: /repo/.git/worktrees/export-csv\n', '/repo/.git/worktrees/export-csv/commondir': '../..\n' })
   expect(await designs(pane)).toEqual([])
   placedFeat(w, FEAT)
   await turnEnd($, TURN)

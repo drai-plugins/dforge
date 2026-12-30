@@ -643,6 +643,12 @@ export function placeOf(path) {
   return { name: stem.split('/').pop(), folder, note: `${stem}.handoff.md`, report: `${stem}.verify.md`, isOld: true };
 }
 
+/** The notes that a plan may have: its handoff's, and the one with questions, as noteFile reads them. */
+export function notesOf(path) {
+  const { note, isOld } = placeOf(path);
+  return [note, isOld ? note.replace(/\.handoff\.md$/, '-questions.handoff.md') : note.replace(/handoff\.md$/, 'questions.handoff.md')];
+}
+
 /** The name of a plan's piece of work. */
 export const pieceName = path => placeOf(path).name;
 
