@@ -287,6 +287,9 @@ export function lineElsewhere(text, root, kept) {
   return /^`?(?:Continue|Build|Plan|Auto run|Close) .*docs\/dforge\//.test(said) || promptWork(said, root) !== null ? null : kept;
 }
 
+/** A line that names a plan or a design by a whole path, with that path under `root`; any other line as it is. */
+export const lineUnder = (text, root) => text.replace(/^(`?(?:Continue|Build|Plan) )(?!from )\S.*?[\\/]docs[\\/]dforge[\\/]/, (_, verb) => `${verb}${root}/docs/dforge/`);
+
 /** The file of a piece as workNamed gives it. */
 export const planIn = piece => (piece.endsWith('.md') ? piece : `${piece}/plan.md`);
 /** The piece a plan is of, as workNamed gives it. */

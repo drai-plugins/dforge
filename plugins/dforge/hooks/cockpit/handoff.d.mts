@@ -28,6 +28,7 @@ export function worksInWork(text: string): boolean
 export function madeWork(text: string, before: readonly string[], after: readonly string[]): string | null
 export function promptWork(text: string, root: string): string | null
 export function lineElsewhere(text: string, root: string, kept: string | null): string | null
+export const lineUnder: (text: string, root: string) => string
 export function promptNote(text: string, root: string): string | null
 export function planIn(piece: string): string
 export function pieceOf(plan: string): string

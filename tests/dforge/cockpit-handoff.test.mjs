@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import { awayText, leftoverText, wakeText } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
 import { checkWords } from '../../plugins/dforge/hooks/cockpit/check.mjs';
-import { ASKED_GAP, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksRows, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, phaseSizes, pieceOf, planIn, pressPrompt, lineElsewhere, promptNote, promptWork, runLacks, secondWords, sizesFrom, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from '../../plugins/dforge/hooks/cockpit/handoff.mjs';
+import { ASKED_GAP, budgetWords, compactedWords, groupFiles, isNextTooBig, lacksRows, lacksWords, largestPhase, madeWork, marksMade, mendPrompt, noteLacks, phaseEndWords, phaseSizes, pieceOf, planIn, pressPrompt, lineElsewhere, lineUnder, promptNote, promptWork, runLacks, secondWords, sizesFrom, sizesWords, transcriptWords, withPhase, workNamed, worksInWork } from '../../plugins/dforge/hooks/cockpit/handoff.mjs';
 import { RUN_RULES, advance, decide, freshPrompt, goOn, newRun, rulesAgain, runFrom, stopRow, stopWords } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { handoffLines } from '../../plugins/dforge/hooks/cockpit/settings.mjs';
 import { decideStart, decideStop } from '../../plugins/dforge/hooks/codex/run.mjs';
@@ -469,6 +469,13 @@ test('lineElsewhere: a line whose note lies outside is kept, over words that nam
   assert.equal(lineElsewhere(`Continue from D:/work/third/${NOTE}: y.`, ROOT, line), `Continue from D:/work/third/${NOTE}: y.`);
   for (const text of ['go in', 'Continue.', `What does ${NOTE} say?`]) assert.equal(lineElsewhere(text, ROOT, line), line, text);
   for (const text of [`Continue from ${ROOT}/${NOTE}: x.`, `Continue from ${NOTE}: x.`, `Continue ${PLAN}`, 'Continue 2026-05-02-0930-export', `Build D:/work/other/${PLAN} (dforge:using-dforge).`, `Close ${PLAN}: merge.`]) assert.equal(lineElsewhere(text, ROOT, line), null, text);
+});
+
+test('lineUnder: a whole path is written for the new root, whatever its spelling; a line with none, a name alone and one from a note stay', () => {
+  const [line, under] = [at => `Continue ${at}${PLAN}: fix F3`, `Continue D:/w/$&/${PLAN}: fix F3`];
+  assert.equal(lineUnder(line(`${ROOT}/`), 'D:/w/$&'), under);
+  assert.equal(lineUnder(`Build ${`C:/a b/${PLAN}`.replaceAll('/', '\\')} (dforge:using-dforge).`, '/r'), `Build /r/docs/dforge/${PLAN.slice('docs/dforge/'.length).replaceAll('/', '\\')} (dforge:using-dforge).`);
+  for (const text of [line(''), 'Continue 2026-05-02-0930-export', `Continue from ${ROOT}/${NOTE}: x.`]) assert.equal(lineUnder(text, '/r'), text);
 });
 
 test('work: the note a prompt goes on from is the one it names, that with questions too', () => {
