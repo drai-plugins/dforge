@@ -1490,6 +1490,23 @@ for (const [name, line, onRemote, root] of [
   })
 }
 
+test('worktrees: It is merged is heard in the main checkout by the session that opened the request from where the plan was built, for one that went to the default branch (E3.463, E3.489)', async ($, on) => {
+  const { w, pane } = await landingFeat($, on, WORKTREE)
+  const git = w.onProc!
+  w.onProc = argv => (argv.includes('for-each-ref') && argv.includes('refs/remotes/origin/feat/x') ? { exitCode: 0, stdout: '', stderr: '' } : git(argv))
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, 'land-pr')
+  expect(prompts(w)).toEqual([LAND('pull request, before the push') + STEP_OF('request')])
+  await mainStep($)
+  put(w, `${WORKTREE}/${D1}`, PR_OPEN(FROM_FEAT(BUILT(PLAN_TEXT))).replace('pull/7', 'pull/7 into main'), NOW + 9000)
+  await turn($, w, 'Pull request: https://github.com/acme/orders/pull/7')
+  await w.clock.advance(READ_AGAIN)
+  await pressKey(pane, w, 'land-merged')
+  expect([w.sessionRoot, prompts(w).at(-1)]).toEqual(['/repo', LAND('pull request, merged')])
+  await mainStep($)
+  expect(w.said().some(one => one.includes(closeWhereWords('/repo', true)))).toBe(true)
+})
+
 for (const [name, branch, root] of [["it lands in the owner's worktree", 'feat/x', FEAT], ['with its base out nowhere it is refused', 'fix/tax', '/repo']] as [string, string, string][]) test(`worktrees: an older copy in the main checkout does not hide where a plan is built: ${name} (E3.464)`, async ($, on) => {
   const { w, pane } = await landingFeat($, on, '/repo', branch)
   put(w, D1, UNMARKED, NOW + 1)

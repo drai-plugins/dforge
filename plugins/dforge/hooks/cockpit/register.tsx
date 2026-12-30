@@ -7740,7 +7740,8 @@ async function heardClose($: any, text: string): Promise<void> {
   const own = await planText($, `${here}/${path}`)
   const folder = own?.worktree ? worktreeFolder({ worktree: own.worktree }, mainRoot) : whole.slice(0, at)
   // In the middle of a landing the merge has the plan's files aside: its home was found before.
-  const known = closing?.path === path ? closing.home : ownLanding?.path === path ? homeNow(ownLanding) : null
+  // But a request may have gone to another branch than its plan's base: where it is merged is asked anew.
+  const known = closing?.path === path && (close.landing !== 'pr-merged' || closing.landing === 'pr-merged') ? closing.home : ownLanding?.path === path ? homeNow(ownLanding) : null
   const there = (await planText($, `${folder}/${path}`)) ?? own
   const home = known ?? (await landingHome($, { at: folder, path, mainRoot }, close.landing === 'pr-merged' ? await requested($, mainRoot, there) : there))
   if (folderKey(here) !== folderKey(standsFor(close.step, folder, home))) return
