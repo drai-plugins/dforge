@@ -1208,10 +1208,13 @@ test('/dforge:cockpit run says why it cannot, and plan mode shows no Start', asy
   expect(await answered($, 'nonsense')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
 })
 
+/** What a part's cell says behind its name: none of the three places that tell what waits has room for it. */
+const LONG_CELL = "all assets in one list, with the mockup's cards, tabs by kind, search, filters that show how many each leaves, order; the quick look with the figure and the facts from the model files; save, and hide with Undo; reached from the start page"
+
 test('run: a part of a design is not started before those it depends on have their reports, by the command and by the dialog (C3.78)', async ($, on) => {
   const LIST = `${WORK}/2026-12-01-0900-remote/design.md`
   const [FIRST, TREE] = [`${WORK}/2026-12-01-0901-kernels`, '.claude/worktrees/2026-12-01-0901-kernels']
-  const PARTS = `# Remote\n\n**Status:** partly planned — 2 of 2 parts\n\n## Asked\n\n1. a\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n| 1 Kernels | 1 | a | - | \`${FIRST}\` |\n| 2 Terminal | 1 | b | 1 | \`${WORK}/${PIECE}\` |\n`
+  const PARTS = `# Remote\n\n**Status:** partly planned — 2 of 2 parts\n\n## Asked\n\n1. a\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n| 1 Kernels: ${LONG_CELL} | 1 | a | - | \`${FIRST}\` |\n| 2 Terminal | 1 | b | 1 | \`${WORK}/${PIECE}\` |\n`
   const part = (text: string) => STUDIO(text).replace('**Approved:**', `**Design:** ${LIST} · part 2 of 2\n**Approved:**`)
   const first = (lines = '') => OTHER('Kernels').replace('**Approved:** 2026-12-01', `**Approved:** 2026-12-01${lines}`)
   const w = await runSession($, on, { files: { [PIECE_PLAN]: part(UNMARKED), [LIST]: PARTS, [`${FIRST}/plan.md`]: first(`\n**Branch:** dforge/2026-12-01-0901-kernels\n**Worktree:** ${TREE}`) } })
@@ -1286,7 +1289,7 @@ test("run: a part does not start behind one whose request went to another branch
 test('run: a part that waits for another says so under its Auto run before anybody presses, and no longer once the report is there (C3.455)', async ($, on) => {
   const LIST = `${WORK}/2026-12-01-0900-remote/design.md`
   const FIRST = `${WORK}/2026-12-01-0901-kernels`
-  const PARTS = `# Remote\n\n**Status:** partly planned — 2 of 2 parts\n\n## Asked\n\n1. a\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n| 1 Kernels | 1 | a | - | \`${FIRST}\` |\n| 2 Terminal | 1 | b | 1 | \`${WORK}/${PIECE}\` |\n`
+  const PARTS = `# Remote\n\n**Status:** partly planned — 2 of 2 parts\n\n## Asked\n\n1. a\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n| 1 Kernels: ${LONG_CELL} | 1 | a | - | \`${FIRST}\` |\n| 2 Terminal | 1 | b | 1 | \`${WORK}/${PIECE}\` |\n`
   const part = STUDIO(UNMARKED).replace('**Approved:**', `**Design:** ${LIST} · part 2 of 2\n**Approved:**`)
   const w = await runSession($, on, { files: { [PIECE_PLAN]: part, [LIST]: PARTS, [`${FIRST}/plan.md`]: OTHER('Kernels') } })
   setPicked(w, { '/repo': PIECE_PLAN })
