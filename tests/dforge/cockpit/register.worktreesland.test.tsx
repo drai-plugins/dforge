@@ -892,6 +892,10 @@ test('worktrees: Remove pressed in the background session that landed the plan n
   expect(await cardText(pane, 'repo')).toContain('In use: this session was started there. End it, and remove the folder from a new one.')
 })
 
+/** Waits of 20 to 31 s, in which the mod looks only in the last two seconds: a look costs up to 15 ms of the 5 s that a test has. With over 30 s between two looks it would take the machine as having slept. */
+const inRests = async (w: World, ...seconds: number[]) => {
+  for (const one of seconds) await w.clock.advance(one * 1000)
+}
 for (const [name, happens] of [
   ["another session's landing", (w: World) => {
     put(w, D1, LANDED(UNMARKED), w.clock.now())
@@ -904,22 +908,25 @@ for (const [name, happens] of [
 ] as [string, (w: World) => void][]) {
   test(`worktrees: an idle session whose last reading of the repository took 10 s has ${name} in Repo within 10 s, with its Remove row, by one whole reading; without a change it reads no sooner (G3.484)`, async ($, on) => {
     const { w, pane } = await removable($, on, {}, undefined, { files: { [D1]: UNMARKED } })
-    await eachSecond(w, 120_000)
+    await inRests(w, 31, 30, 30, 30)
     // One reading of 10 s at least: by itself the next one comes 200 s after it.
     let release = () => {}
     w.hold = new Promise(resolve => (release = resolve))
-    await eachSecond(w, 41_000)
+    await inRests(w, 30)
+    await eachSecond(w, 10_000)
     release()
     w.hold = null
     await w.clock.advance(1000)
     const reads = () => w.calls.filter(call => call === 'vcs.status').length
     const were = reads()
-    await eachSecond(w, 60_000)
+    await inRests(w, 20, 30)
+    await eachSecond(w, 10_000)
     expect([reads() - were, (await cardText(pane, 'repo')).includes(RM_PIECE)]).toEqual([0, false])
     happens(w)
     await eachSecond(w, 10_000)
     expect([reads() - were, (await cardText(pane, 'repo')).includes(RM_PIECE)]).toEqual([1, true])
-    await eachSecond(w, 60_000)
+    await inRests(w, 20, 30)
+    await eachSecond(w, 10_000)
     expect(reads() - were).toBe(1)
   })
 }
