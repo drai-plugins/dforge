@@ -37,8 +37,7 @@ end: `Not landed: src/export.ts is changed and in the way`.
 With a remote `git fetch` first, with `GIT_TERMINAL_PROMPT=0` and
 `GCM_INTERACTIVE=never` set, here and at the push; one that fails ends the landing.
 Then ask `git merge-base --is-ancestor <one> <branch>`, in a call of its own, of each
-named below. Exit code 1 says that `<branch>`
-lacks it:
+named below. Exit code 1: `<branch>` lacks it.
 
 - `merge`: `<base>`, and `origin/<base>` where the remote has it.
 - `pull request`: `origin/<base>` alone, so that nothing merged only on this
@@ -46,15 +45,13 @@ lacks it:
 
 When `<branch>` holds them, go on with 3. Else, on `<branch>`:
 
-1. `git merge` each one it lacks. On a conflict `git merge --abort`, and end: `Not
-   landed: <base> has a conflict in <files>`. Whoever solves it takes steps 2 and
-   3 after it.
-2. Then run the plan's Gates again as §2 of [SKILL.md](SKILL.md) says, those on CI
-   left to CI.
+1. Read [clean-merge.md](clean-merge.md), then `git merge` each one it lacks. On a
+   conflict `git merge --abort`, and end: `Not landed: <base> has a conflict in
+   <files>`; whoever solves it takes 2 and 3. Without one look as that page says.
+2. Run the plan's Gates again by [SKILL.md](SKILL.md) §2, CI's left to CI.
 3. Bring the report up to date: its `**Head:**`, every gate's row, `pass` or
-   `fail` alone as its result, and under `## Review` that `<base>` was merged in
-   after it, its `**Reviewed:**` line as it was. Commit it, where Git tracks the
-   folder.
+   `fail` alone, and under `## Review` that `<base>` was merged in
+   after it, its `**Reviewed:**` line as it was. Commit it where tracked.
 4. A gate that fails now: fix nothing, its row says `fail`, and end: `Not landed: the
    gate "<name>" failed after <base> was merged in`.
 

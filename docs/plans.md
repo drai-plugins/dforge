@@ -192,7 +192,9 @@ and its folder.
   plan's `Auto run`, before you press it.
 - A part that starts before its parent has landed is made from the parent's branch, and lands after
   it.
-- Before its report a part takes in the base branch, and is reviewed against it.
+- Before its report a part takes in the base branch, and is reviewed against it. Where Git finds no
+  conflict the session still reads each file that both sides changed, for what one made wrong in
+  the other: before the review it is mended, after the report it keeps the branch and you are told.
 - The last part to land runs the plans' long checks once on the base branch and looks up each ask
   of the design in the parts' reports. The design is then `done`, or `done but for` the asks it
   tells you of.
