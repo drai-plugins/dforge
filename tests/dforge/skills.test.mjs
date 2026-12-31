@@ -332,6 +332,14 @@ test('after a merge the page finds each file that both sides changed, also after
   for (const [i, { lines, said }] of theirs.entries()) assert.deepEqual(lines.filter(name => ours[i].lines.includes(name)), ['both.md', 'moved.md', 'second.md'], said);
 });
 
+// The two places that merge a base have no room to spare: a cut that took the link left "as that page says" with no page.
+test('each place that merges a base in leads to the page on what both sides changed (D3.497, D3.499)', () => {
+  for (const rel of ['skills/verifying/landing.md', 'skills/planning/parts.md']) {
+    const links = [...read(rel).matchAll(/\]\(([^)]*clean-merge\.md)\)/g)].map(match => path.join(path.dirname(rel), match[1]));
+    assert.deepEqual(links, [path.join('skills', 'verifying', 'clean-merge.md')], rel);
+  }
+});
+
 // Where first and alone, a line to start in the worktree, closed from the main checkout.
 test('the prompt that closes a worktree\'s plan is one that the cockpit reads, for each landing', async () => {
   const { closeOf } = await import('../../plugins/dforge/hooks/cockpit/run.mjs');
@@ -868,6 +876,18 @@ test('a report filled in as the template says lets its branch land, and its sess
   assert.equal(read(template()).end.kind, 'kept');
   const [, nobody] = /`(\*\*Reviewed:\*\* nobody, <why>)`/.exec(template());
   assert.equal(read(filledReport(text => text.replace(/\*\*Reviewed:\*\* .*/, nobody))).end.why, 'no review on record');
+});
+
+// Without a grade the session was told to move it to the Lows, and then nothing kept the branch.
+test('what the look after a merge finds keeps the branch as the page writes it, and is not told to be taken back (D3.497)', async () => {
+  const { parsePlan, parseReport } = await import('../../plugins/dforge/hooks/cockpit/model.mjs');
+  const { outcomeOf } = await import('../../plugins/dforge/hooks/cockpit/landing.mjs');
+  const { problemsOf } = await import('../../plugins/dforge/hooks/cockpit/check.mjs');
+  const [, line] = /`(\*\*Confirmed and not fixed:\*\*[^`]*)`/.exec(flatText('skills/verifying/clean-merge.md'));
+  const plan = parsePlan(PLAN_FOR_IT);
+  const text = filledReport(report => report.replace('**Confirmed and not fixed:** none', line.replace('<file>', 'README.md').replace('<base>', 'main')));
+  assert.deepEqual(problemsOf('verify', text, { plan, items: [] }), []);
+  assert.deepEqual(outcomeOf(plan, parseReport(text), []), { kind: 'kept', by: 'merge', isOnCi: false, why: 'a confirmed finding is not fixed: Medium: README.md is wrong now that main is merged in' });
 });
 
 test('each result the template offers for a gate is read as it is meant, and none is told to be taken back', async () => {

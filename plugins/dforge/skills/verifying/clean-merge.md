@@ -22,8 +22,10 @@ for what one side says or assumes that the other made wrong.
   line in the plan's Log, so that no reviewer takes it for something nobody asked.
 - **After a report,** at the owner's press too, mend nothing: no reviewer would read
   it. The gates run and the report is brought up to date as ever. What is wrong goes
-  on the line `**Confirmed and not fixed:**` of its `## Review`, which keeps the
-  branch. Commit that, and end with `Not landed: <file> is wrong now that <base> is
+  on the line of its `## Review` that keeps the branch, as a Medium however small it
+  is, for a Low keeps nothing:
+  `**Confirmed and not fixed:** Medium: <file> is wrong now that <base> is merged in`.
+  Commit that, and end with `Not landed: <file> is wrong now that <base> is
   merged in`, in place of `Brought up to date`. At a press the message also gives
   `Continue <plan>: <why>`, above that line.
 
