@@ -1266,6 +1266,12 @@ export function partsBefore(text, ids) {
   return parts.filter(one => needed.has(one.id) && !ids.includes(one.id) && !one.isDropped).map(({ label, folder }) => ({ label: partName(label), folder }));
 }
 
+/** The parts of a design that have a plan and need one of those in `ids`, by their short names: a plan that is two of them once, by the first. */
+export function partsAfter(text, ids) {
+  const behind = (partsIn(linesOf(text)) ?? []).filter(one => one.folder !== null && !one.isDropped && !ids.includes(one.id) && one.needs.some(id => ids.includes(id)));
+  return behind.filter((one, index) => behind.findIndex(other => other.folder === one.folder) === index).map(({ label, folder }) => ({ label: partName(label), folder }));
+}
+
 /**
  * What a design says of its planning: a plan is still to be made only where
  * its `**Status:**` begins so, or says that it is done but for some asks, which

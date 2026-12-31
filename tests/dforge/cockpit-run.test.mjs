@@ -30,6 +30,7 @@ import {
   mendedWords,
   codexWords,
   countDenials,
+  canStartWords,
   cannotRun,
   refusalWords,
   decide,
@@ -591,6 +592,14 @@ test('a run in a repository with no commit names no head', () => {
   const text = freshPrompt(run({ state: 'stopped', kind: 'owner', head: null }), null);
   assert.match(text, /ended early\. Every commit and every other uncommitted change are its work/);
   assert.doesNotMatch(text, /null/);
+});
+
+test('the parts that can start now are said each with the line that starts it', () => {
+  const [one, two] = [{ label: '15. The Studio\u0007', path: 'docs/dforge/work/studio/plan.md' }, { label: 'B — Net', path: 'D:/work/shop/docs/dforge/work/net/plan.md\u0007' }];
+  const first = 'Part "15. The Studio" can start now: Ask how docs/dforge/work/studio/plan.md is built (dforge:planning §5).';
+  assert.equal(canStartWords([]), '');
+  assert.equal(canStartWords([one]), first);
+  assert.equal(canStartWords([one, two]), `${first} Part "B — Net" can start now: Ask how D:/work/shop/docs/dforge/work/net/plan.md is built (dforge:planning §5).`);
 });
 
 test('what cannot run, a plan with a phase that is not read among it, and the two modes that refuse it (G3.441)', () => {

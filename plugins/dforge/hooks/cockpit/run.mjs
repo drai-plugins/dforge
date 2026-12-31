@@ -964,6 +964,9 @@ const reportsWords = ([...names]) => {
   return names.length === 0 ? `Part ${last} has no report yet, and this one depends on it.` : `Parts ${names.join(', ')} and ${last} have no report yet, and this one depends on them.`;
 };
 
+/** That parts of a design can start, now that the one they waited for has landed: each with the line that starts it; empty for none. */
+export const canStartWords = parts => parts.map(({ label, path }) => `Part "${withoutControls(label)}" can start now: Ask how ${withoutControls(path)} is built (dforge:planning §5).`).join(' ');
+
 /**
  * Why a first auto run cannot start on a plan, in the command's words; null
  * when it can. `building` is the phases marked so: a run would take the

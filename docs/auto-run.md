@@ -171,6 +171,9 @@ sends the prompt that does it, before you have read the report:
 | `pull request` | The branch is pushed and a pull request opened. Merging it is yours: press `[ It is merged ]` afterwards. |
 | `keep` | Nothing. To look first, choose this; `[ Merge ]` and `[ Pull request ]` stand in its row in Plans for a day, or until you dismiss it. |
 
+Once a part of a design has landed, the line that says so names each other part that can start now, with what
+to type for it.
+
 **The branch is kept,** and Plans says why, unless all of this holds:
 
 - Every ask is done and every phase is built. A check that only you can make does not hold the branch, once

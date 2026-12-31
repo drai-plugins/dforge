@@ -3,6 +3,7 @@ import type { World } from './register.fixture'
 import {
   BG_PLACES, CARD_KEYS, D1, HOME, LANDING_VIEW, NOW, REPORT, RUN, STATE, WHERE, WORKTREE, WT_STARTED, CLOSED, answered, background, builds, cardText, detect, headline,
   ON, OTHER, inWorktree, GREEN, PLAN_TEXT, REPORT_TEXT, SECOND, UNMARKED, told, keptIn, leaves, makesWorktree, paneOf, picks, put, putLanding, record, runSession, runsBy, says, setOptions, setRuns, SETTLE, stands, started, stopsWith, turn, undriven,
+  CAN_START, FEAT, HAS_LANDED, LAND, LANDS, MERGED_SAID, NEXT_PLAN, RM_FOLDER, inFeat, landingRecord, landsPart, ownerTypes, placedFeat, putParts, saysCanStart,
 } from './register.fixture'
 import { checkoutName, keptText } from './kept.mjs'
 
@@ -540,3 +541,80 @@ test('subs: a list that cannot be read empties nothing: the runs stand by their 
   for (let n = 0; n < 10; n += 1) await w.clock.advance(20_000)
   expect([saidOf(w).length, told(w).state]).toEqual([2, 'not landed'])
 })
+
+// ---- The parts of its design that can start now ----
+
+const HAS_MERGED = (w: World) => ({ landing: { state: 'landed', by: 'merge', into: 'main', at: w.clock.now() } })
+/** A background run through, its plan the first part of a design, and its branch landed as `over` of its record says. */
+async function landsBehind($: any, on: any, over: Record<string, unknown> = {}, by = 's1') {
+  const w = await subs($, on, { by })
+  putParts(w)
+  runs(w, { state: 'finished', ...over })
+  landsPart(w)
+  putLanding(w, HAS_MERGED(w))
+  return w
+}
+
+test('subs: the line that says that a background run has landed names the part of its design that can start now, once (C3.498, told once)', async ($, on) => {
+  const w = await landsBehind($, on)
+  await w.clock.advance(6000)
+  expect([saidOf(w), w.notices.at(-1), landingRecord(w).freed]).toEqual([[`${MERGED_SAID} ${CAN_START}`], `${MERGED_SAID} ${CAN_START}`, true])
+  await w.clock.advance(150_000)
+  expect(saysCanStart(w)).toBe(1)
+})
+
+test('subs: the same in another session of the main checkout, after two minutes (C3.498)', async ($, on) => {
+  const w = await landsBehind($, on, {}, 's0')
+  await w.clock.advance(100_000)
+  expect(saidOf(w)).toEqual([])
+  await w.clock.advance(40_000)
+  expect(saidOf(w)).toEqual([`${MERGED_SAID} ${CAN_START}`])
+})
+
+for (const [name, over] of [['is kept to follow that run', { then: NEXT_PLAN }], ['is what its session builds by now', { plan: NEXT_PLAN, state: 'running' }]] as [string, Record<string, unknown>][]) {
+  test(`subs: a part that ${name} is not said to start now (C3.500)`, async ($, on) => {
+    const w = await landsBehind($, on, over)
+    await w.clock.advance(6000)
+    expect([saidOf(w), landingRecord(w).freed]).toEqual([[MERGED_SAID], undefined])
+  })
+}
+
+test('subs: where another session was first to claim the landing, that one says it all (C3.498)', async ($, on) => {
+  const w = await landsBehind($, on)
+  w.onWrite = () => putsEntry(w, { told: 'landing:landed' })
+  await w.clock.advance(20_000)
+  expect([saidOf(w), saysCanStart(w), landingRecord(w).freed]).toEqual([[], 0, undefined])
+})
+
+test("subs: a part of a design in a worktree of the owner's is named by its whole path (C3.498)", async ($, on) => {
+  const w = await runSession($, on, MAIN)
+  inFeat(w)
+  placedFeat(w, '/repo')
+  // Git's own record of the owner's worktree, by which it is found.
+  put(w, '/repo/.git/worktrees/feat/gitdir', `${FEAT}/.git\n`)
+  // Its own worktree has the piece's whole name, and went with the landing.
+  putsEntry(w, { worktree: RM_FOLDER })
+  putParts(w, { at: FEAT })
+  landsPart(w, { at: FEAT, text: HAS_LANDED(LANDS('merge')).replace('**From:** main', '**From:** feat/x') })
+  putLanding(w, HAS_MERGED(w))
+  await w.clock.advance(6000)
+  expect(saidOf(w)).toEqual([`${MERGED_SAID} ${CAN_START.replace(NEXT_PLAN, `${FEAT}/${NEXT_PLAN}`)}`])
+})
+
+for (const [name, by, isGone] of [["the session that started the run", 's1', false], ['another session', 's0', false], ['the session that started it, whose entry has gone by then,', 's1', true]] as [string, string, boolean][]) {
+  test(`subs: at a Close typed in ${name} the part that can start is said once, beside the word that the run's branch is merged (C3.498, told once)`, async ($, on) => {
+    const w = await subs($, on, { by })
+    putParts(w)
+    runs(w, { state: 'finished' })
+    await ownerTypes($, LAND('merge'))
+    await turn($, w, 'Merged.', 'answer', () => {
+      landsPart(w)
+      if (isGone) delete w.files[STARTS]
+    })
+    expect(saysCanStart(w)).toBe(1)
+    // The one that started it has still to hear of the merge.
+    if (by === 's0') expect([saidOf(w), entryOf(w).told]).toEqual([[], 'begun'])
+    await w.clock.advance(20_000)
+    expect([saysCanStart(w), saidOf(w)]).toEqual([1, by === 's0' || isGone ? [] : [MERGED_SAID]])
+  })
+}

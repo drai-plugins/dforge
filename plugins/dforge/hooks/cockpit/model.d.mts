@@ -90,6 +90,7 @@ export function asksWithoutPart(rows: readonly string[], askNumbers: readonly nu
 export function partOf(text: string): { design: string; ids: string[] } | null
 export function partName(label: string): string
 export function partsBefore(text: string, ids: readonly string[]): { label: string; folder: string | null }[]
+export function partsAfter(text: string, ids: readonly string[]): { label: string; folder: string }[]
 /** `open`: the asks that a design is done but for. */
 export function designOf(text: string, taken?: readonly string[]): { name: string; isPlanned: boolean; parts: { left: string[]; all: number; next: string } | null; open?: string }
 /** A problem of a file, by line from 0. */

@@ -25,14 +25,14 @@ import type { IconSet } from './icons.mjs'
 import { kTokens, windowLabel, withoutControls } from './meter.mjs'
 import { RADIOS, automaticRows, iconsRows, resetRows, settingsRows, titleRow } from './pages.mjs'
 import { APP, paint, paletteFor } from './palette.mjs'
-import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isKilled, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, notesOf, parseHandoff, parsePlan, parseReport, partOf, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
+import { PLANS_FOLDER, WORK_FOLDER, buildingPhases, choicesOf, currentPhase, designOf, folderKey, hasForm, inTheWay, insideOf, isClosed, isInFlight, isKilled, isBehind, isOver, isToLand, landingState, ownersLines, pieceName, toRemove, reportSummary, namedNote, namesNote, nextPrompt, noteNames, noteStands, notesIn, notesOf, parseHandoff, parsePlan, parseReport, partOf, partsAfter, partsBefore, phaseWords, piecesIn, placeOf, planOrder, promptForm, settledPhases, standsIn, stuckOf, stuckWords, whereOf, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
 import type { LandsBy, GoodReport, Plan, Report, Stands } from './model.mjs'
 import { FETCH_TIMEOUT_MS, LOOSE_FILES, NAMED, SEES_ALL, UNLANDED_FORMAT, committedArgs, committedFrom, fetchFrom, fetchHeadPaths, fetchWords, gitDirOf, ignoredIn, recordedFolder, repoFrom, statusFrom, trackFrom, unlandedFrom, unreadArgs } from './repo.mjs'
 import type { Fetch, FileStat, Track } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
-import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, pluginFolder, backgroundWords, cannotBuild, cannotRun, checkQuestion, mendQuestion, mendedWords, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords, refusedThere, placeSays } from './run.mjs'
+import { EARLIER, NUDGE, PLACED_LINE, PLANNING_LINE, RETRY, STALE_MS, advance, askedFolder, asideKey, asideKeyIn, asideRuns, backgroundArgv, backgroundPick, worktreePick, placedPick, pluginFolder, backgroundWords, cannotBuild, canStartWords, cannotRun, checkQuestion, mendQuestion, mendedWords, claudeLines, closeOf, codexWords, countDenials, cutText, decide, failureIn, dueThen, elsewhereWords, endingOf, endingWith, freshPrompt, fullLimit, goOn, handoffPrompt, hasPrompt, herePrompt, holdsPlan, isCleanStop, isEnding, isInside, isLimitWait, isPathIn, isTurnElsewhere, isUnderWay, landingAsk, landingFalse, landingPrompt, missedPick, modeRefusal, newRun, newSessionPrompt, oldRunAsk, ownerFilesOf, planAt as planPathAt, plannedSessions, profileWords, questionPlan, recordsAt, refusalWords, relayed, resetWords, rulesAgain, runFrom, runNameOf, runPlanOf, sessionWords, standsRefusal, standsWords, setAside, startPick, startWords, statusText, stopRow, stopWords, takeBack, theirFiles, unknownFiles, waitWords, waitingNudge, withDeed, withOwnerEdits, withThen, withoutUnset, codexSays, stoppedWords, NOT_DEFERRED, deferWords, refusedThere, placeSays } from './run.mjs'
 import type { Bases, QuestionFacts, Stop } from './run.mjs'
 import { BUDGET, CARDS, DEFAULT_OPTIONS, ESCAPE_FOCUS, HIDEABLE, OLDER_KEYS, budgetFrom, differWords, escapeStep, givenOptions, handoffLines, isShare, optionsFrom, stepBudget, unreadWords, withGiven } from './settings.mjs'
 import type { CardKey, Safety, Switch } from './settings.mjs'
@@ -5610,8 +5610,7 @@ async function parentsOf($: any, at: string, { plan, text }: Pick<PlanAt, 'plan'
   const main = await mainRootOf($, at)
   // The roadmap where the plan was made knows its parts; a worktree made for the plan has a copy from that day.
   const roots = [...new Set([await planHome($, at, main), main, at])]
-  let design = ''
-  for (const root of roots) if (design === '') design = await $.fs.read(`${root}/${own.design}`).catch(() => '')
+  const design = await firstIn($, roots, own.design)
   return Promise.all(
     partsBefore(design, own.ids).map(async ({ label, folder }) => {
       if (folder === null) return { label, path: null, copies: [] }
@@ -5620,6 +5619,56 @@ async function parentsOf($: any, at: string, { plan, text }: Pick<PlanAt, 'plan'
       return { label, path, copies: copies.filter((copy): copy is Plan => copy !== null) }
     }),
   )
+}
+
+/** The file at `path` as the first of these checkouts has it that has one; empty for none. */
+async function firstIn($: any, roots: readonly string[], path: string): Promise<string> {
+  for (const root of roots) {
+    const text = await $.fs.read(`${root}/${path}`).catch(() => '')
+    if (text !== '') return text
+  }
+  return ''
+}
+
+/** Whether nobody has begun, ended or given up a plan that its owner approved. */
+const isUnbegun = ({ plan, isClosed, hasReport }: PlanAt): boolean =>
+  plan.approved !== null && !isClosed && plan.landed === null && plan.branch === null && !hasReport && settledPhases(plan.phases).length === 0 && buildingPhases(plan.phases).length === 0
+
+/**
+ * The parts of its design that can start now that the plan at `path`, built at
+ * `at`, has landed, each with the line that starts it, where that plan was made;
+ * empty for none. `next`: the plan that the cockpit starts by itself after it.
+ */
+async function freedBy($: any, at: string, mainRoot: string, path: string, next: string | null): Promise<string> {
+  // The folder of a worktree may have gone with the landing.
+  const made = await planHome($, at, mainRoot)
+  const home = (await $.fs.exists(`${made}/${path}`)) ? made : mainRoot
+  const own = partOf(await $.fs.read(`${home}/${path}`))
+  if (own === null || own.ids.length === 0) return ''
+  const behind = partsAfter(await firstIn($, [...new Set([home, mainRoot, at])], own.design), own.ids).map(({ label, folder }) => ({ label, path: `${folder}/plan.md` }))
+  const isFree = async (one: string): Promise<boolean> => {
+    const plan = one === next ? null : await planAt($, home, one)
+    return plan !== null && isUnbegun(plan) && (await partsAwaited($, home, plan)).length === 0
+  }
+  const free = await Promise.all(behind.map(one => isFree(one.path)))
+  const isHere = folderKey(await currentRoot($)) === folderKey(home)
+  return canStartWords(behind.filter((_, index) => free[index]).map(one => (isHere ? one : { ...one, path: `${home}/${one.path}` })))
+}
+
+/** The same for the one who tells the owner of that landing: empty too where another session, or an earlier look, has said it, which the plan's own file knows, and where that file cannot be read or written. */
+async function sayFreed($: any, at: string, mainRoot: string, path: string, next: string | null): Promise<string> {
+  try {
+    const words = await freedBy($, at, mainRoot, path, next)
+    if (words === '') return ''
+    let isOurs = false
+    await changeLanding($, await landingFile($, mainRoot, pieceName(path)), one => {
+      isOurs = one !== null && one.freed !== true
+      return isOurs ? { ...one!, freed: true } : undefined
+    })
+    return isOurs ? words : ''
+  } catch {
+    return ''
+  }
 }
 
 let awaitedReadAt = 0
@@ -6535,6 +6584,14 @@ async function stateOf($: any, main: string, entry: SubEntry, now: number): Prom
   return plan.landed === null && (plan.landsBy === null || plan.landsBy === 'keep') ? subState({ ...given, report }) : { kind: 'done' }
 }
 
+/** The plan that the session of a start goes on with by itself after this one: kept to follow it, or begun by now; null for none. */
+async function nextOf($: any, entry: SubEntry): Promise<string | null> {
+  const run = await readRun($, entry.worktree).catch(() => null)
+  return run?.then ?? (run === null || run.plan === entry.plan ? null : run.plan)
+}
+
+const withFreed = (text: string, freed: string): string => (freed === '' ? text : `${text} ${freed}`)
+
 /** One start: what is news of it is claimed in its entry, and who claims it says it, so that it is told once. */
 async function seeSub($: any, spot: Spot, entry: SubEntry, isMain: boolean, now: number): Promise<void> {
   const key = startKey(entry)
@@ -6557,7 +6614,9 @@ async function seeSub($: any, spot: Spot, entry: SubEntry, isMain: boolean, now:
   const claimed = await changeEntry($, spot, kept => (kept?.at === entry.at && kept.told === entry.told ? { ...kept, told: news.told } : undefined))
   if (claimed !== 'changed' || news.text === '') return
   // One look at who is there tells a session with no run from one that has ended; those of another profile are in no list of this one.
-  const text = state.kind === 'late' ? newsOf(known, { ...state, listed: await listedNow($, entry) }, 0)!.text : news.text
+  const said = state.kind === 'late' ? newsOf(known, { ...state, listed: await listedNow($, entry) }, 0)!.text : news.text
+  const freed = state.kind === 'landed' && state.view.state === 'landed' ? await sayFreed($, entry.worktree, spot.main, entry.plan, await nextOf($, entry)) : ''
+  const text = withFreed(said, freed)
   if (acting === null) saySub($, text)
   else subsAfter.push(text)
   if (news.isQuiet) return
@@ -7868,12 +7927,14 @@ async function keepLanded($: any, { mainRoot, main, path }: Closing): Promise<vo
   landingsReadAt = 0
 }
 
-/** The same at once: the row says that it is merged before the one of its landing goes. */
-async function tellLanded($: any, done: Closing): Promise<void> {
+/** The same at once: the row says that it is merged before the one of its landing goes. What the owner is still to be told: the parts of its design that can start now. */
+async function tellLanded($: any, done: Closing): Promise<string> {
   await keepLanded($, done).catch(() => undefined)
-  if (!(await isShown($).catch(() => false))) return
+  const freed = await sayFreed($, done.at, done.mainRoot, done.path, null)
+  if (!(await isShown($).catch(() => false))) return freed
   await readFiles($, true).catch(() => undefined)
   await readLandings($).catch(() => undefined)
+  return freed
 }
 
 /** Whether the closing's plan has landed: its main copy has its Landed line. */
@@ -8018,7 +8079,8 @@ async function giveMerge($: any): Promise<void> {
   const done = closing
   if (done !== null) {
     const isLanded = await hasLanded($, done.main)
-    if (isLanded && ownLanding === null) await tellLanded($, done)
+    const freed = isLanded && ownLanding === null ? await tellLanded($, done) : ''
+    if (freed !== '') say($, freed)
     if (closing === done && (isLanded || (done.isLast === true && turnsBegun >= done.turn))) closing = null
   }
   // One typed in the middle of a turn has its own still to come.
@@ -8037,6 +8099,8 @@ type OwnLanding = CockpitOwnLanding & {
   prompted: { view: LandingView; at: number | null; told: string | null; timer: { cancel: () => void } } | null
   /** Since when a step of it is in hand. */
   stepSince: number | null
+  /** The parts that its landing lets start, for the answer to a stop that came too late. */
+  freed?: string
 }
 let ownLanding: OwnLanding | null = null
 /** That landing where the turns here are its own: its prompt, or its ask, went in last, and what the host begins behind that turn is its too. */
@@ -8675,7 +8739,10 @@ async function endLanding($: any, own: OwnLanding, view: LandingView | null, { i
   }).catch(() => null)
   const told = toldIn(record, now) ?? view
   const waits = own.then !== null && (isLeft || own.isTaken) ? [await waitsToo($, own.at, own.then)] : []
-  const words = [...(told === null ? [] : [landingWords(own.title, told, namedPath(own))]), ...waits]
+  // What a background session says nobody reads: the one that started it has the word.
+  const freed = told?.state === 'landed' && !(await isBackground($)) ? await sayFreed($, own.at, own.mainRoot, own.path, own.then) : ''
+  if (isSaid) own.freed = freed
+  const words = [...(told === null ? [] : [withFreed(landingWords(own.title, told, namedPath(own)), freed)]), ...waits]
   own.view = told ?? own.view
   await drawLandings($)
   if (!isSaid && words.length > 0) await tellOwner($, words.join(' '), own.at, own.path)
@@ -8739,7 +8806,7 @@ async function stopOthers($: any, piece: string | null): Promise<string | null> 
 const isDone = (own: OwnLanding): boolean => own.view.state === 'landed' || own.view.state === 'pull request'
 /** What a stop of the owner's says of a landing of this session that is over. */
 function stoppedSaid(own: OwnLanding): string {
-  const said = isDone(own) ? `Too late to stop the landing: ${landingWords(own.title, own.view, namedPath(own))}` : `The landing of "${own.title}" is stopped, its branch is kept.`
+  const said = isDone(own) ? withFreed(`Too late to stop the landing: ${landingWords(own.title, own.view, namedPath(own))}`, own.freed ?? '') : `The landing of "${own.title}" is stopped, its branch is kept.`
   return `${said}${isTurnLive ? ' This session still finishes its turn.' : ''}${noLongerFollows(own.then ?? undefined, '')}`
 }
 
@@ -8751,11 +8818,11 @@ async function stopClose($: any): Promise<string | null> {
   closing = null
   const [plan, closes] = await Promise.all([planText($, now.main).catch(() => null), read($, closingAtom)])
   // Too late: its outcome is told all the same.
-  if (plan?.landed && ownLanding === null) await tellLanded($, now)
+  const freed = plan?.landed && ownLanding === null ? await tellLanded($, now) : ''
   await giveMerge($).catch(() => undefined)
   // While the plan's files are aside its row has the title.
   const title = titleOf(plan?.title ?? ((closes?.piece === pieceName(now.path) && closes.title) || now.path))
-  return `${plan?.landed ? `Too late to stop the landing of "${title}": its plan says that it has landed.` : `The landing of "${title}" is stopped, its branch is kept.`} This session still finishes its turn.`
+  return `${plan?.landed ? withFreed(`Too late to stop the landing of "${title}": its plan says that it has landed.`, freed) : `The landing of "${title}" is stopped, its branch is kept.`} This session still finishes its turn.`
 }
 
 /** The owner's stop of the landing that follows a run, or a press on that run's button in Plans, or of one that they began; the words of it, null with none in hand. `piece`: the plan beside whose landing they pressed Stop, and of that one alone. */
