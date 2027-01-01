@@ -244,6 +244,8 @@ async function noteInTree($: any, on: any, act: (w: World) => unknown = () => un
   await w.clock.advance(5000)
   return { w, pane }
 }
+/** With nothing half built there: a start in the background is refused for that before it is tried. */
+const canStart = (w: World) => void inWorktree(w, UNMARKED)
 const rowsOfPlan = async (pane: any) => (await rowText(pane, 'plans')).map(row => row.trimEnd())
 const noteRow = async (pane: any) => (await rowText(pane, 'plans')).find(row => row.startsWith('📝'))?.trim().replace(/ {2,}/g, ' ')
 const cardRows = async ($: any) => {
@@ -262,7 +264,7 @@ for (const [columns, rows] of [
   })
 
 test('enters: a start that failed says why above the note in the worktree, and the card says it and keeps Open (B3.495)', async ($, on) => {
-  const { w, pane } = await noteInTree($, on, undefined, NARROW)
+  const { w, pane } = await noteInTree($, on, canStart, NARROW)
   w.bgAnswer = { exitCode: 1, stdout: '', stderr: 'error: not logged in' }
   await pressKey(pane, w, 'run-background')
   expect([await rowsOfPlan(pane), await buttonsOf(pane)]).toEqual([
@@ -436,7 +438,7 @@ for (const [what, act] of [
   })
 
 test('enters: while a start is under way the note in the worktree has no row (B3.495)', async ($, on) => {
-  const { w, pane } = await noteInTree($, on)
+  const { w, pane } = await noteInTree($, on, canStart)
   let answer = () => {}
   w.holdProc = argv => (argv[1] === '--bg' ? new Promise<void>(resolve => (answer = resolve)) : undefined)
   const press = pane.press({ key: 'run-background' })
