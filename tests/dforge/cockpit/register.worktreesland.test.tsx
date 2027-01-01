@@ -260,7 +260,9 @@ test('worktrees: no background session starts for a plan that has its report, as
   expect([await answered($, `run ${D1}`), w.bgCalls]).toEqual(['Auto run not started: it has a report.', []])
   put(w, `${WORKTREE}/${REPORT}`, '# cut off', NOW + 9000)
   await w.clock.advance(READ_AGAIN)
-  await pressKey(pane, w, 'run-background')
+  // Plans says what to do about such a report, and offers no session that would meet it; the command starts one all the same.
+  expect([(await buttonsOf(pane)).includes('Run in background'), await cardText(pane, 'plans')]).toEqual([false, expect.stringContaining('its report cannot be read')])
+  await answered($, `run ${D1}`)
   expect(w.bgCalls.length).toBe(1)
 })
 
