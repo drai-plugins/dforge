@@ -8,7 +8,7 @@ import { lineUnder, promptNote } from './handoff.mjs'
 import { withoutControls } from './meter.mjs'
 import { buildingPhases, folderKey, hasForm, isOver, pieceName, nextPrompt, noteStands, notesIn, notesOf, parseHandoff, parsePlan, phaseWords, placeOf, promptForm, whereOf, worktreeFolder } from './model.mjs'
 import type { Plan } from './model.mjs'
-import { cardHidden, claimUnwritten, noNotes, notCleared, notDone, noteEndOf, noteTaken, offersOf, planInWay, promptOf, refusalText, stands as standsAlone, startDue, stillWorking } from './press.mjs'
+import { cardHidden, claimUnwritten, inParts, noNotes, notCleared, notDone, noteEndOf, noteTaken, offersOf, planInWay, promptOf, refusalText, stands as standsAlone, startDue, stillWorking } from './press.mjs'
 import type { Busy, NoWay, Outcome, Refusal, RunThere, Why } from './press.mjs'
 import { isUnderWay, pasteLine, stoppedWords } from './run.mjs'
 import { homeOf, slash } from './storage'
@@ -44,7 +44,7 @@ export type Resumed = { target: ResumeTarget; drawnAt: number | null }
 const NOT_RESUMED = 'not resumed'
 export function notResumed($: any, why: Why): void {
   say($, notDone(NOT_RESUMED, why))
-  void putNotResumed($, () => withoutControls(refusalText(why))).catch(() => undefined)
+  void putNotResumed($, () => withoutControls(inParts(why))).catch(() => undefined)
 }
 
 /** What this session is in the middle of, so that nothing may be cleared in it; null for nothing. A watch is no work; with `isBeforeNote` a command is none either: the session that writes its note stops or names it. */

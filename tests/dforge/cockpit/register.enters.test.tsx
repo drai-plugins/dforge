@@ -268,7 +268,7 @@ test('enters: a start that failed says why above the note in the worktree, and t
   w.bgAnswer = { exitCode: 1, stdout: '', stderr: 'error: not logged in' }
   await pressKey(pane, w, 'run-background')
   expect([await rowsOfPlan(pane), await buttonsOf(pane)]).toEqual([
-    ['Export orders to CSV', '🔔 no session builds it', '   Background session not started: error: not logged', '   in. Press again once that is mended.', '🌳 worktree export-csv', RULE(52), '📝 handoff note 2', STEP_WORDS],
+    ['Export orders to CSV', '🔔 no session builds it', '   Background session not started: error: not logged', '   in.', '   Press again once that is mended.', '🌳 worktree export-csv', RULE(52), '📝 handoff note 2', STEP_WORDS],
     ['Run in background', 'Resume'],
   ])
   const { words } = await cardRows($)
@@ -455,7 +455,7 @@ test('enters: a note in the worktree that changed since it was drawn is refused,
   await w.clock.advance(0)
   expect(stays(w)).toEqual(NOTHING)
   const rows = await rowsOfPlan(pane)
-  expect([await noteRow(pane), rows.includes('Phase 4: the button'), rows.join(' ')]).toEqual(['📝 handoff note 3', true, expect.stringContaining('Not resumed: the note has changed: look again.')])
+  expect([await noteRow(pane), rows.includes('Phase 4: the button'), rows.join(' ').replace(/\s+/g, ' ')]).toEqual(['📝 handoff note 3', true, expect.stringContaining('Not resumed: the note has changed: look again.')])
 })
 
 test('enters: the rows of the note in the worktree go once a session stands there, and reading it starts no process more (B3.495)', async ($, on) => {

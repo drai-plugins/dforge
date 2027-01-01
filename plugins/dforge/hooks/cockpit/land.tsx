@@ -1,12 +1,12 @@
 // Leave, Merge, Pull request and It is merged; one merge at a time.
 
-import type { CockpitClosing, CockpitLandingStep, Worded } from '../../types'
+import type { CockpitClosing, CockpitLandingStep, Parted } from '../../types'
 import type { Made } from './branches.mjs'
 import { CLAIMS_FOLDER, claimFrom, claimText, isMergeStale, MERGE_STALE_MS, mergeClaimName, mergeLostWords, mergeTakenWords, mergeTurnWords, moreTurnWords, moreWords, closeThereWords, closeWhereWords } from './claims.mjs'
 import { addsPlaceOnly, ownersLine, answersTaken, baseOf, baseWhy, closeLookWords, landingStep, landingNow, toldIn, withLanding } from './landing.mjs'
 import type { CloseLooks } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
-import { LANDINGS_OF, goesByItself, landingEnded, notCarriedOut, notCleared, notDone, notMoved, promptLost, promptOf, refusalOf, refusalText, waitsOnIt } from './press.mjs'
+import { LANDINGS_OF, goesByItself, inParts, landingEnded, notCarriedOut, notCleared, notDone, notMoved, promptLost, promptOf, refusalOf, refusalText, waitsOnIt } from './press.mjs'
 import type { Changes, LandingPress, OffBase, Outcome, PressFacts, Why } from './press.mjs'
 import { folderKey, ownersLines, pieceName, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { GoodReport, Plan } from './model.mjs'
@@ -103,7 +103,7 @@ export async function pressSend(press: 'Leave' | 'Plan' | 'Plan them' | LandingP
 
 /** Leave: refused as Resume is, else the session goes to the main checkout, which the cockpit then draws. */
 export async function pressLeave($: any): Promise<void> {
-  await pressSend('Leave', () => leaveHere($), why => putLeave($, now => (now === null ? null : { ...now, refusal: why && refusalText(why) })))
+  await pressSend('Leave', () => leaveHere($), why => putLeave($, now => (now === null ? null : { ...now, refusal: why && inParts(why) })))
 }
 async function leaveHere($: any): Promise<Why | null> {
   const here = await currentRoot($)
@@ -200,7 +200,7 @@ export async function pressLanding($: any, label: LandingPress, piece?: string, 
     return landAs($, label, { ...due, given: { ...due.given, sending: null } })
   }
   await pressSend(label, act, async why => {
-    const words = why && refusalText(why)
+    const words = why && inParts(why)
     if (of !== null) {
       if (why !== null && goesByItself(why)) inWay.set(of, { press: label, why, words: words!, asked })
       else inWay.delete(of)
@@ -310,7 +310,7 @@ async function isBehindAt($: any, mainRoot: string, plan: Plan | null): Promise<
 }
 
 /** What the last press on a landing was refused for, by its plan, where that goes with its reason. */
-const inWay = new Map<string, { press: LandingPress; why: Why; words: Worded; asked: PressAt }>()
+const inWay = new Map<string, { press: LandingPress; why: Why; words: Parted; asked: PressAt }>()
 let refusalsSeenAt = 0
 /** A refusal goes once its reason does: nobody has to press again to hear that. */
 export async function lookInWay($: any): Promise<void> {
@@ -321,11 +321,12 @@ export async function lookInWay($: any): Promise<void> {
     const { press, why, words, asked } = one
     if ((await holdsStill($, press, why, asked).catch(() => true)) || inWay.get(piece) !== one) continue
     inWay.delete(piece)
-    await putWorktree($, seen => (seen !== null && seen.land && seen.land.refusal === words && pieceName(seen.path) === piece ? { ...seen, land: { ...seen.land, refusal: null } } : seen))
-    await putLandings($, list => list.map(row => (row.piece === piece && row.refusal === words ? { ...row, refusal: null } : row)))
+    await putWorktree($, seen => (seen !== null && seen.land && isSame(seen.land.refusal, words) && pieceName(seen.path) === piece ? { ...seen, land: { ...seen.land, refusal: null } } : seen))
+    await putLandings($, list => list.map(row => (row.piece === piece && isSame(row.refusal, words) ? { ...row, refusal: null } : row)))
   }
 }
 const REFUSALS_MS = 15_000
+const isSame = (shown: Parted | null | undefined, words: Parted): boolean => shown?.why === words.why && shown.next === words.next
 
 /** How long the making of a worktree may still write into the plan's copy here: its step 2 comes right after the folder. */
 const MAKING_MS = 5 * MINUTE_MS

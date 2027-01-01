@@ -752,10 +752,15 @@ function nextWords(next, reader) {
  */
 export function refusalText(refusal, reader = 'here') {
   if (reader === 'waiting') return `${reasonOf(refusal)}. It lands by itself once that has gone.`;
+  const { why, next } = inParts(refusal, { reader });
+  return `${why} ${next}`;
+}
+/** The same in its two parts, for the pane: there the step begins a row of its own, and no row of it is cut. `lead`: what did not go. */
+export function inParts(refusal, { lead = null, reader = 'here' } = {}) {
   const { why, next } = refusal[reader] ?? refusal;
   const step = nextWords(next, reader);
   // A reason that ends in a colon has its step in the same sentence.
-  return `${why} ${why.endsWith(':') ? step[0].toLowerCase() + step.slice(1) : step}`;
+  return { why: lead === null ? why : `${lead}: ${why}`, next: why.endsWith(':') ? step[0].toLowerCase() + step.slice(1) : step };
 }
 /** The same behind what did not go, as `lead` names it. */
 export const notDone = (lead, refusal, reader) => `${lead}: ${refusalText(refusal, reader)}`;

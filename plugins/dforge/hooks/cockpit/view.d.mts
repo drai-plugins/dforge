@@ -1,4 +1,4 @@
-import type { CockpitAsk, CockpitDesign, CockpitHanded, CockpitNote, CockpitShells, CockpitSubs, Worded } from '../../types'
+import type { CockpitAsk, CockpitDesign, CockpitHanded, CockpitNote, CockpitShells, CockpitSubs, Parted } from '../../types'
 import type { Account } from './account.mjs'
 import type { AgentTotals } from './agents.mjs'
 import type { Item } from './deferred.mjs'
@@ -73,33 +73,33 @@ export function subsCard(input: CockpitSubs & { home?: string; now: number }, wi
 export function shellsCard(input: CockpitShells & { kept: number; now: number; isCollapsed: boolean }, width: number, ic?: IconsOfSet): Card | null
 export function agentsCard(input: { totals: AgentTotals; now: number; kept?: number; isAlone?: boolean; isCollapsed?: boolean }, width: number, ic?: IconsOfSet): Card
 /** What stands in Plans beside the plan's own facts (status.d.mts). */
-export type PlansFacts = StatusFacts & { isNoteStale?: boolean; reportPath?: string | null; isCollapsed?: boolean; isWhole?: boolean; noteEnd?: NoteEnd; others?: number; next?: NextStep | null; notResumed?: string | null; landings?: readonly OtherLanding[]; designs?: readonly CockpitDesign[]; lostRun?: LostRun | null }
+export type PlansFacts = StatusFacts & { isNoteStale?: boolean; reportPath?: string | null; isCollapsed?: boolean; isWhole?: boolean; noteEnd?: NoteEnd; others?: number; next?: NextStep | null; notResumed?: Parted | null; landings?: readonly OtherLanding[]; designs?: readonly CockpitDesign[]; lostRun?: LostRun | null }
 /** A run whose plan file is gone: its plan's name, and whether it goes on. */
 export type LostRun = { name: string; isOn: boolean }
 export function plansCard(input: PlansFacts, width: number, ic?: IconsOfSet): Card
 export function leftWords(plan: Plan): string
 export function askFocus(ask: CockpitAsk): string
 export function askRows(ask: CockpitAsk, width: number, ic?: IconsOfSet): Run[][]
-export function noPlansCard(input: { oldPlans: number; unread?: number; lostRun?: LostRun | null; others?: number; next?: NextStep | null; landings?: readonly OtherLanding[]; deferred?: DeferredCount | null; designs?: readonly CockpitDesign[]; notPlanned?: string | null; notResumed?: string | null }, width: number, ic?: IconsOfSet): Card
+export function noPlansCard(input: { oldPlans: number; unread?: number; lostRun?: LostRun | null; others?: number; next?: NextStep | null; landings?: readonly OtherLanding[]; deferred?: DeferredCount | null; designs?: readonly CockpitDesign[]; notPlanned?: Parted | null; notResumed?: Parted | null }, width: number, ic?: IconsOfSet): Card
 export function handoffPages(n: number): number
-export function handoffsCard(input: { notes: readonly Pick<CockpitNote, 'path' | 'name' | 'step' | 'plan' | 'mtimeMs' | 'isQuestions'>[]; page: number; usedPlan: string | null; canResume: boolean; now: number; notResumed?: string | null }, width: number, ic?: IconsOfSet): Card
+export function handoffsCard(input: { notes: readonly Pick<CockpitNote, 'path' | 'name' | 'step' | 'plan' | 'mtimeMs' | 'isQuestions'>[]; page: number; usedPlan: string | null; canResume: boolean; now: number; notResumed?: Parted | null }, width: number, ic?: IconsOfSet): Card
 export const HANDOFFS_LIST: string
 export function escapeList(input: { collapsed: readonly string[]; isPicking: boolean; isDesigning: boolean; isHandoffs: boolean }): string | null
 export const DESIGNS_LIST: string
-export function designsCard(input: { designs: readonly CockpitDesign[]; page: number; now: number; said?: string | null }, width: number, ic?: IconsOfSet): Card
+export function designsCard(input: { designs: readonly CockpitDesign[]; page: number; now: number; said?: Parted | null }, width: number, ic?: IconsOfSet): Card
 /** What the main checkout's Plans shows under a worktree's folder: its run, its session, none, or its report. */
 /** `isReported`: a report lies there that cannot be read. */
 export type WorktreeView = { isReported?: boolean } & (
   | { kind: 'run'; record: RunRecord; id: string; now: number }
   /** `isLate`: it is there for a minute. */
   | { kind: 'session'; id: string; isLate?: boolean }
-  | { kind: 'none'; said?: string | null }
+  | { kind: 'none'; said?: Parted | null }
   | { kind: 'unlisted' }
   | { kind: 'starting' }
   | { kind: 'report'; summary: { done: number; total: number; gatesPass: number; gatesTotal: number; finished: boolean } }
 )
 /** Land it, or a pull request open, `isUnopened`: pushed alone; a refusal under it. `isSending`: a press on it is at work. */
-export type LandView = { kind: 'land' | 'pull request'; isUnopened?: boolean; refusal?: Worded | null; isSending?: boolean }
+export type LandView = { kind: 'land' | 'pull request'; isUnopened?: boolean; refusal?: Parted | null; isSending?: boolean }
 /** Where a plan's landing stands: under way, `asked` again how it ended, `moved` while its gates run again after the default branch was merged in; over; or its branch kept, `open` for a gate that is not passed, `left` by its own line. `isMendable`: a session can mend what kept it from landing, and the owner's press alone does not. */
 export type LandingView =
   | { state: 'landing' | 'asked' | 'moved' | 'landed'; by: LandsBy; into: string }
@@ -111,14 +111,14 @@ export type LandingView =
   | { state: 'pull request'; isUnopened?: true }
   | { state: 'left' }
 /** Another plan's landing: `items`, how many of its own are deferred; a refusal of a press under it; `canStop`: this session carries it out. */
-export type OtherLanding = { piece: string; title: string; landing: LandingView; items?: number; refusal?: Worded | null; isSending?: boolean; canStop?: boolean }
+export type OtherLanding = { piece: string; title: string; landing: LandingView; items?: number; refusal?: Parted | null; isSending?: boolean; canStop?: boolean }
 /** The items deferred here, in how many plans, and `own` of them of the plan on show. */
 export type DeferredCount = { own?: number; items: number; plans: number }
 /** The open items of one plan, `isKept` when its branch has not landed. */
 export type DeferredGroup = { piece: string; title: string; isKept: boolean; items: readonly (Pick<Item, 'n' | 'what' | 'kind'> & Partial<Pick<Item, 'why' | 'closing'>>)[] }
 export function deferredKey(of: { view: string; hidden: readonly string[]; collapsed: readonly string[]; isOpen: boolean; isList: boolean; items: number }): boolean
 export function deferredPages(groups: readonly DeferredGroup[]): number
-export function deferredCard(input: { groups: readonly DeferredGroup[]; page: number; picks: readonly string[]; said?: string | null; isWhole?: boolean }, width: number, ic?: IconsOfSet): Card
+export function deferredCard(input: { groups: readonly DeferredGroup[]; page: number; picks: readonly string[]; said?: Parted | null; isWhole?: boolean }, width: number, ic?: IconsOfSet): Card
 /** An ignored entry of a worktree: `bytes` null when its size could not be read, `isOver` when it holds more files than are counted. */
 export type SeenEntry = { name: string; bytes: number | null; isOver: boolean }
 /** A repository of its own, or another worktree, inside the one that goes. */
@@ -144,14 +144,14 @@ export type RemovalStep =
   | { kind: 'removing'; size?: number | null }
   | { kind: 'seen'; seen: Seen; changed: string | null }
   | { kind: 'held'; session: string | null }
-  | { kind: 'failed'; words: Worded }
+  | { kind: 'failed'; words: Parted }
   /** The worktree is gone: `why` its branch is not, null once it is; `left`: git's words where half of the folder stayed, and what to do. */
   | { kind: 'kept'; why: string | null; left?: string }
 /** The left-over branches of dforge's, and which default branches git was asked of. */
 export type Strays = { base: string; isHere: boolean; isFetched: boolean; branches: readonly { branch: string; hasWorktree: boolean }[] }
 /** The folder that Copy was pressed for, and why it is not on the clipboard, null when it is. */
 export type Copied = { path: string; refusal: string | null }
-export function repoCard(input: { repo: RepoReading | null; failed: boolean; state: RepoState; isWhole?: boolean; now?: number; worktree?: { piece: string; refusal?: string | null } | null; removals?: readonly { piece: string; branch: string; step: RemovalStep }[]; strays?: Strays | null; copied?: Copied | null; home?: string }, width: number, ic?: IconsOfSet): Card
+export function repoCard(input: { repo: RepoReading | null; failed: boolean; state: RepoState; isWhole?: boolean; now?: number; worktree?: { piece: string; refusal?: Parted | null } | null; removals?: readonly { piece: string; branch: string; step: RemovalStep }[]; strays?: Strays | null; copied?: Copied | null; home?: string }, width: number, ic?: IconsOfSet): Card
 export function sizeText(bytes: number): string
 export function staysWords(of: { base: string | null; also?: readonly string[]; hasRemote: boolean; isAsked: boolean }): string
 export function goesWith(seen: Seen, width: number, ic?: IconsOfSet): { rows: Run[][] }

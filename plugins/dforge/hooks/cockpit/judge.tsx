@@ -1,6 +1,6 @@
 // What an auto run does at the end of a session's turn: it goes on, waits, asks again or stops.
 
-import type { CockpitPastLimit, CockpitRun, Worded } from '../../types'
+import type { CockpitPastLimit, CockpitRun, Parted, Worded } from '../../types'
 import { agentTotals, asksAbove, workWords } from './agents.mjs'
 import { keyName } from './claims.mjs'
 import { ASKED_GAP, groupFiles, mendPrompt, noteLacks, runLacks } from './handoff.mjs'
@@ -331,7 +331,7 @@ async function act($: any): Promise<void> {
         else if (due.kind === 'new') say($, notDone('New session not started', why))
         else notStarted($, why, 'isAuto' in due ? 'goOn' : 'follows' in due ? 'follows' : 'press')
       })
-      const refused = mem.refusedNow as typeof mem.refusedNow | { here: Worded; there: Worded }
+      const refused = mem.refusedNow as typeof mem.refusedNow | { here: Parted; there: Worded }
       if (isPressed && refused !== null && !step.isOver) await showRefused($, refused.here)
       // Something may have come in the way since the line was taken.
       if (due.kind === 'start' && refused !== null) await recordRefusal($, await currentRoot($), due.plan, refused.there)

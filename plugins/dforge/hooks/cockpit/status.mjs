@@ -189,8 +189,8 @@ const THERE = {
   session: ({ id, isLate = false }) => isLate ? { icon: 'need', words: 'its run has not begun', tiny: 'no run', look: loud('yellow'), why: `session ${id} has no run: look in with`, say: attach(id), card: 'Open', below: { icon: 'need', words: `no run yet · ${attach(id)}`, look: tone('yellow') } } : ({ icon: 'wait', words: `session ${id}, no run yet`, short: 'no run yet', tiny: 'no run', look: DIM, why: 'its run shows here once it began; to look in:', say: attach(id), below: { icon: 'wait', words: `to look in: ${attach(id)}`, look: DIM } }),
   unlisted: () => ({ icon: 'need', words: 'its session cannot be looked up', short: 'not looked up', tiny: 'not known', look: loud('yellow'), why: 'claude agents could not be read' }),
   starting: () => ({ ...NO_SESSION, busy: 'starting…', below: { icon: 'wait', words: 'starting a session in the background', look: tone('cyan') } }),
-  // What a start failed for may hold a line to say or to paste.
-  none: ({ said = null }, folder) => ({ ...NO_SESSION, why: said, isWhole: true, card: 'Open', below: said === null ? folder : null }),
+  // Why none was started, with its next step; as one sentence from before an update.
+  none: ({ said = null }, folder) => ({ ...NO_SESSION, ...(typeof said === 'string' ? { why: said, isWhole: true } : { why: said?.why, step: said?.next }), card: 'Open', below: said === null ? folder : null }),
 };
 
 const attach = id => `claude attach ${id}`;
@@ -256,8 +256,8 @@ const ON_ROW = ['Auto run', 'Go on', 'Stop', 'Dismiss', 'Deferred', 'Run in back
 // What the card leads to by Open, where the state names no button of its own.
 const WAYS_ON = ['Merge', 'Pull request', 'It is merged', 'Run in background'];
 
-function whole({ icon, words, look, long = words, short = words, tiny = short, why = null, say = null, or = null, did = [], refused = null, then = null, buttons = [], busy = null, below = null, isAtRest = false, isWhole = false, card = null }) {
-  return { icon, words, long, short, tiny, look, why, say, or, did, refused, then, buttons, busy, card, below, isAtRest, isWhole };
+function whole({ icon, words, look, long = words, short = words, tiny = short, why = null, step = null, say = null, or = null, did = [], refused = null, then = null, buttons = [], busy = null, below = null, isAtRest = false, isWhole = false, card = null }) {
+  return { icon, words, long, short, tiny, look, why, step, say, or, did, refused, then, buttons, busy, card, below, isAtRest, isWhole };
 }
 
 /**
@@ -288,9 +288,9 @@ export function statusOf(facts) {
 const calm = ({ bold: _, ...look }) => look;
 
 /** What a status says in the card's last row, null for nothing. */
-function toldBy({ icon, look, why, say, refused, below }) {
+function toldBy({ icon, look, why, step, say, refused, below }) {
   if (below !== null) return below;
-  const first = refused ?? why ?? '';
+  const first = refused ?? [why, step].filter(Boolean).join(' ');
   const copied = say === null || (why !== null && say.endsWith(why)) ? '' : say;
   const words = [first, copied].filter(Boolean).join(/[.?:]$/.test(first) ? ' ' : ' · ');
   return words === '' ? null : { icon, words, look: calm(look) };

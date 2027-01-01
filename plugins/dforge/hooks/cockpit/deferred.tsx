@@ -1,12 +1,12 @@
 // The Deferred list: what the runs left to the owner, picked and planned.
 
-import type { CockpitDesigning, CockpitSnapshot, Worded } from '../../types'
+import type { CockpitDesigning, CockpitSnapshot, Parted } from '../../types'
 import { OLD_REFS, pieceOf as madeForOf } from './branches.mjs'
 import type { Made } from './branches.mjs'
 import { OLD_LIST, deferredGroups, itemsPath, parseItems, pickKey, pickOne, pickedGroups, plansOnce } from './deferred.mjs'
 import type { Group, Item, Place } from './deferred.mjs'
 import { PLANS_FOLDER, WORK_FOLDER, WHOLE, designSeen, folderKey, pieceName, parsePlan, partOf, placeOf, worktreeFolder } from './model.mjs'
-import { cardHidden, notDone, pickedApart, promptOf, refusalText } from './press.mjs'
+import { cardHidden, inParts, pickedApart, promptOf, refusalText } from './press.mjs'
 import type { PressFacts, Why } from './press.mjs'
 import { UNLANDED_FORMAT, unlandedFrom } from './repo.mjs'
 import { slash } from './storage'
@@ -228,12 +228,12 @@ export async function pressDeferred($: any, label: string, at: string | undefine
     return void (await putPicking($, now => {
       if (now === null) return null
       const { picks, hasLetGo } = pickOne(groups, openPicks(groups, now.picks), at!)
-      return { ...now, picks, said: hasLetGo ? refusalText(pickedApart(pickedGroups(groups, [...now.picks, at!]).some(one => one.branch !== null))) : null }
+      return { ...now, picks, said: hasLetGo ? inParts(pickedApart(pickedGroups(groups, [...now.picks, at!]).some(one => one.branch !== null))) : null }
     }))
   }
   await pressSend('Plan them', () => planPicked($), why => putPicking($, now => (now === null || why === null ? null : { ...now, said: notPlanned(why) })), mayClear)
 }
-const notPlanned = (why: Why): Worded => notDone('Not planned', why)
+const notPlanned = (why: Why): Parted => inParts(why, { lead: 'Not planned' })
 
 /** Plan them: one prompt that plans the picked items, a kept branch's where that branch stands; why it was not sent, null once it was. */
 async function planPicked($: any): Promise<Why | null> {

@@ -3,7 +3,7 @@
 
 import type { Task } from './agents.mjs'
 import type { NoteGap } from './handoff.mjs'
-import type { Worded } from '../../types'
+import type { Parted, Worded } from '../../types'
 import type { Writing } from './handoff'
 import type { Closing } from './land'
 import type { OwnLanding } from './landself'
@@ -224,7 +224,7 @@ export const mem = {
   /** How many waits this session has begun: two prompts, one right after the other, are two, though the disk had no time for what lay between. */
   waitsBegun: 0,
   /** Why the grant in hand started nothing: a press in the pane's question shows it there too. */
-  refusedNow: null as { here: Worded; there: Worded } | null,
+  refusedNow: null as { here: Parted; there: Worded } | null,
   /** A pick that waits for plan mode or dontAsk to end: the wish, its plan's title, and the look every 5 s that backs the mode's own event up. */
   modeWait: null as { due: StartWish; title: string; look: { cancel: () => void } } | null,
   /** What a Background or New worktree pick leaves for its turn's Stop. */

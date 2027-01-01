@@ -8,7 +8,7 @@ import { buildingPhases, choicesOf, folderKey, pieceName, parsePlan, partOf, par
 import type { LandsBy, Plan } from './model.mjs'
 import { NUDGE, advance, askedFolder, asideKeyIn, asideRuns, canStartWords, checkQuestion, mendQuestion, countDenials, herePrompt, isCleanStop, isTurnElsewhere, newRun, oldRunAsk, planAt as planPathAt, plannedSessions, questionPlan, runFrom, setAside, startWords, takeBack, unknownFiles, withOwnerEdits, withThen } from './run.mjs'
 import type { Bases, QuestionFacts } from './run.mjs'
-import { isModeInWay, notCarriedOut, notCleared, notDone, notOffered, oldChanged, oldTurnOn, pickUnread, planUnread, promptOf, refusalOf, refusalText, shownWhy, takenFirst } from './press.mjs'
+import { inParts, isModeInWay, notCarriedOut, notCleared, notDone, notOffered, oldChanged, oldTurnOn, pickUnread, planUnread, promptOf, refusalOf, refusalText, shownWhy, takenFirst } from './press.mjs'
 import type { By, Reader, Refusal, Why } from './press.mjs'
 import { Refused } from './storage'
 import { leftWords } from './view.mjs'
@@ -45,11 +45,11 @@ export function say($: any, text: string): void {
 /** What the owner is told once the step in hand is over: a clear takes along what is said before it. */
 export const saidAfter: string[] = []
 /** Who reads a refusal: the owner at their press, or after what the cockpit did by itself. */
-const readerOf = (by: By = 'press'): Reader => (by === 'press' ? 'here' : by === 'landing' ? 'ended' : by)
+const readerOf = (by: By = 'press'): Exclude<Reader, 'waiting'> => (by === 'press' ? 'here' : by === 'landing' ? 'ended' : by)
 /** The run that was asked for does not start: said here, kept for the question that it was pressed in, and for the reader elsewhere of a session in a worktree. */
 export function notStarted($: any, why: Why, by?: By): void {
   const words = refusalText(why, readerOf(by))
-  mem.refusedNow = { here: words, there: refusalText(why, 'there') }
+  mem.refusedNow = { here: inParts(why, { reader: readerOf(by) }), there: refusalText(why, 'there') }
   say($, NOT_STARTED_AS(words))
 }
 // What the model reads for a dialog with nobody at the prompt: in a turn of an auto run, and of the landing after it.

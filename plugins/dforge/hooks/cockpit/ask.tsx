@@ -1,11 +1,11 @@
 // The question before an auto run, in the pane and by the command, and Stop and Dismiss.
 
-import type { CockpitAsk, CockpitRun, Worded } from '../../types'
+import type { CockpitAsk, CockpitRun, Parted } from '../../types'
 import { isLandingOn } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
 import { titleRow } from './pages.mjs'
 import { pieceName } from './model.mjs'
-import { isRunTold, loadedAnew, noPlan, notDone, nothingOn, refusalText, stoppedAgain, stoppedEarly } from './press.mjs'
+import { inParts, isRunTold, loadedAnew, noPlan, notDone, nothingOn, refusalText, stoppedAgain, stoppedEarly } from './press.mjs'
 import type { Refusal } from './press.mjs'
 import { advance, asideKeyIn, goOn, isUnderWay, runFrom, stopRow } from './run.mjs'
 import type { Stop } from './run.mjs'
@@ -257,7 +257,7 @@ export async function dropStarting($: any): Promise<void> {
 }
 
 /** The question again, its last row why the press started nothing, until the next press. */
-export async function showRefused($: any, why: Worded): Promise<void> {
+export async function showRefused($: any, why: Parted): Promise<void> {
   const ask = await getAsk($)
   if (ask === null) return
   await putAsk($, () => ({ ...ask, notStarted: withoutControls(why) }))
@@ -316,7 +316,7 @@ export async function pressRun($: any, label: string, inWhole = false, piece?: s
     const { refusal } = await mayPress($, 'Auto run', { root: ask.root, path: ask.plan, given: { part: 'first' } })
     if (refusal !== null) {
       notStarted($, refusal)
-      return showRefused($, refusalText(refusal))
+      return showRefused($, inParts(refusal))
     }
     if (label === 'Start') return wishFor($, { kind: 'start', plan: ask.plan, isPicked: false })
     // What is uncommitted and was not shown came after the question: it is the owner's.

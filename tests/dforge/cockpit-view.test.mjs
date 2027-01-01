@@ -12,6 +12,7 @@ import { pickKey } from '../../plugins/dforge/hooks/cockpit/deferred.mjs';
 import { ICONS, SETS, iconsOf, setOn } from '../../plugins/dforge/hooks/cockpit/icons.mjs';
 import LAYOUT, { mockOf } from './cockpit/mockups.fixture.mjs';
 import { parsePlan, parseReport, placeOf, stuckOf, stuckWords, unreadIn, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
+import * as press from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { PALETTES, paint, paletteFor } from '../../plugins/dforge/hooks/cockpit/palette.mjs';
 import { repoFrom, trackFrom } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { statusText } from '../../plugins/dforge/hooks/cockpit/run.mjs';
@@ -1827,6 +1828,36 @@ test('at most one row of a card opens the list, and a refusal stands under the l
   assert.equal(opens(none(52, { landings: [landedRow()] })), 0);
   assert.equal(opens(none(52, { deferred: { items: 0, plans: 0 } })), 0);
   assert.match(cardText(none(52, { landings: [{ ...IMPORT, refusal: 'a turn is running.' }] })), /× Not landed: a turn is running\./);
+});
+
+test('a refusal in each place of the pane that has one: its next step from a row of its own and whole, its reason in three rows at most (UX-3)', () => {
+  const names = ['src/components/export/a-rather-long-name.mjs', 'README.md', 'docs/how-the-export-is-built.md'].join(', ');
+  const refusal = press.changesThere({ place: 'the main checkout', n: 4, names });
+  const said = press.inParts(refusal);
+  const step = press.refusalText(refusal).slice(refusal.why.length + 1);
+  const planned = press.inParts(refusal, { lead: 'Not planned' });
+  const removal = { piece: WP, branch: `dforge/${WP}`, step: { kind: 'failed', words: said } };
+  const places = {
+    'a landing': width => planOf('WT2c', width, { land: { kind: 'land', refusal: said } }),
+    "another plan's landing": width => none(width, { landings: [{ ...IMPORT, refusal: said }] }),
+    'a Resume, with a plan': width => plans(D1, width, { notResumed: said }),
+    'a Resume, with none': width => none(width, { notResumed: said }),
+    'a Resume in the list': width => list(width, { notResumed: said }),
+    'the design rows': width => none(width, { designs: [GALLERY], notPlanned: planned }),
+    'the designs': width => designsCard({ designs: [GALLERY], page: 0, now: NOW, said: planned }, width),
+    'the Deferred list': width => deferredList(width, { said: planned }),
+    'a session in the background': width => planOf('WT1i', width, { worktree: { kind: 'none', said: planned } }),
+    'Leave': width => repo(width, CLEAN, { worktree: { piece: WP, refusal: said } }),
+    'Remove': width => repo(width, CLEAN, { removals: [removal] }),
+    "the run's question": width => ({ rows: askRows({ ...ASK, notStarted: said }, width) }),
+  };
+  for (const [place, drawnAt] of Object.entries(places)) for (const width of [52, 36]) {
+    const rows = drawnAt(width).rows.map(text);
+    const from = rows.findIndex(row => /^(?:× |\s*)Not \w+: the main/.test(row));
+    const to = rows.findIndex((row, at) => at > from && row.trim().startsWith('Commit or stash them,'));
+    assert.ok(from >= 0 && to > from && to - from <= 3, `${place}@${width}: ${rows.join(' / ')}`);
+    assert.ok(rows.slice(to, to + 3).map(row => row.trim()).join(' ').startsWith(step), `${place}@${width}: ${rows.slice(to).join(' / ')}`);
+  }
 });
 
 test('a phase left out, and the stop when none can be built', () => {

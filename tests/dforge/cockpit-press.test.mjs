@@ -9,7 +9,7 @@ import { LANDINGS_OF, PRESSES, askedAgain, brokenTree, goesByItself, heldOpen, l
 import * as press from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { designSeen } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { glanceOf, statusOf } from '../../plugins/dforge/hooks/cockpit/status.mjs';
-import { plansCard } from '../../plugins/dforge/hooks/cockpit/view.mjs';
+import { noPlansCard, plansCard } from '../../plugins/dforge/hooks/cockpit/view.mjs';
 import { CALM, LANDINGS, NOTES, PATH, PLACES, planIn, pressedAt, REASONS, REPORTS, RUNS, seenAt, STATES } from './cockpit-press-states.mjs';
 import { CARDS, PLANS } from './cockpit-states.mjs';
 
@@ -143,13 +143,29 @@ const READERS = ['here', 'there', 'codex', 'goOn', 'follows'];
 const TOLD = { 'a session is at work': { atWork: { ...REASONS['a session is at work'].atWork, isTold: true } } };
 const SPEAKS_OF_HERE = /\b(?:this checkout|this branch|here|press)\b/i;
 
+/** The cells that the pane leaves a card at 40 columns. */
+const NARROW = 36;
+const squeezed = text => text.replace(/\s/g, '');
+/** What is wrong with a refusal as the pane draws it at 40 columns: its next step begins a row of its own and is whole, its reason takes three rows at most (UX-3). */
+function cutIn(refusal, reader = 'here') {
+  const { why } = refusal[reader] ?? refusal;
+  const step = squeezed(refusalText(refusal, reader).slice(why.length));
+  const rows = noPlansCard({ oldPlans: 0, notResumed: press.inParts(refusal, { reader }) }, NARROW).rows.map(row => row.map(one => one.text).join(''));
+  const said = rows.slice(rows.findIndex(row => row.startsWith('× '))).map(row => row.slice(2));
+  const from = said.findIndex((_, at) => squeezed(said.slice(at).join('')) === step);
+  return from >= 1 && from <= 3 ? [] : [`${reader}: at 40 columns ${from < 1 ? 'the step has no rows of its own' : `the reason takes ${from} rows`}: ${said.join(' / ')}`];
+}
+const drawnOnce = new Set();
+
 /** What is wrong with a refusal: it says the next step to each of its readers, and a press that it names is one of those `offered`. */
 function wrongIn(press, refusal, offered) {
   if ('needs' in refusal) return [`asks for ${refusal.needs}, which was read`];
   return READERS.flatMap(reader => {
     const text = refusalText(refusal, reader);
     const { why, next } = refusal[reader] ?? refusal;
+    const isDrawn = ['here', 'goOn', 'follows'].includes(reader) && !drawnOnce.has(text) && drawnOnce.add(text);
     return [
+      ...(isDrawn ? cutIn(refusal, reader) : []),
       ...(text.length > why.length + 2 && (text.endsWith('.') || (next.paste !== undefined && text.endsWith(next.paste))) && !/undefined|null|\.\.|\.:/.test(text) ? [] : [`${reader}: no next step: ${text}`]),
       // Of a start alone a reader elsewhere hears.
       ...(reader === 'there' && !HEARD_HERE.includes(press) && SPEAKS_OF_HERE.test(text) ? [`${reader}: speaks of here: ${text}`] : []),
@@ -327,6 +343,99 @@ else {
   test('what is done is refused whoever asks, and what stands goes when nothing of the moment is in its way', async () => {
     const wrong = (await shared(Object.keys(PLACES), 'goesIn')).flat();
     assert.deepEqual(wrong.slice(0, 20), [], `${wrong.length} are wrong`);
+  });
+
+  test('each reason of the moment holds back the presses that it is there for, and no other', () => {
+    const names = Object.keys(REASONS);
+    const HERE = ['this session lands another', 'a handoff is being written'];
+    const BUSY = ['a dialog is open', 'its turn runs', 'an agent runs', 'a command runs', 'text is not sent', 'a run is on there', 'a last turn goes on there', 'a start is on its way'];
+    const PARTS = ['a part has no report', 'two parts have none, one landed elsewhere', 'a part landed elsewhere'];
+    const TO_START = [...HERE, 'this session builds elsewhere', ...PARTS, 'another build on the branch'];
+    const TO_BUILD = ['plan mode', 'dontAsk', 'the changes cannot be read'];
+    const TO_GO_ON = [...HERE, 'this session builds elsewhere', ...TO_BUILD, 'its session stands elsewhere', 'its last turn goes on', 'it is another run'];
+    const TO_SEND = [...HERE, ...BUSY, 'a prompt is being sent', 'the session is leaving', 'a prompt has gone in'];
+    const AT_HOME = ['a build stands where the plan goes', 'another branch is out where it lands', 'files lie changed where it lands', 'another session lands there', "the copy there has the owner's words"];
+    const TO_LAND = [...TO_SEND, ...AT_HOME, 'it cannot be landed from here'];
+    const HELD = {
+      'Auto run, press': TO_START,
+      'Start, press': [...TO_START, ...TO_BUILD, 'a session is at work', 'a merge has conflicts'],
+      'Start, follows': [...TO_START, ...TO_BUILD, 'the runs cannot be read', 'a merge has conflicts'],
+      'Go on, press': [...HERE, 'an older dforge has it', 'its last turn goes on'],
+      'Fresh session, press': [...TO_GO_ON, 'its files are listed by nobody'],
+      'Fresh session, goOn': [...TO_GO_ON, 'its files are listed by nobody', 'the text changed', 'it stopped anew'],
+      'Go on here, press': TO_GO_ON,
+      'New session, press': ['this session lands another', 'another build on the branch'],
+      'Take up, press': [...HERE, 'this session builds elsewhere'],
+      'This session, press': [],
+      'Run in background, press': ['this session is a background one', 'the sessions cannot be listed', 'a session stands in the worktree'],
+      'Codex, press': [],
+      'Resume, press': [...HERE, ...BUSY, 'a session is at work', 'a turn began meanwhile', ...names.filter(name => name.startsWith('way: '))],
+      'Hand off, press': [...HERE, ...BUSY, 'nothing was said', 'a turn began meanwhile'],
+      'Leave, press': TO_SEND,
+      'Plan, press': [...TO_SEND, 'a build stands where the plan goes', 'its design is over', 'its design is not read', 'its plan was written since'],
+      'Plan them, press': [...TO_SEND, 'a build stands where the plan goes', 'no item is picked', 'an item of a plan that is not finished'],
+      'Merge, press': TO_LAND,
+      'Pull request, press': [...TO_LAND, 'Git knows no remote'],
+      'It is merged, press': TO_LAND,
+      // It waits for what passes, never goes past what was told, and minds what its plan, its report and its branch say.
+      'Landing, landing': [...HERE, ...BUSY, 'a prompt has gone in', ...AT_HOME, 'that claim was told before', 'those words were told before', 'an answer of the plan was changed', 'the report keeps its branch', 'the report is not read', 'landings are turned off', "its branch was made from another plan's", 'nobody knows the branch to land on', 'its From line is missing', 'nothing is there to push to', 'another plan goes on its branch', 'its branch is gone', 'the report does not cover it', 'the review did not read it', "its commits hold the owner's files", 'git lists no files of its commits', 'a file of it is not committed', 'nobody can say what is not committed'],
+    };
+    assert.deepEqual(Object.keys(HELD), STARTED_BY.map(([press, by]) => `${press}, ${by}`));
+    for (const [press, by] of STARTED_BY) {
+      const one = { ...FREE_FOR(press), run: OF_A_RUN.includes(press) ? 'stopped by you' : 'none', ...(press === 'Resume' ? { note: 'ready' } : {}) };
+      const isMet = name => {
+        const facts = pressedAt(one, [name]);
+        return refusalOf(press, { ...facts, ...(press === 'Go on here' ? { onRecord: { ...facts.onRecord, isHere: true } } : {}), by }) !== null;
+      };
+      assert.deepEqual(names.filter(isMet).sort(), [...HELD[`${press}, ${by}`]].sort(), `${press}, ${by}`);
+    }
+  });
+
+  test('what the record of a run in this checkout says to a start, to the command for its plan, and to a Go on', () => {
+    const [ON, AWAY, STOPPED, NONE] = ['The auto run is on', 'A run is on in another session.', 'The auto run of ', 'No auto run and no landing is on here.'];
+    const SAYS = {
+      none: [null, null, NONE], 'starts after a mode': ['A start is already on its way.', null, NONE], on: [ON, ON, ON], 'on in another session': [AWAY, AWAY, AWAY],
+      'waits for you': [ON, ON, null], 'waits for a dialog': [ON, ON, ON], 'stopped by you': [STOPPED, null, null], 'stopped, needs you': [STOPPED, null, null], 'waits for a limit': [STOPPED, null, null],
+      'set aside': [null, null, ON], finished: [null, null, NONE], "another plan's": [STOPPED, null, NONE],
+    };
+    assert.deepEqual(Object.keys(SAYS), Object.keys(RUNS));
+    for (const [run, [start, takeUp, goOn]] of Object.entries(SAYS)) for (const [press, says] of [['Auto run', start], ['Start', start], ['Take up', takeUp], ['Go on', goOn]]) {
+      const why = refusalOf(press, { ...pressedAt({ ...FREE, run }), by: 'press' })?.why ?? null;
+      assert.ok(says === null ? why === null : why?.startsWith(says), `${press}, ${run}: ${why}`);
+    }
+  });
+
+  test('what is said before a run of its landing, for which button a hand-off is due, and a run that this session has no longer', () => {
+    const before = (reasons, more = {}) => { const facts = pressedAt(FREE, reasons); return refusalOf('Landing to come', { ...facts, ...more, plan: { ...facts.plan, ...more.plan }, by: 'landing' }); };
+    assert.deepEqual(Object.keys(REASONS).filter(name => before([name]) !== null), ['a build stands where the plan goes', 'another branch is out where it lands', 'files lie changed where it lands', 'landings are turned off', "its branch was made from another plan's", 'nobody knows the branch to land on', 'its From line is missing', 'nothing is there to push to', 'another plan goes on its branch']);
+    const along = { said: '2 commits of main would be pushed with it', isUnknown: false };
+    assert.deepEqual(['pull request', 'merge'].map(landsBy => before([], { along, plan: { landsBy } })?.why ?? null), [`${along.said}.`, null]);
+    assert.deepEqual([true, false].map(isDue => stands('Hand off', { ...pressedAt(FREE), isDue })), [true, false]);
+    assert.equal(refusalText(refusalOf('Go on here', { ...pressedAt({ ...FREE, run: 'stopped by you' }), by: 'press' })), 'this session has the run no longer. Ask again.');
+  });
+
+  test('the buttons of a run stand by its record: Dismiss for one that has stopped here, Stop for what is under way, none for one in another session', () => {
+    const offered = (over, more = {}) => { const { shown } = seenAt({ ...FREE, ...over }); return offersOf({ ...shown, ...more, run: more.run ? { ...shown.run, ...more.run } : shown.run }).join(', '); };
+    const STAND = { none: 'Auto run', 'starts after a mode': 'Stop', on: 'Stop', 'on in another session': '', 'waits for you': 'Go on, Stop', 'waits for a dialog': 'Stop', 'stopped by you': 'Go on, Dismiss', 'stopped, needs you': 'Go on, Dismiss', 'waits for a limit': 'Go on, Stop, Dismiss', 'set aside': 'Dismiss', finished: '', "another plan's": '' };
+    assert.deepEqual(Object.fromEntries(Object.keys(RUNS).map(run => [run, offered({ run })])), STAND);
+    const stopped = { run: 'stopped by you' };
+    assert.equal(offered(stopped, { startsAfter: 'plan' }), 'Stop', 'a start of it is on its way');
+    assert.equal(offered(stopped, { run: { isElsewhere: true } }), '', 'another session has it');
+    assert.equal(offered({ ...stopped, state: 'built', report: 'clean', landing: 'landing' }), 'Stop', 'its branch is landing');
+  });
+
+  test('what a press says that only two facts together, or a session outside the terminal, bring about', () => {
+    const said = (press, facts) => { const refusal = refusalOf(press, { ...facts, by: 'press' }); return refusal === null ? null : refusalText(refusal); };
+    const there = pressedAt(FREE_FOR('Run in background'));
+    const noPhases = { ...there, plan: { ...there.plan, phases: [] } };
+    assert.equal(said('Run in background', { ...there, isTerminal: false }), 'Only in the terminal. Open this project there.');
+    assert.equal(said('Run in background', noPhases), 'No "## Phases" read. Write the phases as "### Phase <n>: <name>" under "## Phases".');
+    // Its run has stopped there, and goes on.
+    assert.equal(said('Run in background', { ...noPhases, hasRunThere: true }), null);
+    // The files of a run that listed none are asked about, and only then have to be read.
+    const unlisted = ['its files are listed by nobody', 'the changes cannot be read'];
+    const goOn = reasons => said('Go on', pressedAt({ ...FREE, run: 'stopped by you' }, reasons));
+    assert.deepEqual([goOn(unlisted), goOn([unlisted[0]]), goOn([unlisted[1]])], ['the uncommitted changes cannot be read, and a run has to know which are yours. Run git status here, mend what it says, then press again.', null, null]);
   });
 
   test('two reasons at once: the one that is asked for first is said, and the press goes once both are gone', () => {
@@ -893,6 +1002,7 @@ test('what an action came to: each in its words, the next step last, for whoever
   ]) {
     assert.equal(refusalText(outcome), here);
     if (ended !== null) assert.equal(refusalText(outcome, 'ended'), ended);
+    assert.deepEqual(cutIn(outcome), []);
   }
   assert.equal(press.notDone('Not planned', press.notCarriedOut()), 'Not planned: the cockpit could not carry it out. Ask again.');
 });

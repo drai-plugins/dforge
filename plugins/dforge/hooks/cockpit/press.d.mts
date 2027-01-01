@@ -1,5 +1,5 @@
 // Types for press.mjs.
-import type { CockpitLandingStep, CockpitRemoval, CockpitRun, CockpitSeen, CockpitShownRun, Worded } from '../../types'
+import type { CockpitLandingStep, CockpitRemoval, CockpitRun, CockpitSeen, CockpitShownRun, Parted, Worded } from '../../types'
 import type { Claim } from './claims.mjs'
 import type { Group } from './deferred.mjs'
 import type { NoteGap } from './handoff.mjs'
@@ -139,6 +139,7 @@ export function promptOf(press: 'Continue', facts: PromptFacts & { landing?: und
 export function promptOf(press: Press | 'Continue' | 'Settle', facts: PromptFacts): string | null
 export type Reader = 'here' | 'there' | 'codex' | 'waiting' | 'ended' | 'goOn' | 'follows'
 export function refusalText(refusal: Why, reader?: Reader): Worded
+export function inParts(refusal: Why, of?: { lead?: string; reader?: Exclude<Reader, 'waiting'> }): Parted
 export function notDone(lead: string, refusal: Why, reader?: Reader): Worded
 export function reasonOf(refusal: Why): string
 export function landsNext(refusal: Why): string

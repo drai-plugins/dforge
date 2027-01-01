@@ -1,6 +1,6 @@
 // Remove: a landed worktree goes, with what the owner saw go with it.
 
-import type { CockpitInner, CockpitRemoval, CockpitSeen, CockpitSeenEntry, CockpitStrays, Worded } from '../../types'
+import type { CockpitInner, CockpitRemoval, CockpitSeen, CockpitSeenEntry, CockpitStrays, Parted } from '../../types'
 import { sessionsIn, startedFor } from './agents.mjs'
 import { pieceOf as madeForOf, whyKept } from './branches.mjs'
 import type { Made } from './branches.mjs'
@@ -12,7 +12,7 @@ import { LOOSE_FILES, NAMED, SEES_ALL, ignoredIn, recordedFolder, statusFrom } f
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { lookKept, slash } from './storage'
-import { folderAside, gitRefused, holdersUnlisted, needsForce, refusalText, removalCut, removalTooLong } from './press.mjs'
+import { folderAside, gitRefused, holdersUnlisted, inParts, needsForce, refusalText, removalCut, removalTooLong } from './press.mjs'
 import type { Outcome, RemovePress } from './press.mjs'
 import { changedSince, staysWords } from './view.mjs'
 import { getRemovals, putRemovals, getStrays, putStrays } from './state'
@@ -463,8 +463,8 @@ async function seeIn($: any, one: CockpitRemoval): Promise<{ kind: 'held'; sessi
   const seen: CockpitSeen = { status, ignored, made: await sized(made), more, missing, ...(folderKey(home) === folderKey(main) ? {} : { home }), inner, sessions: who === null ? null : who.background, branch, stays: await branchStays($, one), ...((await isWindows($)) ? {} : { isUnseen: true }) }
   return { kind: 'seen', seen, changed: null }
 }
-const seeFailed = (error: unknown): { kind: 'failed'; words: Worded } => failed(gitRefused(firstLine((error as Error)?.message ?? error) || 'it stopped'))
-const failed = (why: Outcome): { kind: 'failed'; words: Worded } => ({ kind: 'failed', words: refusalText(why) })
+const seeFailed = (error: unknown): { kind: 'failed'; words: Parted } => failed(gitRefused(firstLine((error as Error)?.message ?? error) || 'it stopped'))
+const failed = (why: Outcome): { kind: 'failed'; words: Parted } => ({ kind: 'failed', words: inParts(why) })
 
 const isAtWork = ({ step }: CockpitRemoval): boolean => step.kind === 'reading' || step.kind === 'removing'
 /** Since when this process knows of a removal at work that none of its presses is behind. */

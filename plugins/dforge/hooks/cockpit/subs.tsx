@@ -1,6 +1,6 @@
 // What the main session says of the runs in the background.
 
-import type { CockpitNote, CockpitOwnLanding, CockpitSubs, CockpitWorktree, Worded } from '../../types'
+import type { CockpitNote, CockpitOwnLanding, CockpitSubs, CockpitWorktree } from '../../types'
 import { sessionsIn, startedFor } from './agents.mjs'
 import { isOwn, pieceOf as madeForOf } from './branches.mjs'
 import type { Made } from './branches.mjs'
@@ -11,7 +11,7 @@ import { startsFile } from './kept.mjs'
 import { withoutControls } from './meter.mjs'
 import { PLANS_FOLDER, WORK_FOLDER, folderKey, landingState, pieceName, reportSummary, notesIn, parseHandoff, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { Plan, Report } from './model.mjs'
-import { brokenTree, noTree, notBegunThere, notDone, reasonOf, refusalText } from './press.mjs'
+import { brokenTree, inParts, noTree, notBegunThere, notDone, reasonOf, refusalText } from './press.mjs'
 import type { Refusal, Why } from './press.mjs'
 import { claudeLines, endingWith, planAt as planPathAt } from './run.mjs'
 import { lookKept, slash } from './storage'
@@ -243,14 +243,14 @@ function startOnce($: any, plan: string, worktree: string): Promise<Started> {
 /** What the owner reads of a start: the session, where its run shows, how to see and stop it, or that its run has not begun; or why nothing started, or is not known to have. */
 const startedWords = (started: Started): string =>
   started.not !== null
-    ? notStartedWords(started, started.not)
+    ? notDone(notStartedLead(started), started.not)
     : started.hasBegun
       ? `Background session ${started.id} started in ${started.worktree}, in ${started.mode} mode: its run is on and shows in the cockpit; claude attach ${started.id} shows it, claude stop ${started.id} stops it.${started.lands}`
       : started.refused
         ? notDone(`Background session ${started.id} is there, and its auto run did not start`, notBegunThere(started.refused, started.id!))
         : `Background session ${started.id} is there, and its run has not begun yet: ${started.isKept ? 'the cockpit says here when it has, or that it has not' : `look in with claude attach ${started.id}`}.${started.lands}`
 /** Why nothing started, or is not known to have. */
-const notStartedWords = ({ isUnknown }: Pick<Started, 'isUnknown'>, not: Why): Worded => notDone(isUnknown ? 'It is not known whether the background session started' : 'Background session not started', not)
+const notStartedLead = ({ isUnknown }: Pick<Started, 'isUnknown'>): string => (isUnknown ? 'It is not known whether the background session started' : 'Background session not started')
 
 /** At the Stop of a turn whose pick left a start: what holds it once, the words the model goes on with; null when the worktree is not made. */
 export async function startAtStop($: any, start: { kind: 'background' | 'move'; plan: string }): Promise<string | null> {
@@ -398,7 +398,7 @@ export async function pressBackground($: any): Promise<void> {
   if (start !== null) await readWorktree($, true).catch(() => undefined)
   const started = await start
   const not = started === null ? await noPlace($, shown.path, shown.plan) : started.not
-  const said = not === null ? null : notStartedWords(started ?? {}, not)
+  const said = not === null ? null : inParts(not, { lead: notStartedLead(started ?? {}) })
   // The session's row has no place for what speaks against its landing.
   if (isFirst && started?.isStarted && started.lands !== '') say($, started.lands.trim())
   const before = await getWorktree($)

@@ -56,6 +56,8 @@ export type Status = {
   tiny: string
   look: Look
   why: string | null
+  /** The next step behind a refusal, on rows of its own. */
+  step: string | null
   say: string | null
   /** What else the owner may say, under it. */
   or: string | null
