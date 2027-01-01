@@ -264,8 +264,8 @@ function itemWhy({ n, label, result, items = [] }, left, isOwnerHere) {
 }
 
 const STEP_LINE = /^\s*(?:\d+[.)]|[-*])\s+(.+)$/;
-// A step that lands this branch, by its words or by its command; a push is one only where it names the branch.
-const LANDS = [/^(?:merge|land|open|push)\b.*\b(?:branch|pull request)\b/i, /^press\W+(?:merge|pull request|it is merged)\b/i];
+// A step that lands this branch, by its words or by its command. A push of it is one only where a pull request is to come, which the cockpit pushes for: else it may be what gives a gate its run of CI.
+const LANDS = [/^(?:merge|land|open)\b.*\b(?:branch|pull request)\b/i, /^press\W+(?:merge|pull request|it is merged)\b/i];
 const LANDS_BY = /`(?:gh pr|git merge)\b/;
 const PUSHES = /`git push\b[^`]*`/;
 
@@ -274,7 +274,7 @@ function nextProblems(text, plan) {
   if (plan.landed !== null || plan.pullRequest !== null) return [];
   const rows = linesOf(text);
   const from = headingAt(rows, 'Next') + 1;
-  const isLanding = step => LANDS_BY.test(step) || LANDS.some(one => one.test(step.split(' — ')[0])) || (plan.branch !== null && PUSHES.exec(step)?.[0].includes(plan.branch) === true);
+  const isLanding = step => LANDS_BY.test(step) || LANDS.some(one => one.test(step.split(' — ')[0])) || (plan.landsBy === 'pull request' && plan.branch !== null && PUSHES.exec(step)?.[0].includes(plan.branch) === true);
   return (section(rows, 'Next') ?? []).flatMap((line, i) => {
     const step = STEP_LINE.exec(line)?.[1].replace(/^\**Recommended:\**\s*/i, '');
     return step === undefined || !isLanding(step) ? [] : [{ at: from + i, words: `"${cutTo(step, SAID)}" lands the branch, and no pull request of this branch is open: how a branch lands is no step. Take it out, and say above "## Next" whether the cockpit lands the branch or keeps it, and why` }];
