@@ -2,7 +2,7 @@
 // of deferred items that the cockpit does not read whole: each problem with
 // its line and the right form. Pure: the mod hands it the text.
 import { KINDS as ITEM_KINDS, isItemHead, readItems, takesOf } from './deferred.mjs';
-import { approvalFrom, approvalLines, cutTo, neverLands, ranElsewhere, stepKey } from './landing.mjs';
+import { approvalFrom, approvalLinesIn, cutTo, neverLands, ranElsewhere, stepKey } from './landing.mjs';
 import { PLANS_FOLDER, REVIEW_LINES, WORK_FOLDER, asksWithoutPart, codeSpans, fieldAt, gatesUnreadIn, gatesWithoutRow, hasGates, headingAt, isPlaceholder, isReadByNobody, isSameCommit, isToLand, linesOf, needsIn, phaseWords, phasesUnreadIn, readPlan, readReport, reportProblems, section } from './model.mjs';
 
 const KINDS = { 'plan.md': 'plan', 'design.md': 'design', 'verify.md': 'verify', 'deferred.md': 'deferred' };
@@ -150,7 +150,7 @@ function planProblems(text, { known, isOwnerHere, isInGit }) {
   const { rows, top, fields, plan, problems } = readPlan(text);
   const labels = labelProblems(top, fields);
   // Read once for both that ask: a plan can hold thousands of lines there.
-  const numbered = plan.closed !== null || plan.landed !== null ? [] : approvalLines(text);
+  const numbered = plan.closed !== null || plan.landed !== null ? [] : approvalLinesIn(rows);
   const steps = numbered.map(approvalFrom);
   // Asks that go unread for their label are told once, by the label.
   const isLabelled = one => one.words.startsWith('No asks read') && labels.some(label => label.words.includes('**Asked:**'));
