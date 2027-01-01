@@ -5637,9 +5637,9 @@ const isUnbegun = ({ plan, isClosed, hasReport }: PlanAt): boolean =>
 /**
  * The parts of its design that can start now that the plan at `path`, built at
  * `at`, has landed, each with the line that starts it, where that plan was made;
- * empty for none. `next`: the plan that the cockpit starts by itself after it.
+ * empty for none. `next`: the plans that the cockpit builds or starts by itself after it.
  */
-async function freedBy($: any, at: string, mainRoot: string, path: string, next: string | null): Promise<string> {
+async function freedBy($: any, at: string, mainRoot: string, path: string, next: (string | null)[]): Promise<string> {
   // The folder of a worktree may have gone with the landing.
   const made = await planHome($, at, mainRoot)
   const home = (await $.fs.exists(`${made}/${path}`)) ? made : mainRoot
@@ -5647,7 +5647,7 @@ async function freedBy($: any, at: string, mainRoot: string, path: string, next:
   if (own === null || own.ids.length === 0) return ''
   const behind = partsAfter(await firstIn($, [...new Set([home, mainRoot, at])], own.design), own.ids).map(({ label, folder }) => ({ label, path: `${folder}/plan.md` }))
   const isFree = async (one: string): Promise<boolean> => {
-    const plan = one === next ? null : await planAt($, home, one)
+    const plan = next.includes(one) ? null : await planAt($, home, one)
     return plan !== null && isUnbegun(plan) && (await partsAwaited($, home, plan)).length === 0
   }
   const free = await Promise.all(behind.map(one => isFree(one.path)))
@@ -5656,7 +5656,7 @@ async function freedBy($: any, at: string, mainRoot: string, path: string, next:
 }
 
 /** The same for the one who tells the owner of that landing: empty too where another session, or an earlier look, has said it, which the plan's own file knows, and where that file cannot be read or written. */
-async function sayFreed($: any, at: string, mainRoot: string, path: string, next: string | null): Promise<string> {
+async function sayFreed($: any, at: string, mainRoot: string, path: string, next: (string | null)[]): Promise<string> {
   try {
     const words = await freedBy($, at, mainRoot, path, next)
     if (words === '') return ''
@@ -6584,10 +6584,10 @@ async function stateOf($: any, main: string, entry: SubEntry, now: number): Prom
   return plan.landed === null && (plan.landsBy === null || plan.landsBy === 'keep') ? subState({ ...given, report }) : { kind: 'done' }
 }
 
-/** The plan that the session of a start goes on with by itself after this one: kept to follow it, or begun by now; null for none. */
-async function nextOf($: any, entry: SubEntry): Promise<string | null> {
+/** The plans that the session of a start goes on with by itself after this one: the one kept to follow, and the one begun by now. */
+async function nextOf($: any, entry: SubEntry): Promise<(string | null)[]> {
   const run = await readRun($, entry.worktree).catch(() => null)
-  return run?.then ?? (run === null || run.plan === entry.plan ? null : run.plan)
+  return run === null ? [] : [run.then ?? null, run.plan].filter(one => one !== entry.plan)
 }
 
 const withFreed = (text: string, freed: string): string => (freed === '' ? text : `${text} ${freed}`)
@@ -7930,7 +7930,7 @@ async function keepLanded($: any, { mainRoot, main, path }: Closing): Promise<vo
 /** The same at once: the row says that it is merged before the one of its landing goes. What the owner is still to be told: the parts of its design that can start now. */
 async function tellLanded($: any, done: Closing): Promise<string> {
   await keepLanded($, done).catch(() => undefined)
-  const freed = await sayFreed($, done.at, done.mainRoot, done.path, null)
+  const freed = await sayFreed($, done.at, done.mainRoot, done.path, [])
   if (!(await isShown($).catch(() => false))) return freed
   await readFiles($, true).catch(() => undefined)
   await readLandings($).catch(() => undefined)
@@ -8740,7 +8740,7 @@ async function endLanding($: any, own: OwnLanding, view: LandingView | null, { i
   const told = toldIn(record, now) ?? view
   const waits = own.then !== null && (isLeft || own.isTaken) ? [await waitsToo($, own.at, own.then)] : []
   // What a background session says nobody reads: the one that started it has the word.
-  const freed = told?.state === 'landed' && !(await isBackground($)) ? await sayFreed($, own.at, own.mainRoot, own.path, own.then) : ''
+  const freed = told?.state === 'landed' && !(await isBackground($)) ? await sayFreed($, own.at, own.mainRoot, own.path, [own.then]) : ''
   if (isSaid) own.freed = freed
   const words = [...(told === null ? [] : [withFreed(landingWords(own.title, told, namedPath(own)), freed)]), ...waits]
   own.view = told ?? own.view

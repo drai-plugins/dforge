@@ -571,7 +571,12 @@ test('subs: the same in another session of the main checkout, after two minutes 
   expect(saidOf(w)).toEqual([`${MERGED_SAID} ${CAN_START}`])
 })
 
-for (const [name, over] of [['is kept to follow that run', { then: NEXT_PLAN }], ['is what its session builds by now', { plan: NEXT_PLAN, state: 'running' }]] as [string, Record<string, unknown>][]) {
+const THIRD_PLAN = 'docs/dforge/work/2026-12-12-0900-net/plan.md'
+for (const [name, over] of [
+  ['is kept to follow that run', { then: NEXT_PLAN }],
+  ['is what its session builds by now', { plan: NEXT_PLAN, state: 'running' }],
+  ['is what its session builds by now, with a third plan kept to follow,', { plan: NEXT_PLAN, state: 'running', then: THIRD_PLAN }],
+] as [string, Record<string, unknown>][]) {
   test(`subs: a part that ${name} is not said to start now (C3.500)`, async ($, on) => {
     const w = await landsBehind($, on, over)
     await w.clock.advance(6000)
