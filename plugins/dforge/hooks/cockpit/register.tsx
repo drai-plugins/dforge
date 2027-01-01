@@ -31,7 +31,8 @@ import { lineElsewhere } from './handoff.mjs'
 import { iconsOf } from './icons.mjs'
 import { APP, paletteFor } from './palette.mjs'
 import { pieceName } from './model.mjs'
-import { isModeInWay, stillWorking } from './press.mjs'
+import { LANDINGS_OF, isModeInWay, stillWorking } from './press.mjs'
+import type { LandingPress } from './press.mjs'
 import { PLACED_LINE, PLANNING_LINE, backgroundPick, worktreePick, placedPick, mendedWords, failureIn, elsewhereWords, isEnding, missedPick, runNameOf, runPlanOf, startPick } from './run.mjs'
 import { CARDS, ESCAPE_FOCUS, escapeStep, handoffLines, optionsFrom } from './settings.mjs'
 import type { CardKey } from './settings.mjs'
@@ -46,7 +47,7 @@ import { areDesignsOpen, askDeferred, openPicks, pressDeferred, pressDesign, tur
 import { DEFERRED_BUTTONS, HANDOFF_BUTTONS, drawCard, drawPage, drawRow, drawSettings, iconsFor } from './draw'
 import { dropPress, hasHandButton, hasShort, heardPress, lookAgain, notHanded, onHand, onHandBusy, pressHand, showHand, takeShort } from './handoff'
 import { carryOn, isNearlyFull, isPastLimit, leaveRun, leaveWait, passLimit, wake } from './judge'
-import { LANDINGS_OF, answersSoon, closePassed, giveMerge, heardClose, hideClosing, landingsDrawn, pressCopy, pressHanded, pressLanding, pressLeave, pressOnce, pressing, stampMerge, takeMerge } from './land'
+import { answersSoon, closePassed, giveMerge, heardClose, hideClosing, landingsDrawn, pressCopy, pressHanded, pressLanding, pressLeave, pressOnce, pressing, stampMerge, takeMerge } from './land'
 import { endFound, goneOn, heardAtPrompt, heardLanding, keepEnd, keepLanding, landAgain, landBeat, landTimer, landingTurn, leaveLanding } from './landself'
 import { ARGUMENTS, COLUMNS, COMMAND, NOT_LOOKED, PANE, POLL_MS, SETTLE_MS, SHORT, mem } from './memory'
 import { OWNERS_COMMANDS, currentRoot, heardOwners, lostRunOf, readAccount, readContext, readRemote, stir } from './plans'
@@ -958,7 +959,7 @@ export const register: Register = on => {
     return drawPage(
       table,
       (isWhole ? wholeHeaderRows : (...given: Parameters<typeof headerRow>) => [headerRow(...given)])({ version, index, count, isList }, columns).map((row, line) => drawRow(table, line === 0 ? 'header' : `header-${line}`, row, label => pressHead($, label))),
-      cards.map(card => drawCard(table, card, isFolded(card.key as CardKey), isWhole || isHidden(card.key as CardKey) ? null : () => toggleCollapsed($, card.key as CardKey), (label, at) => (label === 'Hand off' ? onHand($) : label === 'Run in background' ? pressBackground($) : label === 'Leave' ? pressLeave($) : label === 'Copy' || label === 'Copy path' ? pressCopy($, e.surface) : HAND_BUTTONS.includes(label) ? pressOnce('hand', () => pressHanded($, label, at ?? '', promptAt(at ?? ''), e.surface)) : label in LANDINGS_OF ? pressOnce('send', () => pressLanding($, label, at), canResume) : label === 'Dismiss' && at !== undefined ? dismissLanding($, at) : REMOVE_LABELS.includes(label) ? pressOnce('remove', () => pressRemove($, label, at)) : label === 'Plan' || at === DESIGNS_LIST ? pressDesign($, label, at, canResume) : at === HANDOFFS_LIST ? pressHandoff($, label, undefined) : DEFERRED_BUTTONS.includes(label) || (label === 'More' && picking !== null) ? pressDeferred($, label, at, canResume) : HANDOFF_BUTTONS.includes(label) ? pressHandoff($, label, shelf.resumes.get(at ?? '')) : pressRun($, label, false, at)))),
+      cards.map(card => drawCard(table, card, isFolded(card.key as CardKey), isWhole || isHidden(card.key as CardKey) ? null : () => toggleCollapsed($, card.key as CardKey), (label, at) => (label === 'Hand off' ? onHand($) : label === 'Run in background' ? pressBackground($) : label === 'Leave' ? pressLeave($) : label === 'Copy' || label === 'Copy path' ? pressCopy($, e.surface) : HAND_BUTTONS.includes(label) ? pressOnce('hand', () => pressHanded($, label, at ?? '', promptAt(at ?? ''), e.surface)) : label in LANDINGS_OF ? pressLanding($, label as LandingPress, at, canResume) : label === 'Dismiss' && at !== undefined ? dismissLanding($, at) : REMOVE_LABELS.includes(label) ? pressOnce('remove', () => pressRemove($, label, at)) : label === 'Plan' || at === DESIGNS_LIST ? pressDesign($, label, at, canResume) : at === HANDOFFS_LIST ? pressHandoff($, label, undefined) : DEFERRED_BUTTONS.includes(label) || (label === 'More' && picking !== null) ? pressDeferred($, label, at, canResume) : HANDOFF_BUTTONS.includes(label) ? pressHandoff($, label, shelf.resumes.get(at ?? '')) : pressRun($, label, false, at)))),
       'md',
     )
   })

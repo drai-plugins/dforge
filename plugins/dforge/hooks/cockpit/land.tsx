@@ -2,33 +2,34 @@
 
 import type { CockpitLandingStep, CockpitClosing } from '../../types'
 import type { Made } from './branches.mjs'
-import { CLAIMS_FOLDER, claimFrom, claimText, isMergeStale, MERGE_STALE_MS, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, moreAgainWords, moreTurnWords, moreWords, closeThereWords, closeWhereWords } from './claims.mjs'
+import { CLAIMS_FOLDER, claimFrom, claimText, isMergeStale, MERGE_STALE_MS, mergeClaimName, mergeLostWords, mergeTakenWords, mergeTurnWords, moreTurnWords, moreWords, closeThereWords, closeWhereWords } from './claims.mjs'
 import { NO_REMOTE, addsPlaceOnly, ownersLine, answersTaken, baseOf, baseWhy, closeLookWords, landingStep, landingNow, toldIn, withLanding } from './landing.mjs'
 import type { CloseLooks } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
-import { noteBeingWritten, refusalOf, startDue, stillWorking } from './press.mjs'
-import type { Refusal } from './press.mjs'
+import { LANDINGS_OF, buildInHand, changesThere, goesByItself, offBase, promptOf, refusalOf, stillWorking } from './press.mjs'
+import type { Changes, LandingPress, OffBase, PressFacts, Refusal } from './press.mjs'
 import { folderKey, ownersLines, pieceName, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { GoodReport, Plan } from './model.mjs'
-import { closeOf, cutText, landingPrompt } from './run.mjs'
+import { closeOf, cutText } from './run.mjs'
 import { handoffLines } from './settings.mjs'
 import { homeOf, slash } from './storage'
 import { notFilledWords } from './view.mjs'
 import type { LandingView, OtherLanding } from './view.mjs'
-import { getSnapshot, getContext, getRepo, getClosing, putClosing, getWorktree, putWorktree, putLeave, putCopied, putHanded, putLandings, putSending } from './state'
+import { getSnapshot, getContext, getRepo, getClosing, putClosing, getWorktree, putWorktree, putLeave, putCopied, putHanded, getLandings, putLandings, putSending } from './state'
 import { changeLanding, landingAt, landingFile, mainAt, readLanding, readLandings } from './answers'
 import type { Live } from './answers'
 import { PLAN_PATH, budgetNow, tell } from './budget'
 import { clearConversation, leaveRun, sendOrKeep, submit } from './judge'
 import { WENT_ON, alongWhy, builtNext, hasMoved, homeNow, keepLanding, landingPlan, landingTurn, landsApart, landsHere, looseAt, missingWords, standsFor, sweptUp, sweptWords, tipOf, uncovered, unreviewed, waitsWords } from './landself'
 import type { OwnLanding } from './landself'
-import { mayPress } from './facts'
+import { holdsStill, mayPress } from './facts'
+import type { PressAt } from './facts'
 import { COMMAND, HOOK_LIST_MS, MINUTE_MS, mem } from './memory'
 import { branchAt, currentRoot, isReadable, listPieces, madeAt, plansIn, readBranch, readContext, readFiles, realOf, standsAt } from './plans'
 import { acted } from './project'
 import { gitAt } from './remove'
 import { readRepo, rulesOf, skillsOf } from './repo'
-import { busyRefusal, isStarting, ownSessions, runRefusal } from './resume'
+import { ownSessions } from './resume'
 import { isLive, isOnDefault, readRun, thenTitle, within } from './run'
 import { focus, reopenRepo } from './seat'
 import { NOT_CLEARED, landsIn, refusedBy, say, sayFreed, whyNot, wordsOf } from './start'
@@ -92,12 +93,13 @@ export async function pressOnce<T>(what: 'send' | 'remove' | 'reread' | 'hand', 
   }
 }
 
-/** The same for Leave, Plan and Plan them: `tell` puts beside the button why `act` did not go, null once it did, and of a second press that one is at work. */
-export async function pressSend(press: 'Leave' | 'Plan' | 'Plan them', act: () => Promise<string | Refusal | null>, tell: (why: string | null) => Promise<unknown>, mayClear = true): Promise<void> {
+/** The same for Leave, Plan, Plan them and the landings: `tell` puts beside the button why `act` did not go, null once it did, and of a second press that one is at work. */
+export async function pressSend(press: 'Leave' | 'Plan' | 'Plan them' | LandingPress, act: () => Promise<string | Refusal | null>, tell: (words: string | null, why: string | Refusal | null) => Promise<unknown>, mayClear = true): Promise<void> {
+  const say = (why: string | Refusal | null) => tell(why === null ? null : wordsOf(why), why)
   const other = pressing.get('send')
   const beside = other === undefined ? null : refusalOf(press, { sending: other.isLeave ? 'leave' : 'prompt' })
-  const why = beside !== null && !('needs' in beside) ? beside : ((await pressOnce('send', () => act().catch(refusedBy), mayClear, press === 'Leave')) ?? null)
-  await tell(why === null ? null : wordsOf(why))
+  if (beside !== null && !('needs' in beside)) await say(beside)
+  else await pressOnce('send', async () => say(await act().catch(refusedBy)), mayClear, press === 'Leave')
 }
 
 /** Leave: refused as Resume is, else the session goes to the main checkout, which the cockpit then draws. */
@@ -170,13 +172,6 @@ export async function pressHanded($: any, label: string, at: string, line: strin
   if (why === null) $.clock.after(COPIED_MS, () => void (no === handedNo && putHanded($, () => null).catch(() => undefined)))
 }
 
-/** What refuses Resume refuses a landing: a turn, an agent or a command, unsent text, a start or a note on its way, an auto run of this session or checkout. */
-export async function leaveRefusal($: any, here: string): Promise<string | null> {
-  if (mem.writing !== null) return noteBeingWritten().why
-  if (isStarting()) return startDue().why
-  return (await busyRefusal($)) ?? (await requestDue($)) ?? runRefusal($, here)
-}
-
 /** Whether a turn that has made no request yet is on, for a prompt that has just gone in. */
 export async function isTurnDue($: any): Promise<boolean> {
   const { state } = await $.session.info().catch(() => ({ state: undefined }))
@@ -186,64 +181,128 @@ export async function requestDue($: any): Promise<string | null> {
   return (await isTurnDue($)) ? stillWorking().why : null
 }
 
-export const LANDINGS_OF: Record<string, 'merge' | 'pr' | 'pr-merged'> = { Merge: 'merge', 'Pull request': 'pr', 'It is merged': 'pr-merged' }
+/**
+ * Where a plan that is pressed to land goes: `as`, by press.d.mts; `home`, the checkout that it lands in, in words `place`;
+ * where it was `built`; the plan with its base, and its `branch`. What a reading of it leaves for the next ones and for the
+ * prompt: Git's `copy` of its home, and what was met there, which the owner's next press goes past once it was told.
+ */
+export type Lands = { as: NonNullable<PressFacts['landsAs']>; home: string; place: string; built: BuiltAt; plan: Plan | null; branch: string | null; copy?: any; claim?: ToldClaim; words?: ToldWords }
+type Landing = (typeof LANDINGS_OF)[LandingPress]
 
-/** The same press with its row, which says `sending…` from the first moment on. */
-export async function pressLanding($: any, label: string, piece?: string): Promise<void> {
+/** Merge, Pull request and It is merged: the Close prompt sent, or why not, shown under the buttons of the row that was pressed, which says `sending…` from the first moment on. `piece`: another plan's row. */
+export async function pressLanding($: any, label: LandingPress, piece?: string, mayClear = true): Promise<void> {
   const shown = (await getSnapshot($))?.shown ?? null
-  await putSending($, () => piece ?? (shown === null ? null : pieceName(shown.path)))
-  await pressLand($, label, piece)
-  await putSending($, () => null)
+  const of = piece ?? (shown === null ? null : pieceName(shown.path))
+  let asked: PressAt = { root: '', path: shown?.path ?? '' }
+  let isFirst = false
+  const act = async (): Promise<string | Refusal | null> => {
+    isFirst = true
+    await putSending($, () => of)
+    const due = piece === undefined ? await shownLanding($, LANDINGS_OF[label]) : await rowLanding($, LANDINGS_OF[label], piece)
+    if (due === null) return piece === undefined ? null : whyNot(null)
+    asked = { ...due, given: { ...due.given } }
+    return landAs($, label, { ...due, given: { ...due.given, sending: null } })
+  }
+  await pressSend(label, act, async (words, why) => {
+    if (of !== null) {
+      if (why !== null && typeof why !== 'string' && goesByItself(why)) inWay.set(of, { press: label, why, words: words!, asked })
+      else inWay.delete(of)
+    }
+    if (piece !== undefined) await putLandings($, list => list.map(one => (one.piece === piece ? { ...one, refusal: words } : one)))
+    else await putWorktree($, now => (now !== null && now.path === shown?.path && now.land ? { ...now, land: { ...now.land, refusal: words } } : now))
+    if (isFirst) await putSending($, () => null)
+  }, mayClear)
 }
 
-/** Merge, Pull request and It is merged: the Close prompt sent, or why not, shown under the buttons. `piece`: another plan's row. */
-async function pressLand($: any, label: string, piece?: string): Promise<void> {
-  if (piece !== undefined) return pressOther($, LANDINGS_OF[label]!, piece)
+/** The press of a landing as the rules take it. `here`: the checkout that it was pressed in. */
+type DueLanding = PressAt & { lands: () => Promise<Lands>; here: string }
+/** Worked out once, when it is first asked for. */
+const once = <T,>(make: () => Promise<T>): (() => Promise<T>) => {
+  let made: Promise<T> | null = null
+  return () => (made ??= make())
+}
+
+/** That of the plan on show; null where its buttons went since. */
+async function shownLanding($: any, landing: Landing): Promise<DueLanding | null> {
   const shown = (await getSnapshot($))?.shown ?? null
   const before = await getWorktree($)
-  if (shown === null || shown.plan === null || before?.path !== shown.path || !before.land) return
-  const why = await landShown($, shown.path, shown.plan, LANDINGS_OF[label]!).catch(whyNot)
-  await putWorktree($, now => (now?.path === shown.path && now.land ? { ...now, land: { ...now.land, refusal: why } } : now))
+  if (shown === null || shown.plan === null || before?.path !== shown.path || !before.land) return null
+  const { path, plan, stands } = shown
+  const here = await currentRoot($)
+  const mainRoot = await mainRootOf($, here)
+  return { root: here, here, path, given: { plan, land: before.land, landing: before.landing ?? null }, lands: once(() => shownLands($, { path, plan, here, mainRoot, isHere: stands === 'here' }, landing)) }
 }
 
-/** The same on another plan's row: its file says where it was built, for its folder may stand on its branch alone. */
-async function pressOther($: any, landing: 'merge' | 'pr' | 'pr-merged', piece: string): Promise<void> {
-  const mainRoot = await mainAt($, await currentRoot($))
+/** The same on another plan's row: its file says where it was built, for its folder may stand on its branch alone. Null where that cannot be read. */
+async function rowLanding($: any, landing: Landing, piece: string): Promise<DueLanding | null> {
+  const here = await currentRoot($)
+  const mainRoot = await mainAt($, here)
   const record = await readLanding($, await landingFile($, mainRoot, piece)).catch(() => null)
-  // One of a worktree of the owner's has no Worktree line: its file says the folder.
-  const own = record?.at && !record.worktree && (await $.fs.exists(`${record.at}/${record.path}`).catch(() => false)) ? record.at : null
-  const folder = record?.worktree ? worktreeFolder({ worktree: record.worktree }, mainRoot) : own
-  const why = record === null ? whyNot(null) : await (folder !== null ? landWorktrees($, mainRoot, folder, record.path, landing) : landHere($, mainRoot, record.path, record.branch ?? null, landing)).catch(whyNot)
-  await putLandings($, list => list.map(one => (one.piece === piece ? { ...one, refusal: why } : one)))
+  if (record === null) return null
+  const { path, branch = null } = record
+  const row = (await getLandings($)).find(one => one.piece === piece)
+  const lands = async (): Promise<Lands> => {
+    // One of a worktree of the owner's has no Worktree line: its file says the folder.
+    const own = record.at && !record.worktree && (await $.fs.exists(`${record.at}/${path}`).catch(() => false)) ? record.at : null
+    const at = record.worktree ? worktreeFolder({ worktree: record.worktree }, mainRoot) : own
+    if (at === null) return landsAtHome(mainRoot, { at: mainRoot, path, mainRoot }, here, null, branch)
+    const live = await planText($, `${at}/${path}`)
+    return landsFrom($, { at, path, mainRoot }, here, (await planText($, `${mainRoot}/${path}`)) ?? live, live, landing)
+  }
+  return { root: mainRoot, here, path, given: { isRow: true, landing: row?.landing ?? null, canStop: row?.canStop === true }, lands: once(lands) }
 }
 
 /** The folder of a plan that stands in a worktree of the owner's alone, whose Worktree line nobody wrote: from the main checkout only its file can say it. */
 export const ownPlace = (plan: Plan, at: string, mainRoot: string): { at?: string } => (plan.worktree === null && folderKey(at) !== folderKey(mainRoot) ? { at: slash(at) } : {})
 
-/** Lands a plan that a worktree built, pressed on its row in the main checkout. */
-async function landWorktrees($: any, mainRoot: string, folder: string, path: string, landing: 'merge' | 'pr' | 'pr-merged'): Promise<string | null> {
-  const live = await planText($, `${folder}/${path}`)
-  const plan = (await planText($, `${mainRoot}/${path}`)) ?? live
-  const why = await refusedFor(path, () => leaveRefusal($, mainRoot))
-  return why ?? landFrom($, { at: folder, path, mainRoot }, plan, live, landing)
+const HERE = 'this checkout'
+/** A plan that lands in the checkout that built it. */
+const landsAtHome = (home: string, built: BuiltAt, here: string, plan: Plan | null, branch: string | null): Lands =>
+  ({ as: 'here', home, place: folderKey(home) === folderKey(here) ? HERE : placeWords(home, built.mainRoot), built, plan, branch })
+
+/** Where the plan on show lands from `here`: from its own worktree, and never from another one that carries a copy of it. `isHere`: it stands here. */
+async function shownLands($: any, { path, plan, here, mainRoot, isHere }: { path: string; plan: Plan; here: string; mainRoot: string; isHere: boolean }, landing: Landing): Promise<Lands> {
+  const isInside = folderKey(here) !== folderKey(mainRoot)
+  if (plan.worktree === null && !(isInside && isHere)) return { ...landsAtHome(mainRoot, { at: mainRoot, path, mainRoot }, here, plan, plan.branch), ...(isInside ? { as: 'elsewhere' } : {}) }
+  const at = isInside && isHere ? here : worktreeFolder({ worktree: plan.worktree! }, mainRoot)
+  const lands = await landsFrom($, { at, path, mainRoot }, here, plan, folderKey(at) === folderKey(here) ? plan : await planText($, `${at}/${path}`), landing)
+  if (!isInside || lands.as === 'here') return lands
+  const own = ownPlace(plan, at, mainRoot)
+  await changeLanding($, await landingFile($, mainRoot, pieceName(path)), one => (one === null ? undefined : { ...one, ...own })).catch(() => null)
+  return lands
 }
 
-/** Lands a plan that a worktree built at `place`, from wherever this session stands: it goes to the plan's home first. `live`: the plan as it stands there, `plan` as the pane has it. */
-async function landFrom($: any, place: BuiltAt, plan: Plan | null, live: Plan | null, landing: 'merge' | 'pr' | 'pr-merged'): Promise<string | null> {
-  const { at, path, mainRoot } = place
+/** Where a plan lands that a worktree built: in the plan's home. On a new branch of its own checkout that is this one, as the main checkout's own land there. `live`: the plan as it stands where it was built, `plan` as the pane has it. */
+async function landsFrom($: any, built: BuiltAt, here: string, plan: Plan | null, live: Plan | null, landing: Landing): Promise<Lands> {
+  const { at, mainRoot } = built
   // The copy that the pane has may be from before its branch was made.
   const own = plan?.from ? plan : (live ?? plan)
   const based = landing === 'pr-merged' && own !== null ? await requested($, mainRoot, { ...own, pullRequest: own.pullRequest ?? live?.pullRequest ?? null }) : own
-  const home = await landingHome($, place, based)
-  const isApart = landsApart({ at, mainRoot, home })
+  const home = await landingHome($, built, based)
+  const branch = based?.branch ?? null
+  if (folderKey(home) === folderKey(at)) return landsAtHome(home, built, here, based, branch)
   // A request leaves that checkout as it is.
-  const isInItsWay = !isApart || landing !== 'pr'
-  const why = (isInItsWay ? ((await refusedFor(path, () => closeRefusal($, home, based, place, mainRoot))) ?? (await mergeRefusal($, home, path))) : null) ?? (await moreRefusal($, home, at, path, mainRoot))
-  if (why !== null) return why
-  const step = landingStep({ isApart, landing, isBehind: isApart && landing === 'merge' && (await isBehindAt($, mainRoot, based)), isBrought: true })
-  const left = await goHome($, standsFor(step, at, home), mainRoot)
+  const isApart = landsApart({ at, mainRoot, home }) && landing === 'pr'
+  return { as: isApart ? 'apart' : 'home', home, place: placeWords(home, mainRoot), built, plan: based, branch }
+}
+
+/** Lands it, or says why not: the session goes first to where this step of the landing is taken. */
+async function landAs($: any, press: LandingPress, due: DueLanding): Promise<string | Refusal | null> {
+  const { refusal } = await mayPress($, press, due)
+  if (refusal !== null) return refusal
+  const landing = LANDINGS_OF[press]
+  const { as, home, built, plan, branch } = await due.lands()
+  const { at, path, mainRoot } = built
+  const isApart = as !== 'here' && landsApart({ at, mainRoot, home })
+  const step = as === 'here' ? null : landingStep({ isApart, landing, isBehind: isApart && landing === 'merge' && (await isBehindAt($, mainRoot, plan)), isBrought: true })
+  const stands = standsFor(step, at, home)
+  const left = as === 'here' && folderKey(stands) === folderKey(due.here) ? null : await goHome($, stands, mainRoot)
   if (left !== null) return left
-  return sendClose($, landingPrompt(`${at}/${path}`, landing, { rules: rulesOf($), step }))
+  // What Git then refuses there for a file of the owner's ends the landing.
+  const isAway = as === 'here' && branch !== null && (await readBranch($, home)) !== branch
+  const unsent = await sendClose($, promptOf(press, { path: `${at}/${path}`, way: { rules: rulesOf($), step, branch: isAway ? branch : null } })!)
+  if (as !== 'here' && folderKey(due.here) !== folderKey(mainRoot)) void readRepo($, true).catch(() => undefined)
+  return unsent
 }
 
 /** Whether the branch that a merge of `plan` goes into has something that the plan's lacks. */
@@ -253,63 +312,20 @@ async function isBehindAt($: any, mainRoot: string, plan: Plan | null): Promise<
   return into !== null && hasMoved($, { mainRoot, by: 'merge', into }, plan)
 }
 
-/** Lands a plan that the checkout at `mainRoot` built itself, on a branch of its own, whatever branch is out there: the landing session goes to the plan's, which no other build may be standing on. What Git then refuses for a file of the owner's ends that landing. */
-async function landHere($: any, mainRoot: string, path: string, branch: string | null, landing: 'merge' | 'pr' | 'pr-merged'): Promise<string | null> {
-  const why = (await refusedFor(path, () => leaveRefusal($, mainRoot))) ?? (await refusedFor(path, () => buildRefusal($, mainRoot))) ?? (await mergeRefusal($, mainRoot, path))
-  if (why !== null) return why
-  const isAway = branch !== null && (await readBranch($, mainRoot)) !== branch
-  return sendClose($, landingPrompt(`${mainRoot}/${path}`, landing, { rules: rulesOf($), branch: isAway ? branch : null }))
-}
-
-async function landShown($: any, path: string, plan: Plan, landing: 'merge' | 'pr' | 'pr-merged'): Promise<string | null> {
-  const here = await currentRoot($)
-  const mainRoot = await mainRootOf($, here)
-  const isInside = folderKey(here) !== folderKey(mainRoot)
-  // The plan's own worktree: this one only when the plan stands here, never another worktree that carries a copy of it.
-  const stands = (await getSnapshot($))?.shown?.stands ?? null
-  if (!isInside && plan.worktree === null) return landHere($, mainRoot, path, plan.branch, landing)
-  if (!(isInside && stands === 'here') && plan.worktree === null) return null
-  const folder = isInside && stands === 'here' ? here : worktreeFolder({ worktree: plan.worktree! }, mainRoot)
-  const place = { at: folder, path, mainRoot }
-  // On a new branch of this checkout: it lands here, as the main checkout's own do there.
-  const target = landing === 'pr-merged' ? await requested($, mainRoot, plan) : plan
-  if (isInside && plan.worktree === null && folderKey(await landingHome($, place, target)) === folderKey(here)) return landHere($, here, path, plan.branch, landing)
-  const why = await refusedFor(path, () => leaveRefusal($, here))
-  if (why !== null) return why
-  if (isInside) {
-    const own = ownPlace(plan, folder, mainRoot)
-    await changeLanding($, await landingFile($, mainRoot, pieceName(path)), one => (one === null ? undefined : { ...one, ...own })).catch(() => null)
-  }
-  const said = await landFrom($, place, plan, folderKey(folder) === folderKey(here) ? plan : await planText($, `${folder}/${path}`), landing)
-  if (isInside) void readRepo($, true).catch(() => undefined)
-  return said
-}
-
-/** What the last press on a landing was refused for, by its plan: how to look whether that still holds. */
-const inWay = new Map<string, { why: string; look: () => Promise<string | null> }>()
-/** One such reason, null for none. A build in hand is named with the way out of it. */
-async function refusedFor(path: string, reason: () => Promise<string | null>): Promise<string | null> {
-  const look = async () => {
-    const why = await reason()
-    return why?.includes(' has a build in hand: ') === true ? `${why.replace(/\.$/, '')}: finish or close it first.` : why
-  }
-  const why = await look()
-  if (why === null) inWay.delete(pieceName(path))
-  else inWay.set(pieceName(path), { why, look })
-  return why
-}
-
+/** What the last press on a landing was refused for, by its plan, where that goes with its reason. */
+const inWay = new Map<string, { press: LandingPress; why: Refusal; words: string; asked: PressAt }>()
 let refusalsSeenAt = 0
 /** A refusal goes once its reason does: nobody has to press again to hear that. */
 export async function lookInWay($: any): Promise<void> {
   const now = await $.clock.now()
   if (inWay.size === 0 || now - refusalsSeenAt < REFUSALS_MS) return
   refusalsSeenAt = now
-  for (const [piece, { why, look }] of [...inWay]) {
-    if ((await look().catch(() => why)) === why || inWay.get(piece)?.why !== why) continue
+  for (const [piece, one] of [...inWay]) {
+    const { press, why, words, asked } = one
+    if ((await holdsStill($, press, why, asked).catch(() => true)) || inWay.get(piece) !== one) continue
     inWay.delete(piece)
-    await putWorktree($, one => (one !== null && one.land?.refusal === why && pieceName(one.path) === piece ? { ...one, land: { ...one.land, refusal: null } } : one))
-    await putLandings($, list => list.map(one => (one.piece === piece && one.refusal === why ? { ...one, refusal: null } : one)))
+    await putWorktree($, seen => (seen !== null && seen.land?.refusal === words && pieceName(seen.path) === piece ? { ...seen, land: { ...seen.land, refusal: null } } : seen))
+    await putLandings($, list => list.map(row => (row.piece === piece && row.refusal === words ? { ...row, refusal: null } : row)))
   }
 }
 const REFUSALS_MS = 15_000
@@ -324,40 +340,51 @@ async function moreHere($: any, mainRoot: string, folder: string, path: string):
   return copy === null || live === null ? [] : ownersLines(copy, live)
 }
 
+type ToldWords = { copy: string; said: string }
 /** What the owner was last told of it, by the copy it stands in: pressed again while that says the same, the plan lands. */
-let toldMore: { copy: string; said: string } | null = null
+let toldWords: ToldWords | null = null
 /** Those lines, which count as told from here on. */
 export async function tellMore($: any, mainRoot: string, folder: string, path: string): Promise<string[]> {
   const more = await moreHere($, mainRoot, folder, path)
-  if (more.length > 0) toldMore = { copy: `${mainRoot}/${path}`, said: more.join('\n') }
+  if (more.length > 0) toldWords = { copy: `${mainRoot}/${path}`, said: more.join('\n') }
   return more
 }
 /** The same, but nothing when the owner was told of them before. */
 async function untoldMore($: any, mainRoot: string, folder: string, path: string): Promise<string[]> {
-  const before = toldMore
+  const before = toldWords
   const more = await tellMore($, mainRoot, folder, path)
   return before?.copy === `${mainRoot}/${path}` && before.said === more.join('\n') ? [] : more
 }
-/** Why a press does not land that plan yet; null when the copy says no more, or the owner was told. */
-async function moreRefusal($: any, home: string, folder: string, path: string, mainRoot: string): Promise<string | null> {
-  const words = moreWords(await untoldMore($, home, folder, path), placeWords(home, mainRoot))
-  return words === null ? null : moreAgainWords(words)
+/** What a press finds of it, and whether the owner was told before; null when the copy says no more. */
+export async function ownWordsAt($: any, lands: Lands): Promise<NonNullable<PressFacts['ownWords']> | null> {
+  const { home, built: { at, path, mainRoot } } = lands
+  const more = await moreHere($, home, at, path)
+  const said = moreWords(more, placeWords(home, mainRoot))
+  if (said === null) return null
+  lands.words = { copy: `${home}/${path}`, said: more.join('\n') }
+  return { said, isTold: toldWords?.copy === lands.words.copy && toldWords.said === lands.words.said }
 }
+export const tellOwnWords = ({ words }: Lands): void => void (toldWords = words ?? null)
 
-/** Why a plan of the main checkout does not land while another is built there; null for none. */
-export async function buildRefusal($: any, mainRoot: string): Promise<string | null> {
-  const title = await buildAt($, mainRoot)
-  return title === null ? null : `this checkout has a build in hand: "${cutText(title, BUILD_TITLE)}".`
+/** The build in hand where a plan lands; null for none. Of this checkout's own auto run another rule has asked already. */
+export async function buildThere($: any, { home, place }: Pick<Lands, 'home' | 'place'>): Promise<{ title: string; place: string } | null> {
+  const run = place === HERE ? null : await readRun($, home)
+  const title = run !== null && isLive(run) ? await thenTitle($, home, run.plan) : await buildAt($, home)
+  return title === null ? null : { title, place }
 }
-/** As much of a title as leaves a refusal readable. */
-const BUILD_TITLE = 44
+/** Why a plan that the checkout at `home` built itself does not land by itself while another is built there; null for none. */
+export async function buildRefusal($: any, home: string): Promise<string | null> {
+  const build = await buildThere($, { home, place: HERE })
+  return build === null ? null : buildInHand(build).why
+}
 
 /** Whether the owner stopped this landing, or went on in its conversation, while the cockpit was about to send its prompt. */
 export const isTheirs = (own: OwnLanding): boolean => mem.ownLanding !== own || own.isTaken
 
 /** Sends a Close prompt into this session, which then carries it out; why not, null once it went. The cockpit's own, of the landing `own`, is never left in the input: nobody is there to send it. */
 export async function sendClose($: any, text: string, own: OwnLanding | null = null): Promise<string | null> {
-  const copy = closeOf(text)?.landing === 'pr' ? await $.vcs.detect({ path: await currentRoot($) }).catch(() => null) : null
+  // A press has asked that before anything moved.
+  const copy = own !== null && closeOf(text)?.landing === 'pr' ? await $.vcs.detect({ path: await currentRoot($) }).catch(() => null) : null
   if (copy !== null && !copy.remote) return `${NO_REMOTE}.`
   // A landing that waited may have gone in since the press was looked at.
   const uncleared = (own === null ? landsHere() : null) ?? (await clearPastLine($, own === null))
@@ -441,21 +468,38 @@ async function inItsWayAs($: any, mainRoot: string, path: string, branch: string
   return line === '' ? path : `${path}, at "${cutText(line, OWNERS_LINE)}"`
 }
 
-/** Close's step 2 for `plan`, built at `built`, read in the checkout it lands in, `home`: off the plan's base branch, a build in hand there, tracked files changed; null when none. */
-export async function closeRefusal($: any, home: string, plan: Plan | null, built: { at: string; path: string }, mainRoot = home): Promise<string | null> {
-  const place = placeWords(home, mainRoot)
-  const copy = await $.vcs.detect({ path: home }).catch(() => null)
+/** The branch that is out in the checkout that the plan lands in, where it is not the plan's base; null while it is. */
+export async function offBaseAt($: any, lands: Lands): Promise<OffBase | null> {
+  const { home, place, plan, built: { mainRoot } } = lands
+  const copy = (lands.copy = await $.vcs.detect({ path: home }).catch(() => null))
   const made = await madeAt($, mainRoot)
   const wanted = offDefault(copy, await withBase($, mainRoot, plan, made), made)
-  if (wanted !== null) return `${place} is on ${withoutControls(copy?.branch ?? 'a detached head')}, not ${withoutControls(wanted)}.`
-  const run = await readRun($, home)
-  const building = run !== null && isLive(run) ? await thenTitle($, home, run.plan) : await buildAt($, home)
-  if (building !== null) return `${place} has a build in hand: "${cutText(building, BUILD_TITLE)}".`
+  return wanted === null ? null : { place, now: copy?.branch ?? null, wanted }
+}
+
+/** The tracked files that lie changed there and are in the landing's way; null for none. */
+export async function changesIn($: any, { home, place, plan, built }: Lands): Promise<Changes | null> {
   const status = await $.vcs.status({ path: home }).catch(() => null)
   const changed: string[] = Array.isArray(status?.changes) ? status.changes.filter((one: any) => one.state !== 'untracked').map((one: any) => String(one.path)) : []
   const tracked = (await Promise.all(changed.map(path => inItsWayAs($, home, path, plan?.branch ?? null, path === built.path ? `${built.at}/${path}` : null)))).filter((one): one is string => one !== null)
-  if (tracked.length === 0) return null
-  return `${place} has ${tracked.length} uncommitted change${tracked.length === 1 ? '' : 's'}: ${firstOf(tracked)}.`
+  return tracked.length === 0 ? null : { place, n: tracked.length, names: firstOf(tracked) }
+}
+
+/** Whether Git knows a remote there, as far as it says. */
+export async function remoteAt($: any, lands: Lands): Promise<boolean> {
+  if (lands.copy === undefined) lands.copy = await $.vcs.detect({ path: lands.home }).catch(() => null)
+  return lands.copy === null || Boolean(lands.copy.remote)
+}
+
+/** Close's step 2 for a landing by itself of `plan`, read in the checkout it lands in, `home`: off the plan's base branch, a build in hand there, tracked files changed; null when none. */
+export async function closeRefusal($: any, home: string, plan: Plan | null, built: BuiltAt): Promise<string | null> {
+  const lands: Lands = { as: 'home', home, place: placeWords(home, built.mainRoot), built, plan, branch: plan?.branch ?? null }
+  const off = await offBaseAt($, lands)
+  if (off !== null) return offBase(off).why
+  const build = await buildThere($, lands)
+  if (build !== null) return buildInHand(build).why
+  const changes = await changesIn($, lands)
+  return changes === null ? null : changesThere(changes).why
 }
 
 /** The title of a plan being built in the checkout at `at`: a phase marked, no report, standing there; null for none. */
@@ -472,11 +516,12 @@ export async function buildAt($: any, at: string): Promise<string | null> {
 export async function mergeFile($: any, at: string): Promise<string> {
   return `${await homeOf($)}/${CLAIMS_FOLDER}/${mergeClaimName(await realOf($, at))}`
 }
+type ToldClaim = { file: string; path: string; session: string; at: number }
 /** The merge claim a press for the plan at `path` was refused for: pressed again for that plan while the claim stands, within its ten minutes, it is taken all the same. */
-let toldMerge: { file: string; path: string; session: string | null; at: number } | null = null
-/** Whether `claim` in `file` is the one a press for the plan at `path` was refused for, told of within the claim's ten minutes. */
+let toldClaim: ToldClaim | null = null
+/** Whether `claim` in `file` is the one that a press for the plan at `path` was refused for, told of within the claim's ten minutes. */
 const isToldOf = (file: string, path: string, claim: { session: string } | null, now: number): boolean =>
-  toldMerge !== null && toldMerge.file === file && toldMerge.path === path && toldMerge.session === (claim?.session ?? null) && now - toldMerge.at <= MERGE_STALE_MS
+  toldClaim !== null && toldClaim.file === file && toldClaim.path === path && toldClaim.session === claim?.session && now - toldClaim.at <= MERGE_STALE_MS
 
 /** Another session's merge claim in `file`, fresh; null for none. */
 export async function claimInWay($: any, file: string): Promise<{ session: string; at: number } | null> {
@@ -485,20 +530,21 @@ export async function claimInWay($: any, file: string): Promise<{ session: strin
   return claim === null || isMergeStale(claim, await $.clock.now()) || ownSessions.has(claim.session) || claim.session === (await $.session.id()) ? null : claim
 }
 
-/** Another session's merge claim in the way of a press; null when there is none or it was told of. */
-async function mergeRefusal($: any, home: string, path: string): Promise<string | null> {
-  const file = await mergeFile($, home)
+/** Another session's merge claim of the checkout that the plan lands in, and whether it was told to a press; null for none. */
+export async function claimAt($: any, lands: Lands): Promise<NonNullable<PressFacts['claim']> | null> {
+  const file = await mergeFile($, lands.home)
   const claim = await claimInWay($, file)
-  const now = await $.clock.now()
+  const at = await $.clock.now()
   if (claim === null) {
     // The claim told of has gone: a later one of the same session refuses anew.
-    if (toldMerge?.file === file) toldMerge = null
+    if (toldClaim?.file === file) toldClaim = null
     return null
   }
-  if (isToldOf(file, path, claim, now)) return null
-  toldMerge = { file, path, session: claim.session, at: now }
-  return mergeClaimWords(claim)
+  const { path } = lands.built
+  lands.claim = { file, path, session: claim.session, at }
+  return { ...claim, isTold: isToldOf(file, path, claim, at) }
 }
+export const tellClaim = ({ claim }: Lands): void => void (toldClaim = claim ?? null)
 
 /** The Close this session carries out in the checkout that the plan lands in, `home`: from its prompt until the plan's copy there, `main`, has its Landed line, a clear, or the session's end, in a run no further than to the next prompt. `at`, `path`: where the plan was built, and its path there. `turn`: its own, by `turnsBegun`. `step`: which part of a landing into a worktree of the owner's its turn carries out, where standsFor says. `isLast`: it is over with that turn, or with the one that runs behind it. `known`: what was last read of its plan, which stands while the merge has the plan's files aside, in a later turn too. */
 export type Closing = { mainRoot: string; home: string; main: string; at: string; path: string; landing: 'merge' | 'pr' | 'pr-merged'; isTold: boolean; turn: number; step?: CockpitLandingStep | undefined; isLast?: boolean; known?: { title: string; into: string } | undefined }
@@ -645,7 +691,7 @@ export async function takeMerge($: any): Promise<void> {
 function holdMerge($: any, file: string, version: number): void {
   mem.mergeHeld?.beat.cancel()
   mem.mergeHeld = { file, version, beat: $.clock.every(MINUTE_MS, () => void stampMerge($).catch(() => undefined)) }
-  if (toldMerge?.file === file) toldMerge = null
+  if (toldClaim?.file === file) toldClaim = null
 }
 
 /** Once a Close: where it stands, and what the main checkout's copy of the plan says more, of which a typed one had nobody told. */

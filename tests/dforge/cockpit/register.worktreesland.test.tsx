@@ -23,6 +23,23 @@ for (const [name, branch, sign] of [['known by its old name', 'dforge/export-csv
   })
 }
 
+test("worktrees: a plan built on a new branch in the owner's own worktree lands in that checkout, pressed on its row in the main one too (E3.464)", async ($, on) => {
+  const { w, pane } = await landingFeat($, on, '/repo', 'dforge/export-csv')
+  put(w, `${FEAT}/${D1}`, FROM_FEAT(BUILT(PLAN_TEXT)).replace(/\*\*Worktree:.*\n/, ''), NOW + 9000)
+  put(w, `${FEAT}/${REPORT}`, FINISHED_REPORT, NOW + 9000)
+  for (const path of [D1, REPORT]) for (const at of ['/repo', WORKTREE]) delete w.files[`${at}/${path}`]
+  w.onProc = argv => (argv.slice(-3).join(' ') === 'worktree list --porcelain' ? { exitCode: 0, stdout: TREES('dforge/export-csv').replace(/worktree \/repo\/.claude[^]*$/, ''), stderr: '' } : undefined)
+  putLanding(w, { at: FEAT, branch: 'dforge/export-csv', landing: { state: 'not landed', why: 'one commit of feat/x would go along', at: w.clock.now() } })
+  await w.clock.advance(READ_AGAIN)
+  // Another build there is named by its place.
+  put(w, `${FEAT}/${SECOND}`, ON('dforge/export-csv', BUILT_OTHER), NOW + 5)
+  await pressKey(pane, w, `land-merge-${CSV_PIECE}`)
+  expect([w.sessionRoot, prompts(w), await cardText(pane, 'plans')]).toEqual(['/repo', [], expect.stringContaining(`× Not landed: ${FEAT} has a build in hand: "Other plan". Finish or close it first, then press again.`)])
+  delete w.files[`${FEAT}/${SECOND}`]
+  await pressKey(pane, w, `land-merge-${CSV_PIECE}`)
+  expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [`Close ${FEAT}/${D1}: merge.`]])
+})
+
 test("worktrees: It is merged of a request to the default branch, for a plan built on a new branch in the owner's own worktree, is closed and heard in the main checkout (E3.463)", async ($, on) => {
   const { w, pane } = await landingFeat($, on, FEAT, 'dforge/export-csv')
   w.exitTo = FEAT
@@ -218,16 +235,16 @@ test('worktrees: Leave beside a landing that is being sent says so, and stays', 
   expect(closes(w)).toEqual([LAND('merge')])
 })
 for (const [name, words, act] of [
-  ['off the default branch', 'the main checkout is on feat/export-csv, not main.', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo' }))],
-  ['off main with no remote, and no From line to say more', 'the main checkout is on feature/x, not main or master.', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'feature/x', remote: null, defaultBranch: null }))],
-  ["off the branch of the plan's From line, where the remote names no default branch", 'the main checkout is on main, not trunk.', (w: World) => {
+  ['off the default branch', 'the main checkout is on feat/export-csv, not main. Switch it to main, then press again.', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo' }))],
+  ['off main with no remote, and no From line to say more', 'the main checkout is on feature/x, not main or master. Switch it to main or master, then press again.', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'feature/x', remote: null, defaultBranch: null }))],
+  ["off the branch of the plan's From line, where the remote names no default branch", 'the main checkout is on main, not trunk. Switch it to trunk, then press again.', (w: World) => {
     w.files[`${WORKTREE}/${D1}`] = { text: WT_MAIN().replace('**Worktree:**', '**From:** trunk at abc1234\n**Worktree:**'), mtimeMs: NOW + 60 }
     placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'main', defaultBranch: null }))
     return w.clock.advance(READ_AGAIN)
   }],
-  ['tracked changes', 'the main checkout has 4 uncommitted changes: modified-0, modified-1, added-0, and 1 more.', (w: World) => void (w.status = status({ modified: 2, added: 1, deleted: 1, untracked: 3 }, 0))],
-  ['a build in hand', 'the main checkout has a build in hand: "Other plan": finish or close it first.', (w: World) => void (w.files[`/repo/${SECOND}`] = { text: BUILT_OTHER, mtimeMs: NOW + 5 })],
-  ['an auto run there, of a session of an older dforge', 'the main checkout has a build in hand: "Other plan": finish or close it first.', (w: World) => {
+  ['tracked changes', 'the main checkout has 4 uncommitted changes: modified-0, modified-1, added-0, and 1 more. Commit or stash them, then press again.', (w: World) => void (w.status = status({ modified: 2, added: 1, deleted: 1, untracked: 3 }, 0))],
+  ['a build in hand', 'the main checkout has a build in hand: "Other plan". Finish or close it first, then press again.', (w: World) => void (w.files[`/repo/${SECOND}`] = { text: BUILT_OTHER, mtimeMs: NOW + 5 })],
+  ['an auto run there, of a session of an older dforge', 'the main checkout has a build in hand: "Other plan". Finish or close it first, then press again.', (w: World) => {
     w.files[`/repo/${SECOND}`] = { text: OTHER('Other plan'), mtimeMs: NOW + 5 }
     w.stored.runs = { '/repo': { ...LIVE_THERE, stampedAt: w.clock.now() } }
   }],
@@ -248,7 +265,7 @@ test("worktrees: a committed plan that says, uncommitted, only where it is built
   w.status = uncommitted(D1, other)
   w.onProc = argv => (argv.includes('diff') ? { exitCode: 0, stdout: `diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -4,0 +5,4 @@\n${lines}${argv.at(-1) === other ? more : ''}`, stderr: '' } : undefined)
   await pressKey(pane, w, 'land-merge')
-  expect([await cardText(pane, 'plans'), prompts(w)]).toEqual([expect.stringContaining(`× Not landed: the main checkout has 1 uncommitted change: ${other}, at "7. Leave out the test orders.".`), []])
+  expect([await cardText(pane, 'plans'), prompts(w)]).toEqual([expect.stringContaining(`× Not landed: the main checkout has 1 uncommitted change: ${other}, at "7. Leave out the test orders.". Commit or stash them, then press again.`), []])
   // The link of its pull request is dforge's line too, and stands there until that is merged.
   more = '+**Pull request:** https://github.com/o/r/pull/7\n'
   await pressKey(pane, w, 'land-merge')
@@ -262,7 +279,7 @@ test('worktrees: an uncommitted design keeps no plan from landing, whatever plan
   w.status = uncommitted(design)
   w.onProc = argv => (argv.includes('--name-only') ? { exitCode: 0, stdout: argv.at(-1) === design ? onBranch : '', stderr: '' } : undefined)
   await pressKey(pane, w, 'land-merge')
-  expect([await cardText(pane, 'plans'), prompts(w)]).toEqual([expect.stringContaining(`× Not landed: the main checkout has 1 uncommitted change: ${design}.`), []])
+  expect([await cardText(pane, 'plans'), prompts(w)]).toEqual([expect.stringContaining(`× Not landed: the main checkout has 1 uncommitted change: ${design}. Commit or stash them, then press again.`), []])
   onBranch = ''
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w)).toEqual([LAND('merge')])
@@ -335,7 +352,7 @@ test("worktrees: two presses at once over another session's claim are one: refus
   await Promise.all([pane.press({ key: 'land-merge' }), pane.press({ key: 'land-merge' })])
   await w.clock.advance(SETTLE)
   expect([closes(w), claimOf(w)]).toEqual([[], theirs])
-  expect(await cardText(pane, 'plans')).toContain(`× Not landed: ${mergeClaimWords(theirs)}`)
+  expect(await cardText(pane, 'plans')).toContain(`× Not landed: ${mergeClaimWords(theirs)} Press again to land all the same.`)
 })
 
 test('worktrees: another session\'s merge claim refuses the press with its id; a second press takes it, held only during the turns', async ($, on) => {
@@ -344,7 +361,7 @@ test('worktrees: another session\'s merge claim refuses the press with its id; a
   w.files[MERGE_CLAIM] = { text: claimText(theirs.session, theirs.at), mtimeMs: theirs.at }
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w)).toEqual([])
-  expect(await cardText(pane, 'plans')).toContain(`× Not landed: ${mergeClaimWords(theirs)}`)
+  expect(await cardText(pane, 'plans')).toContain(`× Not landed: ${mergeClaimWords(theirs)} Press again to land all the same.`)
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w)).toEqual([LAND('merge')])
   await says($, w, 'busy')
@@ -409,7 +426,7 @@ test('worktrees: a press past the claim\'s ten minutes after a refusal is refuse
   w.files[MERGE_CLAIM] = { text: claimText(later.session, later.at), mtimeMs: later.at }
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w)).toEqual([])
-  expect(await cardText(pane, 'plans')).toContain(`× Not landed: ${mergeClaimWords(later)}`)
+  expect(await cardText(pane, 'plans')).toContain(`× Not landed: ${mergeClaimWords(later)} Press again to land all the same.`)
 })
 test('worktrees: Merge pressed in another worktree that carries the plan names the plan\'s own worktree', async ($, on) => {
   const w = await runSession($, on, { tokens: 100_000 })

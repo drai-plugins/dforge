@@ -5,11 +5,12 @@ import { sessionsIn } from './agents.mjs'
 import { folderKey, parseReport, pieceName, placeOf } from './model.mjs'
 import type { Plan } from './model.mjs'
 import { asideRuns, isTurnElsewhere } from './run.mjs'
-import { refusalOf } from './press.mjs'
+import { askedAgain, refusalOf, refusalText } from './press.mjs'
 import type { FactName, OnRecord, Press, PressFacts, Refusal } from './press.mjs'
 import { hasShort } from './handoff'
 import { stoodOf } from './judge'
-import { buildAt, firstOf, isTurnDue } from './land'
+import { buildAt, buildThere, changesIn, claimAt, firstOf, isTurnDue, offBaseAt, ownWordsAt, pressing, remoteAt, tellClaim, tellOwnWords } from './land'
+import type { Lands } from './land'
 import { COMMAND, HOOK_LIST_MS, SHORT, mem } from './memory'
 import { foundHere } from './plans'
 import { blockerAt, factsNow, held, inOlder, isBusy, isHeld, isLive, ownerFilesAt, planNow, planSoon, readRun, runsAt, runsKeptAt, settledRun, uncommittedAt, within } from './run'
@@ -28,6 +29,7 @@ import type { Resumed } from './resume'
  * `plan`: the plan, where the press has read it already, with what it says in `given`.
  * `to`: the checkout that a plan is made in, and how the owner knows it.
  * `due`: what a Resume sends, `isHanding` for the note that was just written for a Hand off.
+ * `lands`: of a landing, where the plan goes, worked out once nothing in this session holds it back.
  * `left`: what the owner said of the files that a stopped session left. `given`: what the press itself has settled.
  */
 export type PressAt = {
@@ -40,6 +42,7 @@ export type PressAt = {
   to?: { root: string; place: string }
   due?: Resumed
   isHanding?: boolean
+  lands?: () => Promise<Lands>
   left?: readonly string[]
   given?: PressFacts
 }
@@ -137,7 +140,18 @@ async function readFact($: any, press: Press, name: FactName, at: PressAt, plan:
     case 'runInWay': return { runInWay: await runInWay($, root, at.to?.root ?? root) }
     case 'hasPlan': return { hasPlan: await $.fs.exists(`${root}/${placeOf(path).folder}/plan.md`).catch(() => false) }
     case 'isTurnDue': return { isTurnDue: await isTurnDue($) }
+    case 'sending': {
+      const other = pressing.get('send')
+      return { sending: other === undefined ? null : other.isLeave ? 'leave' : 'prompt' }
+    }
+    case 'landsAs': return { landsAs: (await at.lands!()).as }
+    case 'offBase': return { offBase: await offBaseAt($, await at.lands!()) }
+    case 'dirty': return { dirty: await changesIn($, await at.lands!()) }
+    case 'claim': return { claim: await claimAt($, await at.lands!()) }
+    case 'ownWords': return { ownWords: await ownWordsAt($, await at.lands!()) }
+    case 'hasRemote': return { hasRemote: await remoteAt($, await at.lands!()) }
     case 'build': {
+      if (at.lands !== undefined) return { build: await buildThere($, await at.lands()) }
       const title = await buildAt($, at.to!.root)
       return { build: title === null ? null : { title, place: at.to!.place } }
     }
@@ -158,37 +172,50 @@ async function readFact($: any, press: Press, name: FactName, at: PressAt, plan:
   }
 }
 
-/**
- * Whether `press` goes: its rules in their order, each fact read as the first
- * of them asks for it, and no more. What lets a second press of the owner's go
- * is told from here on.
- */
-export async function mayPress($: any, press: Press, asked: PressAt): Promise<Pressed> {
+type Asked = ReturnType<typeof refusalOf>
+/** What `ask` answers once each fact that it goes by was read, each as it asks for it, and no more. */
+async function answered($: any, press: Press, asked: PressAt, ask: (facts: PressFacts) => Asked): Promise<Pressed & { at: PressAt }> {
   let at = asked
   let home: Home = { root: at.root, path: null }
   // Not read is not the same as none: a rule that goes by it asks.
   let facts: PressFacts = { path: at.path, plan: undefined, isTerminal: mem.isTerminal, waitsFor: undefined, ...at.given }
   let plan: PlanAt | null = at.plan ?? null
   for (;;) {
-    const answer = refusalOf(press, facts)
-    if (answer !== null && 'needs' in answer) {
-      const { at: read, home: found, ...more } = await readFact($, press, answer.needs, at, plan, facts)
-      if (read !== undefined) plan = read
-      // What is asked from here on is asked of the place that it goes on in.
-      if (found !== undefined) {
-        home = found
-        at = { ...at, root: found.root, path: found.path ?? at.path }
-      }
-      if (more[answer.needs] === undefined) throw new Error(`the cockpit does not know "${answer.needs}"`)
-      facts = { ...facts, ...more }
-      continue
+    const refusal = ask(facts)
+    if (refusal === null || !('needs' in refusal)) return { refusal, facts, plan, home, at }
+    const { at: read, home: found, ...more } = await readFact($, press, refusal.needs, at, plan, facts)
+    if (read !== undefined) plan = read
+    // What is asked from here on is asked of the place that it goes on in.
+    if (found !== undefined) {
+      home = found
+      at = { ...at, root: found.root, path: found.path ?? at.path }
     }
-    if (answer?.again === 'codex') tellCodex(at.root, at.path, facts.plan!)
-    if (answer?.again === 'atWork') await tellAtWork($, at.root, at.path, facts.atWork!.id)
-    // A Resume may be held back once more, by its note's claim: that press is not to name this session anew.
-    else if (facts.atWork?.isTold && press !== 'Resume') forgetAtWork(at.root, at.path, facts.atWork.id)
-    return { refusal: answer, facts, plan, home }
+    if (more[refusal.needs] === undefined) throw new Error(`the cockpit does not know "${refusal.needs}"`)
+    facts = { ...facts, ...more }
   }
+}
+
+/**
+ * Whether `press` goes: its rules in their order, each fact read as the first
+ * of them asks for it, and no more. What lets a second press of the owner's go
+ * is told from here on.
+ */
+export async function mayPress($: any, press: Press, asked: PressAt): Promise<Pressed> {
+  const { at, ...found } = await answered($, press, asked, facts => refusalOf(press, facts))
+  const { refusal, facts } = found
+  if (refusal?.again === 'codex') tellCodex(at.root, at.path, facts.plan!)
+  if (refusal?.again === 'claim') tellClaim(await at.lands!())
+  if (refusal?.again === 'ownWords') tellOwnWords(await at.lands!())
+  if (refusal?.again === 'atWork') await tellAtWork($, at.root, at.path, facts.atWork!.id)
+  // A Resume may be held back once more, by its note's claim: that press is not to name this session anew.
+  else if (facts.atWork?.isTold && press !== 'Resume') forgetAtWork(at.root, at.path, facts.atWork.id)
+  return found
+}
+
+/** Whether `refusal`, which `press` met, still holds in the same words: its own rule asked anew, and no other. */
+export async function holdsStill($: any, press: Press, refusal: Refusal, asked: PressAt): Promise<boolean> {
+  const { refusal: now } = await answered($, press, asked, facts => askedAgain(refusal, facts))
+  return now !== null && refusalText(now) === refusalText(refusal)
 }
 
 /** Why `press` does not go after all, its `facts` read a moment ago: a turn, a start or a note that began meanwhile. Asked at once before the press is kept, with nothing in between. */

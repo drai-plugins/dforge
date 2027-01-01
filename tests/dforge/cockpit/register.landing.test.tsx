@@ -68,12 +68,12 @@ test('landing: a press is refused by a live run, a build in hand and another lan
   setPicked(w, { '/repo': D1 })
   put(w, SECOND, ON(HERE, BUILT_OTHER), NOW + 5)
   await pressKey(pane, w, 'land-merge')
-  expect(await cardText(pane, 'plans')).toContain('× Not landed: this checkout has a build in hand: "Other plan": finish or close it first.')
+  expect(await cardText(pane, 'plans')).toContain('× Not landed: this checkout has a build in hand: "Other plan". Finish or close it first, then press again.')
   delete w.files[`/repo/${SECOND}`]
   const theirs = THEIRS(w, 60_000)
   put(w, MERGE_CLAIM, claimText(theirs.session, theirs.at), theirs.at)
   await pressKey(pane, w, 'land-merge')
-  expect(await cardText(pane, 'plans')).toContain(`× Not landed: ${mergeClaimWords(theirs)}`)
+  expect(await cardText(pane, 'plans')).toContain(`× Not landed: ${mergeClaimWords(theirs)} Press again to land all the same.`)
   delete w.files[MERGE_CLAIM]
   setRuns(w, { '/repo': { ...RUN, plan: SECOND, owner: 'other', stampedAt: w.clock.now() } })
   await pressKey(pane, w, 'land-merge')
@@ -276,7 +276,7 @@ test('landing: a refusal for a build in hand names the way out of it in one row 
   const long = 'Rework the importer so that large uploads stream to the queue in batches'
   put(w, SECOND, ON(HERE, BUILT_OTHER).replace('# Other plan', `# ${long}`), NOW + 5)
   await pressKey(pane, w, 'land-merge')
-  expect(await cardText(pane, 'plans')).toContain(`× Not landed: this checkout has a build in hand: "${long.slice(0, 43)}…": finish or close it first.`)
+  expect(await cardText(pane, 'plans')).toContain(`× Not landed: this checkout has a build in hand: "${long.slice(0, 43)}…". Finish or close it first, then press again.`)
   await w.clock.advance(20_000)
   expect(await cardText(pane, 'plans')).toContain('× Not landed')
   delete w.files[`/repo/${SECOND}`]
@@ -354,6 +354,11 @@ test("landing: a press on another plan's row says so in that row alone, and a pr
   await Promise.all(presses)
   await w.clock.advance(0)
   expect(closes(w)).toEqual([`Close /repo/${WORK}/import/plan.md: merge.`])
+  // The other says why, until the first is through.
+  expect(await cardText(pane, 'plans')).toContain('Prices · not landed: a conflict')
+  expect(await cardText(pane, 'plans')).toContain('× Not landed: a prompt is being sent. Press again in a moment.')
+  await w.clock.advance(20_000)
+  expect(await cardText(pane, 'plans')).not.toContain('× Not landed')
   // The one that lands has Stop alone while it does.
   expect([(await rowText(pane, 'plans')).join(' ').includes('Import · landing: merge into '), await buttonsOf(pane)]).toEqual([true, ['Merge', 'Pull request', 'Dismiss', 'Stop']])
   await turn($, w, 'Nothing has landed yet.')

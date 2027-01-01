@@ -10,7 +10,7 @@ import { agoText, cellWidth, duration, kTokens, limitForecast, limitLabel, runsC
 import { buildingPhases, currentPhase, currentPhases, folderKey, phaseWords, pieceName, reportSummary, settledPhases, stuckOf, withDrive } from './model.mjs';
 import { CHANGE_STATES, NAMED } from './repo.mjs';
 import { choiceWords, plannedSessions } from './run.mjs';
-import { offersOf } from './press.mjs';
+import { LANDINGS_OF, offersOf } from './press.mjs';
 import { LANDING_ORDER, deferredWords, otherPlan, statusOf } from './status.mjs';
 
 export const TITLES = { account: 'Account', context: 'Context', subs: 'Sub-Sessions', shells: 'Shells', agents: 'Agents', plans: 'Plans', repo: 'Repo' };
@@ -664,14 +664,6 @@ const SENDING = dim('sending…');
 
 // ---- Runs to the end: a landing by itself, and what was left to the owner ----
 
-const LANDING_KEYS = {
-  'not landed': ['Merge', 'Pull request', 'Dismiss'],
-  kept: ['Merge', 'Pull request', 'Dismiss'],
-  open: ['Dismiss'],
-  'pull request': ['It is merged', 'Dismiss'],
-  landed: ['Dismiss'],
-  left: ['Merge', 'Pull request', 'Dismiss'],
-};
 /** Of how many other plans the landing is shown. */
 const LANDINGS_SHOWN = 3;
 const plainText = text => String(withoutControls(text ?? ''));
@@ -731,10 +723,9 @@ function statusRows({ icon, words, long, look, why, say, or, did, refused, then,
 }
 
 // Right under how the plan stands: Land it with its two ways, or, with its branch on the remote, It is merged; a press at work in the buttons' place, else why the last one was refused.
-function landItRows({ kind, refusal = null, isSending = false }, width) {
-  const isRemote = kind === 'pull request';
-  const keys = isSending ? [SENDING] : (isRemote ? ['It is merged'] : ['Merge', 'Pull request']).map(label => button(label));
-  const head = [run(isRemote ? 'Merged on the remote?' : 'Land it')];
+function landItRows({ refusal = null, isSending = false }, offered, width) {
+  const keys = isSending ? [SENDING] : offered.map(label => button(label));
+  const head = [run(offered.includes('It is merged') ? 'Merged on the remote?' : 'Land it')];
   const rows = isBeside(head, inOneRow(keys), width) ? [spread(head, inOneRow(keys), width)] : [head, ...keyRows(keys, width)];
   return refusal === null || isSending ? rows : [...rows, ...saidRows('× ', loud('red'), `Not landed: ${refusal}`, width)];
 }
@@ -863,7 +854,7 @@ function otherLandingRows(landings, width, ic, shown = null) {
   if (own >= LANDINGS_SHOWN) sorted.splice(LANDINGS_SHOWN - 1, 0, ...sorted.splice(own, 1));
   const rows = sorted.slice(0, LANDINGS_SHOWN).flatMap(one => {
     const { icon, words, look } = withoutControls(otherPlan(one.title === shown || hasTwin(landings, one) ? { ...one, title: `${one.title} (${one.piece})` } : one));
-    const keys = one.isSending ? [SENDING] : (one.canStop ? ['Stop'] : (LANDING_KEYS[one.landing.state] ?? [])).map(label => button(label, one.piece));
+    const keys = one.isSending ? [SENDING] : offersOf({ isRow: true, landing: one.landing, canStop: one.canStop === true }).map(label => button(label, one.piece));
     return [...besideRows(icon, look, words, keys, width, ic), ...(one.refusal == null || one.isSending ? [] : saidRows('× ', loud('red'), `Not landed: ${one.refusal}`, width))];
   });
   return sorted.length > LANDINGS_SHOWN ? [...rows, [dim(`  +${sorted.length - LANDINGS_SHOWN} more`)]] : rows;
@@ -933,7 +924,8 @@ export function plansCard(input, width, ic = iconsOf()) {
   // Built in a worktree, and no more is known of it: its folder, which the status has below it, says so.
   if (status.icon !== 'tree' || status.below === null) rows.push(...statusRows(status, width, ic));
   if (isThere && shown.worktree !== null) rows.push(treeRow(shown, width, ic));
-  if (land !== null && offers.includes(land.kind === 'land' ? 'Merge' : 'It is merged')) rows.push(...landItRows(land, width));
+  const ways = offers.filter(one => Object.hasOwn(LANDINGS_OF, one));
+  if (ways.length > 0) rows.push(...landItRows(land, ways, width));
   if (report !== null && choices.length > 0) rows.push(...saidRows('▲ ', loud('yellow'), `${choiceWords(choices.length)} made for you, in the report`, width).map(([mark, words]) => [mark, run(words.text, tone('yellow'))]));
   if (shown !== null) rows.push(...problemRows(shown.problems, width));
   // Those of a plan that is built elsewhere are a copy's.

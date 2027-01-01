@@ -767,11 +767,14 @@ export function landingNow(plan, report, items, before = null, answered = plan.l
   return before !== null && OF_LANDING.includes(before.state) ? before : null;
 }
 
+/** What a landing that was told of still offers, by that alone: 'land' for Merge and Pull request, 'pull request' for It is merged; null for none. */
+export const offerOf = view => (view?.state === 'pull request' ? 'pull request' : ['kept', 'not landed', 'left'].includes(view?.state) ? 'land' : null);
+
 /** What the plan offers: 'land' for Merge and Pull request, 'pull request' for It is merged, null while it lands by itself, for a gate that is not passed, and when there is nothing to land. `view` is landingNow's. */
 export function landingOffer(plan, report, view, items) {
   if (view?.state === 'pull request') return 'pull request';
   if (plan.landed !== null || plan.closed !== null || isLandingOn(view)) return null;
-  if (view !== null) return ['kept', 'not landed', 'left'].includes(view.state) ? 'land' : null;
+  if (view !== null) return offerOf(view);
   return isToLand(plan) && outcomeOf(plan, report, items)?.kind === 'land' ? 'land' : null;
 }
 

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { madeFrom } from '../../plugins/dforge/hooks/cockpit/branches.mjs';
 import { sessionsIn, startedFor } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
-import { claimFrom, claimText, isMergeStale, landingHereWords, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, MERGE_STALE_MS, moreAgainWords, moreTurnWords, moreWords, staleClaims } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
+import { claimFrom, claimText, isMergeStale, landingHereWords, mergeClaimName, mergeClaimWords, mergeLostWords, mergeTakenWords, mergeTurnWords, MERGE_STALE_MS, moreTurnWords, moreWords, staleClaims } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
 import { closeLookWords, landingStep } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
 import { insideOf, isClosed, isOver, landingState, parsePlan, parseReport, ownersLines, toRemove } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { LOOSE_FILES, SEES_ALL, committedArgs, committedFrom, ignoredIn, recordedFolder, statusFrom, trackFrom, unreadArgs } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
@@ -131,7 +131,6 @@ test("the words of what the main checkout's copy says more: each line quoted, te
   assert.equal(moreWords(['3. Leave out the test orders.', 'P.S. bold']), 'your copy of the plan in the main checkout says more: "3. Leave out the test orders.", "P.S. bold"');
   assert.equal(moreWords(Array.from({ length: 12 }, (_, i) => `line ${i}`)), `your copy of the plan in the main checkout says more: ${Array.from({ length: 10 }, (_, i) => `"line ${i}"`).join(', ')}, and 2 more lines`);
   assert.equal(moreWords(['x'.repeat(300)]), `your copy of the plan in the main checkout says more: "${'x'.repeat(120)}…"`);
-  assert.equal(moreAgainWords(moreWords(['a b'])), 'your copy of the plan in the main checkout says more: "a b". Press again to land all the same.');
   assert.equal(moreTurnWords(['a b'], 'C:/src/orders/docs/dforge/work/x/plan.md'), 'dforge: the copy of this plan in the main checkout, C:/src/orders/docs/dforge/work/x/plan.md, says more than the one that lands: "a b". Once the branch is in, that copy goes: before your first step name these words to the owner and ask what becomes of them.');
 });
 
@@ -299,7 +298,7 @@ test('the merge claim: one file per main checkout, stale after ten minutes, word
   assert.equal(isMergeStale(claim, at + 10 * 60_000), false);
   assert.equal(isMergeStale(claim, at + 11 * 60_000), true);
   assert.equal(isMergeStale(null, at), true, 'one that cannot be read');
-  assert.equal(mergeClaimWords(claim, at + 60_000), 'session 7c1d0e2a is landing a plan in this checkout, since 14:02. Press again to land all the same.');
+  assert.equal(mergeClaimWords(claim, at + 60_000), 'session 7c1d0e2a is landing a plan in this checkout, since 14:02.');
   assert.equal(mergeTurnWords(claim, at + 60_000), 'dforge: session 7c1d0e2a is landing a plan in this checkout since 14:02: land nothing now; say so and stop.');
   assert.equal(landingHereWords(claim), 'session 7c1d0e2a is landing here');
   // Who takes over a claim that lapsed hears whose it was, and who lost one that it holds hears who has it.

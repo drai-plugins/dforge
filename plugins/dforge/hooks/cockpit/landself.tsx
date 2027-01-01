@@ -394,7 +394,7 @@ async function inItsWay($: any, { at, path, mainRoot }: Pick<OwnLanding, 'at' | 
 
 /** What keeps the checkout that a plan lands in from taking in what a worktree built, for now: another branch out there, a build, uncommitted changes. The landing waits for it. Null for nothing. */
 async function homeBusy($: any, own: Pick<OwnLanding, 'at' | 'path' | 'mainRoot' | 'home'>, plan: Plan): Promise<string | null> {
-  const why = isAtHome(own) || (plan.landsBy === 'pull request' && landsApart(own)) ? null : await closeRefusal($, homeNow(own), plan, own, own.mainRoot)
+  const why = isAtHome(own) || (plan.landsBy === 'pull request' && landsApart(own)) ? null : await closeRefusal($, homeNow(own), plan, own)
   return why === null ? null : reasonOf(why)
 }
 

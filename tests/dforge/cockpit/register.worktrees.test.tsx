@@ -1404,9 +1404,9 @@ test("worktrees: a landing in the owner's worktree that broke off between the me
 })
 
 for (const [name, branch, act, why] of [
-  ["the owner's worktree is on another branch", 'fix/tax', () => undefined, 'the main checkout is on main, not feat/x.'],
-  ["the owner's worktree has a build in hand", 'feat/x', (w: World) => put(w, `${FEAT}/${SECOND}`, ON('feat/x', BUILT_OTHER), NOW + 5), `${FEAT} has a build in hand: "Other plan": finish or close it first.`],
-  ["the owner's worktree has uncommitted changes", 'feat/x', (w: World) => void (w.status = uncommitted('src/a.ts')), `${FEAT} has 1 uncommitted change: src/a.ts.`],
+  ["the owner's worktree is on another branch", 'fix/tax', () => undefined, 'the main checkout is on main, not feat/x. Switch it to feat/x, then press again.'],
+  ["the owner's worktree has a build in hand", 'feat/x', (w: World) => put(w, `${FEAT}/${SECOND}`, ON('feat/x', BUILT_OTHER), NOW + 5), `${FEAT} has a build in hand: "Other plan". Finish or close it first, then press again.`],
+  ["the owner's worktree has uncommitted changes", 'feat/x', (w: World) => void (w.status = uncommitted('src/a.ts')), `${FEAT} has 1 uncommitted change: src/a.ts. Commit or stash them, then press again.`],
 ] as [string, string, (w: World) => unknown, string][]) {
   // With a build in hand its own pane shows that one, and offers no landing.
   for (const at of name.includes('build') ? [WORKTREE] : [WORKTREE, FEAT]) {

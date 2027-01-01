@@ -1,5 +1,5 @@
 // Types for press.mjs.
-import type { CockpitRun, CockpitShownRun } from '../../types'
+import type { CockpitLandingStep, CockpitRun, CockpitShownRun } from '../../types'
 import type { Group } from './deferred.mjs'
 import type { DesignSeen, Plan, Report, Stands } from './model.mjs'
 import type { StatusFacts } from './status.mjs'
@@ -48,7 +48,16 @@ type Clearing = { busy?: Busy | null; runInWay?: RunThere | null; way?: NoWay | 
  * goes on a kept branch, `isOnBranch`, the `build` in hand in that `place`.
  */
 type Planning = { sending?: 'leave' | 'prompt' | null; isTurnDue?: boolean; design?: DesignSeen; hasPlan?: boolean; picked?: { n: number; unfinished: string | null }; isOnBranch?: boolean; build?: { title: string; place: string } | null }
-type Moment = Clearing & Planning & {
+/**
+ * Of Merge, Pull request and It is merged: where the plan goes, `landsAs`: `here`, in the checkout that built it, `home`, into another one,
+ * `apart`, by a request that leaves that one as it is, `elsewhere`, from no place that this session can land it from; the other branch
+ * that is out where it goes, `offBase`, what lies changed there, `dirty`, and the `build` in hand; another session's `claim` of that
+ * checkout, and `ownWords`, what the owner wrote into the copy there, each with whether it was told before; whether Git knows a remote.
+ */
+type Landing = { landsAs?: 'here' | 'home' | 'apart' | 'elsewhere'; offBase?: OffBase | null; dirty?: Changes | null; claim?: { session: string; at: number; isTold: boolean } | null; ownWords?: { said: string; isTold: boolean } | null; hasRemote?: boolean }
+export type OffBase = { place: string; now: string | null; wanted: string }
+export type Changes = { place: string; n: number; names: string }
+type Moment = Clearing & Planning & Landing & {
   lands?: { title: string; command: string } | null
   isWriting?: boolean
   runsUnread?: string | null
@@ -68,8 +77,8 @@ type Moment = Clearing & Planning & {
   hasRunThere?: boolean
 }
 export type By = 'press' | 'goOn' | 'follows'
-/** What the rules of a press go by: how the plan stands, and the facts of the moment. `by`: who asks, the owner without it; `isTyped`: by the command; `part`: the rules that are asked. */
-export type PressFacts = Omit<Partial<StatusFacts>, 'plan' | 'land'> & Moment & { plan?: Plan | null; land?: StatusFacts['land']; noteEnd?: NoteEnd; by?: By; isTyped?: boolean; part?: 'first' | 'rest' }
+/** What the rules of a press go by: how the plan stands, and the facts of the moment. `by`: who asks, the owner without it; `isTyped`: by the command; `part`: the rules that are asked; `isRow`: in the row of another plan, whose landing this session `canStop`. */
+export type PressFacts = Omit<Partial<StatusFacts>, 'plan' | 'land'> & Moment & { plan?: Plan | null; land?: StatusFacts['land']; noteEnd?: NoteEnd; by?: By; isTyped?: boolean; part?: 'first' | 'rest'; isRow?: boolean; canStop?: boolean }
 export type FactName = keyof Moment | 'plan' | 'waitsFor'
 
 /** The one step that leads on: a button, `when` in the words behind it; a line to say, to type, `lead` ahead of it, or to paste; until when to wait; or what else to do, `isAgain` with the same press after it, `isStill` where that is the owner's to want. */
@@ -84,16 +93,21 @@ export type Next =
 declare const made: unique symbol
 type Words = { why: string; next: Next }
 /** Why a press does not go: press.mjs alone makes one. `again`: once it is told, the owner's next press goes all the same. */
-export type Refusal = Words & { again?: 'atWork' | 'codex'; there?: Words; codex?: Words; ended?: Words; readonly [made]: true }
+export type Refusal = Words & { again?: 'atWork' | 'codex' | 'claim' | 'ownWords'; there?: Words; codex?: Words; ended?: Words; readonly [made]: true }
 
 export function offersOf(facts: PressFacts): Press[]
 export function stands(press: Press, facts: PressFacts): boolean
 export function refusalOf(press: Press, facts: PressFacts): Refusal | { needs: FactName } | null
+export function goesByItself(refusal: Refusal): boolean
+export function askedAgain(refusal: Refusal, facts: PressFacts): Refusal | { needs: FactName } | null
 export function shownWhy(press: Press, facts: PressFacts): string | null
 /** What the dialog that asks how a plan is built cannot offer, and why: null for what it can. */
 export type NotOffered = { build: string | null; fresh: string | null; run: string | null }
 export function notOffered(facts: PressFacts, isKept?: boolean): NotOffered
-export function promptOf(press: Press, facts: Pick<PressFacts, 'path' | 'design'> & { groups?: readonly Group[]; isAway?: boolean }): string | null
+export type LandingPress = 'Merge' | 'Pull request' | 'It is merged'
+export const LANDINGS_OF: Readonly<Record<LandingPress, 'merge' | 'pr' | 'pr-merged'>>
+/** `way`, of a landing: the rules it goes by, the branch to go to first, and the step to take. */
+export function promptOf(press: Press, facts: Pick<PressFacts, 'path' | 'design'> & { groups?: readonly Group[]; isAway?: boolean; way?: { rules: string; branch?: string | null; step?: CockpitLandingStep | null } }): string | null
 export type Reader = 'here' | 'there' | 'codex' | 'waiting' | 'ended' | 'goOn' | 'follows'
 export function refusalText(refusal: Refusal, reader?: Reader): string
 
@@ -105,6 +119,9 @@ export function startDue(): Refusal
 export function pickedApart(isOfBranch: boolean): Refusal
 export function busyWith(busy: Busy): Refusal
 export function runThere(run: RunThere): Refusal
+export function buildInHand(build: { title: string; place: string }): Refusal
+export function offBase(off: OffBase): Refusal
+export function changesThere(changes: Changes): Refusal
 export function planInWay(beside: { plan: Plan; isOver: boolean; reportedAt: number | null } | null | undefined, path: string, notedAt?: number): NoWay | null
 export function landsFirst(lands: { title: string; command: string }): Refusal
 export function noTree(path: string): Refusal

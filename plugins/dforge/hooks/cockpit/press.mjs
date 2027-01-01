@@ -1,8 +1,9 @@
 // What a press may do: the one function from the facts to the buttons that stand, and to why a press does not go.
+import { mergeClaimWords } from './claims.mjs';
 import { planItemsPrompt } from './deferred.mjs';
-import { asksLeft, asksLeftWords, gateDoubt, gateWhy } from './landing.mjs';
+import { asksLeft, asksLeftWords, gateDoubt, gateWhy, isLandingOn as isUnderWayIn, NO_REMOTE, offerOf } from './landing.mjs';
 import { buildingPhases, isBehind, phaseWords, pieceName } from './model.mjs';
-import { branchWords, codexSays, cutText, isLimitWait, newSessionPrompt, sessionWords, stopWords, waitsWords } from './run.mjs';
+import { branchWords, codexSays, cutText, isLimitWait, landingPrompt, newSessionPrompt, sessionWords, stopWords, waitsWords } from './run.mjs';
 import { withoutControls } from './meter.mjs';
 
 // ---- What the pane knows of a run and a note ----
@@ -59,7 +60,7 @@ const isUnread = f => f.error !== null || f.plan === null;
 const isClosed = f => f.plan?.closed != null;
 const isLanded = f => f.plan?.landed != null;
 const hasReport = f => f.report !== null || f.worktree?.kind === 'report' || f.worktree?.isReported === true;
-const isLandingOn = ({ landing }) => landing !== null && ['landing', 'asked', 'moved', 'waiting'].includes(landing.state);
+const isLandingOn = ({ landing }) => isUnderWayIn(landing);
 /** Whether the plan's work is over for a run: nothing of it is gone on with. */
 const isDone = f => isClosed(f) || isLanded(f) || hasReport(f);
 const isUnderWay = f => ['running', 'waiting'].includes(recordOf(f)?.state) || recordOf(f)?.auto === true;
@@ -123,7 +124,7 @@ const reportWhy = f => (isUnreadReport(f) || f.worktree?.isReported === true ? '
 // `hides`: it makes no sense in this state, so its button does not stand.
 // `needs`: the facts of the moment that it goes by, each `undefined` until a press has read it.
 // `when`: it is asked only then. `by`: of these askers alone, `press`, `goOn` and `follows`; of each without it.
-// `isFirst`: it is asked before the press touches anything.
+// `isFirst`: it is asked before the press touches anything. `stays`: what it says stands until the next press.
 
 const hides = (holds, says, needs) => ({ holds, says, hides: true, needs });
 
@@ -289,10 +290,35 @@ const NOT_WAITING = { hides: true, needs: ['design'], holds: f => f.design.is !=
 const HAS_PLAN = { needs: ['hasPlan'], when: f => f.design.parts === null && f.design.open === undefined, holds: f => f.hasPlan, says: () => DESIGNS.planned() };
 const NONE_PICKED = { needs: ['picked'], holds: f => f.picked.n === 0, says: () => refuse('no item is picked.', { act: 'Pick one', isAgain: true }) };
 const UNFINISHED = { needs: ['picked'], holds: f => f.picked.unfinished !== null, says: f => refuse(`"${withoutControls(f.picked.unfinished)}" is not finished.`, { act: 'Tell its session what you decide, and it goes on' }) };
+/** As much of a title as leaves a refusal readable. */
+const BUILD_TITLE = 44;
+/** Another plan is being built in `place`. */
+export const buildInHand = ({ title, place }) => refuse(`${place} has a build in hand: "${cutText(title, BUILD_TITLE)}".`, { act: 'Finish or close it first', isAgain: true });
 /** Nothing is switched under a build. */
-const BUILDING = { needs: ['build'], when: f => f.isOnBranch === true, holds: f => f.build !== null, says: ({ build: { title, place } }) => refuse(`${place} has a build in hand: "${title}".`, { act: 'Finish or close it first', isAgain: true }) };
+const BUILDING = { needs: ['build'], when: f => f.isOnBranch === true, holds: f => f.build !== null, says: f => buildInHand(f.build) };
 /** What a pick says that let go of the others. */
 export const pickedApart = isOfBranch => refuse(`${isOfBranch ? 'Items of a kept branch are planned by themselves' : "Another checkout's items are planned apart"}, so your other picks were taken out.`, { press: ['Plan them'], when: ', then pick those' });
+
+// ---- Merge, Pull request and It is merged ----
+
+/** The checkout at `place` has another branch out than the one that the plan goes into. */
+export const offBase = ({ place, now, wanted }) => refuse(`${place} is on ${branchWords(now)}, not ${withoutControls(wanted)}.`, { act: `Switch it to ${withoutControls(wanted)}`, isAgain: true });
+/** `names`: the first of the `n` files that lie changed there. */
+export const changesThere = ({ place, n, names }) => refuse(`${place} has ${counted(n, 'uncommitted change')}: ${names}.`, { act: 'Commit or stash them', isAgain: true });
+const ALL_THE_SAME = { act: 'Press again to land all the same' };
+/** A rule that is asked only of a plan that lands so: `here`, in the checkout that built it; `home`, into another one; `apart`, by a request that leaves that one as it is. */
+const landing = (ways, rule) => ({ ...rule, needs: ['landsAs', ...rule.needs], when: f => f.landsAs === undefined || ways.includes(f.landsAs) });
+/** What holds a landing back at its press, once nothing in this session does. */
+const LANDS_BY = [
+  { needs: ['landsAs'], holds: f => f.landsAs === 'elsewhere', says: f => refuse(`it was built on ${withoutControls(f.plan.branch)}, and not in this worktree.`, { act: 'Go to the main checkout', isAgain: true }) },
+  landing(['home'], { needs: ['offBase'], holds: f => f.offBase !== null, says: f => offBase(f.offBase) }),
+  landing(['here', 'home'], { needs: ['build'], holds: f => f.build !== null, says: f => buildInHand(f.build) }),
+  landing(['home'], { needs: ['dirty'], holds: f => f.dirty !== null, says: f => changesThere(f.dirty) }),
+  // Another session lands there, and the owner's own words in the copy that the landing takes away: each told once.
+  landing(['here', 'home'], { needs: ['claim'], holds: f => f.claim !== null && !f.claim.isTold, says: f => refuse(mergeClaimWords(f.claim), ALL_THE_SAME, { again: 'claim' }) }),
+  landing(['home', 'apart'], { needs: ['ownWords'], holds: f => f.ownWords !== null && !f.ownWords.isTold, says: f => refuse(`${f.ownWords.said}.`, ALL_THE_SAME, { again: 'ownWords' }) }),
+];
+const NO_REMOTE_HERE = { stays: true, needs: ['hasRemote'], holds: f => !f.hasRemote, says: () => refuse(`${NO_REMOTE}.`, { press: ['Merge'], when: ', or add a remote' }) };
 
 // ---- And what a look at the stored files finds, for whoever looks there ----
 
@@ -337,7 +363,13 @@ const nothingToLand = kind => hides(f => f.land?.kind !== kind, () => refuse(kin
 const canStop = f => f.startsAfter !== null || (isRunTold(f) && !f.run.isElsewhere && !isAside(f) && (['running', 'waiting'].includes(recordOf(f).state) || isLimitWait(recordOf(f)))) || (!isRunTold(f) && isLandingOn(f));
 const canGoOn = f => !isAside(f) && f.run.canGoOn === true && (recordOf(f).state === 'stopped' || recordOf(f).waitingFor === 'you');
 
-const LANDING_RULES = kind => [FILE, CLOSED, LANDED, IS_LANDING, nothingToLand(kind)];
+const LANDING_RULES = {
+  Merge: [IS_LANDING, nothingToLand('land')],
+  'Pull request': [IS_LANDING, nothingToLand('land')],
+  'It is merged': [IS_LANDING, nothingToLand('pull request')],
+};
+/** What the press of a landing asks, `first` ahead of the rest: the same for the plan on show and for another plan's row. */
+const landsBy = (press, first = []) => [SENDING, ...first, ...LANDING_RULES[press], ...LEAVES, ...LANDS_BY, ...(press === 'Pull request' ? [NO_REMOTE_HERE] : [])];
 const STARTS = [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, FILE, IS_ON, IS_STOPPED, TERMINAL, CLOSED, LANDED, ELSEWHERE, NOT_APPROVED, REPORTED, LANDS, PHASE_UNREAD, NO_PHASES, WAITS, BLOCKED, IN_CODEX, HALF_BUILT, NOT_FREE, ON_ITS_WAY];
 const GOES_ON = [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, NOT_STOPPED, TAKEN_BACK, NOT_ASKED_RUN, HAS_LEFT, TURN_ELSEWHERE, FILE, CLOSED, LANDED, ELSEWHERE, REPORTED_BY_NOW, IN_CODEX, TEXT_CHANGED, MODE, CHANGES, NOT_ANSWERED];
 const RULES = {
@@ -346,9 +378,7 @@ const RULES = {
   'Run in background': [saidAtPress(TERMINAL), IS_BACKGROUND, LIST_UNREAD, STANDS_THERE, FILE, CLOSED, LANDED, REPORTED_THERE, ...[NOT_APPROVED, PHASE_UNREAD, NO_PHASES, HALF_BUILT].map(unlessRunThere), IN_CODEX, hides(f => f.stands !== 'elsewhere' || f.worktree?.kind !== 'none' || f.isInSubs === true, f => (f.stands === 'here' ? refuse('It is built in this checkout.', { act: 'Start it here' }) : builtElsewhere(f)))],
   Stop: [hides(f => !canStop(f), () => refuse('No auto run and no landing is on here.', { act: 'There is nothing to stop' }))],
   Dismiss: [NO_RUN, TAKEN, ON_ITS_WAY, hides(f => !isAside(f) && recordOf(f).state !== 'stopped', () => refuse('Not dismissed: the auto run is on.', { press: ['Stop'], when: 'first' })), hides(f => !isRunTold(f) && isLandingOn(f), () => refuse('Its branch is landing.', { press: ['Stop'], when: 'first' }))],
-  Merge: LANDING_RULES('land'),
-  'Pull request': LANDING_RULES('land'),
-  'It is merged': LANDING_RULES('pull request'),
+  ...Object.fromEntries(Object.keys(LANDING_RULES).map(press => [press, landsBy(press, [FILE, CLOSED, LANDED])])),
   Deferred: [hides(f => isUnread(f) || isClosed(f) || f.startsAfter !== null || isRunTold(f) || !(f.deferred?.own > 0) || !['kept', 'landed', 'left'].includes(landingSeen(f)?.state), () => refuse('Nothing of it is left to you.', SAY_NEXT))],
   // A landing is told once the notes were read anew: what stands beside the refusal is drawn from them.
   Resume: [{ ...saidAtPress(TERMINAL), isFirst: true }, WRITING, { ...THIS_LANDS, isFirst: false }, BUSY, { ...RUN_THERE, hides: false }, WAY, RESUMED_IN_CODEX, BESIDE, BEGUN,
@@ -378,7 +408,13 @@ const ASKED = {
   Plan: [SENDING, NOT_WAITING, ...LEAVES, BUILDING, HAS_PLAN],
   'Plan them': [SENDING, NONE_PICKED, UNFINISHED, ...LEAVES, BUILDING],
 };
-const rulesOf = press => RULES[press] ?? ASKED[press];
+/** The same in the row of another plan, whose files may stand on its branch alone: how its landing was told is all there is to go by. */
+const OF_ROWS = {
+  Stop: [hides(f => f.canStop !== true, () => refuse('No landing of it is on here.', { act: 'There is nothing to stop' }))],
+  ...Object.fromEntries(Object.keys(LANDING_RULES).map(press => [press, landsBy(press)])),
+  Dismiss: [IS_LANDING],
+};
+const rulesOf = (press, f) => (f.isRow === true ? OF_ROWS[press] : undefined) ?? RULES[press] ?? ASKED[press];
 
 /** How the plan's landing stands: what is told of it, else what the plan's own line says where nobody reads more. */
 export function landingSeen({ plan, landing, land }) {
@@ -390,14 +426,18 @@ export function landingSeen({ plan, landing, land }) {
 const NO_FACTS = { plan: null, error: null, report: null, run: null, stands: 'here', worktree: null, land: null, landing: null, deferred: null, startsAfter: null, waitsFor: [], noteEnd: null };
 const KNOWN = Object.keys(NO_FACTS);
 // A press asks again after each fact that it read: what is whole already is not copied.
-const given = facts => atWork(KNOWN.every(name => name in facts) ? facts : { ...NO_FACTS, ...facts });
+const given = facts => atWork(KNOWN.every(name => name in facts) ? facts : { ...NO_FACTS, ...facts, ...(facts.isRow === true ? { land: landOf(facts.landing) } : {}) });
+const landOf = view => {
+  const kind = offerOf(view);
+  return kind === null ? null : { kind };
+};
 
-/** The presses whose buttons stand in this state, in the order that the pane has them. */
+/** The presses whose buttons stand in this state, in the order that the pane has them. `isRow`: in the row of another plan, by its `landing` and whether this session `canStop` it. */
 export function offersOf(facts) {
   const f = given(facts.plan === undefined ? { ...facts, plan: null } : facts);
-  return PRESSES.filter(press => standsIn(press, f));
+  return (f.isRow === true ? Object.keys(OF_ROWS) : PRESSES).filter(press => standsIn(press, f));
 }
-const standsIn = (press, f) => !rulesOf(press).some(rule => rule.hides === true && rule.holds(f));
+const standsIn = (press, f) => !rulesOf(press, f).some(rule => rule.hides === true && rule.holds(f));
 /** Whether the button of `press` stands where no plan is on show beside it: Resume in the list of handoffs and under an answer, Hand off in Context. */
 export const stands = (press, facts) => standsIn(press, given({ plan: undefined, ...facts }));
 
@@ -410,15 +450,29 @@ export const stands = (press, facts) => standsIn(press, given({ plan: undefined,
 export function refusalOf(press, facts) {
   const f = given(facts);
   const { by = 'press', part } = f;
-  for (const rule of rulesOf(press)) {
+  for (const rule of rulesOf(press, f)) {
     if (part !== undefined && (rule.isFirst === true) !== (part === 'first')) continue;
-    if (rule.by?.includes(by) === false || rule.when?.(f) === false) continue;
-    const needs = rule.needs?.find(name => f[name] === undefined);
-    if (needs !== undefined) return { needs };
-    if (rule.holds(f)) return rule.says(f);
+    if (rule.by?.includes(by) === false) continue;
+    const answer = answerOf(rule, f);
+    if (answer !== null) return answer;
   }
   return null;
 }
+/** The rule that each refusal came of. */
+const madeBy = new WeakMap();
+function answerOf(rule, f) {
+  if (rule.when?.(f) === false) return null;
+  const needs = rule.needs?.find(name => f[name] === undefined);
+  if (needs !== undefined) return { needs };
+  if (!rule.holds(f)) return null;
+  const refusal = rule.says(f);
+  madeBy.set(refusal, rule);
+  return refusal;
+}
+/** Whether `refusal` goes with its reason, before any other press: not one that the next press goes past, nor one that only its owner's doing ends. */
+export const goesByItself = refusal => refusal.again === undefined && madeBy.has(refusal) && madeBy.get(refusal).stays !== true;
+/** The rule that `refusal` came of, asked once more by these facts and alone: what it says now, null where it holds no longer, `{ needs }` as refusalOf. */
+export const askedAgain = (refusal, facts) => answerOf(madeBy.get(refusal), given(facts));
 
 /**
  * What the dialog that asks how a plan is built cannot offer, each with why, null for what it can: `build`, any session,
@@ -436,7 +490,10 @@ export function notOffered(facts, isKept = false) {
   return { build, fresh, run: fresh ?? (isKept ? null : why('Auto run')) };
 }
 
+/** The three landings, each by its button, as the prompt that carries it out and the plan's Close have them. */
+export const LANDINGS_OF = { Merge: 'merge', 'Pull request': 'pr', 'It is merged': 'pr-merged' };
 const PROMPTS = {
+  ...Object.fromEntries(Object.entries(LANDINGS_OF).map(([press, by]) => [press, ({ path, way }) => landingPrompt(path, by, way)])),
   'New session': ({ path }) => newSessionPrompt(path),
   Plan: ({ path, design }) => `Plan ${path}${design.parts === null ? '' : ` part ${design.parts.next}`} with dforge:planning.`,
   'Plan them': ({ groups, isAway }) => planItemsPrompt(groups, isAway),
@@ -447,7 +504,7 @@ export const promptOf = (press, facts) => PROMPTS[press]?.(facts) ?? null;
 /** Why `press` would not go, said beside its button before anybody presses it; null for nothing. */
 export function shownWhy(press, facts) {
   const f = given(facts);
-  const said = rulesOf(press).find(rule => rule.shown === true && rule.holds(f))?.says(f);
+  const said = rulesOf(press, f).find(rule => rule.shown === true && rule.holds(f))?.says(f);
   return said === undefined ? null : press === 'Start' ? refusalText(said) : said.why;
 }
 

@@ -110,7 +110,7 @@ test('close: a plan whose files stand on its branch alone, another one being out
 test('close: Pull request without a remote is refused under the buttons, and Merge goes in (A3.210)', async ($, on) => {
   const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: GREEN }, { detect: detect({ mainRoot: '/repo', remote: null, defaultBranch: null }), tokens: 400_000 })
   await pressKey(pane, w, 'land-pr')
-  expect([await cardText(pane, 'plans'), prompts(w), w.clears]).toEqual([expect.stringContaining('× Not landed: there is no remote to push its branch to.'), [], 0])
+  expect([await cardText(pane, 'plans'), prompts(w), w.clears]).toEqual([expect.stringContaining('× Not landed: there is no remote to push its branch to. Press Merge, or add a remote.'), [], 0])
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w)).toEqual([CLOSE_HERE('merge')])
 })

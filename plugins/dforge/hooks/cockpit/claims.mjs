@@ -59,7 +59,7 @@ const holder = claim => `session ${claim.session.slice(0, 8)} is landing a plan 
 /** Why the cockpit's own landing waits for another. */
 export const landingHereWords = claim => `session ${claim.session.slice(0, 8)} is landing here`;
 /** Why a press of Merge, Pull request or It is merged lands nothing. */
-export const mergeClaimWords = claim => `${holder(claim)}, since ${clock(claim.at)}. Press again to land all the same.`;
+export const mergeClaimWords = claim => `${holder(claim)}, since ${clock(claim.at)}.`;
 /** The words a typed Close gets in its turn while another session lands. */
 export const mergeTurnWords = claim => `dforge: ${holder(claim)} since ${clock(claim.at)}: land nothing now; say so and stop.`;
 /** What a closing session is told of the claim it takes over from one that never gave it back, null for one that cannot be read. */
@@ -74,8 +74,6 @@ const quoted = more =>
   `${more.slice(0, MORE_LINES).map(line => `"${line.length > LONGEST ? `${line.slice(0, LONGEST)}…` : line}"`).join(', ')}${more.length > MORE_LINES ? `, and ${more.length - MORE_LINES} more line${more.length === MORE_LINES + 1 ? '' : 's'}` : ''}`;
 /** Why a plan that a worktree built does not land: what the main checkout's copy says more (ownersLines), which would go unseen; null for nothing. */
 export const moreWords = (more, place = 'the main checkout') => (more.length === 0 ? null : `your copy of the plan in ${place} says more: ${quoted(more)}`);
-/** The same to a press, which lands all the same once it comes again. */
-export const moreAgainWords = words => `${words}. Press again to land all the same.`;
 /** The same to a session whose Close was typed; `copy`: that copy's path. */
 export const moreTurnWords = (more, copy, place = 'the main checkout') =>
   `dforge: the copy of this plan in ${place}, ${copy}, says more than the one that lands: ${quoted(more)}. Once the branch is in, that copy goes: before your first step name these words to the owner and ask what becomes of them.`;

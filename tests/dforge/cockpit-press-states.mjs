@@ -1,6 +1,7 @@
 // Every combination of place, plan, report, run, landing and note that Plans and the card can be given, for the table in
 // cockpit-press.test.mjs. Plans, reports and records are texts and stored records, each parsed once by the cockpit's own
 // readers; how they come together is the cockpit's too, so what the code cannot produce is never made.
+import { moreWords } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
 import { landingNow, landingOffer } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
 import { buildingPhases, designSeen, isBehind, isOver, landingState, parseHandoff, parsePlan, parseReport, reportSummary, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { noteEndOf, planInWay, runSeen } from '../../plugins/dforge/hooks/cockpit/press.mjs';
@@ -201,7 +202,7 @@ export function seenAt({ place, state, report, run, landing, note }, isTerminal 
 // ---- The reasons of the moment ----
 
 /** What a press reads on top of that, with nothing in its way. */
-export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false, isBackground: false, standsThere: null, hasRunThere: false, busy: null, runInWay: null, way: null, isInto: true, hasTalked: true, begun: null, sending: null, isTurnDue: false, design: designSeen('**Status:** not planned'), hasPlan: false, picked: { n: 1, unfinished: null }, isOnBranch: true, build: null };
+export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false, isBackground: false, standsThere: null, hasRunThere: false, busy: null, runInWay: null, way: null, isInto: true, hasTalked: true, begun: null, sending: null, isTurnDue: false, design: designSeen('**Status:** not planned'), hasPlan: false, picked: { n: 1, unfinished: null }, isOnBranch: true, build: null, landsAs: 'home', offBase: null, dirty: null, claim: null, ownWords: null, hasRemote: true };
 const OTHER_RUN = runFrom({ ...RECORD, plan: 'docs/dforge/work/2026-12-20-1000-other/plan.md' }, NOW);
 /** Each reason that one press can meet. `on`: what it changes of the record that was read, where there is one. */
 export const REASONS = {
@@ -247,6 +248,14 @@ export const REASONS = {
   'no item is picked': { picked: { n: 0, unfinished: null } },
   'an item of a plan that is not finished': { picked: { n: 1, unfinished: 'Other plan' } },
   'a build stands where the plan goes': { build: { title: 'Other plan', place: 'the main checkout' } },
+  'another branch is out where it lands': { offBase: { place: 'the main checkout', now: 'feat/x', wanted: 'main' } },
+  'files lie changed where it lands': { dirty: { place: 'the main checkout', n: 2, names: 'src/a.mjs, README.md' } },
+  'another session lands there': { claim: { session: '7c1d0e2a-1111', at: NOW, isTold: false } },
+  'that claim was told before': { claim: { session: '7c1d0e2a-1111', at: NOW, isTold: true } },
+  "the copy there has the owner's words": { ownWords: { said: moreWords(['7. Sort it']), isTold: false } },
+  'those words were told before': { ownWords: { said: moreWords(['7. Sort it']), isTold: true } },
+  'Git knows no remote': { hasRemote: false },
+  'it cannot be landed from here': { landsAs: 'elsewhere' },
   'its design is over': { design: designSeen('**Status:** dropped') },
   'its design is not read': { design: designSeen(null) },
   'its plan was written since': { hasPlan: true },

@@ -58,6 +58,7 @@ export function coversTip(head: string | null, tip: string | null, files: readon
 export function requestInto(line: string | null | undefined): string | null
 export function isOpened(line: string | null): boolean
 export function landingNow(plan: Plan, report: Report | null, items: readonly Item[], before?: LandingView | null, answered?: LandsBy | null): LandingView | null
+export function offerOf(view: LandingView | null | undefined): 'land' | 'pull request' | null
 export function landingOffer(plan: Plan, report: Report | null, view: LandingView | null, items: readonly Item[]): 'land' | 'pull request' | null
 export const YOU_STOPPED: string
 export function isStopped(record: Landing | null | undefined): boolean
