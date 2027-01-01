@@ -99,6 +99,9 @@ They work with their section folded too. On the card only the key of its own but
   and red from 90%, with ▲ before the figure. Every state has its own sign or word as well.
 - **The header** names the version of dforge that is loaded. After an update the new one shows once
   the plugins are reloaded.
+- **A button that stands can be pressed.** When something of the moment is in its way, as a turn that runs or
+  text in the input, the press says what, and on a row of its own what to do next. The card and the command say
+  the same in the conversation. What makes no sense for the plan any more has no button.
 - **A section that cannot be drawn** says so with the reason, and the others stay.
 
 **Which plan is shown.** The one this session works on: its auto run's, also once that has ended, the

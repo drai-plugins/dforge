@@ -71,7 +71,8 @@ brings the old conversation back, and the note stays on disk.
 - **A note that lies in the worktree.** While no session builds the plan there, the main checkout shows that note
   under the plan, with its next step and its `Resume`, beside `Run in background`. It stands in the list too. When the main
   checkout has a note of the same plan, the newer of the two is shown.
-- **A press that sends nothing** says why in red under the row, until your next press or the end of a turn.
+- **A press that sends nothing** says why in red under the row, and below that what to do next, until your
+  next press or the end of a turn.
 - **`/dforge:cockpit resume`** does the same with the cockpit closed. When there are several notes it
   opens the list.
 
@@ -105,7 +106,8 @@ An [auto run](auto-run.md) hands off by itself, and its notes are checked the sa
 
 ## When a press does nothing
 
-A line `dforge: not resumed:` or `dforge: not handed off:` says why. A press waits for you
+A line `dforge: not resumed:` or `dforge: not handed off:` says why, and ends with what to do next. A press
+waits for you
 
 - while this session works, a dialog is open, or an agent or a command of its own still runs;
 - while the input holds text you have not sent;

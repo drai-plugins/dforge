@@ -147,7 +147,7 @@ the transcript names each other part that can start now, with what to type for i
 Before it lands anything the session looks at the branch, and asks you about what Plans has not told you,
 such as code committed after the report.
 
-A press is refused, with the reason under the buttons,
+A press is refused, with the reason and the next step under the buttons,
 
 - while this session works, holds text you have not sent, or runs an auto run;
 - while no checkout has the base branch out, or the one that has it has a build in hand (finish or close it
