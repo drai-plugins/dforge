@@ -47,7 +47,7 @@ When `<branch>` holds them, go on with 3. Else, on `<branch>`:
 
 1. Read [clean-merge.md](clean-merge.md), then `git merge` each one it lacks. On a
    conflict `git merge --abort`, and end: `Not landed: <base> has a conflict in
-   <files>`; whoever solves it takes 2 and 3. Without one look as that page says.
+   <files>`; whoever solves it takes 2 and 3. Without one, look as that page says.
 2. Run the plan's Gates again by [SKILL.md](SKILL.md) §2, CI's left to CI.
 3. Bring the report up to date: its `**Head:**`, every gate's row, `pass` or
    `fail` alone, and under `## Review` that `<base>` was merged in

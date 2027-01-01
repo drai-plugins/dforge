@@ -16,7 +16,7 @@ that both change.
 ## Planning a part
 
 **Send the design through the panel before you plan its first part**, once: SKILL.md §3
-with the design's path, for `requirements`, `design` and `risk`, and for what falls
+with the design's path, for `requirements`, `design` and `risk`, and what falls
 between two parts. Its `**Panel:**` line goes under the design's status.
 
 A part is planned in the checkout that SKILL.md §2 says and stays there; so do
@@ -55,12 +55,12 @@ parent has landed is read where it was planned: a worktree's copy does not say.
 ## Before its Verify
 
 A stacked part first drops its parent's commits ("Stacked parts").
-Then read [clean-merge.md](../verifying/clean-merge.md) and merge `<base>` in: `git
+Read [clean-merge.md](../verifying/clean-merge.md) and merge `<base>` in: `git
 fetch` and `origin/<base>` where the remote has it, else the local one. On a conflict
-`git merge --abort`, stop and name the files; without one look as that page says. The
+`git merge --abort`, stop and name the files; without one, look as that page says. The
 review diffs against `<base>` (`git diff <base>...HEAD`), or against the parent's
-branch while that has not landed. When `<base>` moves after Verify, the part merges it
-and runs its Gates again, not the review. In a worktree the report gives the next part as `cd '<where this
+branch while that has not landed. When `<base>` moves after Verify, the part merges it,
+looks again and runs its Gates, not the review. In a worktree the report gives the next part as `cd '<where this
 one was planned>'; claude 'Plan <the design's path> part <n> with dforge:planning.'`, on
 another host the folder and the prompt.
 
