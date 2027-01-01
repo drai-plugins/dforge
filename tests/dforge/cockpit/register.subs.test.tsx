@@ -276,7 +276,7 @@ const inTheWay = (w: World) => put(w, `${WORKTREE}/${SECOND}`, ROADMAP_BUILT, w.
 for (const [name, before, after, why] of [
   ['another plan is being built there', inTheWay, () => undefined, THERE_NOW],
   ['its report is there', (w: World) => put(w, `${WORKTREE}/${REPORT}`, REPORT_TEXT, w.clock.now()), () => undefined, 'It has a report.'],
-  ['another plan came in the way once the line was taken', () => undefined, inTheWay, THERE_NOW],
+  ['another plan came in the way once the line was taken', () => undefined, inTheWay, `${THERE_NOW} Let that end, then start this one.`],
 ] as [string, (w: World) => void, (w: World) => void, string][]) {
   test(`subs: a background session whose run does not start, for ${name}, says so in the entry of its start, and in one of its own where that is not written yet (told once)`, async ($, on) => {
     const w = await runSession($, on, IN_BACKGROUND)
@@ -333,7 +333,7 @@ test('subs: a background session whose run does not start for another one at wor
   w.agentsList = [{ id: '8d21c0aa', kind: 'interactive', cwd: WORKTREE, sessionId: '8d21c0aa-0000', name: 'export', startedAt: NOW, status: 'busy' }]
   await answered($, `run ${D1}`)
   await w.clock.advance(SETTLE)
-  expect([w.clears, entryOf(w)]).toEqual([0, expect.objectContaining({ told: 'none', refused: 'Session 8d21c0aa is at work in its worktree already, and both would change its files.' })])
+  expect([w.clears, entryOf(w)]).toEqual([0, expect.objectContaining({ told: 'none', refused: 'Session 8d21c0aa is at work in its worktree already, and both would change its files. Start it again once that has ended.' })])
 })
 
 test('subs: a refusal whose plan is closed before it was told is told all the same, once, and its row is then as that of any that is over (G3.488)', async ($, on) => {
