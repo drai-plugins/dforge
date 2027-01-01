@@ -126,13 +126,11 @@ type Place = { path: string; stands: Stands; worktree: string | null; branch: st
 type Start = Place & { isClosed: boolean; blocker: string | null }
 export function standsWords(plan: Place): string | null
 export function cannotBuild(plan: Start): string | null
-export function refusalWords(why: string): string
 export function codexSays(line: string): string
 export function codexWords(line: string, isResume?: boolean): string
 export function waitsWords(parts: readonly CockpitAwaited[]): string
 export function canStartWords(parts: readonly { label: string; path: string }[]): string
 export function cannotRun(plan: Start & { isTerminal: boolean; approved: string | null; hasReport: boolean; building: readonly number[]; waitsFor?: readonly CockpitAwaited[]; phasesUnread?: readonly string[] }): string | null
-export function modeRefusal(mode: string | undefined): string | null
 export function holdsPlan(path: string, plan: string): boolean
 export function ownerFilesOf(changes: readonly { path: string }[] | undefined, plan: string): string[]
 export function stopWords(run: Run, now: number): string

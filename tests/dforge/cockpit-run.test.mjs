@@ -32,7 +32,6 @@ import {
   countDenials,
   canStartWords,
   cannotRun,
-  refusalWords,
   decide,
   deferWords,
   dueThen,
@@ -51,7 +50,6 @@ import {
   missedPick,
   placedPick,
   worktreePick,
-  modeRefusal,
   newRun,
   newSessionPrompt,
   noteHead,
@@ -80,6 +78,7 @@ import {
   withOwnerEdits,
   withThen,
 } from '../../plugins/dforge/hooks/cockpit/run.mjs';
+import { shownWhy } from '../../plugins/dforge/hooks/cockpit/press.mjs';
 
 const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const PLAN = 'docs/dforge/plans/2026-12-10-export-csv.md';
@@ -616,9 +615,10 @@ test('what cannot run, a plan with a phase that is not read among it, and the tw
   assert.equal(cannotRun({ ...fine, isClosed: true, hasReport: true }), 'It is closed, or finished with a clean report.');
   assert.equal(cannotRun({ ...fine, phasesUnread: [] }), null);
   assert.equal(cannotRun({ ...fine, phasesUnread: ['### Phase three - Writer', '### Phase 4.5: X'] }), 'A phase of the plan is not read, so a run would leave it out: "### Phase three - Writer". Write "### Phase <n>: <name>" there.');
-  assert.equal(modeRefusal('plan'), 'Plan mode cannot build. Change it with shift+tab, then ask again.');
-  assert.equal(modeRefusal('dontAsk'), 'dontAsk mode denies what needs a prompt. Change it with shift+tab, then ask again.');
-  for (const mode of ['default', 'acceptEdits', 'auto', 'bypassPermissions', undefined]) assert.equal(modeRefusal(mode), null);
+  const inMode = mode => shownWhy('Start', { path: PLAN, mode });
+  assert.equal(inMode('plan'), 'Plan mode cannot build. Change it with shift+tab, then ask again.');
+  assert.equal(inMode('dontAsk'), 'dontAsk mode denies what needs a prompt. Change it with shift+tab, then ask again.');
+  for (const mode of ['default', 'acceptEdits', 'auto', 'bypassPermissions', undefined]) assert.equal(inMode(mode), null);
 });
 
 test('no first run on a plan left half built, nor on a closed one; a new session is refused only for the closed one', () => {
@@ -652,9 +652,6 @@ test('a plan of another branch starts nowhere here, nor does a second one in a c
   const second = { ...at, stands: 'here', branch: null, blocker: 'Export\u001b[2J CSV' };
   const words = '"Export CSV" is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.';
   assert.deepEqual([cannotRun(second), cannotBuild(second)], [words, words]);
-  // The pane and the command say what did not happen; the other refusals stand as they are.
-  assert.equal(refusalWords(words), `Auto run not started: ${words}`);
-  assert.equal(refusalWords('Built on feat/order-search: start it there.'), 'Built on feat/order-search: start it there.');
   assert.equal(cannotRun({ ...second, approved: null }), 'Not approved.');
   assert.equal(cannotRun({ ...second, blocker: null }), null);
 });
@@ -1732,7 +1729,6 @@ test('a press beside a Codex run is refused with the line of its plan, and told 
   const line = 'auto run in Codex since 2026-12-19 22:00';
   assert.equal(codexWords(line), `The plan's Run line says "${line}". If that run is over, press again to start all the same.`);
   assert.equal(codexWords(`${line}\u0007`, true), `the plan's Run line says "${line}". If that run is over, press again to resume all the same.`);
-  assert.equal(refusalWords(codexWords(line)), `Auto run not started: ${codexWords(line)}`);
 });
 
 // ---- How a run is judged ----

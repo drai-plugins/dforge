@@ -595,7 +595,8 @@ const inFile = (w: World, path = RUNS) => {
 /** What the owner was told, but for the moment in the name of a copy. */
 const told = (w: World) => w.logs.map(one => one.replace(/-\d{8}-\d{6}-/g, '-<then>-'))
 const anew = (path: string, id = 's1') => `${path} could not be read and was written anew. What stood in it is kept as ${path}.broken-<then>-${id}.`
-const ON_ELSEWHERE = 'A run is on in another session.'
+const HELD_ELSEWHERE = 'Auto run not started: A run is on in another session.'
+const ON_ELSEWHERE = 'Auto run not started: A run is on in another session. Let it end, or stop it with /dforge:cockpit stop.'
 let asking: { of: World; pane: any } | null = null
 /** The owner starts D1 as an auto run by the command, and says Start where it asks. */
 async function starts($: any, w: World, path = D1): Promise<string> {
@@ -656,7 +657,7 @@ test('runs: one in a state that a later dforge gave it is on in that session whi
   await w.clock.advance(1000)
   expect((await rowText(pane, 'plans')).join('\n')).toContain('auto run in another session')
   expect(await answered($, 'run')).toBe(ON_ELSEWHERE)
-  expect(await starts($, w)).toBe(`Auto run not started: ${ON_ELSEWHERE}`)
+  expect(await starts($, w)).toBe(HELD_ELSEWHERE)
   expect([w.clears, keptIn(w, RUNS).run]).toEqual([0, theirs])
   await passes(w, 3 * MINUTE)
   await answered($, 'run')
@@ -684,7 +685,7 @@ test('runs: a record cut short: for three minutes nobody starts beside it, then 
   expect((await rowText(pane, 'plans')).join('\n')).toContain('auto run in another session')
   expect(w.logs).toEqual([`${RUNS} cannot be read. The auto runs of this checkout are shown as ${COPY} has them, from ${hm(copiedAt)}.`])
   expect(await answered($, 'run')).toBe(ON_ELSEWHERE)
-  expect(await starts($, w)).toBe(`Auto run not started: ${ON_ELSEWHERE}`)
+  expect(await starts($, w)).toBe(HELD_ELSEWHERE)
   expect([w.clears, w.logs.slice(1)]).toEqual([0, []])
   await passes(w, 3 * MINUTE)
   expect((await rowText(pane, 'plans')).join('\n')).toContain('stopped')
@@ -794,7 +795,7 @@ test('runs: a plan kept to follow a run does not start over a record that cannot
   for (let n = 0; n < 40 && !hasFinished; n += 1) await w.clock.advance(50)
   put(w, RUNS, ZEROS)
   await w.clock.advance(5000)
-  expect([hasFinished, w.clears, w.files[RUNS]!.text, w.logs.at(-1)]).toEqual([true, 1, ZEROS, 'Auto run not started: the auto runs on record here cannot be read.'])
+  expect([hasFinished, w.clears, w.files[RUNS]!.text, w.logs.at(-1)]).toEqual([true, 1, ZEROS, `Auto run not started: the auto runs on record here cannot be read. Look at ${RUNS}: mend or delete it, then press Auto run.`])
 })
 
 /** Git cleans everything away that it does not keep, as `git clean -fdx` does. */
@@ -895,14 +896,14 @@ test('runs: two profiles that start at the same moment: the one whose claim was 
   w.onWritten = () => setRuns(w, { '/repo': LIVE })
   await picks($, w, 'Auto run')
   await turn($, w, 'The cockpit starts it.')
-  expect([w.logs, w.clears, w.prompts, record(w).owner]).toEqual([[`Auto run not started: ${ON_ELSEWHERE}`], 0, [], 'theirs'])
+  expect([w.logs, w.clears, w.prompts, record(w).owner]).toEqual([[ON_ELSEWHERE], 0, [], 'theirs'])
   // A Go on gives way in the same words as to one that came first.
   setRuns(w, { '/repo': { ...OLD_RUN, plan: D1 } })
   w.onWritten = () => setRuns(w, { '/repo': { ...LIVE, plan: D1 } })
   const pane = await asked($, w)
   await pane.press({ key: 'run-fresh' })
   await w.clock.advance(SETTLE)
-  expect([w.logs.at(-1), w.clears, record(w).owner]).toEqual(['Auto run not started: it is no longer stopped.', 0, 'theirs'])
+  expect([w.logs.at(-1), w.clears, record(w).owner]).toEqual([ON_ELSEWHERE, 0, 'theirs'])
 })
 
 test('runs: a Stop that the stamp of a session under another profile goes over is written once more', async ($, on) => {
@@ -1293,7 +1294,7 @@ test('taking over: two versions in one checkout: the run of a session opened bef
   await pane.press({ key: 'plan-next' })
   expect((await rowText(pane, 'plans')).join('\n')).toContain('auto run in another session')
   expect(await answered($, 'run')).toBe(ON_ELSEWHERE)
-  for (const path of [PIECE_PLAN, D1]) expect(await starts($, w, path)).toBe(`Auto run not started: ${ON_ELSEWHERE}`)
+  for (const path of [PIECE_PLAN, D1]) expect(await starts($, w, path)).toBe(HELD_ELSEWHERE)
   expect([w.clears, w.logs]).toEqual([0, []])
   expect([w.files[RUNS]!.text, w.stored.runs]).toEqual([mine, { '/repo': theirs }])
   expect(await answered($, 'stop')).toBe('Auto run stopped.')

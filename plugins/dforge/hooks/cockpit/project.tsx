@@ -3,6 +3,7 @@
 import type { CockpitOptions } from '../../types'
 import type { PlanSizes } from './handoff.mjs'
 import { actedFrom, checkoutName, cockpitFile, cockpitFrom, cockpitUnreadWords, olderCockpit, olderUnreadWords, withOlderCockpit } from './kept.mjs'
+import { noRepository } from './press.mjs'
 import { DEFAULT_OPTIONS, OLDER_KEYS, differWords, givenOptions, optionsFrom, unreadWords, withGiven } from './settings.mjs'
 import type { Safety, Switch } from './settings.mjs'
 import { Refused, changeKept, errnoOf, homeOf, lastKept, lookKept, readKept, readyState, settingsPath, slash, versionOf } from './storage'
@@ -118,7 +119,7 @@ export async function spotOf($: any, at: string): Promise<Spot> {
   )
   const copy = git === 'dir' || git === null ? undefined : await $.vcs.detect({ path: at }).catch(() => undefined)
   const found = git === 'dir' ? at : (copy?.mainRoot ?? (git === 'none' && copy !== undefined ? at : null))
-  if (found === null) throw new Refused(`Git does not say which repository ${at} belongs to.`)
+  if (found === null) throw new Refused(noRepository(at))
   const main = await realOf($, slash(found))
   const spot = { main, name: checkoutName(main, await realOf($, at)) }
   spots.set(at, spot)

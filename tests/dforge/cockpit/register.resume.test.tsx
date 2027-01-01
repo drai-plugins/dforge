@@ -791,8 +791,8 @@ test('Go on starts no session once the plan is gone, pressed, asked for or by it
   delete w.files[`/repo/${D1}`]
   await pane.press({ key: 'run-fresh' })
   await passes(w, SETTLE)
-  expect([w.clears, w.logs.at(-1), record(w)]).toEqual([0, `Auto run not started: ${D1} cannot be read.`, stopped])
-  expect(await answered($, 'run')).toBe(`Auto run not started: ${D1} cannot be read.`)
+  expect([w.clears, w.logs.at(-1), record(w)]).toEqual([0, `Auto run not started: ${D1} cannot be read. Look whether it is there and whole, then press again.`, stopped])
+  expect(await answered($, 'run')).toBe(`Auto run not started: ${D1} cannot be read. Look whether it is there and whole, then press again.`)
 
   // The cockpit's own Go on at a limit's reset says it once, and leaves a plain stop.
   put(w, D1, UNMARKED)
@@ -804,7 +804,7 @@ test('Go on starts no session once the plan is gone, pressed, asked for or by it
   expect(record(w).auto).toBe(true)
   delete w.files[`/repo/${D1}`]
   await passes(w, 6 * MINUTE)
-  expect([w.clears, record(w).state, record(w).auto, w.logs.at(-1)]).toEqual([1, 'stopped', undefined, `the auto run did not go on by itself: ${D1} cannot be read.`])
+  expect([w.clears, record(w).state, record(w).auto, w.logs.at(-1)]).toEqual([1, 'stopped', undefined, `the auto run did not go on by itself: ${D1} cannot be read. Look whether it is there and whole, then press Go on.`])
 })
 
 test('your Stop, pressed elsewhere while the conversation is cleared for a Go on, is not overwritten by the older stop', async ($, on) => {
@@ -852,7 +852,7 @@ test('a stopped run picked here drops no live run that this session holds in ano
   const live = recordAt(w, WORKTREE)
   stands(w, '/repo')
   put(w, SECOND, OTHER('Other plan'))
-  const on1 = 'Auto run not started: The auto run is on: session 1 of 3.'
+  const on1 = 'Auto run not started: The auto run is on: session 1 of 3. Let it end, or stop it with /dforge:cockpit stop.'
   for (const runs of [{ '/repo': OLD_RUN }, { [ASIDE]: OLD_RUN }]) {
     setRuns(w, { [WORKTREE]: live, ...runs })
     await picks($, w, 'Auto run', {}, 'Build', `How should ${SECOND} be built?`)

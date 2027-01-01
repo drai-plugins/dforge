@@ -382,7 +382,7 @@ async function pressResume($: any, due: Resumed): Promise<string | null> {
   const codex = plan === null ? null : await codexAt($, home, plan, true)
   if (codex !== null) return codex
   // Named at the press alone: a step is offered all the same.
-  const beside = due.target.kind === 'plan' || folderKey(home) === folderKey(at) ? null : await besideRefusal($, home, plan ?? due.target.path, true)
+  const beside = due.target.kind === 'plan' || folderKey(home) === folderKey(at) ? null : await besideRefusal($, home, plan ?? due.target.path)
   if (beside !== null) return beside
   // A turn or a start that began while all that was read.
   if (mem.isTurnLive) return WORKING

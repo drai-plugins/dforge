@@ -25,7 +25,7 @@ import { notResumed } from './resume'
 import { cancelRetry, changeRun, follow, giveUp, held, isBusy, isLive, isOnDefault, keepKnown, keepLeft, leftBefore, letGo, linesBegun, listLeft, owe, owed, ownerFilesAt, planNow, planSoon, readRun, showLine, showLive, showRun, showRunRow, tellOwner, tellStop, thenTitle, turnOver, waitsToo, within } from './run'
 import type { AskedRun, Ended, PlanAt, Step } from './run'
 import { closeWhole } from './seat'
-import { NOT_CLEARED, dropModeWait, grant, isAskingOld, notStarted, saidAfter, say, whyNot } from './start'
+import { NOT_CLEARED, dropModeWait, grant, isAskingOld, notStarted, refusedBy, saidAfter, say, whyNot, wordsOf } from './start'
 import { planText, saySub, subsAfter, subsAgain } from './subs'
 import { agentsNow, later } from './waits'
 import { heardPrompt, tokensFrom } from './work'
@@ -327,12 +327,13 @@ async function act($: any): Promise<void> {
         const why = whyNot(error)
         if (due.kind === 'resume') notResumed($, why)
         else if (due.kind === 'handoff') dropPress($, why)
-        else if (due.kind === 'new') say($, `New session not started: ${why}`)
-        else notStarted($, why)
+        else if (due.kind === 'new') say($, `New session not started: ${wordsOf(refusedBy(error))}`)
+        else notStarted($, refusedBy(error), 'isAuto' in due ? 'goOn' : 'follows' in due ? 'follows' : 'press')
       })
-      if (isPressed && mem.refusedNow !== null && !step.isOver) await showRefused($, mem.refusedNow)
+      const refused = mem.refusedNow as typeof mem.refusedNow | { here: string; there: string }
+      if (isPressed && refused !== null && !step.isOver) await showRefused($, refused.here)
       // Something may have come in the way since the line was taken.
-      if (due.kind === 'start' && mem.refusedNow !== null) await recordRefusal($, await currentRoot($), due.plan, mem.refusedNow)
+      if (due.kind === 'start' && refused !== null) await recordRefusal($, await currentRoot($), due.plan, refused.there)
     } else if (isNoteDue) {
       await goOnFromNote($, step).catch((error: unknown) => step.isOver || dropPress($, whyNot(error)))
     } else if (mem.ended !== null) {
@@ -382,7 +383,6 @@ const withSpent = (run: CockpitRun, spent: Spent): CockpitRun => ({
 
 /** How a plan stands, but for its line ends and blanks: what the cockpit takes up by itself it takes up only from where the last turn left it. */
 export const stoodOf = (text: string): string => keyName(text.replace(/\s+/g, ' ').trim())
-export const PLAN_CHANGED = "the plan's text changed while it waited (you, or another session). Go on with /dforge:cockpit run, or press a in the cockpit."
 
 /** A main turn of the run ended and the session is idle: what decides the next step, and its answer carried out. */
 async function judge($: any, due: Ended, step: Step): Promise<void> {

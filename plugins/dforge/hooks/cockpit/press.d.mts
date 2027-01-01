@@ -1,18 +1,49 @@
 // Types for press.mjs.
 import type { CockpitRun, CockpitShownRun } from '../../types'
-import type { Stands } from './model.mjs'
+import type { Plan, Report, Stands } from './model.mjs'
 import type { StatusFacts } from './status.mjs'
-import type { AutoRun, LandingView, NoteEnd } from './view.mjs'
+import type { AutoRun, LandingView, NoteEnd, WorktreeView } from './view.mjs'
 
-export type Press = 'Auto run' | 'Go on' | 'Run in background' | 'Stop' | 'Dismiss' | 'Merge' | 'Pull request' | 'It is merged' | 'Deferred' | 'Resume'
-export const PRESSES: readonly Press[]
+/** The buttons whose rules say whether they stand in Plans. */
+type Drawn = 'Auto run' | 'Go on' | 'Run in background' | 'Stop' | 'Dismiss' | 'Merge' | 'Pull request' | 'It is merged' | 'Deferred' | 'Resume'
+export type Press = Drawn | 'Start' | 'Fresh session' | 'Go on here' | 'New session'
+export const PRESSES: readonly Drawn[]
 
-/** What the rules of a press go by: how the plan stands, and `isTerminal`, without which no press can clear the conversation; `open`, what its report leaves, in words. */
-export type PressFacts = StatusFacts & { noteEnd?: NoteEnd; open?: string | null }
+/**
+ * The run on record in the checkout: `isHere`, this session holds it, and `isAtWork` while it is busy; `isTurnOn`, its last turn
+ * still goes on in another session; `isAsked` and `isSame`, whether it is the run, and the very stop, that the press is about.
+ */
+export type OnRecord = { run: CockpitRun; isHere: boolean; isAtWork: boolean; isTurnOn: boolean; isAsked: boolean; isSame: boolean; title: string }
+/**
+ * What only a press reads, each `undefined` until then. `lands`: the landing that this session carries out. `runsUnread`: the file
+ * of auto runs that cannot be read. `atWork`: another session in a turn there. `builds`: the run that this session has on in another
+ * checkout. `hasLeft`: the folder of the stopped run, where this session stands elsewhere. `stood`: the sum of the plan's text.
+ * `isAnswered`: the owner said whose the files are.
+ */
+type Moment = {
+  lands?: { title: string; command: string } | null
+  isWriting?: boolean
+  runsUnread?: string | null
+  atWork?: { id: string; isTold: boolean } | null
+  builds?: CockpitRun | null
+  onRecord?: OnRecord | null
+  blocker?: string | null
+  isCodexTold?: boolean
+  mode?: string | null
+  changes?: { files: string[] | null; folders: Record<string, number>; conflicts: { n: number; words: string } }
+  isOlder?: boolean
+  hasLeft?: string | null
+  stood?: string
+  isAnswered?: boolean
+}
+export type By = 'press' | 'goOn' | 'follows'
+/** What the rules of a press go by: how the plan stands, and the facts of the moment. `by`: who asks, the owner without it; `isTyped`: by the command; `part`: the rules that are asked. */
+export type PressFacts = Omit<Partial<StatusFacts>, 'plan' | 'land'> & Moment & { plan?: Plan | null; land?: StatusFacts['land']; noteEnd?: NoteEnd; by?: By; isTyped?: boolean; part?: 'first' | 'rest' }
+export type FactName = keyof Moment | 'plan' | 'waitsFor'
 
-/** The one step that leads on: a button, `when` in the words behind it; a line to say, to type, `lead` ahead of it, or to paste; until when to wait; or what else to do, `isAgain` with the same press after it. */
+/** The one step that leads on: a button, `when` in the words behind it; a line to say, to type, `lead` ahead of it, or to paste; until when to wait; or what else to do, `isAgain` with the same press after it, `isStill` where that is the owner's to want. */
 export type Next =
-  | { act: string; isAgain?: boolean; press?: readonly Press[] }
+  | { act: string; isAgain?: boolean; isStill?: boolean; press?: readonly Press[] }
   | { press: readonly Press[]; when?: string }
   | { say: string }
   | { type: string; lead?: string }
@@ -20,12 +51,26 @@ export type Next =
   | { wait: string }
 declare const made: unique symbol
 type Words = { why: string; next: Next }
-/** Why a press does not go: press.mjs alone makes one. */
-export type Refusal = Words & { there?: Words; codex?: Words; ended?: Words; readonly [made]: true }
+/** Why a press does not go: press.mjs alone makes one. `again`: once it is told, the owner's next press goes all the same. */
+export type Refusal = Words & { again?: 'atWork' | 'codex'; there?: Words; codex?: Words; ended?: Words; readonly [made]: true }
 
 export function offersOf(facts: PressFacts): Press[]
-export function refusalOf(press: Press, facts: PressFacts): Refusal | null
+export function refusalOf(press: Press, facts: PressFacts): Refusal | { needs: FactName } | null
 export function shownWhy(press: Press, facts: PressFacts): string | null
+export function promptOf(press: Press, facts: Pick<PressFacts, 'path'>): string | null
+export type Reader = 'here' | 'there' | 'codex' | 'waiting' | 'ended' | 'goOn' | 'follows'
+export function refusalText(refusal: Refusal, reader?: Reader): string
+
+export function isModeInWay(mode: string | null | undefined): boolean
+export function leftOpen(of: { plan: Plan; report: Report | null; worktree?: WorktreeView | null; land?: StatusFacts['land'] }): { words: string; why: string } | null
+export function runsUnread(file: string): Refusal
+export function runMayBeOn(file: string): Refusal
+export function olderRun(): Refusal
+export function noRepository(folder: string): Refusal
+export function usesUnread(): Refusal
+export function oldTurnOn(): Refusal
+export function oldChanged(so?: string): Refusal
+export function takenFirst(): Refusal
 
 export function runSeen(of: { shownRun: CockpitShownRun | null; aside?: CockpitRun | null; path: string; stands: Stands; isRead: boolean; isTerminal: boolean }): AutoRun | null
 export function noteEndOf(of: { isUsed: boolean; isTaken: boolean; isReady: boolean; at?: string | null }): NoteEnd

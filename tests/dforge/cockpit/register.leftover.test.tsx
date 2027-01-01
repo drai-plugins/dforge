@@ -849,17 +849,30 @@ for (const [name, why, run] of [
   })
 }
 
+test('hand off: the stop command while the note is written ends that press: the note stays, and nothing is cleared', async ($, on) => {
+  const { w, pane } = await attended($, on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT } })
+  await presses($, w)
+  expect(await answered($, 'stop')).toBe('Hand off stopped: this conversation is not cleared.')
+  await noteTurn($, w)
+  expect([w.clears, prompts(w).length, w.logs]).toEqual([0, 1, []])
+  // The next one is a press like any other.
+  expect(await answered($, 'stop')).toBe('No auto run and no landing is on here.')
+  await pane.press({ key: 'run-ask' })
+  expect(w.logs.filter(line => line.includes('a handoff is being written'))).toEqual([])
+})
+
 test('hand off: while the note is written e and a and the commands start nothing, and say so', async ($, on) => {
   const { w, pane } = await attended($, on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT } })
   await presses($, w)
   const WRITING = 'a handoff is being written.'
   expect(await answered($, 'handoff')).toBe('A handoff is being written.')
   expect(await answered($, 'resume')).toBe(`Not resumed: ${WRITING}`)
-  for (const args of ['run', `run ${D1}`]) expect(await answered($, args)).toBe(`Auto run not started: ${WRITING}`)
+  const NO_RUN = `Auto run not started: ${WRITING} Wait for it, or stop it with /dforge:cockpit stop.`
+  for (const args of ['run', `run ${D1}`]) expect(await answered($, args)).toBe(NO_RUN)
   await pane.press({ key: 'resume' })
   await pane.press({ key: 'run-ask' })
   await w.clock.advance(SETTLE)
-  expect([w.logs, w.clears, prompts(w).length]).toEqual([[`not resumed: ${WRITING}`, `Auto run not started: ${WRITING}`], 0, 1])
+  expect([w.logs, w.clears, prompts(w).length]).toEqual([[`not resumed: ${WRITING}`, NO_RUN], 0, 1])
   await noteTurn($, w)
   expect([w.clears, prompts(w).at(-1)]).toEqual([1, ROW])
 })

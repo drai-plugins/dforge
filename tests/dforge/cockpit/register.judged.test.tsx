@@ -76,7 +76,7 @@ test('stood: a Go on by itself that you got ahead of is no news (B3.60)', async 
   release()
   await passes(w, SETTLE)
   expect([record(w).kind, w.clears, w.notices]).toEqual(['owner', 1, []])
-  expect(w.logs).toEqual([NOT_BY_ITSELF('you stopped it or went on with it meanwhile.')])
+  expect(w.logs).toEqual([NOT_BY_ITSELF('you stopped it or went on with it meanwhile. Look at how it stands now, and press Go on if you still want to.')])
 })
 
 test('stood: a plan that somebody changed while the run waited is not gone on with by itself: told, and in the record (B3.60)', async ($, on) => {
@@ -125,7 +125,7 @@ test('stood: ended so while the reset is being taken up, it is not taken up eith
   }
   await passes(w, 5 * MINUTE)
   expect([w.onMode, record(w).state, w.clears, w.prompts.length]).toEqual([null, 'stopped', 1, 1])
-  expect(w.logs).toEqual([NOT_BY_ITSELF('you stopped it or went on with it meanwhile.')])
+  expect(w.logs).toEqual([NOT_BY_ITSELF('you stopped it or went on with it meanwhile. Look at how it stands now, and press Go on if you still want to.')])
 })
 
 for (const [what, ends] of [
@@ -148,7 +148,7 @@ for (const [what, ends] of [
     })
     await passes(w, 5 * MINUTE)
     expect([isEnded, record(w).state, record(w).auto, w.clears, w.prompts.length]).toEqual([true, 'stopped', undefined, 1, 1])
-    expect(w.logs).toEqual([NOT_BY_ITSELF('you stopped it or went on with it meanwhile.')])
+    expect(w.logs).toEqual([NOT_BY_ITSELF('you stopped it or went on with it meanwhile. Look at how it stands now, and press Go on if you still want to.')])
   })
 
 for (const [what, act] of [
@@ -866,7 +866,7 @@ test('a new process: a stopped run whose last turn still runs in the other termi
   w.doing = { status: 'idle' }
   await loadsAnew($, w)
   expect(record(w).isTurnOn).toBe(true)
-  expect(await answered($, 'run')).toBe('Its last session still finishes its turn: go on once that ends.')
+  expect(await answered($, 'run')).toBe('Auto run not started: Its last session still finishes its turn: go on once that ends.')
   // The first terminal stamps it as long as the turn runs; gone, it holds nothing up for more than three minutes.
   await passes(w, 4 * MINUTE)
   expect(await answered($, 'run')).toBe('Cockpit opened.')
@@ -933,7 +933,7 @@ test('branch: somebody switched the checkout while a phase was built: the run st
   const way = `Switch to ${HERE}, then go on: /dforge:cockpit run · Dismiss: /dforge:cockpit stop`
   expect(stopRowsOf(w)).toEqual([[`Auto run stopped: ${AWAY}.\n${way}`, way]])
   // Nothing goes on from here; from the plan's own branch it does, and looks for the commits first.
-  expect(await answered($, 'run')).toBe(`Built on ${HERE}: start it there.`)
+  expect(await answered($, 'run')).toBe(`Auto run not started: Built on ${HERE}. Switch to that branch, then start it.`)
   w.detect = commitsOn(HERE, 2)
   const pane = await asked($, w)
   await pane.press({ key: 'run-fresh' })

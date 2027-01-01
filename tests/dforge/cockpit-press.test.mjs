@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
-import { PRESSES, offersOf } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import { PRESSES, noRepository, offersOf, oldChanged, oldTurnOn, olderRun, promptOf, refusalOf, refusalText, runMayBeOn, runsUnread, takenFirst, usesUnread } from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { glanceOf, statusOf } from '../../plugins/dforge/hooks/cockpit/status.mjs';
 import { plansCard } from '../../plugins/dforge/hooks/cockpit/view.mjs';
-import { LANDINGS, NOTES, PLACES, planIn, REPORTS, RUNS, seenAt, STATES } from './cockpit-press-states.mjs';
+import { CALM, LANDINGS, NOTES, PLACES, planIn, pressedAt, REASONS, REPORTS, RUNS, seenAt, STATES } from './cockpit-press-states.mjs';
 import { CARDS, PLANS } from './cockpit-states.mjs';
 
 // ---- The rules, told from the facts and never from press.mjs ----
@@ -104,21 +104,107 @@ function lookAt(place) {
 }
 
 /** So many threads share the places: one alone takes over 10 seconds. Each ends with its last place. */
-const THREADS = 4;
-function shared(places) {
+const THREADS = 5;
+function shared(places, work) {
   const shares = Array.from({ length: THREADS }, (_, i) => places.filter((_, at) => at % THREADS === i));
   return Promise.all(shares.map(share => new Promise((resolve, reject) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { places: share } });
+    const worker = new Worker(new URL(import.meta.url), { workerData: { places: share, work } });
     worker.once('message', resolve);
     worker.once('error', reject);
     worker.once('exit', code => reject(new Error(`a thread ended with ${code} and no answer`)));
   }))).then(found => found.flat());
 }
 
-if (!isMainThread && workerData?.places !== undefined) parentPort.postMessage(workerData.places.map(lookAt));
+// ---- Every refusal ----
+
+const FREE = { place: 'here', state: 'paused', report: 'none', run: 'none', landing: 'merge', note: 'none' };
+/** Auto run and Go on with the buttons of their question, and who asks for each. */
+const ASKERS = { 'Auto run': ['press'], Start: ['press', 'follows'], 'Go on': ['press'], 'Fresh session': ['press', 'goOn'], 'Go on here': ['press'], 'New session': ['press'] };
+/** Those that a Go on is asked for where the run has stopped; the others take a plan that no run is on. */
+const OF_A_RUN = ['Go on', 'Fresh session', 'Go on here'];
+const READERS = ['here', 'there', 'codex', 'goOn', 'follows'];
+/** What a second press of the owner's lets pass, and nobody else's. */
+const TOLD = { 'a session is at work': { atWork: { ...REASONS['a session is at work'].atWork, isTold: true } } };
+const SPEAKS_OF_HERE = /\b(?:this checkout|this branch|here|press)\b/i;
+
+/** What is wrong with a refusal: it says the next step to each of its readers, and a press that it names is one of those `offered`. */
+function wrongIn(press, refusal, offered) {
+  if ('needs' in refusal) return [`asks for ${refusal.needs}, which was read`];
+  return READERS.flatMap(reader => {
+    const text = refusalText(refusal, reader);
+    const { why, next } = refusal[reader] ?? refusal;
+    return [
+      ...(text.length > why.length + 2 && text.endsWith('.') && !/undefined|null|\.\.|\.:/.test(text) ? [] : [`${reader}: no next step: ${text}`]),
+      // Of a start alone a reader elsewhere hears.
+      ...(reader === 'there' && !OF_A_RUN.includes(press) && SPEAKS_OF_HERE.test(text) ? [`${reader}: speaks of here: ${text}`] : []),
+      ...(reader === 'here' ? [...named(text), ...(next.press ?? [])].filter(name => !offered.includes(name)).map(name => `names ${name}, which does not stand: ${text}`) : []),
+    ];
+  });
+}
+
+const STARTED_BY = Object.entries(ASKERS).flatMap(([press, askers]) => askers.map(by => [press, by]));
+/** Each refusal of a start and of a Go on in one place, with no reason of the moment and with each: what is wrong in any, and the reasons met. */
+function refusedIn(place) {
+  const wrong = new Set();
+  const met = new Set();
+  const looked = new Set();
+  for (const state of Object.keys(STATES)) for (const report of FEW) for (const run of Object.keys(RUNS)) for (const landing of LANDED_AS) {
+    if (STATES[state].text === null) continue;
+    const one = { ...FREE, place, state, report, run, landing };
+    const seen = seenAt(one);
+    const offered = offersOf(seen.shown);
+    const beside = offered.join();
+    for (const reasons of [[], ...Object.keys(REASONS).map(name => [name])]) {
+      const facts = pressedAt(one, reasons, true, seen);
+      for (const [press, by] of STARTED_BY) {
+        facts.by = by;
+        const refusal = refusalOf(press, facts);
+        if (refusal === null) continue;
+        met.add(refusal.why);
+        // The same words beside the same buttons are looked at once.
+        const sign = `${press}|${by}|${beside}|${refusal.why}|${refusal.next?.act}`;
+        if (looked.has(sign)) continue;
+        looked.add(sign);
+        for (const what of wrongIn(press, refusal, offered)) wrong.add(`${press}, ${by}: ${what}`);
+      }
+    }
+  }
+  return { wrong: [...wrong], met: [...met] };
+}
+const FEW = ['none', 'clean', 'asks open', 'not read'];
+const LANDED_AS = ['nothing to land', 'merge', 'landing', 'request open', 'merged'];
+
+/** In one place, with no reason of the moment: what goes on finished work, and what stands and does not go. */
+function goesIn(place) {
+  const wrong = [];
+  for (const state of Object.keys(STATES)) for (const report of Object.keys(REPORTS)) for (const run of Object.keys(RUNS)) for (const landing of Object.keys(LANDINGS)) {
+    if (STATES[state].text === null) continue;
+    const one = { ...FREE, place, state, report, run, landing };
+    const seen = seenAt(one);
+    const facts = { ...pressedAt(one, [], true, seen), isCodexTold: true };
+    const plan = planIn(place, state, landing);
+    const isOver = doneIn(one).includes('Auto run') && !STATES[state].isUnread;
+    for (const [press, by] of isOver ? STARTED_BY : []) {
+      // A report that cannot be read may be held by another program for a moment: the cockpit's own Go on alone goes past it.
+      if (by === 'goOn' && report === 'not read' && plan.closed === null && plan.landed === null) continue;
+      if (refusalOf(press, { ...facts, by }) === null) wrong.push(`${press}, ${by}, goes on finished work: ${Object.values(one).join(' · ')}`);
+    }
+    const offers = offersOf(seen.shown);
+    for (const press of ['Auto run', 'Go on']) {
+      // One that waits for its owner gets their word, and is asked for no more.
+      if (!offers.includes(press) || (press === 'Go on' && RUNS[run].record?.waitingFor === 'you')) continue;
+      const why = refusalOf(press, facts);
+      if (why !== null) wrong.push(`${press} stands and says "${why.why}": ${Object.values(one).join(' · ')}`);
+    }
+  }
+  return wrong;
+}
+
+const WORK = { lookAt, refusedIn, goesIn };
+if (!isMainThread && workerData?.places !== undefined) parentPort.postMessage(workerData.places.map(WORK[workerData.work]));
 else {
   test('every combination of place, plan, report, run, landing and note holds the four rules', async () => {
-    const found = await shared(Object.keys(PLACES));
+    const found = await shared(Object.keys(PLACES), 'lookAt');
     const sum = of => found.reduce((all, one) => all + of(one), 0);
     assert.deepEqual(found.flatMap(one => one.broken).slice(0, 20), [], `${sum(one => one.all)} of ${sum(one => one.n)} break a rule`);
     const kinds = new Set(found.flatMap(one => one.kinds));
@@ -148,5 +234,107 @@ else {
       const { shown } = seenAt({ place: 'here', state: 'paused', report: 'none', run, landing: 'merge', note }, false);
       assert.deepEqual(offersOf({ ...shown, isTerminal: false }).filter(one => ['Auto run', 'Go on', 'Resume'].includes(one)), [], `${run} · ${note}`);
     }
+  });
+
+  test('a refusal is said for each of its five readers, the next step last', () => {
+    const at = over => pressedAt({ ...FREE, ...over });
+    const said = (press, over, reader, more = {}) => refusalText(refusalOf(press, { ...at(over), ...more }), reader);
+    const { path } = at({});
+    for (const [over, reader, words, more] of [
+      [{ state: 'closed' }, 'here', 'It is closed. Say what you want to build next.'],
+      [{ state: 'closed' }, 'there', 'It is over: see Plans.'],
+      [{ state: 'not approved' }, 'here', `Not approved. Read ${path}, then say that it is approved.`],
+      [{ state: 'not approved' }, 'codex', `Not approved. Read ${path}, say that it is approved, then send the line again.`],
+      [{ state: 'not approved' }, 'there', `It is not approved. Read ${path} in its worktree, then start it again.`],
+      [{ state: 'built', report: 'clean' }, 'here', 'It is built and verified. Press Merge or Pull request.'],
+      [{ state: 'built', report: 'clean', landing: 'request open' }, 'here', 'It is built, and its pull request is open. Press It is merged once it is.'],
+      [{ state: 'built', report: 'clean', landing: 'landing' }, 'here', 'It is built, and its branch is landing. Wait for it, or press Stop.'],
+      [{ state: 'built', report: 'clean', landing: 'nothing to land' }, 'here', 'It is built and verified. Say what you want to build next.'],
+      [{ report: 'asks open' }, 'here', `It has a report: asks 5 and 6 are not done: see the report. Say: Continue ${path}.`],
+      [{ report: 'asks open' }, 'codex', `It has a report. Say: Continue ${path}.`],
+      [{ place: 'the worktree, from outside' }, 'here', 'Built in .claude/worktrees/2026-12-22-0930-export-csv. Press Run in background, or start it there.'],
+      [{ place: 'another branch' }, 'here', 'Built on dforge/2026-12-22-0930-export-csv. Switch to that branch, then start it.'],
+      [{ place: 'another branch' }, 'there', 'Its worktree stands on another branch, not on dforge/2026-12-22-0930-export-csv. Switch it there, then start it again.'],
+      [{ state: 'its file not read' }, 'here', `${path} cannot be read. Look whether it is there and whole, then press again.`],
+      [{ state: 'its file not read' }, 'codex', `${path} cannot be read. Look whether it is there and whole, then send the line again.`],
+      [{ state: 'its file not read' }, 'ended', `${path} cannot be read. Look whether it is there and whole, then press Merge or Pull request.`],
+      [{ state: 'its file not read' }, 'waiting', `${path} cannot be read. It lands by itself once that has gone.`],
+    ]) assert.equal(said('Auto run', over, reader, more), words);
+  });
+
+  test('a refusal names its next step, and a press it names stands there', async () => {
+    const found = await shared(Object.keys(PLACES), 'refusedIn');
+    const byThemselves = [runsUnread('/repo/runs.json'), runMayBeOn('/repo/runs.json'), olderRun(), noRepository('/repo'), usesUnread(), oldTurnOn(), oldChanged(), oldChanged(', so nothing was set aside'), takenFirst()];
+    const wrong = [...new Set([...found.flatMap(one => one.wrong), ...byThemselves.flatMap(refusal => wrongIn('Start', refusal, []))])];
+    assert.deepEqual(wrong.slice(0, 20), [], `${wrong.length} are wrong`);
+    const met = new Set(found.flatMap(one => one.met));
+    assert.ok(met.size > 40, `only ${met.size} reasons were met`);
+  });
+
+  test('what is done is refused whoever asks, and what stands goes when nothing of the moment is in its way', async () => {
+    const wrong = (await shared(Object.keys(PLACES), 'goesIn')).flat();
+    assert.deepEqual(wrong.slice(0, 20), [], `${wrong.length} are wrong`);
+  });
+
+  test('two reasons at once: the one that is asked for first is said, and the press goes once both are gone', () => {
+    const names = Object.keys(REASONS);
+    for (const [press, by] of STARTED_BY) {
+      const one = { ...FREE, run: OF_A_RUN.includes(press) ? 'stopped by you' : 'none' };
+      const facts = { ...pressedAt(one), by };
+      const isMet = reasons => refusalOf(press, { ...pressedAt(one, reasons), ...(press === 'Go on here' ? { onRecord: { ...pressedAt(one, reasons).onRecord, isHere: true } } : {}), by });
+      assert.equal(refusalOf(press, press === 'Go on here' ? { ...facts, onRecord: { ...facts.onRecord, isHere: true } } : facts), null, `${press}, ${by}, goes`);
+      for (const first of names) for (const second of names) {
+        // Two of one fact are one.
+        if (Object.keys(REASONS[first]).some(fact => fact in REASONS[second])) continue;
+        const both = isMet([first, second]);
+        const alone = [isMet([first]), isMet([second])].filter(found => found !== null);
+        // Two reasons can give one that neither gives alone: files that nobody listed, and changes that cannot be read.
+        if (alone.length === 0) continue;
+        assert.ok(both !== null, `${press}, ${by}: ${first} and ${second}`);
+      }
+    }
+  });
+
+  test("what was told lets the owner's second press go, and nobody else's: each asker is held back by what the plan says (A3.07, A3.452)", () => {
+    const at = (reasons, more) => ({ ...pressedAt(FREE, reasons), ...more });
+    assert.equal(refusalOf('Start', at(['a session is at work'])).again, 'atWork');
+    assert.equal(refusalOf('Start', at(['a session is at work'], TOLD['a session is at work'])), null);
+    // A plan that follows a run is held back by nobody at work there.
+    assert.equal(refusalOf('Start', at(['a session is at work'], { by: 'follows' })), null);
+    // Nobody is at the prompt to mend a file that holds the runs, and an owner's press mends it.
+    assert.equal(refusalOf('Start', at(['the runs cannot be read'])), null);
+    assert.match(refusalOf('Start', at(['the runs cannot be read'], { by: 'follows' })).why, /^the auto runs on record here cannot be read/);
+    // Codex's line: each asker is told once, and goes after that.
+    const inCodex = (press, by, isCodexTold) => refusalOf(press, { ...pressedAt({ ...FREE, place: 'in Codex', run: OF_A_RUN.includes(press) ? 'stopped by you' : 'none' }), by, isCodexTold });
+    for (const [press, by] of STARTED_BY.filter(([press]) => press !== 'New session' && press !== 'Go on here')) assert.deepEqual([inCodex(press, by, false).again, inCodex(press, by, true)], ['codex', null], `${press}, ${by}`);
+    // The cockpit's own Go on alone is held to the very stop, and to the text, that it was due for.
+    for (const name of ['it stopped anew', 'the text changed']) {
+      const facts = pressedAt({ ...FREE, run: 'waits for a limit' }, [name]);
+      assert.equal(refusalOf('Fresh session', facts), null, name);
+      assert.notEqual(refusalOf('Fresh session', { ...facts, by: 'goOn' }), null, name);
+    }
+  });
+
+  test('a fact that nobody has read is asked for, one at a time, and no rule behind one that holds asks', () => {
+    const read = pressedAt(FREE);
+    const asked = (press, facts, more) => {
+      const names = [];
+      for (let now = { path: read.path, plan: undefined, waitsFor: undefined, ...more }; ;) {
+        const answer = refusalOf(press, now);
+        if (answer === null || !('needs' in answer)) return [names.join(' '), answer === null ? null : answer.why];
+        names.push(answer.needs);
+        now = { ...now, ...(answer.needs === 'plan' ? { ...facts, ...Object.fromEntries(Object.keys(CALM).concat('onRecord').map(name => [name, now[name]])) } : { [answer.needs]: facts[answer.needs] }) };
+      }
+    };
+    assert.deepEqual(asked('Auto run', read), ['lands isWriting builds plan onRecord waitsFor blocker', null]);
+    assert.deepEqual(asked('Start', read), ['lands isWriting builds atWork plan onRecord waitsFor blocker mode changes', null]);
+    assert.deepEqual(asked('Start', read, { part: 'first' }), ['lands isWriting builds atWork', null]);
+    assert.deepEqual(asked('Auto run', pressedAt({ ...FREE, state: 'closed' })), ['lands isWriting builds plan onRecord', 'It is closed.']);
+    assert.deepEqual(asked('Auto run', pressedAt(FREE, ['this session lands another'])), ['lands', 'this session lands "Other plan":']);
+  });
+
+  test('New session sends the one prompt that names its plan', () => {
+    const { path } = pressedAt(FREE);
+    assert.equal(promptOf('New session', { path }), `Build ${path} (dforge:using-dforge).`);
   });
 }

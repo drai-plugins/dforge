@@ -1,10 +1,10 @@
 // How a plan stands, in one place: Plans draws its second row from
 // statusOf, the card above the input its first line and its last from glanceOf. Pure: the mod hands it readings.
 import { billingLabel, modelName } from './account.mjs';
-import { asksLeft, asksLeftWords, gateDoubt, gateWhy, goOnPrompt } from './landing.mjs';
+import { goOnPrompt } from './landing.mjs';
 import { agoText, kTokens, limitLabel, withoutControls } from './meter.mjs';
 import { buildingPhases, currentPhase, phaseWords, pieceName, stuckOf, stuckWords } from './model.mjs';
-import { isRunTold, landingSeen, offersOf, shownWhy } from './press.mjs';
+import { isRunTold, landingSeen, leftOpen, offersOf, shownWhy } from './press.mjs';
 import { choiceWords, clockWords, cutText, isLimitWait, limitWaitWords, retryWords, sessionWords, stopWords, waitWords } from './run.mjs';
 
 const DIM = { dim: true };
@@ -156,7 +156,7 @@ function reported({ plan, path, stands, run, report, worktree, land }) {
   if (worktree?.kind === 'none' && worktree.isReported === true) return { icon: 'bad', words: 'its report cannot be read', short: 'report not read', tiny: 'bad report', look: loud('red'), say: `Say: Continue ${builtAt(plan, path, stands)}: its report cannot be read` };
   if (report === null && worktree?.kind !== 'report') return null;
   const lead = run?.record?.state === 'finished' ? 'finished' : 'verified';
-  const left = report === null ? leftThere(worktree.summary) : leftIn(plan, report, land !== null);
+  const left = leftOpen({ plan, report, worktree, land });
   if (left !== null) {
     const say = `Continue ${builtAt(plan, path, stands)}: ${report === null ? left.words : left.why}`;
     return { icon: 'need', words: `${lead}, ${left.words}`, look: loud('yellow'), why: left.why, say, or: land === null ? ACCEPT : null, card: 'Open' };
@@ -166,32 +166,6 @@ function reported({ plan, path, stands, run, report, worktree, land }) {
 
 // A plan whose branch dforge does not land is over by its owner's word.
 const ACCEPT = 'or accept it as it is: say "close it, accepted"';
-
-// "no row for ask 6 in the report", "the gate "Lint" failed: see the report"
-const inReport = why => `${why}${why.startsWith('no ') ? ' in' : ': see'} the report`;
-
-// What a report leaves open and why, the asks before the gates; null for nothing.
-function leftIn(plan, report, isToLand) {
-  const gatesIn = one => (report.gateRows ?? []).filter(({ result, said }) => result === one && said !== '');
-  const asks = asksLeft(plan, report);
-  const n = asks.open.length + asks.missing.length;
-  if (n > 0) return { words: `${counted(n, 'ask')} open`, why: inReport(asksLeftWords(asks)) };
-  const gate = gateWhy(plan, report);
-  if (gate !== null) return { words: gate.endsWith(' failed') ? `${counted(gatesIn('fail').length, 'gate')} failed` : 'gates open', why: inReport(gate) };
-  const doubt = gateDoubt(plan, report, false);
-  if (doubt !== null) return { words: `${counted(gatesIn('doubt').length, 'gate')} in doubt`, why: doubt };
-  // Where the branch lands, its landing says what still runs on CI.
-  const onCi = isToLand ? [] : gatesIn('ci');
-  return onCi.length === 0 ? null : { words: `${counted(onCi.length, 'gate')} on CI`, why: `the gate "${onCi[0].name}" is still on CI` };
-}
-
-// The same of one in a worktree, of which only the counts are known here.
-function leftThere({ done, total, gatesPass, gatesTotal, gatesOnCi = 0 }) {
-  const why = 'see the report in its worktree';
-  const gates = gatesTotal - gatesPass - gatesOnCi;
-  if (total > done) return { words: `${counted(total - done, 'ask')} open`, why };
-  return gates > 0 ? { words: `${counted(gates, 'gate')} not passed`, why } : null;
-}
 
 // ---- Built elsewhere ----
 

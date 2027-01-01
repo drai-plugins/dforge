@@ -53,6 +53,15 @@ export function dropPress($: any, why: string): void {
   later($, () => showDue($))
 }
 
+/** The owner's Stop while the note is written: the note stays where it is, and nothing is cleared for it. Null with none in hand. */
+export function stopWriting($: any): string | null {
+  if (mem.writing === null) return null
+  mem.writing = null
+  later($, () => showHand($))
+  later($, () => showDue($))
+  return 'Hand off stopped: this conversation is not cleared.'
+}
+
 /** Why a press starts nothing now; null when it may: Resume's reasons, but for a command that runs. */
 async function handRefusal($: any): Promise<string | null> {
   return (await busyRefusal($, true)) ?? runRefusal($, await currentRoot($))

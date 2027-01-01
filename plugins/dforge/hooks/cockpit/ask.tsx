@@ -5,40 +5,41 @@ import { isLandingOn } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
 import { titleRow } from './pages.mjs'
 import { pieceName } from './model.mjs'
-import { isRunTold } from './press.mjs'
-import { advance, asideKeyIn, goOn, isTurnElsewhere, isUnderWay, refusalWords, runFrom, stopRow } from './run.mjs'
+import { isRunTold, refusalText } from './press.mjs'
+import { advance, asideKeyIn, goOn, isUnderWay, runFrom, stopRow } from './run.mjs'
 import type { Stop } from './run.mjs'
 import { askFocus, askRows } from './view.mjs'
 import { statusOf } from './status.mjs'
 import type { StatusFacts } from './status.mjs'
 import { getView, getSnapshot, getOptions, getAsk, putAsk, getRun, getStarting, putStarting, getAside } from './state'
 import { BUTTONS, drawPage, drawRow, iconsFor, rowsFor } from './draw'
-import { WRITING } from './handoff'
+import { mayPress, onRecordOf } from './facts'
+import { stopWriting } from './handoff'
 import { ownerStop, wake } from './judge'
 import { hideClosing } from './land'
-import { landsHere, stopLanding } from './landself'
+import { stopLanding } from './landself'
 import { BUSY_WAITS, PATIENT_WAITS, mem } from './memory'
 import { currentRoot, dropOverAt, readFiles, withoutAside } from './plans'
 import { appendStop } from './prompt'
-import { ONLY_TERMINAL } from './resume'
-import { IN_OLDER, cancelRetry, changeRun, changeRuns, changeStored, factsNow, held, inOlder, isBusy, isHeld, isLive, isTalkedIn, keepLeft, letGo, planNow, readRun, showRun, showRunRow, uncommittedAt } from './run'
+import { IN_OLDER, cancelRetry, changeRun, changeRuns, changeStored, factsNow, held, inOlder, isBusy, isHeld, isLive, isTalkedIn, keepLeft, letGo, readRun, showRun, showRunRow } from './run'
 import type { Wish } from './run'
 import { focus, openAsked, pressHead, showView, stepBack } from './seat'
-import { NOT_STARTED_AS, NO_CHANGES, OPENED, TURN_ELSEWHERE, askAbout, codexRefusal, dropModeWait, isTurnOnElsewhere, notStarted, refusalOf, say, standsOf, whyNot } from './start'
+import { NOT_STARTED_AS, OPENED, askAbout, dropModeWait, isTurnOnElsewhere, notStarted, refusedBy, say, whyNot, wordsOf } from './start'
 import { dropStart, keepPick } from './worktree'
 
+/** `inWhole`: pressed in the whole view; `isTyped`: by the command, which `wanted` may name a plan for, else it is the one on show. */
+type Asking = { inWhole?: boolean; wanted?: string; isTyped?: boolean }
 /** Auto run, Go on and `/dforge:cockpit run`: the question in the pane, or the words that say why there is none. */
-export function askRun($: any, inWhole = false, wanted?: string): Promise<string> {
-  return askForRun($, inWhole, wanted).catch((error: unknown) => NOT_STARTED_AS(whyNot(error)))
+export function askRun($: any, asking: Asking = {}): Promise<string> {
+  return askForRun($, asking).catch((error: unknown) => NOT_STARTED_AS(wordsOf(refusedBy(error))))
 }
 
-/** `wanted`: the plan that the command names, else the one on show. */
-async function askForRun($: any, inWhole: boolean, wanted?: string): Promise<string> {
-  const lands = landsHere()
-  if (lands !== null) return NOT_STARTED_AS(lands)
+async function askForRun($: any, { inWhole = false, wanted, isTyped = false }: Asking): Promise<string> {
   const here = await currentRoot($)
   // A run this session builds is on wherever the session stands; one that is over is its checkout's.
   const at = held !== null && isLive(await readRun($, held.root)) ? held.root : here
+  const first = await mayPress($, 'Auto run', { root: at, path: wanted ?? '', given: { part: 'first' } })
+  if (first.refusal !== null) return NOT_STARTED_AS(refusalText(first.refusal))
   await dropOverAt($, at)
   const run = await readRun($, at)
   // A run that waits for the owner who talked in its session: Go on sends the nudge.
@@ -49,15 +50,8 @@ async function askForRun($: any, inWhole: boolean, wanted?: string): Promise<str
   }
   let ask: CockpitAsk
   if (run?.state === 'stopped') {
-    if (!mem.isTerminal) return ONLY_TERMINAL
-    if (!isHeld(run, at) && isTurnElsewhere(run, await $.clock.now())) return TURN_ELSEWHERE
-    if ((await inOlder($, at)) !== null) return NOT_STARTED_AS(IN_OLDER)
-    const plan = await planNow($, at, run.plan)
-    if (plan === null) return `Auto run not started: ${run.plan} cannot be read.`
-    const elsewhere = standsOf(plan)
-    if (elsewhere !== null) return elsewhere
-    const codex = codexRefusal(at, plan.path, plan.plan)
-    if (codex !== null) return NOT_STARTED_AS(codex)
+    const { refusal, facts, plan } = await mayPress($, 'Go on', { root: at, path: run.plan, given: { isTyped, part: 'rest', ...onRecordOf(run, { root: at, path: run.plan }, await $.clock.now()) } })
+    if (refusal !== null) return NOT_STARTED_AS(refusalText(refusal))
     const ways = goOn(run, { isTurnRunning: mem.isTurnLive, isSessionOpen: isHeld(run, at) })
     if (ways === 'unstop') {
       const on = await changeRun($, at, (now, time) => (now?.state === 'stopped' ? advance(now, { act: 'unstop' }, time) : undefined), BUSY_WAITS, true)
@@ -65,19 +59,15 @@ async function askForRun($: any, inWhole: boolean, wanted?: string): Promise<str
       if (on !== null) await showRun($, on)
       return 'The auto run goes on.'
     }
-    // One still at work here lists its files when it is done.
-    const isUnlisted = run.leftFiles === undefined && !(isHeld(run, at) && isBusy())
-    const open = isUnlisted ? await uncommittedAt($, at, run.plan) : null
-    if (isUnlisted && open === null) return `Auto run not started: ${NO_CHANGES}`
+    const open = facts.changes?.files ? { files: facts.changes.files, folders: facts.changes.folders } : null
     ask = await askAbout($, at, run.plan, plan, run, ways, open)
   } else {
     await readFiles($, true)
     const snapshot = await getSnapshot($)
     const path = wanted ?? snapshot?.shown?.path
     if (path === undefined) return 'No open plan in docs/dforge.'
-    const plan = await planNow($, at, path)
-    const why = await refusalOf($, at, path, plan)
-    if (why !== null) return refusalWords(why)
+    const { refusal, plan } = await mayPress($, 'Auto run', { root: at, path, given: { isTyped, part: 'rest' } })
+    if (refusal !== null) return NOT_STARTED_AS(refusalText(refusal))
     ask = await askAbout($, at, path, plan, null, null)
   }
   await putAsk($, () => ask)
@@ -99,6 +89,9 @@ export let stoppedIn: { turn: number; till: number | null } | null = null
 export async function stopRun($: any, only?: 'stop' | 'dismiss', isLong = false, landing: string | null = null): Promise<string> {
   const last = isLong && !mem.isTurnLive ? stoppedIn : null
   stoppedIn = null
+  // No run is on while a note is written for a press on Hand off: that press is all there is to stop.
+  const hand = only === undefined ? stopWriting($) : null
+  if (hand !== null) return hand
   const isAgain = last !== null && last.turn === mem.turnsBegun && (last.till === null || (await $.clock.now()) < last.till)
   if (isAgain && held !== null && (await readRun($, held.root).catch(() => null))?.state === 'stopped') return 'The auto run is stopped already. Give the command once more to dismiss it.'
   const doingWhat = { isStop: only !== 'dismiss' || landing !== null }
@@ -293,7 +286,6 @@ export async function pressRun($: any, label: string, inWhole = false, piece?: s
     if (label === 'Stop' || isSecond) stopPressedAt = now
     if (isSecond) return
   }
-  if (mem.writing !== null && !['Stop', 'Dismiss', 'Cancel'].includes(label)) return notStarted($, WRITING)
   // The next press takes the last one's refusal away.
   const last = await getAsk($)
   if (last?.notStarted !== undefined) await putAsk($, () => ({ ...last, notStarted: undefined }))
@@ -310,12 +302,18 @@ export async function pressRun($: any, label: string, inWhole = false, piece?: s
   if (label === 'Go on here' || label === 'Fresh session' || label === 'Start' || label === "The run's work" || label === 'Mine') {
     const ask = await getAsk($)
     if (ask === null) return
+    // A note that is being written ends the conversation by itself: no press waits behind it.
+    const { refusal } = await mayPress($, 'Auto run', { root: ask.root, path: ask.plan, given: { part: 'first' } })
+    if (refusal !== null) {
+      notStarted($, refusal)
+      return showRefused($, refusalText(refusal))
+    }
     if (label === 'Start') return wishFor($, { kind: 'start', plan: ask.plan, isPicked: false })
     // What is uncommitted and was not shown came after the question: it is the owner's.
     const left = ask.unlisted === null ? null : label === "The run's work" ? ask.unlisted : []
     return wishFor($, { kind: label === 'Go on here' ? 'here' : 'fresh', root: ask.root, left, plan: ask.plan, owner: ask.owner ?? '', sessions: ask.sessions })
   }
-  const said = await askRun($, inWhole)
+  const said = await askRun($, { inWhole })
   if (said !== OPENED) say($, said)
 }
 

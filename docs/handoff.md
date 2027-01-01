@@ -98,7 +98,7 @@ context, once something was said in the conversation. One press:
 3. The conversation is cleared and goes on from the note, as `Resume` does.
 
 Nothing is cleared when the note lacks something, when the session asks you something, when its turn
-fails, or when you press Escape or type a prompt meanwhile. What the note lacks stays in Context, and
+fails, or when you press Escape, type a prompt or `/dforge:cockpit stop` meanwhile. What the note lacks stays in Context, and
 the next press tells the session.
 
 An [auto run](auto-run.md) hands off by itself, and its notes are checked the same way.

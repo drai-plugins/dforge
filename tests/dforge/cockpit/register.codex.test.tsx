@@ -63,7 +63,7 @@ test('codex: the command and a pick in the start question are refused as the pre
 test('codex: a phase that Codex has in hand is told as that, and as half built only once the owner has met the line', async ($, on) => {
   const HALF = 'Phase 3 is half built: finish it, or say Continue 2026-12-10-export-csv.'
   const w = await runSession($, on, { files: { [D1]: inCodex(HALF_BUILT) } })
-  expect([await answered($, 'run'), await answered($, 'run')]).toEqual([NOT_STARTED(), HALF])
+  expect([await answered($, 'run'), await answered($, 'run')]).toEqual([NOT_STARTED(), `Auto run not started: ${HALF}`])
   writesLine(w, 'auto run in Codex since 2026-12-15 13:20', HALF_BUILT)
   const named = `run ${D1}`
   expect([await answered($, named), await answered($, named)]).toEqual([NOT_STARTED('auto run in Codex since 2026-12-15 13:20'), `Auto run not started: ${HALF}`])

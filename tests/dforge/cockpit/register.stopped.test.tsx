@@ -169,7 +169,7 @@ test('go on: uncommitted changes that cannot be read start nothing', async ($, o
     await answered($, 'run')
     await pane.press({ key })
     await w.clock.advance(SETTLE)
-    expect([w.logs.at(-1), w.clears, w.prompts.length, record(w).state]).toEqual(['Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours.', 1, 1, 'stopped'])
+    expect([w.logs.at(-1), w.clears, w.prompts.length, record(w).state]).toEqual(['Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours. Run git status here, mend what it says, then press again.', 1, 1, 'stopped'])
   }
 })
 
@@ -223,7 +223,7 @@ test("go on: a stopped session whose shell still works keeps today's question, a
 test('go on: with no list, changes that cannot be read ask nothing and start nothing', async ($, on) => {
   const w = await runSession($, on, { status: { unknown: 'git failed' } })
   setRuns(w, { '/repo': { ...DEAD, state: 'stopped', kind: 'closed' } })
-  expect(await answered($, 'run')).toBe('Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours.')
+  expect(await answered($, 'run')).toBe('Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours. Run git status here, mend what it says, then press again.')
   expect([w.clears, record(w).state]).toEqual([0, 'stopped'])
 })
 
@@ -916,7 +916,7 @@ test('old run: put back: a clear that fails puts the old record back as it was; 
   setRuns(w, { '/repo': onward })
   await w.clock.advance(SETTLE)
   expect([w.clears, runsOf(w)]).toEqual([0, { '/repo': onward }])
-  expect(w.logs.at(-1)).toBe(`the auto run of "${CSV}" was not started: the run this checkout held went on or changed meanwhile, so nothing was set aside.`)
+  expect(w.logs.at(-1)).toBe(`the auto run of "${CSV}" was not started: the run this checkout held went on or changed meanwhile, so nothing was set aside. Look at how it stands now, and press again if you still want to.`)
 })
 
 test('old run: aside readers: a run set aside is no run of its checkout, and its plan half built is gone on with', async ($, on) => {

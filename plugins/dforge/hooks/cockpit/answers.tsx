@@ -7,6 +7,7 @@ import type { Landing } from './landing.mjs'
 import { folderKey, pieceName, parsePlan, placeOf, worktreeFolder } from './model.mjs'
 import type { Plan } from './model.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
+import { usesUnread } from './press.mjs'
 import { STALE_MS, NOT_DEFERRED } from './run.mjs'
 import { Refused, WRITE_TRIES, homeOf, lookKept, putKept, slash, writeOver } from './storage'
 import type { OtherLanding } from './view.mjs'
@@ -193,7 +194,7 @@ async function countUse($: any, e: { tool: string; [field: string]: unknown }): 
   const isCounted = await (async () => {
     await changeLanding($, await answersFile($, at, path), (record, isBroken) => {
       // A file that is cut off counts nothing.
-      if (isBroken) throw new Refused('the uses of its approved steps cannot be read.')
+      if (isBroken) throw new Refused(usesUnread())
       verdict = verdictOf(record, text, e)
       return verdict !== null && 'use' in verdict ? withUse(record!, verdict.use) : undefined
     })

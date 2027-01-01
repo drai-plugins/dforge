@@ -4,13 +4,23 @@
 // into function declarations alone.
 import { SETTINGS_FILE, STATE_FOLDER, asideWords, brokenName, keptText, parseKept } from './kept.mjs'
 import { folderKey } from './model.mjs'
+import { refusalText } from './press.mjs'
+import type { Refusal } from './press.mjs'
 
 export type Values = Record<string, unknown>
 /** A file as it stands. `version`: what a change goes in by, 0 where nothing is, null where the disk names none; `writtenAt`: when it was last written, null where it does not say. */
 export type Kept = Stat & ({ is: 'there' | 'none'; value: Values } | { is: 'unreadable'; value: null })
 type Stat = { version: number | null; writtenAt: number | null }
 /** Why something is not kept or not known, in words for the owner. */
-export class Refused extends Error {}
+export class Refused extends Error {
+  /** The same with its next step, where press.mjs has one. */
+  readonly refusal: Refusal | null
+  constructor(why: string | Refusal) {
+    // A reason that ends in a colon says nothing without its step.
+    super(typeof why === 'string' ? why : why.why.endsWith(':') ? refusalText(why) : why.why)
+    this.refusal = typeof why === 'string' ? null : why
+  }
+}
 
 /** How often a change is made anew that another session's got ahead of. */
 export const WRITE_TRIES = 8

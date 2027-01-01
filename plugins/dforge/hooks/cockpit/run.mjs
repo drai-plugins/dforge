@@ -926,7 +926,6 @@ export function standsWords({ stands, worktree, branch = null, path }) {
 
 // What a second start in a checkout is refused with: `blocker` is the title of the plan being built in it.
 const blockedWords = blocker => (blocker === null ? null : placeSays('blocked', withoutControls(blocker)));
-const BLOCKED = PLACED.blocked[0].split('{}')[1].slice(1);
 
 /** A refusal of a session in a worktree in the words of the main one: what it says of its own place is said of that worktree. */
 export function refusedThere(why) {
@@ -946,9 +945,6 @@ export const codexSays = line => `the plan's Run line says "${withoutControls(li
  * a Resume.
  */
 export const codexWords = (line, isResume = false) => `${isResume ? 't' : 'T'}${codexSays(line).slice(1)}. If that run is over, press again to ${isResume ? 'resume' : 'start'} all the same.`;
-
-/** A refusal as the pane and the command say it: a second start, and one beside Codex, also name what did not happen. */
-export const refusalWords = why => (why.endsWith(BLOCKED) || why.startsWith("The plan's Run line") ? `Auto run not started: ${why}` : why);
 
 /** Why no session can build a plan here, however it is started; null when one can. */
 export const cannotBuild = plan => (plan.isClosed ? 'It is closed, or finished with a clean report.' : (standsWords(plan) ?? blockedWords(plan.blocker ?? null)));
@@ -989,11 +985,6 @@ export function cannotRun({ isTerminal, path, approved, isClosed, hasReport, bui
   const [are, them] = building.length === 1 ? ['is', 'it'] : ['are', 'them'];
   return `${words[0].toUpperCase()}${words.slice(1)} ${are} half built: finish ${them}, or say Continue ${pieceName(path)}.`;
 }
-
-const MODES = { plan: 'Plan mode cannot build.', dontAsk: 'dontAsk mode denies what needs a prompt.' };
-
-/** Why the permission mode refuses a run; null when it does not. */
-export const modeRefusal = mode => (Object.hasOwn(MODES, mode ?? '') ? `${MODES[mode]} Change it with shift+tab, then ask again.` : null);
 
 /** Whether a changed path is a folder the plan is in: git names an untracked folder, not what it holds. */
 export const holdsPlan = (path, plan) => plan.startsWith(`${path.replace(/\/$/, '')}/`);

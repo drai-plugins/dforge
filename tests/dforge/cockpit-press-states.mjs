@@ -175,6 +175,7 @@ export function seenAt({ place, state, report, run, landing, note }, isTerminal 
   const usedPlan = shownRun !== null && (isLive || record.auto === true) ? record.plan : null;
   const phases = buildingPhases(plan.phases);
   return {
+    shownRun,
     shown: {
       plan: isUnread ? null : plan,
       path: PATH,
@@ -192,4 +193,43 @@ export function seenAt({ place, state, report, run, landing, note }, isTerminal 
       noteEnd: noteEndOf({ isUsed: usedPlan === PATH, isTaken: isListed && given.isTaken === true, isReady: isListed && isTerminal }),
     },
   };
+}
+
+// ---- The reasons of the moment ----
+
+/** What a press reads on top of that, with nothing in its way. */
+export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false };
+const OTHER_RUN = runFrom({ ...RECORD, plan: 'docs/dforge/work/2026-12-20-1000-other/plan.md' }, NOW);
+/** Each reason that one press can meet. `on`: what it changes of the record that was read, where there is one. */
+export const REASONS = {
+  'this session lands another': { lands: { title: 'Other plan', command: 'dforge:cockpit' } },
+  'a handoff is being written': { isWriting: true },
+  'the runs cannot be read': { runsUnread: '/repo/docs/dforge/state/runs/main.json' },
+  'a session is at work': { atWork: { id: 'bbbb2222', isTold: false } },
+  'that session was named before': { atWork: { id: 'bbbb2222', isTold: true } },
+  'this session builds elsewhere': { builds: OTHER_RUN },
+  'a part has no report': { waitsFor: ['1 Kernels'] },
+  'two parts have none, one landed elsewhere': { waitsFor: ['1 Kernels', 'B — Net', { label: '2 Hosts', landedIn: 'feat/x' }] },
+  'a part landed elsewhere': { waitsFor: [{ label: '2 Hosts', landedIn: 'feat/x' }] },
+  'another build on the branch': { blocker: 'Search roadmap' },
+  'plan mode': { mode: 'plan' },
+  dontAsk: { mode: 'dontAsk' },
+  'the changes cannot be read': { changes: { files: null, folders: {}, conflicts: { n: 0, words: '' } } },
+  'a merge has conflicts': { changes: { files: ['src/a.ts', 'src/b.ts'], folders: {}, conflicts: { n: 2, words: 'src/a.ts, src/b.ts' } } },
+  'an older dforge has it': { isOlder: true },
+  'its session stands elsewhere': { hasLeft: '/repo/.claude/worktrees/x' },
+  'the text changed': { stood: 'b2' },
+  'its last turn goes on': { on: { isTurnOn: true } },
+  'it is another run': { on: { isAsked: false } },
+  'it stopped anew': { on: { isSame: false } },
+  'its files are listed by nobody': { on: { run: { leftFiles: undefined } } },
+  'typed, not pressed': { isTyped: true },
+};
+/** What a press goes by: the facts of Plans, `seen` by seenAt, the record of the run as it was read, and the reasons of the moment by their names. */
+export function pressedAt(one, reasons = [], isTerminal = true, { shown, shownRun } = seenAt(one, isTerminal)) {
+  const { on: { run: changed = {}, ...on } = {}, ...more } = Object.assign({}, ...reasons.map(name => REASONS[name]));
+  const record = shownRun?.run ?? null;
+  const isHere = shownRun !== null && !shownRun.isElsewhere && record.state !== 'stopped';
+  const onRecord = record === null ? null : { run: { leftFiles: [], stood: 'a1', ...record, ...changed }, isHere, isAtWork: false, isTurnOn: false, isAsked: true, isSame: true, title: RUNS[one.run].of ? 'Other plan' : 'Export orders to CSV', ...on };
+  return { ...shown, isTerminal, ...CALM, onRecord, ...more };
 }

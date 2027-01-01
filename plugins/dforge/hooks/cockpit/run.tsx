@@ -7,7 +7,7 @@ import type { Joined, Origin } from './kept.mjs'
 import { buildingPhases, choicesOf, inTheWay, isOver, pieceName, placeOf, settledPhases } from './model.mjs'
 import type { Plan, Report, Stands } from './model.mjs'
 import { STALE_MS, advance, cutText, holdsPlan, isPathIn, isUnderWay, ownerFilesOf, recordsAt, resetWords, runFrom, statusText, stopRow, withOwnerEdits, placeSays } from './run.mjs'
-import { runSeen } from './press.mjs'
+import { olderRun, runMayBeOn, runSeen } from './press.mjs'
 import { Refused, WRITE_TRIES, changeKept, lastKept, lookKept, putKept, readyState } from './storage'
 import type { Values } from './storage'
 import { FOLDER_COUNTED } from './view.mjs'
@@ -143,7 +143,7 @@ async function remadeRuns($: any, at: string, main: string, path: string, own: V
  * minutes after that file was written its run counts as on in another session;
  * where no run is known it is not known then whether one is on.
  */
-export async function runsKeptAt($: any, at: string): Promise<{ value: Values; shown: Values; isUnread: boolean }> {
+export async function runsKeptAt($: any, at: string): Promise<{ path: string; value: Values; shown: Values; isUnread: boolean }> {
   const { main, name } = await spotOf($, at)
   const path = runsFile(main, name)
   const kept = await lookKept($, path)
@@ -151,17 +151,17 @@ export async function runsKeptAt($: any, at: string): Promise<{ value: Values; s
   if (kept.is !== 'unreadable') {
     toldOfFiles.delete(path)
     const value = kept.is === 'none' && own !== null && isUnderWay(runFrom(own.run, 0)) ? await remadeRuns($, at, main, path, own) : kept.value
-    return { value, shown: value, isUnread: false }
+    return { path, value, shown: value, isUnread: false }
   }
-  if (own !== null) return { value: own, shown: own, isUnread: true }
+  if (own !== null) return { path, value: own, shown: own, isUnread: true }
   const [copy, now] = [await lookKept($, copyFile(path)), await $.clock.now()]
   tellOnce($, runsUnreadWords(path, copy.is === 'there' ? (copy.writtenAt ?? now) : null, now), path)
   const value = copy.is === 'there' ? copy.value : (lastKept(path) ?? {})
   const run = runFrom(value.run, 0)
   const writtenAt = kept.writtenAt ?? now
-  if (run !== null) return { value, shown: { ...value, run: standIn(run, writtenAt, now) }, isUnread: true }
-  if (Math.abs(now - writtenAt) <= STALE_MS) throw new Refused(placeSays('mayBeOn', path))
-  return { value, shown: value, isUnread: true }
+  if (run !== null) return { path, value, shown: { ...value, run: standIn(run, writtenAt, now) }, isUnread: true }
+  if (Math.abs(now - writtenAt) <= STALE_MS) throw new Refused(runMayBeOn(path))
+  return { path, value, shown: value, isUnread: true }
 }
 
 type Runs = Record<string, unknown>
@@ -231,7 +231,7 @@ export async function changeRuns($: any, at: string, change: (runs: Runs, now: n
     const next = change(joined.runs, now, joined)
     split = next === undefined ? null : splitRuns(joined, next, at, now)
     if (split === null) return undefined
-    if (split.taken.some(one => staysThere(one, now, session, isPress))) throw new Refused(IN_OLDER)
+    if (split.taken.some(one => staysThere(one, now, session, isPress))) throw new Refused(olderRun())
     // A copy's run that only counts as on stays what it is.
     const after = { ...value, ...split.file, ...(split.file.run === file.run ? { run: value.run ?? null } : {}) }
     const before = { run: null, aside: {}, ...value }

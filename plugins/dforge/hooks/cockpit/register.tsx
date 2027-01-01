@@ -31,7 +31,8 @@ import { lineElsewhere } from './handoff.mjs'
 import { iconsOf } from './icons.mjs'
 import { APP, paletteFor } from './palette.mjs'
 import { pieceName } from './model.mjs'
-import { PLACED_LINE, PLANNING_LINE, backgroundPick, worktreePick, placedPick, mendedWords, failureIn, elsewhereWords, isEnding, missedPick, modeRefusal, runNameOf, runPlanOf, startPick } from './run.mjs'
+import { isModeInWay } from './press.mjs'
+import { PLACED_LINE, PLANNING_LINE, backgroundPick, worktreePick, placedPick, mendedWords, failureIn, elsewhereWords, isEnding, missedPick, runNameOf, runPlanOf, startPick } from './run.mjs'
 import { CARDS, ESCAPE_FOCUS, escapeStep, handoffLines, optionsFrom } from './settings.mjs'
 import type { CardKey } from './settings.mjs'
 import { homeOf } from './storage'
@@ -550,7 +551,7 @@ export const register: Register = on => {
       if (missed !== null) say($, MISSED[missed])
       // A pick in plan mode or dontAsk waits for the mode first, whatever the checkout holds.
       const mode = picked?.pick === 'auto' ? await permissionMode($) : undefined
-      const waits = modeRefusal(mode) === null ? null : modeContext(mode!)
+      const waits = isModeInWay(mode) ? modeContext(mode!) : null
       // Background starts nothing in this session: the cockpit starts it at the turn's end.
       const said = background !== null ? BACKGROUND_CONTEXT : isElsewhere ? ELSEWHERE_CONTEXT : picked !== null ? (waits ?? ((await holdsOld($, picked).catch(() => false)) ? OLD_CONTEXT : PICKED[picked.pick])) : missed !== null ? MISSED_CONTEXT : null
       if (said !== null) return { ...called, context: [...(called.context ?? []), said] }
@@ -630,8 +631,8 @@ export const register: Register = on => {
       if (why === WRITING) return { text: 'A handoff is being written.' }
       return { text: why === null ? 'The session writes its note, then goes on from it in a cleared conversation.' : `Not handed off: ${why}` }
     }
-    if (/^run\b/.test(args) && mem.writing !== null) return { text: `Auto run not started: ${WRITING}` }
-    if (args === 'run') return { text: await askRun($) }
+    if (/^run\b/.test(args) && mem.writing !== null) return { text: await askRun($, { isTyped: true }) }
+    if (args === 'run') return { text: await askRun($, { isTyped: true }) }
     if (args === 'stop') return { text: await stopRun($, undefined, e.command === COMMAND) }
     if (args === 'resume') return { text: await askResume($).catch((error: unknown) => `Not resumed: ${whyNot(error)}`) }
     if (args === 'deferred') return { text: await askDeferred($) }

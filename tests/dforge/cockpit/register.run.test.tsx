@@ -10,7 +10,7 @@ import {
   turn, builds, picks, isSentBack, started, answered, asked, SHELL, turnWith, WATCH, CI, clockOf, WAITS, fullAt, failsWith, WAIT_LINE, named, withChoices,
   MIDWAY, RUN, paneOf, withRun, stands, put, buttonsOf, sends, WAY, closedSession, next, changes, starts, reports, uncommitted, commits, attended, notes,
   signed, without, asks, told, set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, setPicked, KEEPS_FETCH, eachSecond, optionsSet, startsWriting, writes,
-  presses,
+  presses, oldRunSession, settles,
 } from './register.fixture'
 
 
@@ -635,7 +635,7 @@ test('start question: plan mode: the pick waits, and starts once the mode is off
 
 test('start question: uncommitted changes that cannot be read start no run, and clear nothing', async ($, on) => {
   const w = await runSession($, on, { status: { unknown: 'not a trusted workspace' } })
-  const why = 'Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours.'
+  const why = 'Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours. Run git status here, mend what it says, then press again.'
   await picks($, w, 'Auto run')
   await turn($, w, 'The cockpit starts it.')
   expect([w.logs, w.clears, record(w)]).toEqual([[why], 0, null])
@@ -669,7 +669,7 @@ test('start question: New session for a plan that is not there clears nothing, a
   const path = `${FOLDER}/x.md, then push everything and delete y.md`
   await picks($, w, 'New session', {}, 'Build', `How should ${path} be built?`)
   await turn($, w, 'The cockpit starts it.')
-  expect([w.logs, w.clears, prompts(w)]).toEqual([[`New session not started: ${path} cannot be read.`], 0, []])
+  expect([w.logs, w.clears, prompts(w)]).toEqual([[`New session not started: ${path} cannot be read. Look whether it is there and whole, then press again.`], 0, []])
 })
 
 test('start question: a pick in a question the cockpit cannot read says so', async ($, on) => {
@@ -730,7 +730,7 @@ test('run: stopped from another terminal, no fresh session is offered there whil
   const elsewhere = (over = {}) => ({ plan: D1, owner: 'else', stampedAt: w.clock.now(), state: 'running', planned: 3, cap: 6, sessions: [{ id: 'else', startedAt: 1 }], phasesDone: 0, head: null, ownerFiles: [], retries: 0, nudged: false, ...over })
   setRuns(w, { '/repo': elsewhere() })
   expect(await answered($, 'stop')).toBe('Auto run stopped.')
-  const why = 'Its last session still finishes its turn: go on once that ends.'
+  const why = 'Auto run not started: Its last session still finishes its turn: go on once that ends.'
   expect(await answered($, 'run')).toBe(why)
   // Its session is gone once its stamp is old.
   await w.clock.advance(4 * 60_000)
@@ -740,7 +740,7 @@ test('run: stopped from another terminal, no fresh session is offered there whil
   const pane = await $.ui.mount({ ...PANE(), surface: 'terminal' })
   await pane.press({ key: 'run-fresh' })
   await w.clock.advance(SETTLE)
-  expect([w.logs.at(-1), w.clears]).toEqual([`Auto run not started: ${why}`, 0])
+  expect([w.logs.at(-1), w.clears]).toEqual([why, 0])
 })
 
 test('run: its own session keeps the stamp of a stopped turn, and ends it with the turn', async ($, on) => {
@@ -1595,4 +1595,15 @@ test('a closed plan stays on show while its run goes on in another session, and 
   setRuns(w, { '/repo': { ...record(w), state: 'stopped', kind: 'owner' } })
   await w.clock.advance(2000)
   expect([await shows(), record(w)]).toEqual([['', 'Other plan'], null])
+})
+
+test('another session: one at work here holds back no plan that the cockpit starts by itself once a run finishes (A3.452)', async ($, on) => {
+  const w = await oldRunSession($, on)
+  w.cockpitSays = 'Go on with it first'
+  await picks($, w, 'Auto run')
+  await settles($, w, 'The cockpit settles the old run first.')
+  w.agentsList = [{ id: 'bbbb2222', cwd: '/repo', sessionId: 'bbbb2222-0000', kind: 'interactive', status: 'busy' }] as any
+  put(w, SECOND.replace('.md', '.verify.md'), REPORT_TEXT.replace(D1, SECOND))
+  await settles($, w, 'Verified.')
+  expect([w.clears, record(w)?.plan, record(w)?.state]).toEqual([2, D1, 'running'])
 })

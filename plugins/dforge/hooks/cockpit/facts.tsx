@@ -1,0 +1,136 @@
+// What a press goes by: each fact read anew as a rule of press.mjs asks for it, and the one way to ask whether a press goes.
+
+import type { CockpitRun } from '../../types'
+import { sessionsIn } from './agents.mjs'
+import { pieceName } from './model.mjs'
+import type { Plan } from './model.mjs'
+import { isTurnElsewhere } from './run.mjs'
+import { refusalOf } from './press.mjs'
+import type { FactName, OnRecord, Press, PressFacts, Refusal } from './press.mjs'
+import { hasShort } from './handoff'
+import { stoodOf } from './judge'
+import { firstOf } from './land'
+import { COMMAND, HOOK_LIST_MS, SHORT, mem } from './memory'
+import { foundHere } from './plans'
+import { blockerAt, factsNow, held, inOlder, isBusy, isHeld, isLive, ownerFilesAt, planNow, planSoon, readRun, runsKeptAt, uncommittedAt, within } from './run'
+import type { PlanAt } from './run'
+import { partsAwaited, permissionMode } from './start'
+import { isInTurn } from './work'
+import { agentsListed } from './worktree'
+
+/**
+ * What is pressed and who asks. `root`: the checkout; `path`: the plan. `isSetAside`: the run on record there gives way
+ * to this start. `of`: whether the record is the run that the press was asked about, and still the stop it was due for.
+ * `left`: what the owner said of the files that a stopped session left. `given`: what the press itself has settled.
+ */
+export type PressAt = {
+  root: string
+  path: string
+  isSetAside?: boolean
+  of?: { isAsked: (run: CockpitRun) => boolean; isSame: (run: CockpitRun) => boolean }
+  left?: readonly string[]
+  given?: PressFacts
+}
+/** `plan`: the plan as this press read it, where a rule asked for it. */
+export type Pressed = { refusal: Refusal | null; facts: PressFacts; plan: PlanAt | null }
+
+/** How long a session that was named as being at work in a checkout lets the owner's second press go by. */
+const BESIDE_MS = 10 * 60_000
+const besideTold = new Map<string, number>()
+/** The Run line of a Codex run that the owner was told of here, by its plan: with their next press what they asked for is done all the same. */
+const codexTold = new Map<string, string>()
+
+/** Whether the owner was told here that Codex has the plan, by the line that stands there now; with none there is nothing to tell. */
+export const isCodexTold = (at: string, path: string, { codexRun }: Plan): boolean => codexRun === null || codexTold.get(`${at}/${path}`) === codexRun
+export const tellCodex = (at: string, path: string, { codexRun }: Plan): void => void (codexRun !== null && codexTold.set(`${at}/${path}`, codexRun))
+
+/** A session of this profile in the middle of a turn in the checkout at `at`, and whether it was named here within ten minutes; null for nobody, and where the list cannot be read. */
+export async function atWorkIn($: any, at: string, path: string): Promise<{ id: string; isTold: boolean } | null> {
+  const [list, own, now] = await Promise.all([within($, agentsListed($, 0), HOOK_LIST_MS), $.session.id(), $.clock.now()])
+  const other = sessionsIn(list ?? [], at).find(one => isInTurn(one, own))
+  return other === undefined ? null : { id: other.id, isTold: now - (besideTold.get(besideKey(at, path, other.id)) ?? -Infinity) < BESIDE_MS }
+}
+const besideKey = (at: string, path: string, id: string): string => `${at}\n${path}\n${id}`
+export async function tellAtWork($: any, at: string, path: string, id: string): Promise<void> {
+  besideTold.set(besideKey(at, path, id), await $.clock.now())
+}
+/** The press that went by it is over: the next one is told again. */
+export const forgetAtWork = (at: string, path: string, id: string): void => void besideTold.delete(besideKey(at, path, id))
+
+/** A stored record as the rules take it: read now, or the very one that a change of it is written against. */
+export function onRecordOf(run: CockpitRun | null, { root, path, of }: PressAt, now: number): { onRecord: OnRecord | null; run: PressFacts['run'] } {
+  if (run === null) return { onRecord: null, run: 'offer' }
+  const isHere = isHeld(run, root)
+  const title = (foundHere?.root === root ? foundHere.found.find(one => one.path === run.plan)?.plan.title : undefined) ?? pieceName(run.plan)
+  return {
+    onRecord: { run, isHere, title, isAtWork: isHere && isBusy(), isTurnOn: !isHere && isTurnElsewhere(run, now), isAsked: of?.isAsked(run) ?? true, isSame: of?.isSame(run) ?? true },
+    run: run.plan !== path ? null : run.state === 'finished' ? 'offer' : { record: run, isElsewhere: isLive(run) && !isHere, isTurnRunning: isHere && mem.isTurnLive, canGoOn: mem.isTerminal, retryAt: null },
+  }
+}
+
+/** The plan and what stands beside it. What is known of its worktree and of its landing is what Plans last read, where the plan is on show with the same report. */
+async function planFact($: any, at: PressAt): Promise<PressFacts & { at: PlanAt | null }> {
+  const plan = at.given?.by === 'goOn' ? await planSoon($, at.root, at.path) : await planNow($, at.root, at.path)
+  const drawn = await factsNow($)
+  const isShown = drawn?.path === at.path
+  const starts = { isTerminal: mem.isTerminal, startsAfter: mem.modeWait?.due.plan === at.path ? 'its mode' : null }
+  if (plan === null || plan.text === '') return { ...starts, plan: null, at: null }
+  const hasLooked = isShown && (drawn.report != null) === plan.hasReport
+  return { ...starts, plan: plan.plan, report: plan.report, stands: plan.stands, worktree: isShown ? (drawn.worktree ?? null) : null, land: hasLooked ? (drawn.land ?? null) : undefined, landing: hasLooked ? (drawn.landing ?? null) : null, isInSubs: isShown && drawn.isInSubs === true, stood: stoodOf(plan.text), at: plan }
+}
+
+/** One fact, read now, by its name; what was read along with it comes too. */
+async function readFact($: any, name: FactName, at: PressAt, plan: PlanAt | null): Promise<PressFacts & { at?: PlanAt | null }> {
+  const { root, path } = at
+  switch (name) {
+    case 'lands': return { lands: mem.ownLanding?.isSent === true ? { title: mem.ownLanding.title, command: hasShort ? SHORT : COMMAND } : null }
+    case 'isWriting': return { isWriting: mem.writing !== null }
+    case 'runsUnread': {
+      const kept = await runsKeptAt($, root)
+      return { runsUnread: kept.isUnread ? kept.path : null }
+    }
+    case 'atWork': return { atWork: await atWorkIn($, root, path) }
+    case 'plan': return planFact($, at)
+    case 'builds': {
+      const other = held === null || held.root === root ? null : await readRun($, held.root)
+      return { builds: isLive(other) ? other : null }
+    }
+    case 'onRecord': return at.isSetAside ? { onRecord: null, run: 'offer' } : onRecordOf(await readRun($, root), at, await $.clock.now())
+    case 'waitsFor': return { waitsFor: await partsAwaited($, root, plan!) }
+    case 'blocker': return { blocker: await blockerAt($, root, plan!) }
+    case 'isCodexTold': return { isCodexTold: isCodexTold(root, path, plan!.plan) }
+    case 'mode': return { mode: (await permissionMode($)) ?? null }
+    case 'isOlder': return { isOlder: (await inOlder($, root)) !== null }
+    case 'changes': {
+      if (at.left !== undefined) return { changes: { files: await ownerFilesAt($, root, path, at.left), folders: {}, conflicts: { n: 0, words: '' } } }
+      const open = await uncommittedAt($, root, path)
+      return { changes: { files: open?.files ?? null, folders: open?.folders ?? {}, conflicts: { n: open?.conflicts.length ?? 0, words: firstOf(open?.conflicts ?? []) } } }
+    }
+    default: return at.given ?? {}
+  }
+}
+
+/**
+ * Whether `press` goes: its rules in their order, each fact read as the first
+ * of them asks for it, and no more. What lets a second press of the owner's go
+ * is told from here on.
+ */
+export async function mayPress($: any, press: Press, at: PressAt): Promise<Pressed> {
+  // Not read is not the same as none: a rule that goes by it asks.
+  let facts: PressFacts = { path: at.path, plan: undefined, waitsFor: undefined, ...at.given }
+  let plan: PlanAt | null = null
+  for (;;) {
+    const answer = refusalOf(press, facts)
+    if (answer !== null && 'needs' in answer) {
+      const { at: read, ...more } = await readFact($, answer.needs, at, plan)
+      if (read !== undefined) plan = read
+      if (more[answer.needs] === undefined) throw new Error(`the cockpit does not know "${answer.needs}"`)
+      facts = { ...facts, ...more }
+      continue
+    }
+    if (answer?.again === 'codex') tellCodex(at.root, at.path, plan!.plan)
+    if (answer?.again === 'atWork') await tellAtWork($, at.root, at.path, facts.atWork!.id)
+    else if (facts.atWork?.isTold) forgetAtWork(at.root, at.path, facts.atWork.id)
+    return { refusal: answer, facts, plan }
+  }
+}
