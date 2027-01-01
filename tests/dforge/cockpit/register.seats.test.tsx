@@ -3,8 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import type { Given, World } from './register.fixture'
 import {
   ACCOUNT_FILE, attended, BAND, D1, DEFERRED, GREEN, ITEM_FILE, LANDING_VIEW, LANDS, MIDWAY, NOTE_TEXT, NOT_LANDED, ON, OTHER, OTHER_PIECE, PANE, PIECE_NOTE, PLAN_TEXT, READY, READ_AGAIN, REPORT, RUN,
-  SECOND, SETTINGS, SETTLE, START, TURN, UNMARKED, clock, detect, eachSecond, endsRun, hasKey, itemRowsOf, mainStep, mergedItems, noteTurn, paneOf, picks, presses as pressesHandOff, putLanding, real, record, rowText,
-  run, runsIn, setOptions, setRuns, stopRowsOf, told, turn, turnEnd, uncommitted, without, world,
+  SECOND, SETTINGS, SETTLE, START, TURN, UNMARKED, clock, detect, eachSecond, endsRun, hasKey, itemRowsOf, mainStep, mergedItems, noteTurn, paneOf, picks, presses as pressesHandOff, prompts, putLanding, real, record, rowText,
+  run, runsIn, says, setOptions, setRuns, stopRowsOf, told, turn, turnEnd, uncommitted, without, WORK, world,
 } from './register.fixture'
 import { ICONS } from './icons.mjs'
 import LAYOUT from './mockups.fixture.mjs'
@@ -324,6 +324,24 @@ test('card: its Stop beside a landing ends that landing, and the card says so at
   await card.unmount()
   await w.clock.advance(0)
   expect([told(w), textOf(await cardOf()).join(' ').includes('not landed')]).toEqual([NOT_LANDED('you stopped it'), true])
+})
+
+test('card: with no plan open it names the landing that this session carries out, and its Stop ends that one', async ($, on) => {
+  const prices = `${WORK}/prices/plan.md`
+  const w = await sits($, on, { given: { files: { [prices]: LANDS('keep').replace('Export orders to CSV', 'Prices'), [`${WORK}/prices/verify.md`]: GREEN }, detect: detect({ mainRoot: '/repo' }) } })
+  putLanding(w, { piece: 'prices', path: prices, title: 'Prices', landsBy: 'keep', landing: { state: 'left', at: w.clock.now() } })
+  await eachSecond(w, READ_AGAIN)
+  await types($, w, 'full')
+  const whole = await $.ui.mount(WHOLE())
+  await settles(w, whole.press({ key: 'land-merge-prices' }))
+  await whole.unmount()
+  await w.clock.advance(SETTLE)
+  const said = () => cardOf().then(rows => textOf(rows).join(' '))
+  expect([prompts(w), await said()]).toEqual([[`Close /repo/${prices}: merge.`], expect.stringMatching(/This session lands a plan\. +\[Stop\]/)])
+  await says($, w, 'busy')
+  await mainStep($)
+  await presses(w, 'run-stop')
+  expect([w.logs.at(-1), await said()]).toEqual(['The landing of "Prices" is stopped, its branch is kept. This session still finishes its turn.', expect.stringContaining('No open plan. Say what you want to build.')])
 })
 
 test("card: the row of a stop names for Dismiss what works beside the card: the command forgets the run", async ($, on) => {

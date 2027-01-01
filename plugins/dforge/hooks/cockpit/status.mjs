@@ -339,6 +339,9 @@ function dutySays({ isWriting, lacks, past }) {
 function ofNone({ fails, lostRun, duty, step, notes, landings, deferred, designs }) {
   if (fails !== null) return { says: FAILS[fails], press: null };
   if (lostRun !== null) return { says: says(`The auto run of "${lostRun.name}" ${lostRun.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, 'A run without its plan file.', tone('yellow')), press: lostOffers(lostRun).find(one => ON_CARD.includes(one)) ?? 'Open' };
+  // A merge has the plan's own files aside for a moment: the landing is this session's state all the same.
+  const own = landings.find(one => one.canStop === true);
+  if (own !== undefined) return { says: says('This session lands a plan.', 'It lands a plan.', tone('cyan')), press: 'Stop', own };
   if (duty !== null) return { says: dutySays(duty), press: duty.press };
   if (step !== null) return { says: NO_PLAN, press: 'Resume', near: step };
   if (notes.length > 1) return { says: says(`${notes.length} handoffs to choose from`, `${notes.length} handoffs`, { bold: true }), press: 'Handoffs', near: [...new Set(notes.map(one => one.name))].join(' · ') };
@@ -365,7 +368,7 @@ export function otherPlan({ title, landing }) {
 }
 
 /** The card's last row: the first of these that there is, null for none. */
-function lastRow({ near = null, state = null }, { duty, waiting, items, copy, landings, designs, deferred, left }) {
+function lastRow({ near = null, state = null, own = null }, { duty, waiting, items, copy, landings, designs, deferred, left }) {
   const row = (icon, words, color) => ({ icon, words, look: tone(color) });
   const lacks = duty?.lacks ?? null;
   const told = state !== null ? toldBy(state) : lacks === null ? null : row('need', lacks, 'yellow');
@@ -373,6 +376,7 @@ function lastRow({ near = null, state = null }, { duty, waiting, items, copy, la
   const isFirst = state === null || ['need', 'bad'].includes(state.icon) || state.buttons.includes('Stop');
   const others = [...landings].sort((a, b) => LANDING_ORDER.indexOf(a.landing.state) - LANDING_ORDER.indexOf(b.landing.state));
   const forOwner = others.find(one => isForOwner(one.landing));
+  if (own !== null) return otherPlan(own);
   if (near !== null) return row('note', near, 'blue');
   if (told !== null && isFirst) return told;
   if (waiting !== null) return row('wait', waitingWords(waiting), 'yellow');

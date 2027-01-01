@@ -851,6 +851,17 @@ else {
     assert.equal(refusalText(refusalOf('Plan', pressedAt(FREE, ['its plan was written since']))), SHOWN);
   });
 
+  test('with no plan open the card has the Stop of the landing that this session carries out, whatever else stands, and of no other', () => {
+    const LAND_ROWS = [{ state: 'waiting', why: 'main has uncommitted changes' }, { state: 'landing', by: 'merge', into: 'main' }, { state: 'landing', by: 'pull request', into: 'main' }, { state: 'asked' }, { state: 'moved', into: 'main' }, { state: 'left' }, { state: 'kept', why: 'a part is open' }, { state: 'not landed', why: 'a conflict' }, { state: 'pull request' }, { state: 'landed', by: 'merge', into: 'main' }];
+    for (const landing of LAND_ROWS) for (const canStop of [true, false]) for (const hand of [null, { isWriting: false, after: null, lacks: 'your asks', hasButton: true }]) for (const next of [null, { text: 'Plan it.', isAsking: false, canResume: true }]) for (const designs of [0, 1]) {
+      if (canStop && !['waiting', 'landing', 'asked', 'moved'].includes(landing.state)) continue;
+      const { press, below } = glanceOf({ shown: null, hand, next, designs, landings: [{ piece: 'x', title: 'Import', landing }, { piece: 'prices', title: 'Prices', landing, canStop }] });
+      const inPane = offersOf({ isRow: true, landing, canStop }).includes('Stop');
+      assert.equal(press === 'Stop', inPane, `${landing.state}, ${canStop ? 'here' : 'elsewhere'}`);
+      if (inPane) assert.match(below.words, /^Prices · /);
+    }
+  });
+
   test('the card: Hand off, the Resume of a step and that of a note stand as the pane has them, a duty first', () => {
     const NEXT = { text: 'Plan docs/x/design.md part A1 with dforge:planning.', isAsking: false };
     const NOTES_OF = [[], ['One'], ['One', 'Two']].map(names => names.map(name => ({ name, step: 'phase 3' })));

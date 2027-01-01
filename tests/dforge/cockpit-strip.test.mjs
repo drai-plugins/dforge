@@ -254,6 +254,9 @@ test('with no plan the first line says the session’s own state, then the notes
   // Beside designs both are counted in the last row, and a landing under way needs nobody.
   assert.deepEqual(said({ ...rest, landings: [], designs: 2 }), ['No open plan. Say what you want to build.', null, '2 designs to plan · 1 deferred item']);
   assert.deepEqual(said({ ...rest, landings: [other('Prices', { state: 'landing', by: 'merge', into: 'main' })], deferred: { items: 0, plans: 0 } }), ['No open plan. Say what you want to build.', null, 'Prices · landing: merge into main']);
+  // One that this session carries out is its own state, whatever else there is: a merge has the plan's files aside meanwhile.
+  const own = { ...other('Prices', { state: 'landing', by: 'merge', into: 'main' }), canStop: true };
+  for (const facts of [{ ...all, landings: [landedRow(), IMPORT, own] }, { ...rest, landings: [own], designs: 1 }]) assert.deepEqual(said(facts), ['This session lands a plan.', 'Stop', 'Prices · landing: merge into main']);
   assert.deepEqual([said({ ...rest, fails: 'broken' }).slice(0, 2), said({ ...PAUSED, fails: 'reading' }).slice(0, 2)], [['Plans could not be drawn.', null], ['reading…', null]]);
 });
 
