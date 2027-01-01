@@ -981,7 +981,7 @@ test('run <plan> starts nothing outside the terminal, with the run of that plan 
   const stopped = { ...DEAD, state: 'stopped', kind: 'owner', leftFiles: [] }
   for (const runs of [{ '/repo': stopped }, { [`/repo#aside:${D1}`]: stopped }]) {
     setRuns(w, runs)
-    expect(await answered($, `run ${D1}`)).toBe('Auto run not started: Only in the terminal.')
+    expect(await answered($, `run ${D1}`)).toBe('Auto run not started: Only in the terminal. Open this project there.')
     await w.clock.advance(SETTLE)
     expect([w.clears, runsOf(w)]).toEqual([0, runs])
   }

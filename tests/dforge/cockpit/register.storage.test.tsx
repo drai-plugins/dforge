@@ -951,7 +951,7 @@ test('runs: in a worktree whose main checkout Git does not name none starts, and
   w.failVcs = true
   setRuns(w, { [WORKTREE]: { ...LIVE, plan: D1 } })
   const before = w.files[runsFileOf(WORKTREE)]!.text
-  expect([await starts($, w), w.clears]).toEqual([`Auto run not started: ${NOT_NAMED}`, 0])
+  expect([await starts($, w), w.clears]).toEqual([`Auto run not started: ${NOT_NAMED} Run git status there and mend what it says.`, 0])
   expect(await answered($, 'stop')).toBe(`Not stopped: ${NOT_NAMED}`)
   expect([w.files[runsFileOf(WORKTREE)]!.text, Object.keys(w.files).filter(path => path.startsWith(`${WORKTREE}/.dforge`))]).toEqual([before, []])
 })
