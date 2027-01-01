@@ -2,7 +2,7 @@
 // cockpit-press.test.mjs. Plans, reports and records are texts and stored records, each parsed once by the cockpit's own
 // readers; how they come together is the cockpit's too, so what the code cannot produce is never made.
 import { moreWords } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
-import { landingNow, landingOffer } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
+import { landingNow, landingOffer, NO_FROM, NO_REMOTE, NOT_KNOWN } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
 import { buildingPhases, designSeen, isBehind, isOver, landingState, parseHandoff, parsePlan, parseReport, reportSummary, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { noteEndOf, planInWay, runSeen } from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { runFrom } from '../../plugins/dforge/hooks/cockpit/run.mjs';
@@ -202,7 +202,7 @@ export function seenAt({ place, state, report, run, landing, note }, isTerminal 
 // ---- The reasons of the moment ----
 
 /** What a press reads on top of that, with nothing in its way. */
-export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false, isBackground: false, standsThere: null, hasRunThere: false, busy: null, runInWay: null, way: null, isInto: true, hasTalked: true, begun: null, sending: null, isTurnDue: false, design: designSeen('**Status:** not planned'), hasPlan: false, picked: { n: 1, unfinished: null }, isOnBranch: true, build: null, landsAs: 'home', offBase: null, dirty: null, claim: null, ownWords: null, hasRemote: true };
+export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false, isBackground: false, standsThere: null, hasRunThere: false, busy: null, runInWay: null, way: null, isInto: true, hasTalked: true, begun: null, sending: null, isTurnDue: false, design: designSeen('**Status:** not planned'), hasPlan: false, picked: { n: 1, unfinished: null }, isOnBranch: true, build: null, landsAs: 'home', offBase: null, dirty: null, claim: null, ownWords: null, hasRemote: true, answers: null, outcome: { kind: 'land', why: null }, mayLand: true, base: null, along: null, nextOnIt: null, tip: '1a2b3c4d', uncovered: null, unreviewed: null, swept: null, missing: null, offBranch: null };
 const OTHER_RUN = runFrom({ ...RECORD, plan: 'docs/dforge/work/2026-12-20-1000-other/plan.md' }, NOW);
 /** Each reason that one press can meet. `on`: what it changes of the record that was read, where there is one. */
 export const REASONS = {
@@ -256,6 +256,22 @@ export const REASONS = {
   'those words were told before': { ownWords: { said: moreWords(['7. Sort it']), isTold: true } },
   'Git knows no remote': { hasRemote: false },
   'it cannot be landed from here': { landsAs: 'elsewhere' },
+  'an answer of the plan was changed': { answers: 'line 1 of its Approvals is not as you answered it' },
+  'the report keeps its branch': { outcome: { kind: 'kept', why: 'ask 2 is not done' } },
+  'the report is not read': { outcome: null },
+  'landings are turned off': { mayLand: false },
+  "its branch was made from another plan's": { base: 'its branch was made from dforge/base, not from main' },
+  'nobody knows the branch to land on': { base: NOT_KNOWN },
+  'its From line is missing': { base: NO_FROM },
+  'nothing is there to push to': { base: NO_REMOTE },
+  'another plan goes on its branch': { nextOnIt: 'Other plan' },
+  'its branch is gone': { tip: null },
+  'the report does not cover it': { uncovered: 'its report does not cover cccc000' },
+  'the review did not read it': { unreviewed: 'its review did not read cccc000' },
+  "its commits hold the owner's files": { swept: 'its commits hold src/a.ts, which had uncommitted changes of yours' },
+  'git lists no files of its commits': { swept: 'unread' },
+  'a file of it is not committed': { missing: 'src/a.ts is not committed where it was built' },
+  'nobody can say what is not committed': { missing: 'unread' },
   'its design is over': { design: designSeen('**Status:** dropped') },
   'its design is not read': { design: designSeen(null) },
   'its plan was written since': { hasPlan: true },

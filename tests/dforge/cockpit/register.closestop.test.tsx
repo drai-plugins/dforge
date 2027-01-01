@@ -805,7 +805,8 @@ test('landing in hand: a start asked for while the landing only waits goes, and 
   delete w.files[MERGE_CLAIM]
   await turn($, w, 'Phase 1 goes on.')
   await w.clock.advance(60_000)
-  expect([closes(w), record(w).plan, told(w).state, told(w).why]).toEqual([[], SECOND, 'not landed', 'the auto run of "Other plan" is on. Stop it first'])
+  expect([closes(w), record(w).plan, told(w).state, told(w).why]).toEqual([[], SECOND, 'not landed', 'the auto run of "Other plan" is on'])
+  expect(w.notices).toContain(KEPT_SAID('the auto run of "Other plan" is on', false, D1, 'Stop it first, then press Merge or Pull request.'))
 })
 
 test("landing in hand: a turn that another prompt began is not the landing's, though what came of it is not judged yet: the run pushes nothing, and hears no word of the landing (F3.300)", async ($, on) => {

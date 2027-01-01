@@ -48,7 +48,7 @@ export function say($: any, text: string): void {
 /** What the owner is told once the step in hand is over: a clear takes along what is said before it. */
 export const saidAfter: string[] = []
 /** Who reads a refusal: the owner at their press, or after what the cockpit did by itself. */
-const readerOf = (by: By = 'press'): Reader => (by === 'press' ? 'here' : by)
+const readerOf = (by: By = 'press'): Reader => (by === 'press' ? 'here' : by === 'landing' ? 'ended' : by)
 /** The run that was asked for does not start: said here, kept for the question that it was pressed in, and for the reader elsewhere of a session in a worktree. */
 export function notStarted($: any, why: string | Refusal, by?: By): void {
   const words = typeof why === 'string' ? why : refusalText(why, readerOf(by))

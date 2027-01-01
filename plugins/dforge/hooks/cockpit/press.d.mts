@@ -7,7 +7,7 @@ import type { AutoRun, LandingView, NoteEnd, WorktreeView } from './view.mjs'
 
 /** The buttons whose rules say whether they stand in Plans. */
 type Drawn = 'Auto run' | 'Go on' | 'Run in background' | 'Stop' | 'Dismiss' | 'Merge' | 'Pull request' | 'It is merged' | 'Deferred' | 'Resume'
-export type Press = Drawn | 'Start' | 'Fresh session' | 'Go on here' | 'Take up' | 'This session' | 'New session' | 'Codex' | 'Hand off' | 'Leave' | 'Plan' | 'Plan them'
+export type Press = Drawn | 'Start' | 'Fresh session' | 'Go on here' | 'Take up' | 'This session' | 'New session' | 'Codex' | 'Hand off' | 'Leave' | 'Plan' | 'Plan them' | 'Landing' | 'Landing to come'
 export const PRESSES: readonly Drawn[]
 
 /**
@@ -57,7 +57,15 @@ type Planning = { sending?: 'leave' | 'prompt' | null; isTurnDue?: boolean; desi
 type Landing = { landsAs?: 'here' | 'home' | 'apart' | 'elsewhere'; offBase?: OffBase | null; dirty?: Changes | null; claim?: { session: string; at: number; isTold: boolean } | null; ownWords?: { said: string; isTold: boolean } | null; hasRemote?: boolean }
 export type OffBase = { place: string; now: string | null; wanted: string }
 export type Changes = { place: string; n: number; names: string }
-type Moment = Clearing & Planning & Landing & {
+/**
+ * Of a landing by itself: what the `answers` in the plan differ in from those that its owner gave; the `outcome` of its report;
+ * whether Settings `mayLand` by itself; what is wrong with the `base` that its branch was made from; what a push takes `along`;
+ * another plan, `nextOnIt`, that goes on its branch; the branch's last commit, `tip`, and what the report and the review lack of it,
+ * `uncovered` and `unreviewed`; files of the owner's that its commits hold, `swept`; what lies uncommitted and is `missing` there,
+ * beside the `others` that lie there; and the branch that is out where it was built, `offBranch`, where that is not its own.
+ */
+type Itself = { answers?: string | null; outcome?: { kind: string; why: string | null } | null; mayLand?: boolean; base?: string | null; along?: { said: string; isUnknown: boolean } | null; nextOnIt?: string | null; tip?: string | null; uncovered?: string | null; unreviewed?: string | null; swept?: string | 'unread' | null; missing?: string | 'unread' | null; others?: string[]; offBranch?: { now: string | null } | null }
+type Moment = Clearing & Planning & Landing & Itself & {
   lands?: { title: string; command: string } | null
   isWriting?: boolean
   runsUnread?: string | null
@@ -76,9 +84,9 @@ type Moment = Clearing & Planning & Landing & {
   standsThere?: { id: string; worktree: string } | 'unread' | null
   hasRunThere?: boolean
 }
-export type By = 'press' | 'goOn' | 'follows'
-/** What the rules of a press go by: how the plan stands, and the facts of the moment. `by`: who asks, the owner without it; `isTyped`: by the command; `part`: the rules that are asked; `isRow`: in the row of another plan, whose landing this session `canStop`. */
-export type PressFacts = Omit<Partial<StatusFacts>, 'plan' | 'land'> & Moment & { plan?: Plan | null; land?: StatusFacts['land']; noteEnd?: NoteEnd; by?: By; isTyped?: boolean; part?: 'first' | 'rest'; isRow?: boolean; canStop?: boolean }
+export type By = 'press' | 'goOn' | 'follows' | 'landing'
+/** What the rules of a press go by: how the plan stands, and the facts of the moment. `by`: who asks, the owner without it; `isTyped`: by the command; `part`: the rules that are asked, of a landing by itself by what they do to it; `isRow`: in the row of another plan, whose landing this session `canStop`. */
+export type PressFacts = Omit<Partial<StatusFacts>, 'plan' | 'land'> & Moment & { plan?: Plan | null; land?: StatusFacts['land']; noteEnd?: NoteEnd; by?: By; isTyped?: boolean; part?: 'first' | 'rest' | 'soon' | 'ends' | 'home'; isRow?: boolean; canStop?: boolean }
 export type FactName = keyof Moment | 'plan' | 'waitsFor'
 
 /** The one step that leads on: a button, `when` in the words behind it; a line to say, to type, `lead` ahead of it, or to paste; until when to wait; or what else to do, `isAgain` with the same press after it, `isStill` where that is the owner's to want. */
@@ -92,8 +100,8 @@ export type Next =
   | { wait: string }
 declare const made: unique symbol
 type Words = { why: string; next: Next }
-/** Why a press does not go: press.mjs alone makes one. `again`: once it is told, the owner's next press goes all the same. */
-export type Refusal = Words & { again?: 'atWork' | 'codex' | 'claim' | 'ownWords'; there?: Words; codex?: Words; ended?: Words; readonly [made]: true }
+/** Why a press does not go: press.mjs alone makes one. `again`: once it is told, the owner's next press goes all the same. `isMendable`, of a landing: a session goes on with it. */
+export type Refusal = Words & { again?: 'atWork' | 'codex' | 'claim' | 'ownWords'; there?: Words; codex?: Words; ended?: Words; isMendable?: true; readonly [made]: true }
 
 export function offersOf(facts: PressFacts): Press[]
 export function stands(press: Press, facts: PressFacts): boolean
@@ -110,6 +118,15 @@ export const LANDINGS_OF: Readonly<Record<LandingPress, 'merge' | 'pr' | 'pr-mer
 export function promptOf(press: Press, facts: Pick<PressFacts, 'path' | 'design'> & { groups?: readonly Group[]; isAway?: boolean; way?: { rules: string; branch?: string | null; step?: CockpitLandingStep | null } }): string | null
 export type Reader = 'here' | 'there' | 'codex' | 'waiting' | 'ended' | 'goOn' | 'follows'
 export function refusalText(refusal: Refusal, reader?: Reader): string
+export function reasonOf(refusal: Refusal): string
+export function landsNext(refusal: Refusal): string
+export function notAnswered(why: string): Refusal
+export function landsOff(): Refusal
+export function planUnread(): Refusal
+export function reportUnread(path: string): Refusal
+export function movedOn(into: string): Refusal
+export function stillRuns(names: string, n: number, why: string): Refusal
+export function waitsOnIt(title: string): string
 
 export function isModeInWay(mode: string | null | undefined): boolean
 export function leftOpen(of: { plan: Plan; report: Report | null; worktree?: WorktreeView | null; land?: StatusFacts['land'] }): { words: string; why: string } | null

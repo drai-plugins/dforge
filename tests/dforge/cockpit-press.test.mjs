@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
-import { LANDINGS_OF, PRESSES, askedAgain, brokenTree, goesByItself, landsFirst, noRepository, noTree, offersOf, oldChanged, oldTurnOn, olderRun, pickedApart, promptOf, refusalOf, refusalText, runMayBeOn, runsUnread, stands, takenFirst, usesUnread } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import { LANDINGS_OF, PRESSES, askedAgain, brokenTree, goesByItself, landsFirst, landsNext, movedOn, noRepository, noTree, offersOf, oldChanged, oldTurnOn, olderRun, pickedApart, promptOf, reasonOf, refusalOf, refusalText, runMayBeOn, runsUnread, stands, stillRuns, takenFirst, usesUnread } from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { designSeen } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { glanceOf, statusOf } from '../../plugins/dforge/hooks/cockpit/status.mjs';
 import { plansCard } from '../../plugins/dforge/hooks/cockpit/view.mjs';
@@ -120,19 +120,21 @@ function shared(places, work) {
 
 const FREE = { place: 'here', state: 'paused', report: 'none', run: 'none', landing: 'merge', note: 'none' };
 /** Auto run and Go on with the buttons of their question, the command, the dialog that asks how a plan is built, Run in background, Codex's start line, Resume and Hand off, what is sent from here, and who asks for each. */
-const ASKERS = { 'Auto run': ['press'], Start: ['press', 'follows'], 'Go on': ['press'], 'Fresh session': ['press', 'goOn'], 'Go on here': ['press'], 'New session': ['press'], 'Take up': ['press'], 'This session': ['press'], 'Run in background': ['press'], Codex: ['press'], Resume: ['press'], 'Hand off': ['press'], Leave: ['press'], Plan: ['press'], 'Plan them': ['press'], Merge: ['press'], 'Pull request': ['press'], 'It is merged': ['press'] };
+const ASKERS = { 'Auto run': ['press'], Start: ['press', 'follows'], 'Go on': ['press'], 'Fresh session': ['press', 'goOn'], 'Go on here': ['press'], 'New session': ['press'], 'Take up': ['press'], 'This session': ['press'], 'Run in background': ['press'], Codex: ['press'], Resume: ['press'], 'Hand off': ['press'], Leave: ['press'], Plan: ['press'], 'Plan them': ['press'], Merge: ['press'], 'Pull request': ['press'], 'It is merged': ['press'], Landing: ['landing'] };
 /** Nobody elsewhere hears of these: the owner is where they pressed. */
 const HEARD_HERE = ['Go on', 'Fresh session', 'Go on here', 'This session', 'Run in background', 'Codex', 'Resume', 'Hand off', 'Leave', 'Plan', 'Plan them', 'Merge', 'Pull request', 'It is merged'];
 /** These go by no plan on show. */
 const SENDS = ['Leave', 'Plan', 'Plan them'];
 const LANDS = ['Merge', 'Pull request', 'It is merged'];
+/** No button: what the cockpit does by itself after a run. */
+const ITSELF = 'Landing';
 /** What clears the conversation, or may do so for its prompt, goes by more than the plan. */
-const CLEARS = ['Resume', 'Hand off', ...SENDS, ...LANDS];
-const OF_SENDS = ['sending', 'isTurnDue', 'picked', 'build', 'design', 'hasPlan', 'landsAs', 'offBase', 'dirty', 'claim', 'ownWords', 'hasRemote'];
+const CLEARS = ['Resume', 'Hand off', ...SENDS, ...LANDS, ITSELF];
+const OF_SENDS = ['sending', 'isTurnDue', 'picked', 'build', 'design', 'hasPlan', 'landsAs', 'offBase', 'dirty', 'claim', 'ownWords', 'hasRemote', 'answers', 'outcome', 'mayLand', 'base', 'nextOnIt', 'tip', 'uncovered', 'unreviewed', 'swept', 'missing'];
 /** The reasons that these alone are asked for: the test of two reasons at once holds that no other press minds one. */
 const OF_CLEARS = Object.keys(REASONS).filter(name => Object.keys(REASONS[name]).every(fact => ['busy', 'runInWay', 'way', 'hasTalked', 'begun', ...OF_SENDS].includes(fact)));
 /** Where each can go: a session in the background is for a plan in a worktree, and what lands is built. */
-const FREE_FOR = press => (press === 'Run in background' ? { ...FREE, place: 'the worktree, from outside' } : LANDS.includes(press) ? { ...FREE, state: 'built', report: 'clean', landing: press === 'It is merged' ? 'request open' : 'merge' } : FREE);
+const FREE_FOR = press => (press === 'Run in background' ? { ...FREE, place: 'the worktree, from outside' } : LANDS.includes(press) || press === ITSELF ? { ...FREE, state: 'built', report: 'clean', landing: press === 'It is merged' ? 'request open' : 'merge' } : FREE);
 /** Those that a Go on is asked for where the run has stopped; the others take a plan that no run is on. */
 const OF_A_RUN = ['Go on', 'Fresh session', 'Go on here'];
 const READERS = ['here', 'there', 'codex', 'goOn', 'follows'];
@@ -157,7 +159,7 @@ function wrongIn(press, refusal, offered) {
 
 const STARTED_BY = Object.entries(ASKERS).flatMap(([press, askers]) => askers.map(by => [press, by]));
 const CLEARED_BY = STARTED_BY.filter(([press]) => ['Resume', 'Hand off'].includes(press));
-const LOOKED_BY = STARTED_BY.filter(([press]) => ![...SENDS, ...LANDS].includes(press));
+const LOOKED_BY = STARTED_BY.filter(([press]) => ![...SENDS, ...LANDS, ITSELF].includes(press));
 /** Each refusal of a start and of a Go on in one place, with no reason of the moment and with each: what is wrong in any, and the reasons met. */
 function refusedIn(place) {
   const wrong = new Set();
@@ -338,6 +340,8 @@ else {
       for (const first of names) for (const second of names) {
         // Two of one fact are one.
         if (Object.keys(REASONS[first]).some(fact => fact in REASONS[second])) continue;
+        // What lands by itself was built by this very session.
+        if (press === ITSELF && [first, second].includes('it cannot be landed from here')) continue;
         // Two reasons can give one that neither gives alone: files that nobody listed, and changes that cannot be read.
         if (!isMetAlone[first] && !isMetAlone[second]) continue;
         assert.ok(isMet([first, second]) !== null, `${press}, ${by}: ${first} and ${second}`);
@@ -356,7 +360,7 @@ else {
     assert.match(refusalOf('Start', at(['the runs cannot be read'], { by: 'follows' })).why, /^the auto runs on record here cannot be read/);
     // Codex's line: each asker is told once, and goes after that.
     const inCodex = (press, by, isCodexTold) => refusalOf(press, { ...pressedAt({ ...FREE, place: 'in Codex', run: OF_A_RUN.includes(press) ? 'stopped by you' : 'none' }), by, isCodexTold });
-    for (const [press, by] of STARTED_BY.filter(([press]) => !['New session', 'Go on here', 'This session', 'Run in background', 'Codex', 'Hand off', ...SENDS, ...LANDS].includes(press))) assert.deepEqual([inCodex(press, by, false).again, inCodex(press, by, true)], ['codex', null], `${press}, ${by}`);
+    for (const [press, by] of STARTED_BY.filter(([press]) => !['New session', 'Go on here', 'This session', 'Run in background', 'Codex', 'Hand off', ...SENDS, ...LANDS, ITSELF].includes(press))) assert.deepEqual([inCodex(press, by, false).again, inCodex(press, by, true)], ['codex', null], `${press}, ${by}`);
     const behind = pressedAt(FREE_FOR('Run in background'));
     const line = { ...behind, plan: { ...behind.plan, codexRun: 'auto run in Codex since 2026-12-14 14:02' } };
     assert.deepEqual([refusalOf('Run in background', line).again, refusalOf('Run in background', { ...line, isCodexTold: true })], ['codex', null]);
@@ -546,6 +550,102 @@ else {
     // A request that goes out of the worktree which built it leaves the other checkout as it is.
     assert.deepEqual(['here', 'home', 'apart'].map(as => order('Pull request', as)), [`${session} build claim hasRemote`, `${session} offBase build dirty claim ownWords hasRemote`, `${session} ownWords hasRemote`]);
     for (const reason of ['another branch is out where it lands', 'a build stands where the plan goes', 'files lie changed where it lands', 'another session lands there']) assert.equal(said('Pull request', [reason], { landsAs: 'apart' }), null, reason);
+  });
+
+  test('a landing by itself: what each reason does to it, in which order, and its next step once it has ended, which is never to press again', () => {
+    const facts = (reasons, more) => ({ ...pressedAt({ ...FREE, state: 'built', report: 'clean' }, reasons), by: 'landing', ...more });
+    const PARTS = ['soon', 'ends', 'home'];
+    const DO = 'Press Merge or Pull request';
+    const say = facts([]).path;
+    const met = new Set();
+    const AT_HOME = 'landsAs: home';
+    const HERE = { landsAs: 'here' };
+    for (const [reason, part, why, next, more] of [
+      ['a handoff is being written', 'soon', 'a handoff is being written', 'Wait for it, or stop it with /dforge:cockpit stop.'],
+      ['a start is on its way', 'soon', 'a start is already on its way', 'Wait for it, or stop it with /dforge:cockpit stop.'],
+      ['this session lands another', 'soon', 'this session lands "Other plan": let it end, or end it with /dforge:cockpit stop', 'Let it end, or end it with /dforge:cockpit stop.'],
+      ['a dialog is open', 'soon', 'a dialog is open: answer it first', 'Answer it first.'],
+      ['its turn runs', 'soon', 'this session is still working', `${DO} once its turn is over.`],
+      ['a prompt has gone in', 'soon', 'this session is still working', `${DO} once its turn is over.`],
+      ['an agent runs', 'soon', 'Map the code still runs', `${DO} once it has ended.`],
+      ['a command runs', 'soon', 'a background command still runs (npm test)', `${DO} once it has ended, or stop it: ↓, Enter, x.`],
+      ['text is not sent', 'soon', 'the input holds text you have not sent', 'Send or clear it, then press Merge or Pull request.'],
+      ['another session lands there', 'soon', 'session 7c1d0e2a is landing here', `${DO} once it is done.`],
+      // Nobody has pressed again over what an earlier press was told.
+      ['that claim was told before', 'soon', 'session 7c1d0e2a is landing here', `${DO} once it is done.`],
+      ['an answer of the plan was changed', 'ends', 'line 1 of its Approvals is not as you answered it', 'Read it in the plan, then press Merge or Pull request.'],
+      ['the report keeps its branch', 'ends', 'ask 2 is not done', `Say: Continue ${say}.`],
+      ['the report is not read', 'ends', 'its report cannot be read', `Say: Continue ${say}.`],
+      ['landings are turned off', 'ends', 'landing is turned off in Settings', 'Turn it on there, or press Merge or Pull request.'],
+      ["its branch was made from another plan's", 'ends', 'its branch was made from dforge/base, not from main', `${DO} to land it all the same.`],
+      ['nobody knows the branch to land on', 'ends', 'the default branch is not known here', "Write the plan's From line: **From:** <branch> at <commit>."],
+      ['its From line is missing', 'ends', 'its plan has no "**From:** <branch> at <commit>" line, so the branch to land on is not known', 'Write it, then press Merge or Pull request.'],
+      ['nothing is there to push to', 'ends', 'there is no remote to push its branch to', 'Press Merge, or add a remote.'],
+      ['another plan goes on its branch', 'ends', '"Other plan" is approved and still to be built on its branch', `${DO} to land it all the same, or build or close that one first.`],
+      ['its branch is gone', 'ends', 'git finds no commit of its branch dforge/2026-12-22-0930-export-csv', `Say: Continue ${say}.`],
+      ['the report does not cover it', 'ends', 'its report does not cover cccc000', `Say: Continue ${say}.`],
+      ['the review did not read it', 'ends', 'its review did not read cccc000', `Say: Continue ${say}.`],
+      ["its commits hold the owner's files", 'ends', 'its commits hold src/a.ts, which had uncommitted changes of yours', 'Look at them, then press Merge or Pull request.'],
+      ['git lists no files of its commits', 'ends', 'git cannot list the files of its commits', 'Run git status there and mend what it says, then press Merge or Pull request.'],
+      ['a file of it is not committed', 'ends', 'src/a.ts is not committed where it was built', `Say: Continue ${say}.`],
+      ['nobody can say what is not committed', 'ends', 'what is uncommitted where it was built cannot be read', 'Run git status there and mend what it says, then press Merge or Pull request.'],
+      ['a run is on there', 'ends', 'the auto run of "Other plan" is on', 'Stop it first, then press Merge or Pull request.'],
+      ['a last turn goes on there', 'ends', 'its last session still finishes its turn elsewhere', `${DO} once that turn is over.`],
+      ["the copy there has the owner's words", 'ends', 'your copy of the plan in the main checkout says more: "7. Sort it"', `${DO} to land it all the same.`],
+      ['those words were told before', 'ends', 'your copy of the plan in the main checkout says more: "7. Sort it"', `${DO} to land it all the same.`],
+      ['a build stands where the plan goes', 'ends', 'this checkout has a build in hand: "Other plan"', 'Finish or close it first, then press Merge or Pull request.', { ...HERE, build: { title: 'Other plan', place: 'this checkout' } }],
+      ['a build stands where the plan goes', 'home', 'the main checkout has a build in hand: "Other plan"', 'Finish or close it first, then press Merge or Pull request.'],
+      ['another branch is out where it lands', 'home', 'the main checkout is on feat/x, not main', 'Switch it to main, then press Merge or Pull request.'],
+      ['files lie changed where it lands', 'home', 'the main checkout has 2 uncommitted changes: src/a.mjs, README.md', 'Commit or stash them, then press Merge or Pull request.'],
+      [null, 'ends', 'this checkout is on main, not on dforge/2026-12-22-0930-export-csv', `${DO}: that goes to the branch first.`, { ...HERE, offBranch: { now: 'main' } }],
+      [null, 'ends', 'its plan cannot be read', 'Look whether it is there and whole, then press Merge or Pull request.', { plan: null }],
+      [null, 'ends', '2 commits of main would be pushed with it', 'Push that branch yourself, then press Merge or Pull request.', { along: { said: '2 commits of main would be pushed with it', isUnknown: false }, plan: { ...facts([]).plan, landsBy: 'pull request' } }],
+      [null, 'ends', 'git does not know main of the remote here', 'Run git fetch, then press Merge or Pull request.', { along: { said: 'git does not know main of the remote here', isUnknown: true }, plan: { ...facts([]).plan, landsBy: 'pull request' } }],
+      [null, 'ends', 'its report names no commit', `Say: Continue ${say}.`, { report: { ...facts([]).report, head: null } }],
+    ]) {
+      const now = facts(reason === null ? [] : [reason], more);
+      const answers = PARTS.map(part => refusalOf(ITSELF, { ...now, part }));
+      assert.deepEqual(answers.map(one => one !== null), PARTS.map(one => one === part), `${reason ?? why}, ${part}`);
+      const refusal = answers.find(one => one !== null);
+      assert.deepEqual([reasonOf(refusal), landsNext(refusal)], [why, next], reason ?? why);
+      assert.equal(refusalText(refusal, 'waiting'), `${why}. It lands by itself once that has gone.`);
+      // A session goes on with what it can mend, and the owner's press with the rest.
+      assert.equal(refusal.isMendable === true, next.startsWith('Say: '), why);
+      const ended = refusalText(refusal, 'ended');
+      assert.doesNotMatch(ended, /\bagain\b/i, why);
+      for (const name of named(ended)) assert.ok(offersOf(seenAt({ ...FREE, state: 'built', report: 'clean', landing: 'you stopped it' }).shown).includes(name), `${why}: ${name}`);
+      met.add(reason);
+    }
+    // No other reason keeps it from landing.
+    for (const name of Object.keys(REASONS)) if (!met.has(name)) assert.equal(refusalOf(ITSELF, facts([name])), null, name);
+    // With changes in the home checkout and the owner's words in the copy it ends, for the words.
+    assert.match(refusalOf(ITSELF, facts(['files lie changed where it lands', 'those words were told before'])).why, /^your copy of the plan/);
+    for (const [refusal, words] of [
+      [movedOn('main'), 'main moved again each time the branch was brought up to date. Press Merge or Pull request once it rests.'],
+      [stillRuns('npm run e2e', 1, 'ask 2 is not done'), 'npm run e2e still runs, and ask 2 is not done. Press Merge or Pull request once it has ended.'],
+      [stillRuns('a, b', 2, 'x'), 'a, b still run, and x. Press Merge or Pull request once they have ended.'],
+    ]) assert.equal(refusalText(refusal, 'ended'), words);
+    // What each look reads, in its order; a request that leaves the other checkout as it is asks nothing of it.
+    const order = (part, landsAs, by = 'merge', press = ITSELF) => {
+      const all = facts([], { landsAs });
+      const plan = { ...all.plan, landsBy: by };
+      const names = [];
+      for (let now = { path: all.path, plan, report: all.report, by: 'landing', part, isTerminal: true }; ;) {
+        const answer = refusalOf(press, now);
+        if (answer === null || !('needs' in answer)) return names.join(' ');
+        names.push(answer.needs);
+        now = { ...now, [answer.needs]: all[answer.needs] };
+      }
+    };
+    const session = 'isWriting begun lands busy isTurnDue landsAs';
+    const first = 'answers outcome mayLand base';
+    const then = 'nextOnIt tip uncovered unreviewed swept missing runInWay landsAs';
+    assert.deepEqual(PARTS.map(part => order(part, 'home')), [`${session} claim`, `${first} ${then} ownWords`, 'landsAs offBase build dirty']);
+    assert.deepEqual(PARTS.map(part => order(part, 'here')), [`${session} claim`, `${first} ${then} offBranch build`, 'landsAs']);
+    assert.deepEqual(PARTS.map(part => order(part, 'apart', 'pull request')), [session, `${first} along ${then} ownWords`, 'landsAs']);
+    // Before the run only what its report cannot change is asked.
+    assert.deepEqual(['ends', 'home'].map(part => order(part, 'home', 'pull request', 'Landing to come')), ['mayLand base along nextOnIt', 'landsAs offBase build dirty']);
+    assert.equal(reasonOf(refusalOf('Landing to come', facts([], { part: 'ends', plan: { ...facts([]).plan, landsBy: null } }))), 'its plan has no "Lands by" line');
   });
 
   test("a landing that was told of a claim, or of the owner's words, goes at the next press; each other refusal goes with its reason, by its own rule alone", () => {

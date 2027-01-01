@@ -3,10 +3,10 @@
 import type { CockpitLandingStep, CockpitClosing } from '../../types'
 import type { Made } from './branches.mjs'
 import { CLAIMS_FOLDER, claimFrom, claimText, isMergeStale, MERGE_STALE_MS, mergeClaimName, mergeLostWords, mergeTakenWords, mergeTurnWords, moreTurnWords, moreWords, closeThereWords, closeWhereWords } from './claims.mjs'
-import { NO_REMOTE, addsPlaceOnly, ownersLine, answersTaken, baseOf, baseWhy, closeLookWords, landingStep, landingNow, toldIn, withLanding } from './landing.mjs'
+import { addsPlaceOnly, ownersLine, answersTaken, baseOf, baseWhy, closeLookWords, landingStep, landingNow, toldIn, withLanding } from './landing.mjs'
 import type { CloseLooks } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
-import { LANDINGS_OF, buildInHand, changesThere, goesByItself, offBase, promptOf, refusalOf, stillWorking } from './press.mjs'
+import { LANDINGS_OF, goesByItself, promptOf, refusalOf, waitsOnIt } from './press.mjs'
 import type { Changes, LandingPress, OffBase, PressFacts, Refusal } from './press.mjs'
 import { folderKey, ownersLines, pieceName, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { GoodReport, Plan } from './model.mjs'
@@ -20,7 +20,7 @@ import { changeLanding, landingAt, landingFile, mainAt, readLanding, readLanding
 import type { Live } from './answers'
 import { PLAN_PATH, budgetNow, tell } from './budget'
 import { clearConversation, leaveRun, sendOrKeep, submit } from './judge'
-import { WENT_ON, alongWhy, builtNext, hasMoved, homeNow, keepLanding, landingPlan, landingTurn, landsApart, landsHere, looseAt, missingWords, standsFor, sweptUp, sweptWords, tipOf, uncovered, unreviewed, waitsWords } from './landself'
+import { WENT_ON, alongOf, builtNext, hasMoved, homeNow, keepLanding, landingPlan, landingTurn, landsApart, landsHere, looseAt, missingWords, standsFor, sweptUp, sweptWords, tipOf, uncovered, unreviewed } from './landself'
 import type { OwnLanding } from './landself'
 import { holdsStill, mayPress } from './facts'
 import type { PressAt } from './facts'
@@ -177,9 +177,6 @@ export async function isTurnDue($: any): Promise<boolean> {
   const { state } = await $.session.info().catch(() => ({ state: undefined }))
   return (state ?? mem.doing).status === 'busy'
 }
-export async function requestDue($: any): Promise<string | null> {
-  return (await isTurnDue($)) ? stillWorking().why : null
-}
 
 /**
  * Where a plan that is pressed to land goes: `as`, by press.d.mts; `home`, the checkout that it lands in, in words `place`;
@@ -257,7 +254,7 @@ export const ownPlace = (plan: Plan, at: string, mainRoot: string): { at?: strin
 
 const HERE = 'this checkout'
 /** A plan that lands in the checkout that built it. */
-const landsAtHome = (home: string, built: BuiltAt, here: string, plan: Plan | null, branch: string | null): Lands =>
+export const landsAtHome = (home: string, built: BuiltAt, here: string, plan: Plan | null, branch: string | null): Lands =>
   ({ as: 'here', home, place: folderKey(home) === folderKey(here) ? HERE : placeWords(home, built.mainRoot), built, plan, branch })
 
 /** Where the plan on show lands from `here`: from its own worktree, and never from another one that carries a copy of it. `isHere`: it stands here. */
@@ -343,17 +340,13 @@ async function moreHere($: any, mainRoot: string, folder: string, path: string):
 type ToldWords = { copy: string; said: string }
 /** What the owner was last told of it, by the copy it stands in: pressed again while that says the same, the plan lands. */
 let toldWords: ToldWords | null = null
-/** Those lines, which count as told from here on. */
-export async function tellMore($: any, mainRoot: string, folder: string, path: string): Promise<string[]> {
-  const more = await moreHere($, mainRoot, folder, path)
-  if (more.length > 0) toldWords = { copy: `${mainRoot}/${path}`, said: more.join('\n') }
-  return more
-}
-/** The same, but nothing when the owner was told of them before. */
+/** Those lines, which count as told from here on; nothing when the owner was told of them before. */
 async function untoldMore($: any, mainRoot: string, folder: string, path: string): Promise<string[]> {
   const before = toldWords
-  const more = await tellMore($, mainRoot, folder, path)
-  return before?.copy === `${mainRoot}/${path}` && before.said === more.join('\n') ? [] : more
+  const more = await moreHere($, mainRoot, folder, path)
+  if (more.length === 0) return more
+  toldWords = { copy: `${mainRoot}/${path}`, said: more.join('\n') }
+  return before?.copy === toldWords.copy && before.said === toldWords.said ? [] : more
 }
 /** What a press finds of it, and whether the owner was told before; null when the copy says no more. */
 export async function ownWordsAt($: any, lands: Lands): Promise<NonNullable<PressFacts['ownWords']> | null> {
@@ -372,20 +365,12 @@ export async function buildThere($: any, { home, place }: Pick<Lands, 'home' | '
   const title = run !== null && isLive(run) ? await thenTitle($, home, run.plan) : await buildAt($, home)
   return title === null ? null : { title, place }
 }
-/** Why a plan that the checkout at `home` built itself does not land by itself while another is built there; null for none. */
-export async function buildRefusal($: any, home: string): Promise<string | null> {
-  const build = await buildThere($, { home, place: HERE })
-  return build === null ? null : buildInHand(build).why
-}
 
 /** Whether the owner stopped this landing, or went on in its conversation, while the cockpit was about to send its prompt. */
 export const isTheirs = (own: OwnLanding): boolean => mem.ownLanding !== own || own.isTaken
 
 /** Sends a Close prompt into this session, which then carries it out; why not, null once it went. The cockpit's own, of the landing `own`, is never left in the input: nobody is there to send it. */
 export async function sendClose($: any, text: string, own: OwnLanding | null = null): Promise<string | null> {
-  // A press has asked that before anything moved.
-  const copy = own !== null && closeOf(text)?.landing === 'pr' ? await $.vcs.detect({ path: await currentRoot($) }).catch(() => null) : null
-  if (copy !== null && !copy.remote) return `${NO_REMOTE}.`
   // A landing that waited may have gone in since the press was looked at.
   const uncleared = (own === null ? landsHere() : null) ?? (await clearPastLine($, own === null))
   if (uncleared !== null) return uncleared
@@ -491,17 +476,6 @@ export async function remoteAt($: any, lands: Lands): Promise<boolean> {
   return lands.copy === null || Boolean(lands.copy.remote)
 }
 
-/** Close's step 2 for a landing by itself of `plan`, read in the checkout it lands in, `home`: off the plan's base branch, a build in hand there, tracked files changed; null when none. */
-export async function closeRefusal($: any, home: string, plan: Plan | null, built: BuiltAt): Promise<string | null> {
-  const lands: Lands = { as: 'home', home, place: placeWords(home, built.mainRoot), built, plan, branch: plan?.branch ?? null }
-  const off = await offBaseAt($, lands)
-  if (off !== null) return offBase(off).why
-  const build = await buildThere($, lands)
-  if (build !== null) return buildInHand(build).why
-  const changes = await changesIn($, lands)
-  return changes === null ? null : changesThere(changes).why
-}
-
 /** The title of a plan being built in the checkout at `at`: a phase marked, no report, standing there; null for none. */
 export async function buildAt($: any, at: string): Promise<string | null> {
   const { found } = await plansIn($, at, (await listPieces($, at, true)).listings)
@@ -513,7 +487,7 @@ export async function buildAt($: any, at: string): Promise<string | null> {
 }
 
 /** The merge claim of the checkout at `at`, which a plan lands in, in the claims' folder. */
-export async function mergeFile($: any, at: string): Promise<string> {
+async function mergeFile($: any, at: string): Promise<string> {
   return `${await homeOf($)}/${CLAIMS_FOLDER}/${mergeClaimName(await realOf($, at))}`
 }
 type ToldClaim = { file: string; path: string; session: string; at: number }
@@ -524,7 +498,7 @@ const isToldOf = (file: string, path: string, claim: { session: string } | null,
   toldClaim !== null && toldClaim.file === file && toldClaim.path === path && toldClaim.session === claim?.session && now - toldClaim.at <= MERGE_STALE_MS
 
 /** Another session's merge claim in `file`, fresh; null for none. */
-export async function claimInWay($: any, file: string): Promise<{ session: string; at: number } | null> {
+async function claimInWay($: any, file: string): Promise<{ session: string; at: number } | null> {
   const text = await $.fs.read(file).catch(() => null)
   const claim = text === null ? null : claimFrom(text)
   return claim === null || isMergeStale(claim, await $.clock.now()) || ownSessions.has(claim.session) || claim.session === (await $.session.id()) ? null : claim
@@ -746,9 +720,9 @@ async function closeLooks($: any, { at, path, mainRoot, home, landing }: Closing
   const doubts = [
     report === null ? null : ((await uncovered($, place, live, tip!)) ?? (report.review.read === null ? null : await unreviewed($, place, report, tip!))),
     plan.from === null || plan.from.branch === base ? null : baseWhy(plan, made, copy, null),
-    waits === null ? null : waitsWords(waits),
+    waits === null ? null : waitsOnIt(waits),
     // Made from another plan's branch, what lies before it is not its base's, and the line above has said so.
-    landing === 'pr' && plan.from?.branch === base ? await alongWhy($, mainRoot, plan, copy) : null,
+    landing === 'pr' && plan.from?.branch === base ? ((await alongOf($, mainRoot, plan, copy))?.said ?? null) : null,
     loose === null || loose.missing.length === 0 ? null : missingWords(loose.missing),
     swept === null || swept.length === 0 || told === sweptWords(swept) ? null : `its commits hold ${firstOf(swept)}, which the owner had changed and not committed`,
   ].filter((one): one is string => one !== null && one !== told)

@@ -43,6 +43,8 @@ type Copy = { defaultBranch?: string | null; remote?: string | null }
 export function baseOf(plan: Plan | null, made: Made, copy: Copy | null, on?: string | null): string | null
 export function isOnOwners(plan: Plan, made: Made, copy: Copy | null, on: string | null): boolean
 export const NO_REMOTE: string
+export const NOT_KNOWN: string
+export const NO_FROM: string
 export function baseWhy(plan: Plan, made: Made, copy: Copy | null, on: string | null): string | null
 export function alongWords(base: string, commits: readonly string[] | null, into?: string): string | null
 export function neverLands(plan: Plan): string | null
@@ -66,7 +68,7 @@ export function isLandingOn(view: LandingView | null): boolean
 export function toldIn(record: Landing | null | undefined, now: number): LandingView | null
 export function stamped<T extends Landing>(record: T, view: LandingView, now: number): T
 export function goOnPrompt(view: LandingView | null, path: string): string | null
-export function landingWords(title: string, view: LandingView, path: string): string
+export function landingWords(title: string, view: LandingView, path: string, next?: string): string
 /** `what`: the commit, the link, or why it did not land. */
 export function endOfLanding(answer: string | null | undefined): { said: 'landed' | 'pull request' | 'moved' | 'not landed'; what: string } | null
 export function withLanding<T extends Landing>(record: T, view: LandingView | null, now: number): T

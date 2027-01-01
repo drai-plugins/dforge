@@ -2695,9 +2695,10 @@ export const told = (w: World) => {
 export const NOT_LANDED = (why: string) => ({ state: 'not landed', why })
 /** The same for what a session can mend: its row and its notice have the prompt that goes on. */
 export const TO_MEND = (why: string) => ({ ...NOT_LANDED(why), isMendable: true })
-/** What the owner is told of a branch that was not landed, and how it goes on: by a prompt, or by the press alone. */
-export const KEPT_SAID = (why: string, isMendable = true, path = D1) =>
-  isMendable ? `"${CSV}" is not landed, its branch is kept. To go on, say: Continue ${path}: ${why}` : `"${CSV}" is not landed: ${why}. Its branch is kept. To land it press Merge or Pull request in the cockpit.`
+export const LAND_IT = 'Press Merge or Pull request to land it.'
+/** What the owner is told of a branch that was not landed, and how it goes on: by a prompt, or by the press, with what comes before it in `next`. */
+export const KEPT_SAID = (why: string, isMendable = true, path = D1, next = LAND_IT) =>
+  isMendable ? `"${CSV}" is not landed, its branch is kept. To go on, say: Continue ${path}: ${why}` : `"${CSV}" is not landed: ${why}. Its branch is kept. ${next}`
 export const MERGED_SAID = `"${CSV}" is merged into main on this machine; nothing is pushed.`
 export const LANDING_VIEW = { state: 'landing', by: 'merge', into: 'main' }
 /** What git answers of the plan's branch: its last commit, the files changed since the report's, the branches it does not hold, the code committed after its review, null where git does not know the commit that read, and the files in its own commits, null where git does not say, and the commits of the default branch that would be pushed along, null where git does not know the remote's. */

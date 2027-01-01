@@ -1,7 +1,7 @@
 // What a press may do: the one function from the facts to the buttons that stand, and to why a press does not go.
-import { mergeClaimWords } from './claims.mjs';
+import { landingHereWords, mergeClaimWords } from './claims.mjs';
 import { planItemsPrompt } from './deferred.mjs';
-import { asksLeft, asksLeftWords, gateDoubt, gateWhy, isLandingOn as isUnderWayIn, NO_REMOTE, offerOf } from './landing.mjs';
+import { asksLeft, asksLeftWords, gateDoubt, gateWhy, isLandingOn as isUnderWayIn, neverLands, NO_FROM, NO_REMOTE, NOT_KNOWN, offerOf } from './landing.mjs';
 import { buildingPhases, isBehind, phaseWords, pieceName } from './model.mjs';
 import { branchWords, codexSays, cutText, isLimitWait, landingPrompt, newSessionPrompt, sessionWords, stopWords, waitsWords } from './run.mjs';
 import { withoutControls } from './meter.mjs';
@@ -123,7 +123,7 @@ const reportWhy = f => (isUnreadReport(f) || f.worktree?.isReported === true ? '
 // Each in the order that it is asked in: `holds`, with the facts there are; `says`, why the press does not go.
 // `hides`: it makes no sense in this state, so its button does not stand.
 // `needs`: the facts of the moment that it goes by, each `undefined` until a press has read it.
-// `when`: it is asked only then. `by`: of these askers alone, `press`, `goOn` and `follows`; of each without it.
+// `when`: it is asked only then. `by`: of these askers alone, `press`, `goOn`, `follows` and `landing`; of each without it.
 // `isFirst`: it is asked before the press touches anything. `stays`: what it says stands until the next press.
 
 const hides = (holds, says, needs) => ({ holds, says, hides: true, needs });
@@ -224,7 +224,7 @@ const BUSY_WITH = {
   dialog: () => refuse('a dialog is open:', { act: 'answer it first' }),
   turn: stillWorking,
   agent: ({ name }) => refuse(`${name} still runs.`, { wait: 'once it has ended' }),
-  command: ({ name }) => refuse(`a background command still runs (${name}).`, { act: 'Press again once it has ended, or stop it: ↓, Enter, x' }),
+  command: ({ name }) => refuse(`a background command still runs (${name}).`, { act: 'Press again once it has ended, or stop it: ↓, Enter, x' }, { ended: { why: `a background command still runs (${name}).`, next: { press: LAND, when: 'once it has ended, or stop it: ↓, Enter, x' } } }),
   text: () => refuse('the input holds text you have not sent.', { act: 'Send or clear it', isAgain: true }),
 };
 /** What this session is in the middle of, so that nothing may be cleared in it. */
@@ -305,20 +305,87 @@ export const pickedApart = isOfBranch => refuse(`${isOfBranch ? 'Items of a kept
 export const offBase = ({ place, now, wanted }) => refuse(`${place} is on ${branchWords(now)}, not ${withoutControls(wanted)}.`, { act: `Switch it to ${withoutControls(wanted)}`, isAgain: true });
 /** `names`: the first of the `n` files that lie changed there. */
 export const changesThere = ({ place, n, names }) => refuse(`${place} has ${counted(n, 'uncommitted change')}: ${names}.`, { act: 'Commit or stash them', isAgain: true });
+const LAND_IT = { press: LAND, when: 'to land it' };
+const LAND_IT_SO = { press: LAND, when: 'to land it all the same' };
 const ALL_THE_SAME = { act: 'Press again to land all the same' };
 /** A rule that is asked only of a plan that lands so: `here`, in the checkout that built it; `home`, into another one; `apart`, by a request that leaves that one as it is. */
 const landing = (ways, rule) => ({ ...rule, needs: ['landsAs', ...rule.needs], when: f => f.landsAs === undefined || ways.includes(f.landsAs) });
+/** Once it was told the owner's press goes past it, and never a landing by itself: nobody has pressed again there. */
+const counts = (f, met) => met !== null && (f.by === 'landing' || !met.isTold);
+const OFF_BASE = landing(['home'], { needs: ['offBase'], holds: f => f.offBase !== null, says: f => offBase(f.offBase) });
+const BUILD_THERE = { needs: ['build'], holds: f => f.build !== null, says: f => buildInHand(f.build) };
+const DIRTY = landing(['home'], { needs: ['dirty'], holds: f => f.dirty !== null, says: f => changesThere(f.dirty) });
+/** Another session lands there. A landing by itself only reads that: taking a claim over is a second press of the owner's. */
+const CLAIM = landing(['here', 'home'], { needs: ['claim'], holds: f => counts(f, f.claim), says: f => (f.by === 'landing' ? refuse(`${landingHereWords(f.claim)}.`, { wait: 'once it is done' }) : refuse(mergeClaimWords(f.claim), ALL_THE_SAME, { again: 'claim' })) });
+/** The owner's own words in the copy that the landing takes away. */
+const OWN_WORDS = landing(['home', 'apart'], { needs: ['ownWords'], holds: f => counts(f, f.ownWords), says: f => refuse(`${f.ownWords.said}.`, ALL_THE_SAME, { again: 'ownWords', ended: { why: `${f.ownWords.said}.`, next: LAND_IT_SO } }) });
 /** What holds a landing back at its press, once nothing in this session does. */
 const LANDS_BY = [
   { needs: ['landsAs'], holds: f => f.landsAs === 'elsewhere', says: f => refuse(`it was built on ${withoutControls(f.plan.branch)}, and not in this worktree.`, { act: 'Go to the main checkout', isAgain: true }) },
-  landing(['home'], { needs: ['offBase'], holds: f => f.offBase !== null, says: f => offBase(f.offBase) }),
-  landing(['here', 'home'], { needs: ['build'], holds: f => f.build !== null, says: f => buildInHand(f.build) }),
-  landing(['home'], { needs: ['dirty'], holds: f => f.dirty !== null, says: f => changesThere(f.dirty) }),
-  // Another session lands there, and the owner's own words in the copy that the landing takes away: each told once.
-  landing(['here', 'home'], { needs: ['claim'], holds: f => f.claim !== null && !f.claim.isTold, says: f => refuse(mergeClaimWords(f.claim), ALL_THE_SAME, { again: 'claim' }) }),
-  landing(['home', 'apart'], { needs: ['ownWords'], holds: f => f.ownWords !== null && !f.ownWords.isTold, says: f => refuse(`${f.ownWords.said}.`, ALL_THE_SAME, { again: 'ownWords' }) }),
+  OFF_BASE,
+  landing(['here', 'home'], BUILD_THERE),
+  DIRTY,
+  CLAIM,
+  OWN_WORDS,
 ];
 const NO_REMOTE_HERE = { stays: true, needs: ['hasRemote'], holds: f => !f.hasRemote, says: () => refuse(`${NO_REMOTE}.`, { press: ['Merge'], when: ', or add a remote' }) };
+
+// ---- A landing by itself, after an auto run's report ----
+// `itself`, what a rule does to it. `soon`: it waits, for what passes; `ends`: it is over; `home`: it waits for the checkout that it goes into.
+
+const itself = (does, rules) => rules.map(rule => ({ ...rule, itself: does }));
+/** What a session can mend, and the owner's press alone does not: how it goes on is one prompt, in `landingWords`. */
+const toMend = (why, f) => refuse(`${withoutControls(why)}.`, sayContinue(f), { isMendable: true });
+/** A landing that has not begun cannot: its plan or its report is not there to read. */
+export const planUnread = () => NO_WAY['plan unread']();
+export const reportUnread = path => toMend('its report cannot be read', { path });
+const NOT_READ = { act: 'Run git status there and mend what it says', isAgain: true };
+
+/** The answers that the plan carries are not those that its owner gave. */
+export const notAnswered = why => refuse(`${why}.`, { act: `Read ${why.startsWith('its asks') ? 'them' : 'it'} in the plan`, isAgain: true });
+/** Its owner has turned landings off. */
+export const landsOff = () => refuse('landing is turned off in Settings.', { act: 'Turn it on there, or press Merge or Pull request', press: LAND });
+/** Each time that the branch was brought up to date, `into` had moved on. */
+export const movedOn = into => refuse(`${withoutControls(into)} moved again each time the branch was brought up to date.`, { press: LAND, when: 'once it rests' });
+/** Commands that its session named as staying, `names`, run on, and the gate of one may mend `why`. */
+export const stillRuns = (names, n, why) => refuse(`${names} still ${n === 1 ? 'runs' : 'run'}, and ${why}.`, { wait: `once ${n === 1 ? 'it has' : 'they have'} ended` });
+/** What its own lines say of a plan, or what its branch was made from, so that nothing lands by itself. */
+const BASE_NEXT = {
+  [NO_REMOTE]: { press: ['Merge'], when: ', or add a remote' },
+  [NOT_KNOWN]: { act: "Write the plan's From line: **From:** <branch> at <commit>" },
+  [NO_FROM]: { act: 'Write it', isAgain: true },
+};
+const PLAN_UNREAD = { holds: f => f.plan === null, says: planUnread };
+const ANSWERS = { needs: ['answers'], holds: f => f.answers !== null, says: f => notAnswered(f.answers) };
+const OUTCOME = { needs: ['outcome'], holds: f => f.outcome?.kind !== 'land', says: f => (f.outcome === null ? reportUnread(f.path) : toMend(f.outcome.why, f)) };
+const NEVER = { holds: f => neverLands(f.plan) !== null, says: f => toMend(neverLands(f.plan), f) };
+const LAND_OFF = { needs: ['mayLand'], holds: f => !f.mayLand, says: () => landsOff() };
+const NO_BASE = { needs: ['base'], holds: f => f.base !== null, says: f => refuse(`${f.base}.`, BASE_NEXT[f.base] ?? LAND_IT_SO) };
+const ALONG = { needs: ['along'], when: f => f.plan.landsBy === 'pull request', holds: f => f.along !== null, says: f => refuse(`${f.along.said}.`, { act: f.along.isUnknown ? 'Run git fetch' : 'Push that branch yourself', isAgain: true }) };
+/** Another plan, approved and not begun, goes on the same branch. */
+const NEXT_ON_IT = { needs: ['nextOnIt'], when: f => f.plan.branch !== null, holds: f => f.nextOnIt !== null, says: f => refuse(`${waitsOnIt(f.nextOnIt)}.`, { press: LAND, when: 'to land it all the same, or build or close that one first' }) };
+export const waitsOnIt = title => `"${withoutControls(title)}" is approved and still to be built on its branch`;
+const NO_COMMIT = { holds: f => f.report.head === null, says: f => toMend('its report names no commit', f) };
+const NO_TIP = { needs: ['tip'], holds: f => f.tip === null, says: f => toMend(`git finds no commit of its branch ${f.plan.branch}`, f) };
+const NOT_COVERED = { needs: ['uncovered'], holds: f => f.uncovered !== null, says: f => toMend(f.uncovered, f) };
+const NOT_REVIEWED = { needs: ['unreviewed'], holds: f => f.unreviewed !== null, says: f => toMend(f.unreviewed, f) };
+/** Files of the owner's went into the run's commits. */
+const SWEPT = { needs: ['swept'], holds: f => f.swept !== null, says: f => (f.swept === 'unread' ? refuse('git cannot list the files of its commits.', NOT_READ) : refuse(`${f.swept}.`, { act: 'Look at them', isAgain: true })) };
+const LOOSE = { needs: ['missing'], holds: f => f.missing !== null, says: f => (f.missing === 'unread' ? refuse('what is uncommitted where it was built cannot be read.', NOT_READ) : toMend(f.missing, f)) };
+/** A press lands all the same: its prompt goes to the branch first. */
+const OFF_BRANCH = landing(['here'], { needs: ['offBranch'], holds: f => f.offBranch !== null, says: f => refuse(`this checkout is on ${withoutControls(f.offBranch.now ?? 'a detached head')}, not on ${withoutControls(f.plan.branch)}.`, { press: LAND, when: ': that goes to the branch first' }) });
+const RUN_ON = { ...RUN_THERE, hides: false, says: f => {
+  const { why, next } = runThere(f.runInWay);
+  return refuse(why, next, { ended: { why, next: { ...next, ...(next.act === undefined ? {} : { isAgain: true }) } } });
+} };
+/** What will keep a plan's branch whatever its report says, known before its run begins. */
+const NEVER_ITSELF = [LAND_OFF, NO_BASE, ALONG, NEXT_ON_IT];
+const AT_HOME = itself('home', [OFF_BASE, landing(['home'], BUILD_THERE), DIRTY]);
+const LANDS_ITSELF = [
+  ...itself('soon', [WRITING, STARTING, THIS_LANDS, BUSY, TURN_DUE, CLAIM]),
+  ...itself('ends', [PLAN_UNREAD, ANSWERS, OUTCOME, ...NEVER_ITSELF, NO_COMMIT, NO_TIP, NOT_COVERED, NOT_REVIEWED, SWEPT, LOOSE, RUN_ON, OFF_BRANCH, landing(['here'], BUILD_THERE), OWN_WORDS]),
+  ...AT_HOME,
+];
 
 // ---- And what a look at the stored files finds, for whoever looks there ----
 
@@ -407,6 +474,9 @@ const ASKED = {
   Leave: [SENDING, ...LEAVES],
   Plan: [SENDING, NOT_WAITING, ...LEAVES, BUILDING, HAS_PLAN],
   'Plan them': [SENDING, NONE_PICKED, UNFINISHED, ...LEAVES, BUILDING],
+  // No button: the landing by itself, and what is said of it before its run.
+  Landing: LANDS_ITSELF,
+  'Landing to come': [...itself('ends', [NEVER, ...NEVER_ITSELF]), ...AT_HOME],
 };
 /** The same in the row of another plan, whose files may stand on its branch alone: how its landing was told is all there is to go by. */
 const OF_ROWS = {
@@ -445,13 +515,14 @@ export const stands = (press, facts) => standsIn(press, given({ plan: undefined,
  * Why `press` does not go in this state: the first of its rules that holds;
  * null when it goes, and `{ needs }` for a fact of the moment that the next
  * rule goes by and nobody has read yet. `facts.part`: `first` for the rules that
- * are asked before the press touches anything, `rest` for the others.
+ * are asked before the press touches anything, `rest` for the others; of a
+ * landing by itself `soon`, `ends` or `home`.
  */
 export function refusalOf(press, facts) {
   const f = given(facts);
   const { by = 'press', part } = f;
   for (const rule of rulesOf(press, f)) {
-    if (part !== undefined && (rule.isFirst === true) !== (part === 'first')) continue;
+    if (part !== undefined && (rule.itself ?? (rule.isFirst === true ? 'first' : 'rest')) !== part) continue;
     if (rule.by?.includes(by) === false) continue;
     const answer = answerOf(rule, f);
     if (answer !== null) return answer;
@@ -517,7 +588,7 @@ const capital = text => text[0].toUpperCase() + text.slice(1);
 function nextWords(next, reader) {
   if (next.act !== undefined) return `${capital(next.act)}${next.isAgain ? `, then ${ENDS[reader]}` : next.isStill ? `, and ${ENDS[reader]} if you still want to` : ''}.`;
   if (next.wait !== undefined) return `${capital(ENDS[reader])} ${next.wait}.`;
-  if (next.press !== undefined) return `Press ${next.press.join(' or ')}${next.when === undefined ? '' : `${next.when.startsWith(',') ? '' : ' '}${next.when}`}.`;
+  if (next.press !== undefined) return `Press ${next.press.join(' or ')}${next.when === undefined ? '' : `${/^[,:]/.test(next.when) ? '' : ' '}${next.when}`}.`;
   // A line to paste is one for the shell: nothing stands behind it.
   if (next.paste !== undefined) return next.paste;
   return next.say !== undefined ? `Say: ${next.say}.` : `${next.lead ?? 'Type'} ${next.type}.`;
@@ -531,9 +602,13 @@ function nextWords(next, reader) {
  * `follows`, one that was to follow another.
  */
 export function refusalText(refusal, reader = 'here') {
+  if (reader === 'waiting') return `${reasonOf(refusal)}. It lands by itself once that has gone.`;
   const { why, next } = refusal[reader] ?? refusal;
-  if (reader === 'waiting') return `${why} It lands by itself once that has gone.`;
   const step = nextWords(next, reader);
   // A reason that ends in a colon has its step in the same sentence.
   return `${why} ${why.endsWith(':') ? step[0].toLowerCase() + step.slice(1) : step}`;
 }
+/** Its reason alone, with no full stop, for a file that keeps it: one that ends in a colon is whole with its step only. */
+export const reasonOf = refusal => (refusal.why.endsWith(':') ? refusalText(refusal) : refusal.why).replace(/\.$/, '');
+/** The step alone, for the reader of a landing that ended by itself. */
+export const landsNext = refusal => nextWords((refusal.ended ?? refusal).next, 'ended');

@@ -8,7 +8,7 @@ import { lineUnder, promptNote } from './handoff.mjs'
 import { withoutControls } from './meter.mjs'
 import { buildingPhases, folderKey, hasForm, isOver, pieceName, nextPrompt, noteStands, notesIn, notesOf, parseHandoff, parsePlan, phaseWords, placeOf, promptForm, whereOf, worktreeFolder } from './model.mjs'
 import type { Plan } from './model.mjs'
-import { busyWith, noteEndOf, offersOf, planInWay, refusalText, runThere, stands as standsAlone, startDue, stillWorking } from './press.mjs'
+import { noteEndOf, offersOf, planInWay, refusalText, stands as standsAlone, startDue, stillWorking } from './press.mjs'
 import type { Busy, NoWay, Refusal, RunThere } from './press.mjs'
 import { handoffPrompt, isUnderWay, pasteLine, stoppedWords } from './run.mjs'
 import { homeOf, slash } from './storage'
@@ -21,7 +21,6 @@ import { mayPress, sinceThen } from './facts'
 import { NOT_HANDED, hasShort } from './handoff'
 import { clearConversation, leaveRun, sendOrKeep, wake } from './judge'
 import { goHome } from './land'
-import { landsHere } from './landself'
 import { COMMAND, SETTLE_MS, SHORT, mem } from './memory'
 import { branchAt, currentRoot, foundHere, isUnread, listFolder, lostRunOf, oversOf, plansIn, readFiles, realOf, reportedAt, standsAt } from './plans'
 import { acted, same } from './project'
@@ -69,19 +68,6 @@ export async function busyNow($: any, isBeforeNote = false): Promise<Busy | null
 export async function hasTalked($: any): Promise<boolean> {
   const [context, { input, cached, output }] = await Promise.all([getContext($), getTokens($)])
   return typeof context?.tokens === 'number' || input + cached + output !== 0
-}
-
-/** The reasons of a Resume as a Leave, a Plan and a landing say them, which add their own next step: they do not ask press.mjs for theirs yet. */
-const bare = (refusal: Refusal): string => (refusal.why.endsWith(':') ? refusalText(refusal) : refusal.why)
-export async function busyRefusal($: any): Promise<string | null> {
-  const lands = landsHere()
-  if (lands !== null) return lands
-  const busy = await busyNow($)
-  return busy === null ? null : bare(busyWith(busy))
-}
-export async function runRefusal($: any, at: string): Promise<string | null> {
-  const run = await runInWay($, at)
-  return run === null ? null : run.title === null ? bare(runThere(run)) : refusalText(runThere(run))
 }
 
 /** The auto run in the way of a Resume, in one of these checkouts or held by this session; null for none. */

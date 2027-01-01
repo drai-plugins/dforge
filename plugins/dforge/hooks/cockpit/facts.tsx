@@ -8,6 +8,8 @@ import { asideRuns, isTurnElsewhere } from './run.mjs'
 import { askedAgain, refusalOf, refusalText } from './press.mjs'
 import type { FactName, OnRecord, Press, PressFacts, Refusal } from './press.mjs'
 import { hasShort } from './handoff'
+import { landingFact } from './landself'
+import type { ItselfAt } from './landself'
 import { stoodOf } from './judge'
 import { buildAt, buildThere, changesIn, claimAt, firstOf, isTurnDue, offBaseAt, ownWordsAt, pressing, remoteAt, tellClaim, tellOwnWords } from './land'
 import type { Lands } from './land'
@@ -30,6 +32,7 @@ import type { Resumed } from './resume'
  * `to`: the checkout that a plan is made in, and how the owner knows it.
  * `due`: what a Resume sends, `isHanding` for the note that was just written for a Hand off.
  * `lands`: of a landing, where the plan goes, worked out once nothing in this session holds it back.
+ * `itself`: of a landing by itself, the plan as it was just read where it was built, and what it knows of its landing.
  * `left`: what the owner said of the files that a stopped session left. `given`: what the press itself has settled.
  */
 export type PressAt = {
@@ -43,6 +46,7 @@ export type PressAt = {
   due?: Resumed
   isHanding?: boolean
   lands?: () => Promise<Lands>
+  itself?: ItselfAt
   left?: readonly string[]
   given?: PressFacts
 }
@@ -168,7 +172,7 @@ async function readFact($: any, press: Press, name: FactName, at: PressAt, plan:
       const open = await uncommittedAt($, root, path)
       return { changes: { files: open?.files ?? null, folders: open?.folders ?? {}, conflicts: { n: open?.conflicts.length ?? 0, words: firstOf(open?.conflicts ?? []) } } }
     }
-    default: return at.given ?? {}
+    default: return at.itself === undefined ? (at.given ?? {}) : landingFact($, name, at.itself, facts)
   }
 }
 
