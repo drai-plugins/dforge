@@ -88,7 +88,8 @@ export function escapeList(input: { collapsed: readonly string[]; isPicking: boo
 export const DESIGNS_LIST: string
 export function designsCard(input: { designs: readonly CockpitDesign[]; page: number; now: number; said?: string | null }, width: number, ic?: IconsOfSet): Card
 /** What the main checkout's Plans shows under a worktree's folder: its run, its session, none, or its report. */
-export type WorktreeView =
+/** `isReported`: a report lies there that cannot be read. */
+export type WorktreeView = { isReported?: boolean } & (
   | { kind: 'run'; record: RunRecord; id: string; now: number }
   /** `isLate`: it is there for a minute. */
   | { kind: 'session'; id: string; isLate?: boolean }
@@ -96,6 +97,7 @@ export type WorktreeView =
   | { kind: 'unlisted' }
   | { kind: 'starting' }
   | { kind: 'report'; summary: { done: number; total: number; gatesPass: number; gatesTotal: number; finished: boolean } }
+)
 /** Land it, or a pull request open, `isUnopened`: pushed alone; a refusal under it. `isSending`: a press on it is at work. */
 export type LandView = { kind: 'land' | 'pull request'; isUnopened?: boolean; refusal?: string | null; isSending?: boolean }
 /** Where a plan's landing stands: under way, `asked` again how it ended, `moved` while its gates run again after the default branch was merged in; over; or its branch kept, `open` for a gate that is not passed, `left` by its own line. `isMendable`: a session can mend what kept it from landing, and the owner's press alone does not. */

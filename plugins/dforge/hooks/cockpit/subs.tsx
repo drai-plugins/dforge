@@ -454,6 +454,8 @@ export async function readWorktree($: any, isForced = false, isAsked = false): P
     const report = text === null ? null : parseReport(text)
     let view: WorktreeView
     let note: CockpitNote | null = null
+    // One that is there and cannot be read: nobody begins the build again.
+    const isReported = report !== null && !isReadable(report)
     if (isReadable(report)) view = { kind: 'report', summary: reportSummary(report as any) }
     else if (starting.has(folderKey(folder))) view = { kind: 'starting' }
     else {
@@ -462,6 +464,7 @@ export async function readWorktree($: any, isForced = false, isAsked = false): P
       const one = sessions.find(session => session.kind === 'background') ?? sessions[0]
       const record = await readRun($, folder).catch(() => null)
       view = one !== undefined ? (record !== null ? { kind: 'run', record, id: one.id, now: 0 } : { kind: 'session', id: one.id, ...(one.kind === 'background' && now - sinceIn(list, one.sessionId) >= MINUTE_MS ? { isLate: true } : {}) }) : list === null ? { kind: 'unlisted' } : { kind: 'none', said }
+      if (isReported) view = { ...view, isReported }
       if (view.kind === 'none') note = await noteThere($, here!, folder, shown.path, plan).catch(() => null)
     }
     const live = isReadable(report) ? await planText($, `${folder}/${shown.path}`) : null

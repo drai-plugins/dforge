@@ -4,9 +4,10 @@ import type { CockpitAwaited, CockpitClosing, CockpitHandoff, CockpitKnown, Cock
 import { agentTotals, sessionsIn, workWords } from './agents.mjs'
 import { copyFile, goneWords, isInUse, isOnlyStamped, joinRuns, lostWords, runsFile, runsUnreadWords, splitRuns, standIn, staysThere } from './kept.mjs'
 import type { Joined, Origin } from './kept.mjs'
-import { buildingPhases, choicesOf, inTheWay, isClosed, isOver, pieceName, placeOf, settledPhases } from './model.mjs'
+import { buildingPhases, choicesOf, inTheWay, isOver, pieceName, placeOf, settledPhases } from './model.mjs'
 import type { Plan, Report, Stands } from './model.mjs'
-import { STALE_MS, advance, cannotRun, cutText, holdsPlan, isPathIn, isUnderWay, ownerFilesOf, recordsAt, resetWords, runFrom, statusText, stopRow, withOwnerEdits, placeSays } from './run.mjs'
+import { STALE_MS, advance, cutText, holdsPlan, isPathIn, isUnderWay, ownerFilesOf, recordsAt, resetWords, runFrom, statusText, stopRow, withOwnerEdits, placeSays } from './run.mjs'
+import { runSeen } from './press.mjs'
 import { Refused, WRITE_TRIES, changeKept, lastKept, lookKept, putKept, readyState } from './storage'
 import type { Values } from './storage'
 import { FOLDER_COUNTED } from './view.mjs'
@@ -621,18 +622,9 @@ export async function drawRunRow($: any, { run, asides }: { run: CockpitRun | nu
   if (!same(await getAside($), asides)) await putAside($, () => asides)
 }
 
-/** What Plans says of an auto run: the one of this plan, or that it can have one; nothing of a plan built elsewhere. */
+/** What Plans knows of an auto run: the one of this plan, or that the place for one is free; nothing of a plan built elsewhere. Whether the plan may have one is for the rules of a press (press.mjs). */
 export function autoRunOf(shownRun: CockpitShownRun | null, shown: CockpitShown, asides: Record<string, CockpitRun> = {}): AutoRun | null {
-  if (shown.stands !== 'here') return null
-  if (shownRun !== null && shownRun.run.plan === shown.path) {
-    return { record: shownRun.run, isElsewhere: shownRun.isElsewhere, isTurnRunning: shownRun.isTurnRunning, canGoOn: mem.isTerminal, retryAt: shownRun.retryAt }
-  }
-  const aside = asides[shown.path]
-  if (aside !== undefined) return { record: aside, isElsewhere: false, isTurnRunning: false, canGoOn: false, retryAt: null, isAside: true }
-  if (shown.plan === null || shown.error !== null || (shownRun !== null && shownRun.run.state !== 'finished')) return null
-  const { plan, report } = shown
-  // A plan in its way is named when it is asked for: a button that is not there says nothing.
-  return cannotRun({ ...placed({ ...shown, plan }), isTerminal: mem.isTerminal, approved: plan.approved, isClosed: isClosed(plan, report), hasReport: report !== null, building: buildingPhases(plan.phases), phasesUnread: plan.phasesUnread, blocker: null }) === null ? 'offer' : null
+  return runSeen({ shownRun, aside: asides[shown.path] ?? null, path: shown.path, stands: shown.stands, isRead: shown.plan !== null && shown.error === null, isTerminal: mem.isTerminal })
 }
 
 /**
@@ -668,6 +660,7 @@ export function planFacts({ shown, shownRun, asides, startedAt, now, worktree, s
     report: shown.report,
     run,
     choices: shown.choices,
+    isTerminal: mem.isTerminal,
     now,
     isLeft: isOld && !isTaken,
     stands: shown.stands,

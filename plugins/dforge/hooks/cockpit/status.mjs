@@ -4,7 +4,8 @@ import { billingLabel, modelName } from './account.mjs';
 import { asksLeft, asksLeftWords, gateDoubt, gateWhy, goOnPrompt } from './landing.mjs';
 import { agoText, kTokens, limitLabel, withoutControls } from './meter.mjs';
 import { buildingPhases, currentPhase, phaseWords, pieceName, stuckOf, stuckWords } from './model.mjs';
-import { choiceWords, clockWords, cutText, isLimitWait, limitWaitWords, retryWords, sessionWords, stopWords, waitWords, waitsWords } from './run.mjs';
+import { isRunTold, landingSeen, offersOf, shownWhy } from './press.mjs';
+import { choiceWords, clockWords, cutText, isLimitWait, limitWaitWords, retryWords, sessionWords, stopWords, waitWords } from './run.mjs';
 
 const DIM = { dim: true };
 const tone = color => ({ color });
@@ -13,7 +14,7 @@ const counted = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 // ---- The file, and a plan that is over ----
 
-function unread({ error, last, run }) {
+function unread({ error, last }) {
   if (error === null) return null;
   return {
     icon: 'bad',
@@ -21,73 +22,60 @@ function unread({ error, last, run }) {
     short: 'not read',
     look: loud('red'),
     ...(last === null ? {} : { why: 'the last reading:', below: { icon: 'bad', words: 'the last reading stands', look: tone('red') } }),
-    // What runs can be stopped all the same.
-    buttons: run === null || run === 'offer' ? [] : buttonsOf(run),
   };
 }
 
 function closed({ plan, run }) {
   if (plan.closed === null) return null;
   const { date, why } = plan.closed;
-  const [itsRun, buttons] = runOfClosed(run);
-  return { icon: 'ok', words: `closed ${date}`, tiny: 'closed', look: loud('green'), why: [why, itsRun].filter(Boolean).join(' · ') || null, buttons };
+  return { icon: 'ok', words: `closed ${date}`, tiny: 'closed', look: loud('green'), why: [why, runOfClosed(run)].filter(Boolean).join(' · ') || null };
 }
 
 function runOfClosed(run) {
-  if (run === null || run === 'offer' || run.record.state === 'finished') return [null, []];
-  if (run.isElsewhere) return ['its auto run goes on in another session', []];
-  if (run.isAside === true) return ['its auto run is set aside', ['Dismiss']];
-  return run.record.state === 'stopped' ? ['its auto run is stopped', ['Dismiss']] : ['its auto run is on', ['Stop']];
+  if (run === null || run === 'offer' || run.record.state === 'finished') return null;
+  if (run.isElsewhere) return 'its auto run goes on in another session';
+  if (run.isAside === true) return 'its auto run is set aside';
+  return run.record.state === 'stopped' ? 'its auto run is stopped' : 'its auto run is on';
 }
 
 // ---- Its auto run ----
 
 function autoRun(facts) {
   const { plan, run, report, startsAfter, now } = facts;
-  if (startsAfter !== null) return { icon: 'wait', words: `starts once ${startsAfter} is off`, short: `waits for ${startsAfter}`, look: tone('cyan'), why: 'type to cancel', buttons: ['Stop'] };
-  const isOn = run !== null && run !== 'offer' && run.record.state !== 'finished';
-  if (isOn && run.isAside !== true) return ownRun(run, facts);
+  if (startsAfter !== null) return { icon: 'wait', words: `starts once ${startsAfter} is off`, short: `waits for ${startsAfter}`, look: tone('cyan'), why: 'type to cancel' };
+  const isTold = isRunTold(facts);
+  if (isTold && run.isAside !== true) return ownRun(run, facts);
   // Its line stands until somebody takes it out: a report says that the run is over.
-  if (plan.codexRun !== null && report === null) return { icon: 'run', words: withoutToday(plan.codexRun, now), tiny: 'in Codex', look: DIM, buttons: offered(run), card: null };
-  return isOn ? { icon: 'wait', words: 'run set aside', tiny: 'set aside', look: loud('gray'), why: stopWords(run.record, now), buttons: buttonsOf(run) } : null;
+  if (plan.codexRun !== null && report === null) return { icon: 'run', words: withoutToday(plan.codexRun, now), tiny: 'in Codex', look: DIM, card: null };
+  return isTold ? { icon: 'wait', words: 'run set aside', tiny: 'set aside', look: loud('gray'), why: stopWords(run.record, now) } : null;
 }
 
 function ownRun(run, { choices, waits, then, now }) {
   const { record, isElsewhere, isTurnRunning, retryAt = null } = run;
-  const buttons = buttonsOf(run);
   if (isElsewhere) return { icon: 'run', words: 'auto run in another session', tiny: 'elsewhere', look: DIM };
-  if (record.state === 'waiting') return { icon: 'need', words: 'waits for you', look: loud('yellow'), why: waitWords(record), buttons };
+  if (record.state === 'waiting') return { icon: 'need', words: 'waits for you', look: loud('yellow'), why: waitWords(record) };
   if (record.state === 'running') {
     const withChoices = words => [words, ...(choices.length === 0 ? [] : [choiceWords(choices.length)])].join(' · ');
-    return { icon: 'run', words: withChoices(ofSessions(record)), long: withChoices(`auto run ${sessionWords(record)}`), short: ofSessions(record, true), look: loud('green'), why: waits !== null ? heldWords(waits, now) : retryAt !== null ? retryWords(retryAt, now) : null, buttons };
+    return { icon: 'run', words: withChoices(ofSessions(record)), long: withChoices(`auto run ${sessionWords(record)}`), short: ofSessions(record, true), look: loud('green'), why: waits !== null ? heldWords(waits, now) : retryAt !== null ? retryWords(retryAt, now) : null };
   }
   // It goes on by itself at the reset, so the one press that changes that comes first.
-  if (isLimitWait(record)) return { ...stopped(record, now), buttons, card: 'Stop' };
-  if (record.kind === 'owner') return { ...stopped(record, now), why: isTurnRunning ? 'this session still finishes its turn' : null, then, buttons };
+  if (isLimitWait(record)) return { ...stopped(record, now), card: 'Stop' };
+  if (record.kind === 'owner') return { ...stopped(record, now), why: isTurnRunning ? 'this session still finishes its turn' : null, then };
   // Its owner took it up again: nothing waits for them while the session works.
-  if (isTurnRunning) return { ...stopped(record, now), icon: 'wait', words: 'run stopped, session at work', tiny: 'at work', then, buttons };
-  return { ...stopped(record, now), ...deedsOf(record, now), then, buttons };
+  if (isTurnRunning) return { ...stopped(record, now), icon: 'wait', words: 'run stopped, session at work', tiny: 'at work', then };
+  return { ...stopped(record, now), ...deedsOf(record, now), then };
 }
 
 /** "auto run 14 (12 planned)", in short without what was planned. */
 const ofSessions = (record, isShort = false) => sessionWords(record).replace('session', 'auto run').replace(isShort ? / \(.*$/ : '', '');
 // To the next full minute. Each turn's end moves it on, so it is no last hour.
 const heldWords = ({ what, by }, now) => `waits for ${what}, or until ${clockWords(Math.ceil(by / 60_000) * 60_000, now)}`;
-const offered = run => (run === 'offer' ? ['Auto run'] : []);
 
 const two = n => String(n).padStart(2, '0');
 // "auto run in Codex since 2026-12-21 14:02", without the date on that day.
 function withoutToday(line, now) {
   const at = new Date(now);
   return line.replace(`${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} `, '');
-}
-
-function buttonsOf({ record, isElsewhere, canGoOn, isAside = false }) {
-  if (isElsewhere || record.state === 'finished') return [];
-  if (isAside) return ['Dismiss'];
-  if (record.state === 'waiting' && record.waitingFor === 'you') return ['Go on', 'Stop'];
-  if (record.state !== 'stopped') return ['Stop'];
-  return [...(canGoOn ? ['Go on'] : []), ...(isLimitWait(record) ? ['Stop'] : []), 'Dismiss'];
 }
 
 // How a run that has stopped stands, wherever it ran.
@@ -129,14 +117,14 @@ function deedsOf(record, now) {
 // ---- Its landing ----
 
 const kept = ({ why }) => ({ icon: 'need', words: 'branch kept', look: loud('yellow'), why, card: 'Open' });
-const underWay = why => ({ icon: 'land', words: 'landing', look: loud('green'), why, buttons: ['Stop'] });
+const underWay = why => ({ icon: 'land', words: 'landing', look: loud('green'), why });
 // Those that need the owner first, then those that go on, last those that are over: the order in which other plans' are told.
 const LANDINGS = {
   'not landed': ({ why }) => ({ icon: 'need', words: 'not landed', look: loud('yellow'), why, card: 'Open' }),
   open: kept,
   kept,
   'pull request': ({ isUnopened }) => ({ icon: 'land', look: loud('cyan'), card: 'Open', ...(isUnopened ? { words: 'branch pushed', why: 'open its pull request' } : { words: 'pull request open', below: { icon: 'land', words: 'not merged yet', look: tone('cyan') } }) }),
-  waiting: ({ why }) => ({ icon: 'wait', words: 'waits to land', look: loud('yellow'), why, buttons: ['Stop'] }),
+  waiting: ({ why }) => ({ icon: 'wait', words: 'waits to land', look: loud('yellow'), why }),
   landing: ({ by, into }) => underWay(by === 'merge' ? `merge into ${into}` : `pull request to ${into}`),
   asked: () => underWay('asked once more how it ended'),
   moved: ({ into }) => underWay(`${into} has moved, the gates run again`),
@@ -147,12 +135,12 @@ export const LANDING_ORDER = Object.keys(LANDINGS);
 const isForOwner = ({ state }) => ['not landed', 'open', 'kept', 'pull request'].includes(state);
 
 function landingOf({ plan, path, stands, deferred, land, landing }) {
-  const view = landing ?? (land?.kind === 'pull request' ? { state: 'pull request', isUnopened: land.isUnopened } : null);
+  const view = landingSeen({ plan, landing, land });
   if (view === null) return null;
   const said = LANDINGS[view.state](view);
   // Finished but for what only the owner can do: that is the way on, not the branch.
   if ((deferred?.own ?? 0) > 0 && ['kept', 'landed', 'left'].includes(view.state)) {
-    return { icon: 'ok', words: view.state === 'kept' ? 'finished, branch kept' : said.words, look: loud('green'), why: said.why, buttons: ['Deferred'] };
+    return { icon: 'ok', words: view.state === 'kept' ? 'finished, branch kept' : said.words, look: loud('green'), why: said.why };
   }
   const prompt = goOnPrompt(view, builtAt(plan, path, stands));
   return { ...said, say: prompt === null ? null : `Say: ${prompt}` };
@@ -165,6 +153,7 @@ const builtAt = (plan, path, stands) => (stands !== 'here' && plan.worktree !== 
 
 function reported({ plan, path, stands, run, report, worktree, land }) {
   if (report !== null && 'error' in report) return { icon: 'bad', words: 'its report cannot be read', short: 'report not read', tiny: 'bad report', look: loud('red'), why: report.error, say: `${sayGoOn(path)}: its report cannot be read` };
+  if (worktree?.kind === 'none' && worktree.isReported === true) return { icon: 'bad', words: 'its report cannot be read', short: 'report not read', tiny: 'bad report', look: loud('red'), say: `Say: Continue ${builtAt(plan, path, stands)}: its report cannot be read` };
   if (report === null && worktree?.kind !== 'report') return null;
   const lead = run?.record?.state === 'finished' ? 'finished' : 'verified';
   const left = report === null ? leftThere(worktree.summary) : leftIn(plan, report, land !== null);
@@ -226,7 +215,7 @@ const THERE = {
   unlisted: () => ({ icon: 'need', words: 'its session cannot be looked up', short: 'not looked up', tiny: 'not known', look: loud('yellow'), why: 'claude agents could not be read' }),
   starting: () => ({ ...NO_SESSION, busy: 'starting…', below: { icon: 'wait', words: 'starting a session in the background', look: tone('cyan') } }),
   // What a start failed for may hold a line to say or to paste.
-  none: ({ said = null }, folder) => ({ ...NO_SESSION, why: said, isWhole: true, buttons: ['Run in background'], card: 'Open', below: said === null ? folder : null }),
+  none: ({ said = null }, folder) => ({ ...NO_SESSION, why: said, isWhole: true, card: 'Open', below: said === null ? folder : null }),
 };
 
 const attach = id => `claude attach ${id}`;
@@ -260,9 +249,9 @@ function inHand({ plan }) {
 
 // ---- Nothing goes on ----
 
-function atRest({ plan, path, note, run }) {
+function atRest({ plan, path, note }) {
   const phases = plan.phases ?? [];
-  const rest = { icon: 'wait', look: DIM, buttons: offered(run), isAtRest: true };
+  const rest = { icon: 'wait', look: DIM, isAtRest: true };
   const current = currentPhase(phases);
   // Those that are read may all be built: the plan is not.
   if (current === 'built' && plan.phasesUnread !== undefined) return { icon: 'need', words: 'a phase is not read', tiny: 'not read', look: loud('yellow'), why: `"${cutText(String(withoutControls(plan.phasesUnread[0])), 60)}"`, isAtRest: true };
@@ -287,8 +276,12 @@ const NO_FACTS = { error: null, last: null, note: null, report: null, run: null,
 const STARTS = ['Auto run', 'Go on'];
 // The card has one button, that of the pane which comes first; the others take more than one press, or are not for it.
 const ON_CARD = ['Stop', 'Go on', 'Auto run', 'Deferred'];
+// Those that stand on the plan's own row in the pane; a landing's and a note's have rows of theirs.
+const ON_ROW = ['Auto run', 'Go on', 'Stop', 'Dismiss', 'Deferred', 'Run in background'];
+// What the card leads to by Open, where the state names no button of its own.
+const WAYS_ON = ['Merge', 'Pull request', 'It is merged', 'Run in background'];
 
-function whole({ icon, words, look, long = words, short = words, tiny = short, why = null, say = null, or = null, did = [], refused = null, then = null, buttons = [], busy = null, below = null, isAtRest = false, isWhole = false, card = ON_CARD.includes(buttons[0]) ? buttons[0] : null }) {
+function whole({ icon, words, look, long = words, short = words, tiny = short, why = null, say = null, or = null, did = [], refused = null, then = null, buttons = [], busy = null, below = null, isAtRest = false, isWhole = false, card = null }) {
   return { icon, words, long, short, tiny, look, why, say, or, did, refused, then, buttons, busy, card, below, isAtRest, isWhole };
 }
 
@@ -306,10 +299,13 @@ export function statusOf(facts) {
   const given = { ...NO_FACTS, ...facts };
   let said = null;
   for (const rule of RULES) said ??= rule(given);
-  if (given.isStarting && said.buttons?.some(one => STARTS.includes(one))) said = { ...said, buttons: [], busy: 'starting…', tiny: 'starting…', card: null };
+  const offers = offersOf(given);
+  const buttons = ON_ROW.filter(one => offers.includes(one));
+  if (given.isStarting && buttons.some(one => STARTS.includes(one))) return withoutControls(whole({ ...said, busy: 'starting…', tiny: 'starting…', card: null }));
+  const card = said.card !== undefined ? said.card : ON_CARD.includes(buttons[0]) ? buttons[0] : WAYS_ON.some(one => offers.includes(one)) ? 'Open' : null;
   // Why a press on it would be refused, ahead of the press.
-  if (given.waitsFor?.length > 0 && said.buttons?.includes('Auto run')) said = { ...said, why: waitsWords(given.waitsFor) };
-  return withoutControls(whole(said));
+  const why = (buttons.includes('Auto run') ? shownWhy('Auto run', given) : null) ?? said.why;
+  return withoutControls(whole({ ...said, buttons, card, why }));
 }
 
 // ---- The card above the input ----
@@ -342,10 +338,10 @@ const nextOf = step => (step === null ? null : `Next: ${step}`);
 /** A plan on show: its state, the one button, and what a Resume goes on with. While nothing goes on, what the session itself has to do comes first. */
 function ofPlan({ shown, duty, step }) {
   const state = statusOf(shown);
-  const { note = null, noteEnd = null } = shown;
+  const { note = null } = shown;
   if (duty !== null && (state.isAtRest || state.icon === '▸')) return { state: dutyState(duty), press: duty.press };
   if (step !== null && [null, 'Open', 'Auto run'].includes(state.card)) return { state, press: 'Resume', near: step };
-  const isOffered = note !== null && noteEnd !== null && noteEnd !== 'used' && noteEnd !== 'here';
+  const isOffered = note !== null && offersOf(shown).includes('Resume');
   // Nobody builds it in its worktree, and the note is the one that lies there. Why a start failed comes first.
   if (isOffered && shown.isNoteThere === true && shown.worktree?.kind === 'none' && state.card === 'Open' && state.why === null) return { state, press: 'Resume', near: nextOf(note.step) };
   if (state.isAtRest && isOffered) {

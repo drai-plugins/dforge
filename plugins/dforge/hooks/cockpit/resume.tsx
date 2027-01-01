@@ -8,6 +8,7 @@ import { lineUnder, promptNote } from './handoff.mjs'
 import { withoutControls } from './meter.mjs'
 import { buildingPhases, folderKey, hasForm, isBehind, isOver, pieceName, nextPrompt, noteStands, notesIn, notesOf, parseHandoff, parsePlan, phaseWords, placeOf, promptForm, whereOf, worktreeFolder } from './model.mjs'
 import type { Plan } from './model.mjs'
+import { noteEndOf } from './press.mjs'
 import { handoffPrompt, isUnderWay, standsRefusal, standsWords, stoppedWords } from './run.mjs'
 import { homeOf, slash } from './storage'
 import { escapeList, DESIGNS_LIST, HANDOFFS_LIST, handoffPages } from './view.mjs'
@@ -584,14 +585,9 @@ export function shelfOf({ snapshot, shownRun, step: said, list, isNew, canResume
   const step = isSame ? null : due
   const sent = canResume && step !== null ? resumedStep(mem.root, step) : null
   if (sent !== null) resumes.set('', sent)
-  let noteEnd: NoteEnd = null
-  if (shown !== null && shown.path === usedPlan) noteEnd = 'used'
-  else if (isTaken) noteEnd = 'here'
   // Beside a session at work on the marked phase nobody goes on from its note.
-  else if (isSent) {
-    noteEnd = sent === null ? 'main' : { at: own.path }
-    resumes.set(sent === null ? '' : own.path, resumeOf(own))
-  }
+  const noteEnd = noteEndOf({ isUsed: shown !== null && shown.path === usedPlan, isTaken, isReady: isSent, at: sent === null ? null : (own?.path ?? null) })
+  if (isSent && noteEnd !== 'used') resumes.set(sent === null ? '' : own.path, resumeOf(own))
   return { isList: false, notes, there: there?.note ?? null, usedPlan, noteEnd, others: notes.filter(one => one.path !== path).length, next: step === null ? null : { text: step.text, isAsking: step.isAsking, canResume: sent !== null }, resumes }
 }
 

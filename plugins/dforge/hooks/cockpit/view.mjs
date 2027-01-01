@@ -10,6 +10,7 @@ import { agoText, cellWidth, duration, kTokens, limitForecast, limitLabel, runsC
 import { buildingPhases, currentPhase, currentPhases, folderKey, phaseWords, pieceName, reportSummary, settledPhases, stuckOf, withDrive } from './model.mjs';
 import { CHANGE_STATES, NAMED } from './repo.mjs';
 import { choiceWords, plannedSessions } from './run.mjs';
+import { offersOf } from './press.mjs';
 import { LANDING_ORDER, deferredWords, otherPlan, statusOf } from './status.mjs';
 
 export const TITLES = { account: 'Account', context: 'Context', subs: 'Sub-Sessions', shells: 'Shells', agents: 'Agents', plans: 'Plans', repo: 'Repo' };
@@ -923,6 +924,7 @@ export function plansCard(input, width, ic = iconsOf()) {
 
   const { path, note, error, last, report, choices, stands, noteEnd, others, next, land, landings, deferred, designs } = facts;
   const status = statusOf(facts);
+  const offers = offersOf(facts);
   const shown = error ? last : facts.plan;
   const isThere = shown !== null && stands !== 'here';
   const name = shown?.title || endOf(pieceName(path), width);
@@ -931,12 +933,12 @@ export function plansCard(input, width, ic = iconsOf()) {
   // Built in a worktree, and no more is known of it: its folder, which the status has below it, says so.
   if (status.icon !== 'tree' || status.below === null) rows.push(...statusRows(status, width, ic));
   if (isThere && shown.worktree !== null) rows.push(treeRow(shown, width, ic));
-  if (land !== null) rows.push(...landItRows(land, width));
+  if (land !== null && offers.includes(land.kind === 'land' ? 'Merge' : 'It is merged')) rows.push(...landItRows(land, width));
   if (report !== null && choices.length > 0) rows.push(...saidRows('▲ ', loud('yellow'), `${choiceWords(choices.length)} made for you, in the report`, width).map(([mark, words]) => [mark, run(words.text, tone('yellow'))]));
   if (shown !== null) rows.push(...problemRows(shown.problems, width));
   // Those of a plan that is built elsewhere are a copy's.
   if (shown !== null && !isThere) rows.push(...phaseRows(shown, note, isRead(report), width, ic, facts.isWhole === true));
-  if (note) rows.push(rule('blue', width), ...noteRows(note, noteEnd, width, ic));
+  if (note) rows.push(rule('blue', width), ...noteRows(note, END_WORDS[noteEnd] !== undefined || offers.includes('Resume') ? noteEnd : null, width, ic));
   if (next !== null) rows.push(...nextRows(next, width, ic));
   rows.push(...notResumedRows(facts.notResumed ?? null, width));
   rows.push(...reportedRows(countsOf(facts, shown), width, ic));

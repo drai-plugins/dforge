@@ -5,6 +5,7 @@ import { isLandingOn } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
 import { titleRow } from './pages.mjs'
 import { pieceName } from './model.mjs'
+import { isRunTold } from './press.mjs'
 import { advance, asideKeyIn, goOn, isTurnElsewhere, isUnderWay, refusalWords, runFrom, stopRow } from './run.mjs'
 import type { Stop } from './run.mjs'
 import { askFocus, askRows } from './view.mjs'
@@ -276,8 +277,7 @@ async function dismissAside($: any): Promise<boolean> {
 /** The plan on show when Stop stands beside its landing, null when it is a run's or a waiting start's: in the order of statusOf. */
 function landingDrawn(facts: StatusFacts | null): string | null {
   if (facts === null || (facts.startsAfter ?? null) !== null || !isLandingOn(facts.landing ?? null)) return null
-  const { run } = facts
-  return run === null || run === undefined || run === 'offer' || run.record.state === 'finished' ? pieceName(facts.path) : null
+  return isRunTold({ ...facts, run: facts.run ?? null, report: facts.report ?? null }) ? null : pieceName(facts.path)
 }
 
 /** When Stop was last pressed: Go on takes its place with the keys still on it, so a press right after it was a second one of Stop. */

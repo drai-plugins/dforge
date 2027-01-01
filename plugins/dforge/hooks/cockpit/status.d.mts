@@ -42,6 +42,8 @@ export type StatusFacts = {
   waits?: { what: string; by: number } | null
   then?: string | null
   worker?: string | null
+  /** A mod can clear the conversation there alone. */
+  isTerminal?: boolean
 }
 
 /** How a plan stands. `isAtRest`: nothing goes on, rules 9 to 11, so that the card says first what the session itself has to do. `isWhole`: its why holds a line to say or to paste, and no row of it is left out. */
