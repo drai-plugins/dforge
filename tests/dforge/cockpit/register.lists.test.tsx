@@ -119,6 +119,28 @@ test('Plan of a design: sends the prompt that plans it, of a design in parts the
   expect(prompts(w).at(-1)).toBe(`Plan ${PROGRAMME} part 3 with dforge:planning.`)
 })
 
+test('Plan of a design: pressed again while the first is at work it says so, and nothing of that is left once the prompt went in (G3.46)', async ($, on) => {
+  const { w, pane } = await defers($, on, DESIGNS)
+  let answer = () => {}
+  w.holdRead = path => (path === `/repo/${GALLERY}` ? new Promise(resolve => (answer = resolve)) : undefined)
+  const first = pane.press({ key: `plan-${GALLERY}` })
+  await w.clock.advance(0)
+  await pressKey(pane, w, `plan-${PROGRAMME}`)
+  expect(await cardText(pane, 'plans')).toContain('× Not planned: a prompt is being sent. Press again in a moment.')
+  w.holdRead = null
+  answer()
+  await first
+  await w.clock.advance(SETTLE)
+  expect([prompts(w), (await cardText(pane, 'plans')).includes('×')]).toEqual([[PLAN_GALLERY], false])
+})
+
+test('Plan of a design: one whose plan was written since it was drawn is not planned twice', async ($, on) => {
+  const { w, pane } = await defers($, on, DESIGNS)
+  put(w, IN_PIECE(GALLERY_PIECE), PLAN_TEXT, w.clock.now())
+  await pressKey(pane, w, `plan-${GALLERY}`)
+  expect(prompts(w)).toEqual([])
+})
+
 test('Plan of a design: past three quarters of the budget the conversation is cleared first', async ($, on) => {
   const { w, pane } = await defers($, on, DESIGNS, {}, { tokens: 400_000 })
   await pressKey(pane, w, `plan-${GALLERY}`)
@@ -133,18 +155,18 @@ test('Plan of a design: what refuses Plan them refuses it, under the rows and in
   }
   await says($, w, 'busy')
   await mainStep($)
-  await refused('this session is still working.')
+  await refused('this session is still working. Press again once its turn is over.')
   await turnEnd($, TURN)
   await says($, w, 'idle')
   w.draft = 'half a thought'
-  await refused('the input holds text you have not sent.')
+  await refused('the input holds text you have not sent. Send or clear it, then press again.')
   w.draft = ''
   setRuns(w, { '/repo': { ...RUN, plan: SECOND, owner: 'other', stampedAt: w.clock.now() } })
   await refused('the auto run of')
   setRuns(w, {})
   // The file counts as it stands now, not as it was drawn.
   put(w, GALLERY, design('Gallery characters', 'dropped — not worth it'), w.clock.now())
-  await refused('its design no longer waits for a plan.')
+  await refused('its design no longer waits for a plan. Say what you want to build next.')
   expect([prompts(w), w.clears]).toEqual([[], 0])
 })
 
@@ -157,7 +179,7 @@ test('designs: Show turns the card into their list, five a page; the ring goes t
   // A press refused in the list says so there.
   w.draft = 'half a thought'
   await pressKey(pane, w, `plan-${(await designPaths(w))[0]}`)
-  expect((await plans(pane)).at(-1)).toMatch(/not sent\.$|sent\.$/)
+  expect((await plans(pane)).at(-1)).toMatch(/then press again\.$/)
   await pressKey(pane, w, 'handoffs-more-designs')
   expect([await headline(pane, 'plans'), await buttonsOf(pane), (await cardText(pane, 'plans')).includes('×')]).toEqual(['6 of 6 to plan', ['Plan', 'Close list', 'More'], false])
   await pressKey(pane, w, 'deferred-close-designs')

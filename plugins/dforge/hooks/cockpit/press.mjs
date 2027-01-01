@@ -1,4 +1,5 @@
 // What a press may do: the one function from the facts to the buttons that stand, and to why a press does not go.
+import { planItemsPrompt } from './deferred.mjs';
 import { asksLeft, asksLeftWords, gateDoubt, gateWhy } from './landing.mjs';
 import { buildingPhases, isBehind, phaseWords, pieceName } from './model.mjs';
 import { branchWords, codexSays, cutText, isLimitWait, newSessionPrompt, sessionWords, stopWords, waitsWords } from './run.mjs';
@@ -268,6 +269,31 @@ const NOT_DUE = hides(f => f.isDue === false, () => refuse('no hand-off is due.'
 /** For what is drawn: a press reads the note and its plan themselves. */
 const asDrawn = (holds, says) => hides(f => f.way === undefined && holds(f), says);
 
+// ---- Leave, Plan and Plan them, which go to another checkout or send a prompt from here ----
+
+/** One press at a time leaves, plans or lands in this conversation. */
+const SENDING = { isFirst: true, needs: ['sending'], holds: f => f.sending !== null, says: f => refuse(f.sending === 'leave' ? 'this session is leaving its worktree.' : 'a prompt is being sent.', { wait: 'in a moment' }) };
+const STARTING = { needs: ['begun'], holds: f => f.begun === 'start', says: () => startDue() };
+/** The host has a prompt that no request was made for yet. */
+const TURN_DUE = { needs: ['isTurnDue'], holds: f => f.isTurnDue, says: () => stillWorking() };
+const LEAVES = [WRITING, STARTING, THIS_LANDS, BUSY, TURN_DUE, { ...RUN_THERE, hides: false }];
+const NO_LONGER = 'its design no longer waits for a plan.';
+const DESIGNS = {
+  planned: () => refuse(NO_LONGER, { act: 'Its plan stands in Plans' }),
+  elsewhere: () => refuse(NO_LONGER, { act: 'Its plan stands in another checkout: go on there' }),
+  over: () => refuse(NO_LONGER, SAY_NEXT),
+  unread: () => refuse('its design cannot be read.', LOOK_WHOLE),
+};
+const NOT_WAITING = { hides: true, needs: ['design'], holds: f => f.design.is !== 'waits', says: f => DESIGNS[f.design.is]() };
+/** A plan of it was written since it was drawn, and its own line is not written anew yet. */
+const HAS_PLAN = { needs: ['hasPlan'], when: f => f.design.parts === null && f.design.open === undefined, holds: f => f.hasPlan, says: () => DESIGNS.planned() };
+const NONE_PICKED = { needs: ['picked'], holds: f => f.picked.n === 0, says: () => refuse('no item is picked.', { act: 'Pick one', isAgain: true }) };
+const UNFINISHED = { needs: ['picked'], holds: f => f.picked.unfinished !== null, says: f => refuse(`"${withoutControls(f.picked.unfinished)}" is not finished.`, { act: 'Tell its session what you decide, and it goes on' }) };
+/** Nothing is switched under a build. */
+const BUILDING = { needs: ['build'], when: f => f.isOnBranch === true, holds: f => f.build !== null, says: ({ build: { title, place } }) => refuse(`${place} has a build in hand: "${title}".`, { act: 'Finish or close it first', isAgain: true }) };
+/** What a pick says that let go of the others. */
+export const pickedApart = isOfBranch => refuse(`${isOfBranch ? 'Items of a kept branch are planned by themselves' : "Another checkout's items are planned apart"}, so your other picks were taken out.`, { press: ['Plan them'], when: ', then pick those' });
+
 // ---- And what a look at the stored files finds, for whoever looks there ----
 
 const lookAt = file => `Look at ${withoutControls(file)}`;
@@ -347,6 +373,10 @@ const ASKED = {
   Codex: [FILE, NO_PHASES, CLOSED, LANDED, NOT_APPROVED, REPORTED],
   // Its button stands in Context, beside the words that one is due.
   'Hand off': [TERMINAL, { ...WRITING, hides: true }, NOTHING_SAID, THIS_LANDS, BUSY, RUN_THERE, BEGUN, NOT_DUE],
+  // In Repo, beside a design, and under the Deferred list.
+  Leave: [SENDING, ...LEAVES],
+  Plan: [SENDING, NOT_WAITING, ...LEAVES, BUILDING, HAS_PLAN],
+  'Plan them': [SENDING, NONE_PICKED, UNFINISHED, ...LEAVES, BUILDING],
 };
 const rulesOf = press => RULES[press] ?? ASKED[press];
 
@@ -406,8 +436,13 @@ export function notOffered(facts, isKept = false) {
   return { build, fresh, run: fresh ?? (isKept ? null : why('Auto run')) };
 }
 
+const PROMPTS = {
+  'New session': ({ path }) => newSessionPrompt(path),
+  Plan: ({ path, design }) => `Plan ${path}${design.parts === null ? '' : ` part ${design.parts.next}`} with dforge:planning.`,
+  'Plan them': ({ groups, isAway }) => planItemsPrompt(groups, isAway),
+};
 /** The prompt that a press sends: one for each that sends any. */
-export const promptOf = (press, { path }) => (press === 'New session' ? newSessionPrompt(path) : null);
+export const promptOf = (press, facts) => PROMPTS[press]?.(facts) ?? null;
 
 /** Why `press` would not go, said beside its button before anybody presses it; null for nothing. */
 export function shownWhy(press, facts) {

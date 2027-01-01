@@ -2878,7 +2878,7 @@ export const pickItem = (pane: any, w: World, piece: string, n: number) => press
 
 export const PLAN_THEM = (names: string, ...more: string[]) => [`Plan these deferred items as one small plan with dforge:planning, as dforge:handoff's deferred.md says under "Planning the items": ${names}.`, ...more].join('\n')
 export const STAND_IN = (...pieces: string[]) => `They stand in ${pieces.map(piece => IN_PIECE(piece, 'deferred.md')).join(' and ')}.`
-export const NOT_ALONE = '× Items of a kept branch are planned by themselves.'
+export const NOT_ALONE = '× Items of a kept branch are planned by themselves, so your other picks were taken out. Press Plan them, then pick those.'
 
 export const HERE_IT_IS = 'Their branch dforge/export-csv was kept, and this checkout stands on it: the plan is written and built here.'
 export const IN_TREE_PROMPT = PLAN_THEM(`${CSV_PIECE} 1`, HERE_IT_IS, `They stand in ${ITEM_FILE}.`)

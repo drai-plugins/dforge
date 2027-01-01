@@ -2,7 +2,7 @@
 // cockpit-press.test.mjs. Plans, reports and records are texts and stored records, each parsed once by the cockpit's own
 // readers; how they come together is the cockpit's too, so what the code cannot produce is never made.
 import { landingNow, landingOffer } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
-import { buildingPhases, isBehind, isOver, landingState, parseHandoff, parsePlan, parseReport, reportSummary, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
+import { buildingPhases, designSeen, isBehind, isOver, landingState, parseHandoff, parsePlan, parseReport, reportSummary, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { noteEndOf, planInWay, runSeen } from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { runFrom } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { closedAs, D1, D1u, D3a, HALF, ITEMS, NOW, phased, REPORT_TEXT } from './cockpit-states.mjs';
@@ -201,7 +201,7 @@ export function seenAt({ place, state, report, run, landing, note }, isTerminal 
 // ---- The reasons of the moment ----
 
 /** What a press reads on top of that, with nothing in its way. */
-export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false, isBackground: false, standsThere: null, hasRunThere: false, busy: null, runInWay: null, way: null, isInto: true, hasTalked: true, begun: null };
+export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false, isBackground: false, standsThere: null, hasRunThere: false, busy: null, runInWay: null, way: null, isInto: true, hasTalked: true, begun: null, sending: null, isTurnDue: false, design: designSeen('**Status:** not planned'), hasPlan: false, picked: { n: 1, unfinished: null }, isOnBranch: true, build: null };
 const OTHER_RUN = runFrom({ ...RECORD, plan: 'docs/dforge/work/2026-12-20-1000-other/plan.md' }, NOW);
 /** Each reason that one press can meet. `on`: what it changes of the record that was read, where there is one. */
 export const REASONS = {
@@ -241,6 +241,15 @@ export const REASONS = {
   'nothing was said': { hasTalked: false },
   'a turn began meanwhile': { begun: 'turn' },
   'a start is on its way': { begun: 'start' },
+  'a prompt is being sent': { sending: 'prompt' },
+  'the session is leaving': { sending: 'leave' },
+  'a prompt has gone in': { isTurnDue: true },
+  'no item is picked': { picked: { n: 0, unfinished: null } },
+  'an item of a plan that is not finished': { picked: { n: 1, unfinished: 'Other plan' } },
+  'a build stands where the plan goes': { build: { title: 'Other plan', place: 'the main checkout' } },
+  'its design is over': { design: designSeen('**Status:** dropped') },
+  'its design is not read': { design: designSeen(null) },
+  'its plan was written since': { hasPlan: true },
   ...Object.fromEntries([
     { is: 'note gone', plan: PATH }, { is: 'note gone', plan: null }, { is: 'note unread', plan: PATH }, { is: 'note unread', plan: null }, { is: 'note changed' }, { is: 'plan unread' }, { is: 'plan closed' }, { is: 'plan reported', path: PATH }, { is: 'branch unread' },
     { is: 'folder', line: "Paste this: cd '/other'; claude 'Continue from /other/handoff.md'" }, { is: 'branch', branch: 'feat/other', now: 'main' }, { is: 'branch', branch: null, now: 'main' }, { is: 'branch', branch: 'feat/other', now: null }, { is: 'unknown', note: '/repo/handoff.md' },

@@ -6,7 +6,8 @@ import { CLAIMS_FOLDER, claimFrom, claimText, isMergeStale, MERGE_STALE_MS, merg
 import { NO_REMOTE, addsPlaceOnly, ownersLine, answersTaken, baseOf, baseWhy, closeLookWords, landingStep, landingNow, toldIn, withLanding } from './landing.mjs'
 import type { CloseLooks } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
-import { noteBeingWritten, startDue, stillWorking } from './press.mjs'
+import { noteBeingWritten, refusalOf, startDue, stillWorking } from './press.mjs'
+import type { Refusal } from './press.mjs'
 import { folderKey, ownersLines, pieceName, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { GoodReport, Plan } from './model.mjs'
 import { closeOf, cutText, landingPrompt } from './run.mjs'
@@ -21,6 +22,7 @@ import { PLAN_PATH, budgetNow, tell } from './budget'
 import { clearConversation, leaveRun, sendOrKeep, submit } from './judge'
 import { WENT_ON, alongWhy, builtNext, hasMoved, homeNow, keepLanding, landingPlan, landingTurn, landsApart, landsHere, looseAt, missingWords, standsFor, sweptUp, sweptWords, tipOf, uncovered, unreviewed, waitsWords } from './landself'
 import type { OwnLanding } from './landself'
+import { mayPress } from './facts'
 import { COMMAND, HOOK_LIST_MS, MINUTE_MS, mem } from './memory'
 import { branchAt, currentRoot, isReadable, listPieces, madeAt, plansIn, readBranch, readContext, readFiles, realOf, standsAt } from './plans'
 import { acted } from './project'
@@ -29,7 +31,7 @@ import { readRepo, rulesOf, skillsOf } from './repo'
 import { busyRefusal, isStarting, ownSessions, runRefusal } from './resume'
 import { isLive, isOnDefault, readRun, thenTitle, within } from './run'
 import { focus, reopenRepo } from './seat'
-import { NOT_CLEARED, landsIn, say, sayFreed, whyNot } from './start'
+import { NOT_CLEARED, landsIn, refusedBy, say, sayFreed, whyNot, wordsOf } from './start'
 import { landingHome, placeWords, planText, requested, subsAgain, withBase } from './subs'
 import type { BuiltAt } from './subs'
 import { isShown, later } from './waits'
@@ -78,30 +80,41 @@ export function answersSoon($: any) {
 }
 
 /** The presses at work: one that leaves, lands or plans sends into this conversation, one removes, one rereads. A second of the same kind meanwhile does nothing. */
-export const pressing = new Map<'send' | 'remove' | 'reread' | 'hand', { mayClear: boolean }>()
+export const pressing = new Map<'send' | 'remove' | 'reread' | 'hand', { mayClear: boolean; isLeave: boolean }>()
 /** `mayClear`: whether this press may clear the conversation for its prompt, as one in the desktop app never does. */
-export async function pressOnce(what: 'send' | 'remove' | 'reread' | 'hand', press: () => Promise<void>, mayClear = true): Promise<void> {
-  if (pressing.has(what)) return
-  pressing.set(what, { mayClear })
+export async function pressOnce<T>(what: 'send' | 'remove' | 'reread' | 'hand', press: () => Promise<T>, mayClear = true, isLeave = false): Promise<T | undefined> {
+  if (pressing.has(what)) return undefined
+  pressing.set(what, { mayClear, isLeave })
   try {
-    await press()
+    return await press()
   } finally {
     pressing.delete(what)
   }
 }
 
+/** The same for Leave, Plan and Plan them: `tell` puts beside the button why `act` did not go, null once it did, and of a second press that one is at work. */
+export async function pressSend(press: 'Leave' | 'Plan' | 'Plan them', act: () => Promise<string | Refusal | null>, tell: (why: string | null) => Promise<unknown>, mayClear = true): Promise<void> {
+  const other = pressing.get('send')
+  const beside = other === undefined ? null : refusalOf(press, { sending: other.isLeave ? 'leave' : 'prompt' })
+  const why = beside !== null && !('needs' in beside) ? beside : ((await pressOnce('send', () => act().catch(refusedBy), mayClear, press === 'Leave')) ?? null)
+  await tell(why === null ? null : wordsOf(why))
+}
+
 /** Leave: refused as Resume is, else the session goes to the main checkout, which the cockpit then draws. */
 export async function pressLeave($: any): Promise<void> {
+  await pressSend('Leave', () => leaveHere($), why => putLeave($, now => (now === null ? null : { ...now, refusal: why })))
+}
+async function leaveHere($: any): Promise<string | Refusal | null> {
   const here = await currentRoot($)
   const mainRoot = await mainRootOf($, here)
-  if (folderKey(here) === folderKey(mainRoot)) return
-  const why = (await leaveRefusal($, here).catch(whyNot)) ?? (await leaveWorktree($, mainRoot))
-  await putLeave($, now => (now === null ? null : { ...now, refusal: why }))
-  if (why !== null) return
+  if (folderKey(here) === folderKey(mainRoot)) return null
+  const why = (await mayPress($, 'Leave', { root: here, path: '', given: { sending: null } })).refusal ?? (await leaveWorktree($, mainRoot))
+  if (why !== null) return why
   await readFiles($, true).catch(() => undefined)
   // The button goes with the worktree, and the ring with it, as after a removal: Repo stands again before the ring is put on its title.
   await reopenRepo($)
   await focus($, 'repo-title')
+  return null
 }
 
 const COPIED_MS = 2000
@@ -157,17 +170,20 @@ export async function pressHanded($: any, label: string, at: string, line: strin
   if (why === null) $.clock.after(COPIED_MS, () => void (no === handedNo && putHanded($, () => null).catch(() => undefined)))
 }
 
-/** What refuses Resume refuses a Leave and a landing: a turn, an agent or a command, unsent text, a start or a note on its way, an auto run of this session or checkout. */
+/** What refuses Resume refuses a landing: a turn, an agent or a command, unsent text, a start or a note on its way, an auto run of this session or checkout. */
 export async function leaveRefusal($: any, here: string): Promise<string | null> {
   if (mem.writing !== null) return noteBeingWritten().why
   if (isStarting()) return startDue().why
   return (await busyRefusal($)) ?? (await requestDue($)) ?? runRefusal($, here)
 }
 
-/** A turn that has made no request yet, for a prompt that has just gone in; null for none. */
-export async function requestDue($: any): Promise<string | null> {
+/** Whether a turn that has made no request yet is on, for a prompt that has just gone in. */
+export async function isTurnDue($: any): Promise<boolean> {
   const { state } = await $.session.info().catch(() => ({ state: undefined }))
-  return (state ?? mem.doing).status === 'busy' ? stillWorking().why : null
+  return (state ?? mem.doing).status === 'busy'
+}
+export async function requestDue($: any): Promise<string | null> {
+  return (await isTurnDue($)) ? stillWorking().why : null
 }
 
 export const LANDINGS_OF: Record<string, 'merge' | 'pr' | 'pr-merged'> = { Merge: 'merge', 'Pull request': 'pr', 'It is merged': 'pr-merged' }

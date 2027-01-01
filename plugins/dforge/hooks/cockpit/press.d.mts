@@ -1,12 +1,13 @@
 // Types for press.mjs.
 import type { CockpitRun, CockpitShownRun } from '../../types'
-import type { Plan, Report, Stands } from './model.mjs'
+import type { Group } from './deferred.mjs'
+import type { DesignSeen, Plan, Report, Stands } from './model.mjs'
 import type { StatusFacts } from './status.mjs'
 import type { AutoRun, LandingView, NoteEnd, WorktreeView } from './view.mjs'
 
 /** The buttons whose rules say whether they stand in Plans. */
 type Drawn = 'Auto run' | 'Go on' | 'Run in background' | 'Stop' | 'Dismiss' | 'Merge' | 'Pull request' | 'It is merged' | 'Deferred' | 'Resume'
-export type Press = Drawn | 'Start' | 'Fresh session' | 'Go on here' | 'Take up' | 'This session' | 'New session' | 'Codex' | 'Hand off'
+export type Press = Drawn | 'Start' | 'Fresh session' | 'Go on here' | 'Take up' | 'This session' | 'New session' | 'Codex' | 'Hand off' | 'Leave' | 'Plan' | 'Plan them'
 export const PRESSES: readonly Drawn[]
 
 /**
@@ -41,7 +42,13 @@ export type NoWay =
  * `begun` while that was read, and for the button of Hand off whether one `isDue`.
  */
 type Clearing = { busy?: Busy | null; runInWay?: RunThere | null; way?: NoWay | null; isInto?: boolean; hasTalked?: boolean; begun?: 'turn' | 'start' | null; isDue?: boolean }
-type Moment = Clearing & {
+/**
+ * Of Leave, Plan and Plan them: what a press at work does here, `sending`; `isTurnDue`, whether the host has a prompt that no request
+ * was made for; the `design` that Plan is for, and whether a plan of it stands beside it by now, `hasPlan`; how many items are `picked`, and the plan of one that is not finished; and where a plan
+ * goes on a kept branch, `isOnBranch`, the `build` in hand in that `place`.
+ */
+type Planning = { sending?: 'leave' | 'prompt' | null; isTurnDue?: boolean; design?: DesignSeen; hasPlan?: boolean; picked?: { n: number; unfinished: string | null }; isOnBranch?: boolean; build?: { title: string; place: string } | null }
+type Moment = Clearing & Planning & {
   lands?: { title: string; command: string } | null
   isWriting?: boolean
   runsUnread?: string | null
@@ -86,7 +93,7 @@ export function shownWhy(press: Press, facts: PressFacts): string | null
 /** What the dialog that asks how a plan is built cannot offer, and why: null for what it can. */
 export type NotOffered = { build: string | null; fresh: string | null; run: string | null }
 export function notOffered(facts: PressFacts, isKept?: boolean): NotOffered
-export function promptOf(press: Press, facts: Pick<PressFacts, 'path'>): string | null
+export function promptOf(press: Press, facts: Pick<PressFacts, 'path' | 'design'> & { groups?: readonly Group[]; isAway?: boolean }): string | null
 export type Reader = 'here' | 'there' | 'codex' | 'waiting' | 'ended' | 'goOn' | 'follows'
 export function refusalText(refusal: Refusal, reader?: Reader): string
 
@@ -95,6 +102,7 @@ export function leftOpen(of: { plan: Plan; report: Report | null; worktree?: Wor
 export function noteBeingWritten(): Refusal
 export function stillWorking(): Refusal
 export function startDue(): Refusal
+export function pickedApart(isOfBranch: boolean): Refusal
 export function busyWith(busy: Busy): Refusal
 export function runThere(run: RunThere): Refusal
 export function planInWay(beside: { plan: Plan; isOver: boolean; reportedAt: number | null } | null | undefined, path: string, notedAt?: number): NoWay | null

@@ -9,13 +9,14 @@ import type { Item, Place } from './deferred.mjs'
 import { staysThere } from './kept.mjs'
 import type { Joined } from './kept.mjs'
 import { withoutControls } from './meter.mjs'
-import { PLANS_FOLDER, WORK_FOLDER, choicesOf, designOf, folderKey, isClosed, isOver, pieceName, notesIn, parseHandoff, parsePlan, parseReport, piecesIn, placeOf, planOrder, standsIn, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
+import { PLANS_FOLDER, WORK_FOLDER, choicesOf, designSeen, folderKey, isClosed, isOver, pieceName, notesIn, parseHandoff, parsePlan, parseReport, piecesIn, placeOf, planOrder, standsIn, withItems, worktreeFolder, isDesignOver, unreadIn } from './model.mjs'
 import type { Plan, Report, Stands } from './model.mjs'
+import { stands } from './press.mjs'
 import { STALE_MS, asideKey, asideKeyIn, asideRuns, isTurnElsewhere, isUnderWay } from './run.mjs'
 import { homeOf, slash } from './storage'
 import { getPlan, getSnapshot, putSnapshot, getContext, putContext, getUsage, putUsage, getAccount, putAccount, getEngine, putEngine, getRemote, putRemote, getTheme, putTheme, getVersion, putVersion, putRepo, getRun } from './state'
 import { handoffNow } from './budget'
-import { WHOLE, inOwnersTrees, isPieceTree, mainOf, plansOf, takenElsewhere, timesOf } from './deferred'
+import { inOwnersTrees, isPieceTree, mainOf, plansOf, takenElsewhere, timesOf } from './deferred'
 import { LIST_MS, OLD_FOLDER, PATIENT_WAITS, PLANLESS_MS, branchReads, branches, copies, listed, mem, spelled, texts } from './memory'
 import { cockpitAt, same } from './project'
 import { ROOT_NOTE, writtenAs } from './prompt'
@@ -387,11 +388,11 @@ async function readDesigns($: any, at: string, listings: Listing[], failed: Set<
         failed.add(path)
         return ''
       })
-      if (designOf(text).isPlanned) return []
-      const taken = (await takenElsewhere($, at, LIST_MS)).get(path) ?? []
-      const { name, isPlanned, parts, open } = designOf(text, taken)
-      // The plan beside it is its own, though the line was not written anew.
-      if (isPlanned || (parts === null && open === undefined && (taken.includes(WHOLE) || files.some(one => one.name === 'plan.md')))) return []
+      const hasPlan = files.some(one => one.name === 'plan.md')
+      if (!stands('Plan', { design: designSeen(text, [], hasPlan) })) return []
+      const design = designSeen(text, (await takenElsewhere($, at, LIST_MS)).get(path) ?? [], hasPlan)
+      if (!stands('Plan', { design })) return []
+      const { name, parts, open } = design
       return [{ path, mtimeMs: file.mtimeMs, name: name || pieceName(path), parts, ...(open === undefined ? {} : { open }) }]
     }),
   )

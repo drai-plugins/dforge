@@ -1884,8 +1884,8 @@ const deferredList = (width, over = {}) => deferredCard({ groups: GROUPS, page: 
 
 test('the Deferred list, its picks, its pages and its messages', () => {
   assertState('DF10', width => ({ cards: [deferredList(width, { picks: [pickKey(EXPORTED, 1)] })] }));
-  assertState('DF11', width => ({ cards: [deferredList(width, { said: 'Pick an item first.' })] }));
-  assertState('DF11b', width => ({ cards: [deferredList(width, { picks: [pickKey('2026-12-21-import', 1)], said: 'Items of a kept branch are planned by themselves.' })] }));
+  assertState('DF11', width => ({ cards: [deferredList(width, { said: 'Not planned: no item is picked. Pick one, then press again.' })] }));
+  assertState('DF11b', width => ({ cards: [deferredList(width, { picks: [pickKey('2026-12-21-import', 1)], said: 'Items of a kept branch are planned by themselves, so your other picks were taken out. Press Plan them, then pick those.' })] }));
   assertState('DF11c', width => ({ cards: [deferredList(width, { groups: [] })] }));
   const seven = [
     { ...GROUPS[0], items: [GROUPS[0].items[0]] },

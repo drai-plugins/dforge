@@ -3,9 +3,11 @@
 import type { CockpitDesigning, CockpitSnapshot } from '../../types'
 import { OLD_REFS, pieceOf as madeForOf } from './branches.mjs'
 import type { Made } from './branches.mjs'
-import { OLD_LIST, deferredGroups, itemsPath, parseItems, pickKey, pickOne, pickedGroups, planItemsPrompt, plansOnce } from './deferred.mjs'
+import { OLD_LIST, deferredGroups, itemsPath, parseItems, pickKey, pickOne, pickedGroups, plansOnce } from './deferred.mjs'
 import type { Group, Item, Place } from './deferred.mjs'
-import { PLANS_FOLDER, WORK_FOLDER, designOf, folderKey, pieceName, parsePlan, partOf, placeOf, worktreeFolder } from './model.mjs'
+import { PLANS_FOLDER, WORK_FOLDER, WHOLE, designSeen, folderKey, pieceName, parsePlan, partOf, placeOf, worktreeFolder } from './model.mjs'
+import { pickedApart, promptOf, refusalText } from './press.mjs'
+import type { PressFacts, Refusal } from './press.mjs'
 import { UNLANDED_FORMAT, unlandedFrom } from './repo.mjs'
 import { slash } from './storage'
 import { deferredPages, DESIGNS_LIST, handoffPages } from './view.mjs'
@@ -13,7 +15,8 @@ import { getSnapshot, getOptions, getDeferred, putDeferred, getPicking, putPicki
 import { mainAt } from './answers'
 import { BUTTONS } from './draw'
 import { sendOrKeep } from './judge'
-import { buildAt, clearPastLine, goHome, leaveRefusal, pressOnce } from './land'
+import { mayPress } from './facts'
+import { clearPastLine, goHome, pressSend } from './land'
 import { landsHere } from './landself'
 import { LIST_MS, mem } from './memory'
 import { currentRoot, filesOf, foundHere, foundIn, listFolder, listPieces, madeAt, plansIn, readBranch, textOf } from './plans'
@@ -22,9 +25,8 @@ import { same } from './project'
 import { CHECK_TAIL, gitAt, ownersTrees, pieceAt } from './remove'
 import type { FileEntry } from './remove'
 import { commonOf, readRepo } from './repo'
-import { runRefusal } from './resume'
 import { focus, openAsked, showView, unfoldPlans } from './seat'
-import { OPENED, titleOf, whyNot } from './start'
+import { OPENED, titleOf } from './start'
 
 /** The branches of dforge's that have not landed, as git last listed them; `sign`: what told that they may have changed. */
 export type Unlanded = { base: string; branches: ReturnType<typeof unlandedFrom> }
@@ -217,8 +219,6 @@ export async function askDeferred($: any, inWhole = false): Promise<string> {
   return opened.isPlaced ? OPENED : `Cockpit waiting: ${opened.reason ?? 'no surface placed it'}`
 }
 
-const NOT_ALONE = 'Items of a kept branch are planned by themselves.'
-const NOT_BESIDE = "Another checkout's items are planned apart."
 /** A press on a button of the list, or on the one that opens it. */
 export async function pressDeferred($: any, label: string, at: string | undefined, mayClear: boolean): Promise<void> {
   if (label === 'Deferred' || label === 'Show' || label === 'Close list') return turnDeferred($)
@@ -228,23 +228,19 @@ export async function pressDeferred($: any, label: string, at: string | undefine
     return void (await putPicking($, now => {
       if (now === null) return null
       const { picks, hasLetGo } = pickOne(groups, openPicks(groups, now.picks), at!)
-      return { ...now, picks, said: !hasLetGo ? null : pickedGroups(groups, [...now.picks, at!]).some(one => one.branch !== null) ? NOT_ALONE : NOT_BESIDE }
+      return { ...now, picks, said: hasLetGo ? refusalText(pickedApart(pickedGroups(groups, [...now.picks, at!]).some(one => one.branch !== null))) : null }
     }))
   }
-  await pressOnce('send', async () => {
-    const said = await planPicked($).catch((error: unknown) => `Not planned: ${whyNot(error)}`)
-    await putPicking($, now => (now === null || said === null ? null : { ...now, said }))
-  }, mayClear)
+  await pressSend('Plan them', () => planPicked($), why => putPicking($, now => (now === null || why === null ? null : { ...now, said: notPlanned(why) })), mayClear)
 }
+const notPlanned = (why: string): string => `Not planned: ${why}`
 
 /** Plan them: one prompt that plans the picked items, a kept branch's where that branch stands; why it was not sent, null once it was. */
-async function planPicked($: any): Promise<string | null> {
+async function planPicked($: any): Promise<string | Refusal | null> {
   const groups = pickedGroups(await readDeferred($, 0, true), (await getPicking($))?.picks ?? [])
-  if (groups.length === 0) return 'Pick an item first.'
   const open = groups.find(one => !one.isBuilt && one.items.some(item => item.kind !== 'later'))
-  if (open !== undefined) return `Not planned: "${titleOf(open.title)}" is not finished. Tell its session what you decide, and it goes on.`
-  const why = await sendPlan($, groups[0]!, isAway => planItemsPrompt(groups, isAway))
-  return why === null ? null : `Not planned: ${why}`
+  const picked = { n: groups.length, unfinished: open === undefined ? null : titleOf(open.title) }
+  return sendPlan($, 'Plan them', { path: '', picked }, groups[0] ?? { branch: null, folder: null }, isAway => promptOf('Plan them', { groups, isAway })!)
 }
 
 export const areDesignsOpen = ({ isOpen }: CockpitDesigning, snapshot: CockpitSnapshot | null): boolean => isOpen && (snapshot?.designs ?? []).length > 0
@@ -264,19 +260,17 @@ export async function pressDesign($: any, label: string, at: string | undefined,
     const pages = handoffPages((await getSnapshot($))?.designs.length ?? 0)
     return void (await putDesigning($, now => ({ ...now, page: (now.page + 1) % pages, said: null })))
   }
-  await pressOnce('send', async () => {
-    const why = await planDesign($, at!).catch(whyNot)
-    await putDesigning($, now => (why === null ? NO_DESIGNING : { ...now, said: `Not planned: ${why}` }))
-  }, mayClear)
+  await pressSend('Plan', () => planDesign($, at!), why => putDesigning($, now => (why === null ? NO_DESIGNING : { ...now, said: notPlanned(why) })), mayClear)
 }
 
 /** Plan: the prompt that plans the design at `path`, or the next of its parts, by the file as it stands now; why it was not sent, null once it was. */
-async function planDesign($: any, path: string): Promise<string | null> {
+async function planDesign($: any, path: string): Promise<string | Refusal | null> {
   const here = await currentRoot($)
   const taken = (await takenElsewhere($, here, 0)).get(path) ?? []
-  const { isPlanned, parts, open } = designOf(await $.fs.read(`${here}/${path}`), taken)
-  if (isPlanned || (parts === null && open === undefined && taken.includes(WHOLE))) return 'its design no longer waits for a plan.'
-  return sendPlan($, { branch: null, folder: await planHome($, here, await mainOf($, here)) }, () => `Plan ${path}${parts === null ? '' : ` part ${parts.next}`} with dforge:planning.`)
+  const design = designSeen(await $.fs.read(`${here}/${path}`).catch(() => null), taken)
+  // Where it goes is looked for only for one that waits.
+  const folder = design.is === 'waits' ? await planHome($, here, await mainOf($, here)) : here
+  return sendPlan($, 'Plan', { path, design }, { branch: null, folder }, () => promptOf('Plan', { path, design })!)
 }
 
 /**
@@ -312,8 +306,6 @@ export async function planHome($: any, here: string, mainRoot: string): Promise<
   return having[0] ?? mainRoot
 }
 
-/** Stands among the parts that are taken for a design with no roadmap, whose plan stands beside it there. */
-export const WHOLE = ''
 let takenSeen: { of: string; at: number; parts: Promise<Map<string, string[]>> } | null = null
 /** The parts of each design that plans in the other checkouts take, by the design's path; read again past `maxAgeMs`, once for all who ask meanwhile. */
 export async function takenElsewhere($: any, here: string, maxAgeMs: number): Promise<Map<string, string[]>> {
@@ -356,15 +348,14 @@ export async function mainOf($: any, here: string): Promise<string> {
 }
 
 /** A prompt that plans, `words` its text, sent from where that is done: the main checkout, or where a kept branch is out, else the main checkout again, which its session switches. Why not, null once it went. */
-async function sendPlan($: any, { branch, folder }: Pick<Group, 'branch' | 'folder'>, words: (isAway: boolean) => string): Promise<string | null> {
+async function sendPlan($: any, press: 'Plan' | 'Plan them', given: PressFacts & { path: string }, { branch, folder }: Pick<Group, 'branch' | 'folder'>, words: (isAway: boolean) => string): Promise<string | Refusal | null> {
   const here = await currentRoot($)
   const mainRoot = await mainOf($, here)
   const at = folder ?? mainRoot
   const [isHere, isInMain] = [here, mainRoot].map(one => folderKey(one) === folderKey(at))
-  const why = (await leaveRefusal($, here)) ?? (await runRefusal($, at))
-  if (why !== null) return why
-  const building = branch === null ? null : await buildAt($, at)
-  if (building !== null) return `${isHere ? 'this checkout' : isInMain ? 'the main checkout' : 'its worktree'} has a build in hand: "${building}".`
+  const to = { root: at, place: isHere ? 'this checkout' : isInMain ? 'the main checkout' : 'its worktree' }
+  const { refusal } = await mayPress($, press, { root: here, path: given.path, to, given: { sending: null, isOnBranch: branch !== null, ...given } })
+  if (refusal !== null) return refusal
   if (!isHere) {
     const stays = await goHome($, at, mainRoot)
     if (stays !== null) return stays

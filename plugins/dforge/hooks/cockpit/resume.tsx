@@ -84,10 +84,10 @@ export async function runRefusal($: any, at: string): Promise<string | null> {
   return run === null ? null : run.title === null ? bare(runThere(run)) : refusalText(runThere(run))
 }
 
-/** The auto run in the way of a Resume, in this checkout or held by this session; null for none. */
-export async function runInWay($: any, at: string): Promise<RunThere | null> {
+/** The auto run in the way of a Resume, in one of these checkouts or held by this session; null for none. */
+export async function runInWay($: any, ...at: string[]): Promise<RunThere | null> {
   const now = await $.clock.now()
-  for (const one of new Set([at, ...(held === null ? [] : [held.root])])) {
+  for (const one of new Set([...at, ...(held === null ? [] : [held.root])])) {
     const run = await readRun($, one)
     // A stop the cockpit carries on by itself waits for a limit, or is about to go on.
     if (run !== null && (isLive(run) || run.auto === true)) return { title: await thenTitle($, one, run.plan) }

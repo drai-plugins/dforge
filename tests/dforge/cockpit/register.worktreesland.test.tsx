@@ -193,13 +193,29 @@ test('worktrees: Leave is refused as Resume is, and a refused /cd shows its word
   w.draft = 'half a thought'
   await pressKey(pane, w, 'leave')
   expect([w.exits, w.cds]).toEqual([[], []])
-  expect(await cardText(pane, 'repo')).toContain('× Not left: the input holds text you have not sent.')
+  expect(await cardText(pane, 'repo')).toContain('× Not left: the input holds text you have not sent. Send or clear it, then press again.')
   w.draft = ''
   w.cdRefusal = 'the folder is not trusted'
   await pressKey(pane, w, 'leave')
   expect([w.cds, w.sessionRoot]).toEqual([['/repo'], WORKTREE])
   expect(await cardText(pane, 'repo')).toContain('× Not left: /cd was refused: the folder is not trusted.')
   expect(await cardText(pane, 'repo')).not.toContain('the input holds')
+})
+test('worktrees: Leave beside a landing that is being sent says so, and stays', async ($, on) => {
+  const { w, pane } = await landing($, on, WORKTREE)
+  let answer = () => {}
+  w.files[MERGE_CLAIM] = { text: claimText('s1', w.clock.now()), mtimeMs: w.clock.now() }
+  w.holdRead = path => (path === MERGE_CLAIM ? new Promise(resolve => (answer = resolve)) : undefined)
+  const merge = pane.press({ key: 'land-merge' })
+  await w.clock.advance(0)
+  await pressKey(pane, w, 'leave')
+  expect([w.exits, w.sessionRoot]).toEqual([[], WORKTREE])
+  expect(await cardText(pane, 'repo')).toContain('× Not left: a prompt is being sent. Press again in a moment.')
+  w.holdRead = null
+  answer()
+  await merge
+  await w.clock.advance(0)
+  expect(closes(w)).toEqual([LAND('merge')])
 })
 for (const [name, words, act] of [
   ['off the default branch', 'the main checkout is on feat/export-csv, not main.', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo' }))],

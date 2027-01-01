@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
-import { PRESSES, brokenTree, landsFirst, noRepository, noTree, offersOf, oldChanged, oldTurnOn, olderRun, promptOf, refusalOf, refusalText, runMayBeOn, runsUnread, stands, takenFirst, usesUnread } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import { PRESSES, brokenTree, landsFirst, noRepository, noTree, offersOf, oldChanged, oldTurnOn, olderRun, pickedApart, promptOf, refusalOf, refusalText, runMayBeOn, runsUnread, stands, takenFirst, usesUnread } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import { designSeen } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { glanceOf, statusOf } from '../../plugins/dforge/hooks/cockpit/status.mjs';
 import { plansCard } from '../../plugins/dforge/hooks/cockpit/view.mjs';
 import { CALM, LANDINGS, NOTES, PLACES, planIn, pressedAt, REASONS, REPORTS, RUNS, seenAt, STATES } from './cockpit-press-states.mjs';
@@ -119,13 +120,16 @@ function shared(places, work) {
 
 const FREE = { place: 'here', state: 'paused', report: 'none', run: 'none', landing: 'merge', note: 'none' };
 /** Auto run and Go on with the buttons of their question, the command, the dialog that asks how a plan is built, Run in background, Codex's start line, Resume and Hand off, and who asks for each. */
-const ASKERS = { 'Auto run': ['press'], Start: ['press', 'follows'], 'Go on': ['press'], 'Fresh session': ['press', 'goOn'], 'Go on here': ['press'], 'New session': ['press'], 'Take up': ['press'], 'This session': ['press'], 'Run in background': ['press'], Codex: ['press'], Resume: ['press'], 'Hand off': ['press'] };
+const ASKERS = { 'Auto run': ['press'], Start: ['press', 'follows'], 'Go on': ['press'], 'Fresh session': ['press', 'goOn'], 'Go on here': ['press'], 'New session': ['press'], 'Take up': ['press'], 'This session': ['press'], 'Run in background': ['press'], Codex: ['press'], Resume: ['press'], 'Hand off': ['press'], Leave: ['press'], Plan: ['press'], 'Plan them': ['press'] };
 /** Nobody elsewhere hears of these: the owner is where they pressed. */
-const HEARD_HERE = ['Go on', 'Fresh session', 'Go on here', 'This session', 'Run in background', 'Codex', 'Resume', 'Hand off'];
+const HEARD_HERE = ['Go on', 'Fresh session', 'Go on here', 'This session', 'Run in background', 'Codex', 'Resume', 'Hand off', 'Leave', 'Plan', 'Plan them'];
+/** These go by no plan on show. */
+const SENDS = ['Leave', 'Plan', 'Plan them'];
 /** What clears the conversation goes by its note, and never by the plan alone. */
-const CLEARS = ['Resume', 'Hand off'];
-/** The reasons that these two alone are asked for: the test of two reasons at once holds that no other press minds one. */
-const OF_CLEARS = Object.keys(REASONS).filter(name => Object.keys(REASONS[name]).every(fact => ['busy', 'runInWay', 'way', 'hasTalked', 'begun'].includes(fact)));
+const CLEARS = ['Resume', 'Hand off', ...SENDS];
+const OF_SENDS = ['sending', 'isTurnDue', 'picked', 'build', 'design', 'hasPlan'];
+/** The reasons that these alone are asked for: the test of two reasons at once holds that no other press minds one. */
+const OF_CLEARS = Object.keys(REASONS).filter(name => Object.keys(REASONS[name]).every(fact => ['busy', 'runInWay', 'way', 'hasTalked', 'begun', ...OF_SENDS].includes(fact)));
 /** Where each can go: a session in the background is for a plan in a worktree. */
 const FREE_FOR = press => (press === 'Run in background' ? { ...FREE, place: 'the worktree, from outside' } : FREE);
 /** Those that a Go on is asked for where the run has stopped; the others take a plan that no run is on. */
@@ -151,7 +155,8 @@ function wrongIn(press, refusal, offered) {
 }
 
 const STARTED_BY = Object.entries(ASKERS).flatMap(([press, askers]) => askers.map(by => [press, by]));
-const CLEARED_BY = STARTED_BY.filter(([press]) => CLEARS.includes(press));
+const CLEARED_BY = STARTED_BY.filter(([press]) => CLEARS.includes(press) && !SENDS.includes(press));
+const LOOKED_BY = STARTED_BY.filter(([press]) => !SENDS.includes(press));
 /** Each refusal of a start and of a Go on in one place, with no reason of the moment and with each: what is wrong in any, and the reasons met. */
 function refusedIn(place) {
   const wrong = new Set();
@@ -173,7 +178,7 @@ function refusedIn(place) {
         looked.add(sign);
       }
       const facts = isOfClears ? { ...calm, ...REASONS[reasons[0]] } : pressedAt(one, reasons, true, seen);
-      for (const [press, by] of isOfClears ? CLEARED_BY : STARTED_BY) {
+      for (const [press, by] of isOfClears ? CLEARED_BY : LOOKED_BY) {
         // A command may ask for what has no button: it is refused the same, but for the words of its button.
         if (press === 'Resume' && !offered.includes(press)) continue;
         facts.by = by;
@@ -338,7 +343,7 @@ else {
     assert.match(refusalOf('Start', at(['the runs cannot be read'], { by: 'follows' })).why, /^the auto runs on record here cannot be read/);
     // Codex's line: each asker is told once, and goes after that.
     const inCodex = (press, by, isCodexTold) => refusalOf(press, { ...pressedAt({ ...FREE, place: 'in Codex', run: OF_A_RUN.includes(press) ? 'stopped by you' : 'none' }), by, isCodexTold });
-    for (const [press, by] of STARTED_BY.filter(([press]) => !['New session', 'Go on here', 'This session', 'Run in background', 'Codex', 'Hand off'].includes(press))) assert.deepEqual([inCodex(press, by, false).again, inCodex(press, by, true)], ['codex', null], `${press}, ${by}`);
+    for (const [press, by] of STARTED_BY.filter(([press]) => !['New session', 'Go on here', 'This session', 'Run in background', 'Codex', 'Hand off', ...SENDS].includes(press))) assert.deepEqual([inCodex(press, by, false).again, inCodex(press, by, true)], ['codex', null], `${press}, ${by}`);
     const behind = pressedAt(FREE_FOR('Run in background'));
     const line = { ...behind, plan: { ...behind.plan, codexRun: 'auto run in Codex since 2026-12-14 14:02' } };
     assert.deepEqual([refusalOf('Run in background', line).again, refusalOf('Run in background', { ...line, isCodexTold: true })], ['codex', null]);
@@ -447,6 +452,80 @@ else {
     assert.equal(refusalOf('Resume', { path: '', plan: undefined, isTerminal: true, isWriting: false, part: 'first' }), null);
     assert.equal(order('Resume', { ...inCodex, isCodexTold: true, isInto: false }), 'isWriting lands busy runInWay way isCodexTold begun');
     assert.equal(order('Hand off', facts([])), 'isWriting hasTalked lands busy runInWay begun');
+  });
+
+  test('Leave, Plan and Plan them: each reason with its next step, and what each reads, in order', () => {
+    const facts = (...reasons) => pressedAt(FREE, reasons);
+    const said = (press, ...reasons) => { const refusal = refusalOf(press, facts(...reasons)); return refusal && refusalText(refusal); };
+    for (const [reason, words] of [
+      ['a prompt is being sent', 'a prompt is being sent. Press again in a moment.'],
+      ['the session is leaving', 'this session is leaving its worktree. Press again in a moment.'],
+      ['a handoff is being written', 'a handoff is being written. Wait for it, or stop it with /dforge:cockpit stop.'],
+      ['a start is on its way', 'a start is already on its way. Wait for it, or stop it with /dforge:cockpit stop.'],
+      ['this session lands another', 'this session lands "Other plan": let it end, or end it with /dforge:cockpit stop.'],
+      ['its turn runs', 'this session is still working. Press again once its turn is over.'],
+      ['a prompt has gone in', 'this session is still working. Press again once its turn is over.'],
+      ['text is not sent', 'the input holds text you have not sent. Send or clear it, then press again.'],
+      ['a run is on there', 'the auto run of "Other plan" is on. Stop it first.'],
+    ]) assert.deepEqual(SENDS.map(press => said(press, reason)), Array(3).fill(words), reason);
+    const build = 'the main checkout has a build in hand: "Other plan". Finish or close it first, then press again.';
+    assert.deepEqual(SENDS.map(press => said(press, 'a build stands where the plan goes')), [null, build, build]);
+    assert.equal(refusalOf('Plan', { ...facts('a build stands where the plan goes'), isOnBranch: false }), null, 'nothing is switched there');
+    assert.deepEqual(SENDS.map(press => said(press, 'no item is picked')), [null, null, 'no item is picked. Pick one, then press again.']);
+    assert.equal(said('Plan them', 'an item of a plan that is not finished'), '"Other plan" is not finished. Tell its session what you decide, and it goes on.');
+    assert.equal(said('Plan', 'its design is not read'), 'its design cannot be read. Look whether it is there and whole, then press again.');
+    for (const press of SENDS) for (const name of Object.keys(REASONS)) {
+      const refusal = refusalOf(press, facts(name));
+      if (refusal !== null) assert.deepEqual(wrongIn(press, refusal, offersOf(facts(name))), [], `${press}: ${name}`);
+    }
+    for (const isOfBranch of [true, false]) assert.deepEqual(wrongIn('Plan them', pickedApart(isOfBranch), ['Plan them']), []);
+    const order = press => {
+      const names = [];
+      for (let now = { path: '', plan: undefined, isOnBranch: true }; ;) {
+        const answer = refusalOf(press, now);
+        if (answer === null || !('needs' in answer)) return names.join(' ');
+        names.push(answer.needs);
+        now = { ...now, [answer.needs]: facts()[answer.needs] };
+      }
+    };
+    const leaves = 'isWriting begun lands busy isTurnDue runInWay';
+    assert.deepEqual(SENDS.map(order), [`sending ${leaves}`, `sending design ${leaves} build hasPlan`, `sending picked ${leaves} build`]);
+  });
+
+  test('Plan stands beside a design as long as one plan of it is still to be made, goes for no other, and names the part that is next', () => {
+    const roadmap = folders => `# Shop\n\n**Status:** ${folders.every(one => one === '') ? 'not' : 'partly'} planned\n\n## Roadmap\n\n| Part | Delivers | Needs | Folder |\n|---|---|---|---|\n${folders.map((folder, i) => `| ${i + 1}. Part | asked ${i + 1} | ${i === 0 ? '-' : i} | ${folder || '-'} |`).join('\n')}\n`;
+    const made = '`2026-12-20-0900-shop-1`';
+    const PARTS = { none: ['', ''], some: [made, ''], all: [made, made] };
+    const path = 'docs/dforge/work/2026-12-19-0900-shop/design.md';
+    const seen = {};
+    const look = (name, text, taken, hasPlan, isDone, step) => {
+      const design = designSeen(text, taken, hasPlan);
+      const refusal = refusalOf('Plan', { ...pressedAt(FREE), path, design });
+      assert.deepEqual([stands('Plan', { design }), refusal === null], [!isDone, !isDone], name);
+      assert.equal(refusal === null ? promptOf('Plan', { path, design }) : refusalText(refusal), step, name);
+      seen[design.is] = true;
+    };
+    const gone = next => `its design no longer waits for a plan. ${next}`;
+    const SHOWN = gone('Its plan stands in Plans.');
+    const AWAY = gone('Its plan stands in another checkout: go on there.');
+    for (const [parts, folders] of Object.entries(PARTS)) for (const taken of [[], ['1'], ['2'], ['1', '2']]) {
+      const left = folders.flatMap((folder, i) => (folder === '' && !taken.includes(String(i + 1)) ? [i + 1] : []));
+      look(`${parts} planned, ${taken.join(' and ') || 'none'} taken`, roadmap(folders), taken, false, left.length === 0, left.length > 0 ? `Plan ${path} part ${left[0]} with dforge:planning.` : parts === 'all' ? SHOWN : AWAY);
+    }
+    const sends = `Plan ${path} with dforge:planning.`;
+    for (const [status, taken, hasPlan, isDone, step] of [
+      ['not planned', [], false, false, sends],
+      ['not planned', [''], false, true, AWAY],
+      ['not planned', [], true, true, SHOWN],
+      ['planned in docs/dforge/work/x/plan.md', [], false, true, SHOWN],
+      ['dropped — not worth it', [], false, true, gone('Say what you want to build next.')],
+      ['done', [], true, true, gone('Say what you want to build next.')],
+      ['done but for 3, 4', [], true, false, sends],
+    ]) look(`${status}, ${taken.length} taken, ${hasPlan}`, `# Shop\n\n**Status:** ${status}\n`, taken, hasPlan, isDone, step);
+    look('not read', null, [], false, true, 'its design cannot be read. Look whether it is there and whole, then press again.');
+    assert.deepEqual(Object.keys(seen).sort(), ['elsewhere', 'over', 'planned', 'unread', 'waits']);
+    // One that was written since it was drawn.
+    assert.equal(refusalText(refusalOf('Plan', pressedAt(FREE, ['its plan was written since']))), SHOWN);
   });
 
   test('the card: Hand off, the Resume of a step and that of a note stand as the pane has them, a duty first', () => {

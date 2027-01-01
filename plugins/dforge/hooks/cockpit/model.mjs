@@ -1296,6 +1296,24 @@ export function designOf(text, taken = []) {
   return { name, isPlanned: isPlanned || (all.length > 0 && left.length === 0), parts: left.length === 0 ? null : { left: left.map(one => one.label), all: all.length, next: next.id } };
 }
 
+/** Stands among the parts that are taken for a design with no roadmap, whose plan stands in another checkout. */
+export const WHOLE = '';
+/**
+ * The same with whether a plan of it is still to be made, `is`: it `waits`, is
+ * `planned`, its plan stands `elsewhere`, or it is `over`, done or dropped;
+ * `unread` with no text. `hasPlan`: one stands beside it, though its line was
+ * not written anew.
+ */
+export function designSeen(text, taken = [], hasPlan = false) {
+  if (text === null) return { is: 'unread', name: '', parts: null };
+  const { name, isPlanned, parts, open } = designOf(text, taken);
+  const isWhole = parts === null && open === undefined;
+  const isOwn = designOf(text).isPlanned || (isWhole && hasPlan);
+  const isSaid = /\bplanned\b/i.test(field(topOf(linesOf(text)), 'Status') ?? '');
+  const is = isOwn ? (isSaid ? 'planned' : 'over') : isPlanned || (isWhole && taken.includes(WHOLE)) ? 'elsewhere' : 'waits';
+  return { is, name, parts, ...(open === undefined ? {} : { open }) };
+}
+
 // The commit a report was written for, on a line above its first section; null when none stands there. `at`: that line, else the first.
 function headOf(rows) {
   const top = topOf(rows);

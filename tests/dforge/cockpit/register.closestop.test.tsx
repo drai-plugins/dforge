@@ -996,6 +996,23 @@ test('deferred: Plan them pressed twice at once sends one prompt (G3.46)', async
   expect(prompts(w)).toEqual([PLAN_THEM(`${PIECE} 1`, STAND_IN(PIECE))])
 })
 
+test('deferred: Plan them pressed again while the first is at work says so, and the list goes once the prompt is in', async ($, on) => {
+  const { w, pane } = await defers($, on, ROADMAP)
+  await pressKey(pane, w, 'deferred')
+  await pickItem(pane, w, PIECE, 1)
+  const held: (() => void)[] = []
+  w.holdList = path => (path === `/repo/${WORK}` ? new Promise(resolve => void held.push(resolve)) : undefined)
+  const first = pane.press({ key: 'deferred-plan' })
+  await w.clock.advance(0)
+  await pressKey(pane, w, 'deferred-plan')
+  expect(await cardText(pane, 'plans')).toContain('× Not planned: a prompt is being sent. Press again in a moment.')
+  w.holdList = null
+  for (const answer of held) answer()
+  await first
+  await w.clock.advance(SETTLE)
+  expect([prompts(w), (await buttonsOf(pane)).includes('Plan them')]).toEqual([[PLAN_THEM(`${PIECE} 1`, STAND_IN(PIECE))], false])
+})
+
 test('deferred: past three quarters of the budget the conversation is cleared first', async ($, on) => {
   const { w, pane } = await defers($, on, ROADMAP, {}, { tokens: 400_000 })
   await pressKey(pane, w, 'deferred')
@@ -1009,13 +1026,14 @@ test("deferred: a kept branch's items are planned by themselves, on that branch:
   await pressKey(pane, w, 'deferred')
   await pickItem(pane, w, PIECE, 1)
   await pickItem(pane, w, IMPORT, 1)
-  expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 1 the store key · only yours', NOT_ALONE])
+  expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 1 the store key · only yours', expect.stringMatching(/^× Items of a kept branch/)])
+  expect(await cardText(pane, 'plans')).toContain(NOT_ALONE)
   // The small plan on that branch shares it.
   await pickItem(pane, w, SMALL, 4)
   expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 1 the store key · only yours', '[x] 4 the last label · not done'])
   put(w, SECOND, ON('main', BUILT_OTHER), NOW + 5)
   await pressKey(pane, w, 'deferred-plan')
-  expect(await cardText(pane, 'plans')).toContain('× Not planned: this checkout has a build in hand: "Other plan".')
+  expect(await cardText(pane, 'plans')).toContain('× Not planned: this checkout has a build in hand: "Other plan". Finish or close it first, then press again.')
   delete w.files[`/repo/${SECOND}`]
   const names = `${IMPORT} 1 · ${SMALL} 4`
   await pressKey(pane, w, 'deferred-plan')
@@ -1084,7 +1102,8 @@ for (const at of ['/repo', FEAT]) {
     expect(await headline(pane, 'plans')).toBe('2 deferred')
     await pickItem(pane, w, other, 1)
     await pickItem(pane, w, PIECE, 3)
-    expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 3 the last price · not done', "× Another checkout's items are planned apart."])
+    expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 3 the last price · not done', expect.stringMatching(/^× Another checkout's items/)])
+    expect(await cardText(pane, 'plans')).toContain("× Another checkout's items are planned apart, so your other picks were taken out. Press Plan them, then pick those.")
     await pressKey(pane, w, 'deferred-plan')
     expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [PLAN_THEM(`${PIECE} 3`, STAND_IN(PIECE))]])
   })
@@ -1115,11 +1134,11 @@ test('deferred: nothing is sent while a turn or a run is on, with text not sent 
   }
   await says($, w, 'busy')
   await mainStep($)
-  await refused('this session is still working.')
+  await refused('this session is still working. Press again once its turn is over.')
   await turnEnd($, TURN)
   await says($, w, 'idle')
   w.draft = 'half a thought'
-  await refused('the input holds text you have not sent.')
+  await refused('the input holds text you have not sent. Send or clear it, then press again.')
   w.draft = ''
   setRuns(w, { '/repo': { ...RUN, plan: SECOND, owner: 'other', stampedAt: w.clock.now() } })
   await refused('the auto run of')

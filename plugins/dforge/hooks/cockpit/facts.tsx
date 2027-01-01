@@ -9,7 +9,7 @@ import { refusalOf } from './press.mjs'
 import type { FactName, OnRecord, Press, PressFacts, Refusal } from './press.mjs'
 import { hasShort } from './handoff'
 import { stoodOf } from './judge'
-import { firstOf } from './land'
+import { buildAt, firstOf, isTurnDue } from './land'
 import { COMMAND, HOOK_LIST_MS, SHORT, mem } from './memory'
 import { foundHere } from './plans'
 import { blockerAt, factsNow, held, inOlder, isBusy, isHeld, isLive, ownerFilesAt, planNow, planSoon, readRun, runsAt, runsKeptAt, settledRun, uncommittedAt, within } from './run'
@@ -26,6 +26,7 @@ import type { Resumed } from './resume'
  * to this start. `of`: whether the record is the run that the press was asked about, and still the stop it was due for.
  * `isThere`: `root` is the worktree that the plan is built in, and the press was here, in the main checkout.
  * `plan`: the plan, where the press has read it already, with what it says in `given`.
+ * `to`: the checkout that a plan is made in, and how the owner knows it.
  * `due`: what a Resume sends, `isHanding` for the note that was just written for a Hand off.
  * `left`: what the owner said of the files that a stopped session left. `given`: what the press itself has settled.
  */
@@ -36,6 +37,7 @@ export type PressAt = {
   isThere?: boolean
   plan?: PlanAt | null
   of?: { isAsked: (run: CockpitRun) => boolean; isSame: (run: CockpitRun) => boolean }
+  to?: { root: string; place: string }
   due?: Resumed
   isHanding?: boolean
   left?: readonly string[]
@@ -132,7 +134,13 @@ async function readFact($: any, press: Press, name: FactName, at: PressAt, plan:
       return { standsThere: list === null ? 'unread' : one === undefined ? null : { id: one.id, worktree: root } }
     }
     case 'busy': return { busy: await busyNow($, press === 'Hand off') }
-    case 'runInWay': return { runInWay: await runInWay($, root) }
+    case 'runInWay': return { runInWay: await runInWay($, root, at.to?.root ?? root) }
+    case 'hasPlan': return { hasPlan: await $.fs.exists(`${root}/${placeOf(path).folder}/plan.md`).catch(() => false) }
+    case 'isTurnDue': return { isTurnDue: await isTurnDue($) }
+    case 'build': {
+      const title = await buildAt($, at.to!.root)
+      return { build: title === null ? null : { title, place: at.to!.place } }
+    }
     case 'hasTalked': return { hasTalked: await hasTalked($) }
     case 'begun': return { begun: begunNow() }
     case 'way': {
