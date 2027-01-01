@@ -407,7 +407,7 @@ test('whole view: with words in the input the card opens nothing and says so, fo
   w.draft = 'and then'
   const [label] = await buttonsIn()
   await presses(w, label === 'Open' ? 'open' : 'run-ask')
-  expect([await seatOf(w), w.logs]).toEqual(['card', ['Cockpit not opened: the input holds text you have not sent. Send or clear it first.']])
+  expect([await seatOf(w), w.logs]).toEqual(['card', ['Cockpit not opened: the input holds text you have not sent. Send or clear it, then press again.']])
   w.draft = ''
   await presses(w, label === 'Open' ? 'open' : 'run-ask')
   expect(await seatOf(w)).toBe('whole')

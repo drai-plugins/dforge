@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { claimFrom, claimName, claimText, claimWords, staleClaims } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
+import { claimFrom, claimName, claimText, staleClaims } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
 import { choicesOf, parsePlan } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import {
   NUDGE,
@@ -73,7 +73,9 @@ import {
   withOwnerEdits,
   withThen,
 } from '../../plugins/dforge/hooks/cockpit/run.mjs';
-import { notOffered, refusalOf, refusalText, shownWhy } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import { notOffered, noteTaken, refusalOf, refusalText, shownWhy } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+/** Why a Resume does not take a note that another session has, as its owner reads it. */
+const takenWords = (claim, now) => refusalText(noteTaken(claim, now));
 
 const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const PLAN = 'docs/dforge/plans/2026-12-10-export-csv.md';
@@ -1637,9 +1639,9 @@ test('a claim is of one note with one content, read back whole or not at all', (
 
 test('the words of a taken note, and the claims that are old', () => {
   const at = new Date(2026, 11, 20, 14, 2).getTime();
-  assert.equal(claimWords({ session: '4f2a91c0-7', at }, at + 60_000), 'session 4f2a… took this note at 14:02. Press again to take it all the same.');
-  assert.equal(claimWords({ session: '4f2a91c0-7', at }, at + 86_400_000), 'session 4f2a… took this note at 14:02 on Dec 20. Press again to take it all the same.');
-  assert.equal(claimWords(null, at), 'another session is taking this note now. Press again to take it all the same.');
+  assert.equal(takenWords({ session: '4f2a91c0-7', at }, at + 60_000), 'session 4f2a… took this note at 14:02. Press again to take it all the same.');
+  assert.equal(takenWords({ session: '4f2a91c0-7', at }, at + 86_400_000), 'session 4f2a… took this note at 14:02 on Dec 20. Press again to take it all the same.');
+  assert.equal(takenWords(null, at), 'another session is taking this note now. Press again to take it all the same.');
   const day = 86_400_000;
   const file = (name, age, kind = 'file') => ({ name, kind, mtimeMs: NOW - age * day });
   assert.deepEqual(staleClaims([file('note-a.json', 31), file('note-b.json', 29), file('run-a.json', 99), file('note-c.json', 99, 'dir'), file('note-d.txt', 99)], NOW), ['note-a.json']);

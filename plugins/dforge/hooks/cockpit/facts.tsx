@@ -6,7 +6,7 @@ import { folderKey, parseReport, pieceName, placeOf } from './model.mjs'
 import type { Plan } from './model.mjs'
 import { asideRuns, isTurnElsewhere } from './run.mjs'
 import { askedAgain, refusalOf, refusalText } from './press.mjs'
-import type { FactName, OnRecord, Press, PressFacts, Refusal } from './press.mjs'
+import type { FactName, OnRecord, Press, PressFacts, Refusal, Why } from './press.mjs'
 import { hasShort } from './handoff'
 import { landingFact } from './landself'
 import type { ItselfAt } from './landself'
@@ -217,7 +217,7 @@ export async function mayPress($: any, press: Press, asked: PressAt): Promise<Pr
 }
 
 /** Whether `refusal`, which `press` met, still holds in the same words: its own rule asked anew, and no other. */
-export async function holdsStill($: any, press: Press, refusal: Refusal, asked: PressAt): Promise<boolean> {
+export async function holdsStill($: any, press: Press, refusal: Why, asked: PressAt): Promise<boolean> {
   const { refusal: now } = await answered($, press, asked, facts => askedAgain(refusal, facts))
   return now !== null && refusalText(now) === refusalText(refusal)
 }

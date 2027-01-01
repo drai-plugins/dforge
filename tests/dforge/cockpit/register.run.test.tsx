@@ -1512,7 +1512,7 @@ test('run: a start whose clear is refused leaves nothing behind and says so', as
   await turn($, w, 'The cockpit starts it.')
   await w.clock.advance(5000)
   expect([record(w), w.prompts, w.line]).toEqual([null, [], undefined])
-  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared.')
+  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared. Type /clear, then press again.')
 })
 
 test('run: the first prompt that does not go in stops the run', async ($, on) => {
@@ -1577,7 +1577,7 @@ test('run: its plan is in flight from its first session, so the budget reminder 
 
 test('a closed plan gets no run and no new session', async ($, on) => {
   const w = await runSession($, on, { files: { [D1]: CLOSED(PLAN_TEXT, '2026-12-14 — given up') } })
-  expect(await answered($, 'run')).toBe('No open plan in docs/dforge.')
+  expect(await answered($, 'run')).toBe('No open plan in docs/dforge. Say what you want to build.')
   for (const label of ['Auto run', 'New session']) {
     expect(isSentBack(await picks($, w, label), 'It is closed. Say what you want to build next.')).toBe(true)
     await turn($, w, 'Asked again.')

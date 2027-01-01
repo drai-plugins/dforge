@@ -1,13 +1,13 @@
 // The Deferred list: what the runs left to the owner, picked and planned.
 
-import type { CockpitDesigning, CockpitSnapshot } from '../../types'
+import type { CockpitDesigning, CockpitSnapshot, Worded } from '../../types'
 import { OLD_REFS, pieceOf as madeForOf } from './branches.mjs'
 import type { Made } from './branches.mjs'
 import { OLD_LIST, deferredGroups, itemsPath, parseItems, pickKey, pickOne, pickedGroups, plansOnce } from './deferred.mjs'
 import type { Group, Item, Place } from './deferred.mjs'
 import { PLANS_FOLDER, WORK_FOLDER, WHOLE, designSeen, folderKey, pieceName, parsePlan, partOf, placeOf, worktreeFolder } from './model.mjs'
-import { pickedApart, promptOf, refusalText } from './press.mjs'
-import type { PressFacts, Refusal } from './press.mjs'
+import { cardHidden, notDone, pickedApart, promptOf, refusalText } from './press.mjs'
+import type { PressFacts, Why } from './press.mjs'
 import { UNLANDED_FORMAT, unlandedFrom } from './repo.mjs'
 import { slash } from './storage'
 import { deferredPages, DESIGNS_LIST, handoffPages } from './view.mjs'
@@ -212,7 +212,7 @@ export async function turnDeferred($: any): Promise<void> {
 
 /** `/dforge:cockpit deferred`: it was typed in the prompt, so a pane that stands is asked for too, and the ring is seen. */
 export async function askDeferred($: any, inWhole = false): Promise<string> {
-  if ((await getOptions($)).hidden.includes('plans')) return 'The Deferred list stands in the Plans card: show that card in the settings.'
+  if ((await getOptions($)).hidden.includes('plans')) return refusalText(cardHidden('deferred'))
   await showView($, 'cards')
   const opened = await openAsked($, inWhole)
   await openDeferred($)
@@ -233,10 +233,10 @@ export async function pressDeferred($: any, label: string, at: string | undefine
   }
   await pressSend('Plan them', () => planPicked($), why => putPicking($, now => (now === null || why === null ? null : { ...now, said: notPlanned(why) })), mayClear)
 }
-const notPlanned = (why: string): string => `Not planned: ${why}`
+const notPlanned = (why: Why): Worded => notDone('Not planned', why)
 
 /** Plan them: one prompt that plans the picked items, a kept branch's where that branch stands; why it was not sent, null once it was. */
-async function planPicked($: any): Promise<string | Refusal | null> {
+async function planPicked($: any): Promise<Why | null> {
   const groups = pickedGroups(await readDeferred($, 0, true), (await getPicking($))?.picks ?? [])
   const open = groups.find(one => !one.isBuilt && one.items.some(item => item.kind !== 'later'))
   const picked = { n: groups.length, unfinished: open === undefined ? null : titleOf(open.title) }
@@ -264,7 +264,7 @@ export async function pressDesign($: any, label: string, at: string | undefined,
 }
 
 /** Plan: the prompt that plans the design at `path`, or the next of its parts, by the file as it stands now; why it was not sent, null once it was. */
-async function planDesign($: any, path: string): Promise<string | Refusal | null> {
+async function planDesign($: any, path: string): Promise<Why | null> {
   const here = await currentRoot($)
   const taken = (await takenElsewhere($, here, 0)).get(path) ?? []
   const design = designSeen(await $.fs.read(`${here}/${path}`).catch(() => null), taken)
@@ -348,7 +348,7 @@ export async function mainOf($: any, here: string): Promise<string> {
 }
 
 /** A prompt that plans, `words` its text, sent from where that is done: the main checkout, or where a kept branch is out, else the main checkout again, which its session switches. Why not, null once it went. */
-async function sendPlan($: any, press: 'Plan' | 'Plan them', given: PressFacts & { path: string }, { branch, folder }: Pick<Group, 'branch' | 'folder'>, words: (isAway: boolean) => string): Promise<string | Refusal | null> {
+async function sendPlan($: any, press: 'Plan' | 'Plan them', given: PressFacts & { path: string }, { branch, folder }: Pick<Group, 'branch' | 'folder'>, words: (isAway: boolean) => string): Promise<Why | null> {
   const here = await currentRoot($)
   const mainRoot = await mainOf($, here)
   const at = folder ?? mainRoot

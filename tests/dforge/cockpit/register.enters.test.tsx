@@ -113,10 +113,10 @@ test('enters: refused, a step whose worktree is on another branch, and one with 
   besideIt(w)
   const placed = w.detect
   w.detect = ((path: string) => (norm(path).startsWith(WORKTREE) ? { ...WT_COPY, branch: 'feat/other' } : detect({ mainRoot: '/repo', branch: 'main' }))) as any
-  expect(await next($, w, VERIFIED(BUILD))).toBe('No handoff note here.')
+  expect(await next($, w, VERIFIED(BUILD))).toBe('No handoff note here. Say what to go on with.')
   w.detect = placed
   setRuns(w, { [WORKTREE]: { ...LIVE_THERE, plan: D1, stampedAt: w.clock.now() } })
-  expect(await next($, w, VERIFIED(BUILD))).toBe('No handoff note here.')
+  expect(await next($, w, VERIFIED(BUILD))).toBe('No handoff note here. Say what to go on with.')
   expect(stays(w)).toEqual(NOTHING)
 })
 
@@ -171,7 +171,7 @@ test('enters: a move that failed leaves no claim and clears nothing (B3.491)', a
   const w = await noteHere($, on)
   Object.assign(w, { enterAnswer: { isError: true, result: 'refused' }, onEnter: null, cdRefusal: 'You said no.' })
   await resumes($, w)
-  expect([w.logs, w.clears, prompts(w), claims(w), w.sessionRoot]).toEqual([['not resumed: /cd was refused: You said no.'], 0, [], [], '/repo'])
+  expect([w.logs, w.clears, prompts(w), claims(w), w.sessionRoot]).toEqual([[`not resumed: /cd was refused: You said no. Type /cd ${WORKTREE}, then press again.`], 0, [], [], '/repo'])
 })
 
 test('enters: a clear that did not happen leaves no claim, and the session goes back to where it stood (B3.491)', async ($, on) => {
@@ -179,7 +179,7 @@ test('enters: a clear that did not happen leaves no claim, and the session goes 
   w.failClears = 2
   await resumes($, w)
   await w.clock.advance(5000)
-  expect([w.enters, w.exits, w.logs, prompts(w), claims(w), w.sessionRoot]).toEqual([[WORKTREE], ['keep'], ['not resumed: the conversation could not be cleared.'], [], [], '/repo'])
+  expect([w.enters, w.exits, w.logs, prompts(w), claims(w), w.sessionRoot]).toEqual([[WORKTREE], ['keep'], ['not resumed: the conversation could not be cleared. Type /clear, then press again.'], [], [], '/repo'])
 })
 
 test('enters: a turn that begins during the move keeps its folder: nothing is cleared, and the words say where the session stands (B3.491)', async ($, on) => {
@@ -206,7 +206,7 @@ test('enters: from one worktree to another, an entry that failed: the words say 
   placedFeat(w, FEAT)
   Object.assign(w, { enterAnswer: { isError: true, result: 'refused' }, onEnter: null, cdRefusal: 'You said no.' })
   await resumes($, w)
-  expect([w.exits, w.logs, w.clears, prompts(w), claims(w), w.sessionRoot]).toEqual([['keep'], ['not resumed: /cd was refused: You said no. This session stands in /repo now.'], 0, [], [], '/repo'])
+  expect([w.exits, w.logs, w.clears, prompts(w), claims(w), w.sessionRoot]).toEqual([['keep'], [`not resumed: /cd was refused: You said no. Type /cd ${WORKTREE}, then press again. This session stands in /repo now.`], 0, [], [], '/repo'])
 })
 
 test('enters: a Hand off whose note was written in another worktree moves nothing: that note is not checked (B3.491)', async ($, on) => {
@@ -268,7 +268,7 @@ test('enters: a start that failed says why above the note in the worktree, and t
   w.bgAnswer = { exitCode: 1, stdout: '', stderr: 'error: not logged in' }
   await pressKey(pane, w, 'run-background')
   expect([await rowsOfPlan(pane), await buttonsOf(pane)]).toEqual([
-    ['Export orders to CSV', '🔔 no session builds it', '   Background session not started: error: not logged', '   in.', '🌳 worktree export-csv', RULE(52), '📝 handoff note 2', STEP_WORDS],
+    ['Export orders to CSV', '🔔 no session builds it', '   Background session not started: error: not logged', '   in. Press again once that is mended.', '🌳 worktree export-csv', RULE(52), '📝 handoff note 2', STEP_WORDS],
     ['Run in background', 'Resume'],
   ])
   const { words } = await cardRows($)
@@ -433,7 +433,7 @@ for (const [what, act] of [
   test(`enters: no Resume here for the note in the plan's worktree where ${what} (B3.495)`, async ($, on) => {
     const { w, pane } = await noteInTree($, on, act)
     expect([await noteRow(pane), (await buttonsOf(pane)).includes('Resume')]).toEqual([undefined, false])
-    expect(await resumes($, w)).toBe('No handoff note here.')
+    expect(await resumes($, w)).toBe('No handoff note here. Say what to go on with.')
     expect(stays(w)).toEqual(NOTHING)
   })
 

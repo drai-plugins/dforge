@@ -7,7 +7,7 @@ import type { Joined, Origin } from './kept.mjs'
 import { buildingPhases, choicesOf, inTheWay, isOver, pieceName, placeOf, settledPhases } from './model.mjs'
 import type { Plan, Report, Stands } from './model.mjs'
 import { STALE_MS, advance, cutText, holdsPlan, isPathIn, isUnderWay, ownerFilesOf, recordsAt, resetWords, runFrom, statusText, stopRow, withOwnerEdits } from './run.mjs'
-import { olderRun, refusalText, runMayBeOn, runSeen } from './press.mjs'
+import { fileUnread, olderRun, refusalText, runMayBeOn, runSeen } from './press.mjs'
 import { Refused, WRITE_TRIES, changeKept, lastKept, lookKept, putKept, readyState } from './storage'
 import type { Values } from './storage'
 import { FOLDER_COUNTED } from './view.mjs'
@@ -219,7 +219,7 @@ export async function changeRuns($: any, at: string, change: (runs: Runs, now: n
   const path = runsFile(main, name)
   const [known, stored, session] = [await runsKeptAt($, at), await olderRuns($), await $.session.id()]
   const mayMend = isPress || ownKept(path, at) !== null
-  if (known.isUnread && !mayMend) throw new Refused(`${path} cannot be read.`)
+  if (known.isUnread && !mayMend) throw new Refused(fileUnread(path))
   let split = null as ReturnType<typeof splitRuns> | null
   let isReal = false
   const changed = (read: Values, now: number): Values | undefined => {

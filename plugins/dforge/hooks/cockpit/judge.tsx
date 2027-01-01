@@ -1,12 +1,13 @@
 // What an auto run does at the end of a session's turn: it goes on, waits, asks again or stops.
 
-import type { CockpitPastLimit, CockpitRun } from '../../types'
+import type { CockpitPastLimit, CockpitRun, Worded } from '../../types'
 import { agentTotals, asksAbove, workWords } from './agents.mjs'
 import { keyName } from './claims.mjs'
 import { ASKED_GAP, groupFiles, mendPrompt, noteLacks, runLacks } from './handoff.mjs'
 import type { NoteGap } from './handoff.mjs'
 import { withoutControls } from './meter.mjs'
 import { buildingPhases, choicesOf, currentPhase, pieceName, stuckOf, stuckWords } from './model.mjs'
+import { notCleared, notDone, promptKept, reasonOf, refusalText } from './press.mjs'
 import { NUDGE, RETRY, advance, decide, dueThen, freshPrompt, fullLimit, isEnding, isInside, isLimitWait, isPathIn, relayed, statusText, waitingNudge, withDeed, withoutUnset } from './run.mjs'
 import type { Stop } from './run.mjs'
 import { getTokens, getPastLimit, putPastLimit } from './state'
@@ -25,7 +26,7 @@ import { notResumed } from './resume'
 import { cancelRetry, changeRun, follow, giveUp, held, isBusy, isLive, isOnDefault, keepKnown, keepLeft, leftBefore, letGo, linesBegun, listLeft, owe, owed, ownerFilesAt, planNow, planSoon, readRun, showLine, showLive, showRun, showRunRow, tellOwner, tellStop, thenTitle, turnOver, waitsToo, within } from './run'
 import type { AskedRun, Ended, PlanAt, Step } from './run'
 import { closeWhole } from './seat'
-import { NOT_CLEARED, dropModeWait, grant, isAskingOld, notStarted, refusedBy, saidAfter, say, whyNot, wordsOf } from './start'
+import { dropModeWait, grant, isAskingOld, notStarted, refusedBy, saidAfter, say } from './start'
 import { planText, saySub, subsAfter, subsAgain } from './subs'
 import { agentsNow, later } from './waits'
 import { heardPrompt, tokensFrom } from './work'
@@ -274,7 +275,7 @@ export async function sendOrKeep($: any, text: string, isOver: () => boolean): P
   if (!isOver() && (await submit($, text))) return true
   const typed = (await $.prompt.read().catch(() => null))?.text ?? ''
   const filled = await $.prompt.fill({ text: `${typed === '' ? '' : '\n'}${text}`, mode: 'append' }).catch(() => null)
-  say($, `the prompt did not go in. ${filled?.isFilled ? 'It is in your input.' : `Paste this: ${text}`}`)
+  say($, refusalText(promptKept(filled?.isFilled === true, text)))
   return false
 }
 
@@ -324,18 +325,18 @@ async function act($: any): Promise<void> {
       mem.refusedNow = null
       await grant($, due, step).catch((error: unknown) => {
         if (step.isOver) return
-        const why = whyNot(error)
+        const why = refusedBy(error)
         if (due.kind === 'resume') notResumed($, why)
         else if (due.kind === 'handoff') dropPress($, why)
-        else if (due.kind === 'new') say($, `New session not started: ${wordsOf(refusedBy(error))}`)
-        else notStarted($, refusedBy(error), 'isAuto' in due ? 'goOn' : 'follows' in due ? 'follows' : 'press')
+        else if (due.kind === 'new') say($, notDone('New session not started', why))
+        else notStarted($, why, 'isAuto' in due ? 'goOn' : 'follows' in due ? 'follows' : 'press')
       })
-      const refused = mem.refusedNow as typeof mem.refusedNow | { here: string; there: string }
+      const refused = mem.refusedNow as typeof mem.refusedNow | { here: Worded; there: Worded }
       if (isPressed && refused !== null && !step.isOver) await showRefused($, refused.here)
       // Something may have come in the way since the line was taken.
       if (due.kind === 'start' && refused !== null) await recordRefusal($, await currentRoot($), due.plan, refused.there)
     } else if (isNoteDue) {
-      await goOnFromNote($, step).catch((error: unknown) => step.isOver || dropPress($, whyNot(error)))
+      await goOnFromNote($, step).catch((error: unknown) => step.isOver || dropPress($, refusedBy(error)))
     } else if (mem.ended !== null) {
       const due = mem.ended
       mem.ended = null
@@ -527,7 +528,7 @@ async function judgeTurn($: any, { reason, answer, stopReason, failure: heard }:
       putBack: (now, time, why) => advance(now, NOT_STARTED, time, { ...base, why }),
       words: () => statusText({ state: 'stopped', kind: 'cockpit' } as CockpitRun, 0, 0),
     })
-    if (!isOn) await endRun($, NOT_STARTED, { isOver, base: { why: NOT_CLEARED } })
+    if (!isOn) await endRun($, NOT_STARTED, { isOver, base: { why: notCleared().why } })
   }
 }
 
@@ -560,7 +561,7 @@ type Next = {
   undone?: CockpitRun
   /** What the record becomes when the disk will not take the join, and what the owner is told then, each given why. */
   putBack: (run: CockpitRun, now: number, why: string) => CockpitRun | null
-  words: (why: string) => string
+  words: (why: Worded) => string
   /** A stop judged clean at Go on: its session is told of no early end. */
   isClean?: boolean
 }
@@ -614,10 +615,13 @@ export async function nextSession($: any, isOver: () => boolean, { at, from, not
       PATIENT_WAITS,
     )
   } catch (error) {
-    const [since, why] = [await $.clock.now(), whyNot(error)]
+    const since = await $.clock.now()
+    const not = refusedBy(error)
+    // The record keeps the reason alone.
+    const why = `${reasonOf(not)}.`
     owe($, at, left, since, (run, now) => putBack(run, now, why))
     letGo($)
-    await tellOwner($, words(why), at, from.plan)
+    await tellOwner($, words(refusalText(not)), at, from.plan)
     // A run put back as it was keeps the list it had; one that stops here gets its own.
     if (undone === undefined && putBack(from, since, why) !== null) await listOwed($, at, left, from.plan)
     await showRunRow($).catch(() => undefined)

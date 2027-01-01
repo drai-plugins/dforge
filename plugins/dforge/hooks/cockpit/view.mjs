@@ -10,7 +10,7 @@ import { agoText, cellWidth, duration, kTokens, limitForecast, limitLabel, runsC
 import { buildingPhases, currentPhase, currentPhases, folderKey, phaseWords, pieceName, reportSummary, settledPhases, stuckOf, withDrive } from './model.mjs';
 import { CHANGE_STATES, NAMED } from './repo.mjs';
 import { choiceWords, plannedSessions } from './run.mjs';
-import { LANDINGS_OF, heldOpen, offersOf, refusalText, removalOffers } from './press.mjs';
+import { LANDINGS_OF, heldOpen, lostOffers, offersOf, promptOf, refusalText, removalOffers } from './press.mjs';
 import { LANDING_ORDER, deferredWords, otherPlan, statusOf } from './status.mjs';
 
 export const TITLES = { account: 'Account', context: 'Context', subs: 'Sub-Sessions', shells: 'Shells', agents: 'Agents', plans: 'Plans', repo: 'Repo' };
@@ -942,7 +942,7 @@ export function plansCard(input, width, ic = iconsOf()) {
 
 /** The run of a plan whose file is gone, which no row of a plan stands for: its name, and the button that ends it. */
 const lostRunRows = (lost, width) =>
-  lost === null ? [] : [...saidRows('▲ ', loud('yellow'), `The auto run of "${lost.name}" ${lost.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, width), ...keyRows([button(lost.isOn ? 'Stop' : 'Dismiss')], width)];
+  lost === null ? [] : [...saidRows('▲ ', loud('yellow'), `The auto run of "${lost.name}" ${lost.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, width), ...keyRows(lostOffers(lost).map(one => button(one)), width)];
 
 // The head with no open plan: that a landing is on, for its plan's files are aside meanwhile, else that one waits.
 function noPlanHead(landings) {
@@ -987,14 +987,14 @@ function pickRows(piece, { n, what, kind }, isPicked, width) {
 }
 
 // What an item says of itself, and the line that settles one with nothing left to plan.
-const SETTLES = { 'your check': 'I looked, it is fine', approval: 'approved, do it' };
 function settleRows(piece, { n, kind, why = null, closing = null }, width) {
   const indent = ' '.repeat(cellWidth(`[ ] ${n} `));
+  const say = promptOf('Settle', { path: piece, n, kind });
   const under = (text, look) => wrapWhole(plainText(text), width - indent.length).map(row => [run(`${indent}${row}`, look)]);
   return [
     ...(why === null ? [] : under(`Why: ${why}`, { dim: true })),
     ...(closing === null ? [] : under(`Closing it takes: ${closing}`, { dim: true })),
-    ...(SETTLES[kind] === undefined ? [] : sayRows(`Say: Deferred item ${n} of ${piece}: ${SETTLES[kind]}.`, run(indent), width - indent.length)),
+    ...(say === null ? [] : sayRows(`Say: ${say}`, run(indent), width - indent.length)),
   ];
 }
 

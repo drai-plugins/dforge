@@ -1,13 +1,13 @@
 // Leave, Merge, Pull request and It is merged; one merge at a time.
 
-import type { CockpitLandingStep, CockpitClosing } from '../../types'
+import type { CockpitClosing, CockpitLandingStep, Worded } from '../../types'
 import type { Made } from './branches.mjs'
 import { CLAIMS_FOLDER, claimFrom, claimText, isMergeStale, MERGE_STALE_MS, mergeClaimName, mergeLostWords, mergeTakenWords, mergeTurnWords, moreTurnWords, moreWords, closeThereWords, closeWhereWords } from './claims.mjs'
 import { addsPlaceOnly, ownersLine, answersTaken, baseOf, baseWhy, closeLookWords, landingStep, landingNow, toldIn, withLanding } from './landing.mjs'
 import type { CloseLooks } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
-import { LANDINGS_OF, goesByItself, promptOf, refusalOf, waitsOnIt } from './press.mjs'
-import type { Changes, LandingPress, OffBase, PressFacts, Refusal } from './press.mjs'
+import { LANDINGS_OF, goesByItself, landingEnded, notCarriedOut, notCleared, notDone, notMoved, promptLost, promptOf, refusalOf, refusalText, waitsOnIt } from './press.mjs'
+import type { Changes, LandingPress, OffBase, Outcome, PressFacts, Why } from './press.mjs'
 import { folderKey, ownersLines, pieceName, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { GoodReport, Plan } from './model.mjs'
 import { closeOf, cutText } from './run.mjs'
@@ -20,7 +20,7 @@ import { changeLanding, landingAt, landingFile, mainAt, readLanding, readLanding
 import type { Live } from './answers'
 import { PLAN_PATH, budgetNow, tell } from './budget'
 import { clearConversation, leaveRun, sendOrKeep, submit } from './judge'
-import { WENT_ON, alongOf, builtNext, hasMoved, homeNow, keepLanding, landingPlan, landingTurn, landsApart, landsHere, looseAt, missingWords, standsFor, sweptUp, sweptWords, tipOf, uncovered, unreviewed } from './landself'
+import { alongOf, builtNext, hasMoved, homeNow, keepLanding, landingPlan, landingTurn, landsApart, landsHere, looseAt, missingWords, standsFor, sweptUp, sweptWords, tipOf, uncovered, unreviewed } from './landself'
 import type { OwnLanding } from './landself'
 import { holdsStill, mayPress } from './facts'
 import type { PressAt } from './facts'
@@ -32,30 +32,30 @@ import { readRepo, rulesOf, skillsOf } from './repo'
 import { ownSessions } from './resume'
 import { isLive, isOnDefault, readRun, thenTitle, within } from './run'
 import { focus, reopenRepo } from './seat'
-import { NOT_CLEARED, landsIn, refusedBy, say, sayFreed, whyNot, wordsOf } from './start'
+import { landsIn, refusedBy, say, sayFreed } from './start'
 import { landingHome, placeWords, planText, requested, subsAgain, withBase } from './subs'
 import type { BuiltAt } from './subs'
 import { isShown, later } from './waits'
 import { firstLine, mainRootOf } from './worktree'
 
 /** Takes this session from its worktree to the main checkout: ExitWorktree keep, and after its silent no-op in a session that did not enter, /cd. Why it did not; null once it went. */
-async function leaveWorktree($: any, mainRoot: string): Promise<string | null> {
+async function leaveWorktree($: any, mainRoot: string): Promise<Outcome | null> {
   const called = await $.tool.call({ tool: 'ExitWorktree', action: 'keep' }).catch((error: unknown) => ({ isError: true, text: String((error as Error)?.message ?? error) }))
   return hasMovedBy(called) ? null : cdTo($, mainRoot)
 }
 
 /** Takes this session to the checkout that a plan lands in. ExitWorktree goes back to the folder where the session was started, and from there the host lets it into any worktree. Why it is not there; null once it is. */
-export async function goHome($: any, home: string, mainRoot: string): Promise<string | null> {
+export async function goHome($: any, home: string, mainRoot: string): Promise<Outcome | null> {
   const isThere = async () => folderKey(await currentRoot($)) === folderKey(home)
   if (await isThere()) return null
   if (folderKey(home) === folderKey(mainRoot)) return (await leaveWorktree($, mainRoot)) ?? ((await isThere()) ? null : cdTo($, mainRoot))
   if (folderKey(await currentRoot($)) !== folderKey(mainRoot)) await $.tool.call({ tool: 'ExitWorktree', action: 'keep' }).catch(() => undefined)
   if (await isThere()) return null
-  return (await enterWorktree($, home)) ?? ((await isThere()) ? null : `this session did not get into ${withoutControls(home)}.`)
+  return (await enterWorktree($, home)) ?? ((await isThere()) ? null : notMoved(home, null))
 }
 
 /** Takes this session into a worktree: EnterWorktree, and where that is refused /cd. Why it did not; null once it went. */
-async function enterWorktree($: any, folder: string): Promise<string | null> {
+async function enterWorktree($: any, folder: string): Promise<Outcome | null> {
   const called = await $.tool.call({ tool: 'EnterWorktree', path: folder }).catch((error: unknown) => ({ isError: true, text: String((error as Error)?.message ?? error) }))
   return hasMovedBy(called) ? null : cdTo($, folder)
 }
@@ -63,14 +63,14 @@ async function enterWorktree($: any, folder: string): Promise<string | null> {
 export const hasMovedBy = (called: any): boolean => called !== null && called !== undefined && !called.isError && called.deny === undefined
 
 /** /cd to a folder: why the session is not there; null once it is. */
-async function cdTo($: any, folder: string): Promise<string | null> {
+async function cdTo($: any, folder: string): Promise<Outcome | null> {
   // A refusal may come back as words, the session left where it was, or be thrown.
   const ran = await $.command.run({ command: 'cd', args: folder }).then(
     (answer: any) => ({ words: firstLine(answer?.text), isThrown: false }),
     (error: unknown) => ({ words: firstLine((error as Error)?.message ?? error), isThrown: true }),
   )
   if (!ran.isThrown && folderKey(await currentRoot($)) === folderKey(folder)) return null
-  return `/cd was refused: ${withoutControls(ran.words.replace(/\.$/, '') || 'the session stayed where it is')}.`
+  return notMoved(folder, ran.words)
 }
 
 /** How long the host waits for a press that is still at work: it gives one ten seconds, and then writes into the chat that dforge did not answer. */
@@ -94,19 +94,18 @@ export async function pressOnce<T>(what: 'send' | 'remove' | 'reread' | 'hand', 
 }
 
 /** The same for Leave, Plan, Plan them and the landings: `tell` puts beside the button why `act` did not go, null once it did, and of a second press that one is at work. */
-export async function pressSend(press: 'Leave' | 'Plan' | 'Plan them' | LandingPress, act: () => Promise<string | Refusal | null>, tell: (words: string | null, why: string | Refusal | null) => Promise<unknown>, mayClear = true): Promise<void> {
-  const say = (why: string | Refusal | null) => tell(why === null ? null : wordsOf(why), why)
+export async function pressSend(press: 'Leave' | 'Plan' | 'Plan them' | LandingPress, act: () => Promise<Why | null>, tell: (why: Why | null) => Promise<unknown>, mayClear = true): Promise<void> {
   const other = pressing.get('send')
   const beside = other === undefined ? null : refusalOf(press, { sending: other.isLeave ? 'leave' : 'prompt' })
-  if (beside !== null && !('needs' in beside)) await say(beside)
-  else await pressOnce('send', async () => say(await act().catch(refusedBy)), mayClear, press === 'Leave')
+  if (beside !== null && !('needs' in beside)) await tell(beside)
+  else await pressOnce('send', async () => tell(await act().catch(refusedBy)), mayClear, press === 'Leave')
 }
 
 /** Leave: refused as Resume is, else the session goes to the main checkout, which the cockpit then draws. */
 export async function pressLeave($: any): Promise<void> {
-  await pressSend('Leave', () => leaveHere($), why => putLeave($, now => (now === null ? null : { ...now, refusal: why })))
+  await pressSend('Leave', () => leaveHere($), why => putLeave($, now => (now === null ? null : { ...now, refusal: why && refusalText(why) })))
 }
-async function leaveHere($: any): Promise<string | Refusal | null> {
+async function leaveHere($: any): Promise<Why | null> {
   const here = await currentRoot($)
   const mainRoot = await mainRootOf($, here)
   if (folderKey(here) === folderKey(mainRoot)) return null
@@ -126,7 +125,7 @@ let copiedNo = 0
 
 /** Puts `text` on the clipboard of that surface: why it is not there, null once it is. */
 async function copyOn($: any, text: string, surface: string): Promise<string | null> {
-  const failed = (reason?: string) => NOT_COPIED[reason ?? ''] ?? `Not copied: ${whyNot(reason)}`
+  const failed = (reason?: string) => NOT_COPIED[reason ?? ''] ?? notDone('Not copied', notCarriedOut())
   return $.ui.copy({ text, surface }).then((answer: any) => (answer.isCopied ? null : failed(answer.reason)), () => failed())
 }
 
@@ -154,7 +153,7 @@ async function fillWith($: any, line: string): Promise<string | null> {
   if (typed.trim() !== '') return 'Nothing added: your input holds text.'
   const { isFilled, refusal } = await $.prompt.fill({ text: line, mode: 'append' }).catch(() => ({ isFilled: false }))
   if (isFilled || refusal === 'unanswered') filledLast = { line, at: await $.clock.now() }
-  return isFilled ? null : (notFilledWords(refusal) ?? `Not put in: ${whyNot(null)}`)
+  return isFilled ? null : (notFilledWords(refusal) ?? notDone('Not put in', notCarriedOut()))
 }
 
 /** Copy prompt and Put in input: what Resume would send or the sentence to say, for its owner to send. The button says for two seconds that it went; else the card says why not, with the prompt whole, until the next press. */
@@ -192,17 +191,18 @@ export async function pressLanding($: any, label: LandingPress, piece?: string, 
   const of = piece ?? (shown === null ? null : pieceName(shown.path))
   let asked: PressAt = { root: '', path: shown?.path ?? '' }
   let isFirst = false
-  const act = async (): Promise<string | Refusal | null> => {
+  const act = async (): Promise<Why | null> => {
     isFirst = true
     await putSending($, () => of)
     const due = piece === undefined ? await shownLanding($, LANDINGS_OF[label]) : await rowLanding($, LANDINGS_OF[label], piece)
-    if (due === null) return piece === undefined ? null : whyNot(null)
+    if (due === null) return piece === undefined ? null : notCarriedOut()
     asked = { ...due, given: { ...due.given } }
     return landAs($, label, { ...due, given: { ...due.given, sending: null } })
   }
-  await pressSend(label, act, async (words, why) => {
+  await pressSend(label, act, async why => {
+    const words = why && refusalText(why)
     if (of !== null) {
-      if (why !== null && typeof why !== 'string' && goesByItself(why)) inWay.set(of, { press: label, why, words: words!, asked })
+      if (why !== null && goesByItself(why)) inWay.set(of, { press: label, why, words: words!, asked })
       else inWay.delete(of)
     }
     if (piece !== undefined) await putLandings($, list => list.map(one => (one.piece === piece ? { ...one, refusal: words } : one)))
@@ -284,7 +284,7 @@ async function landsFrom($: any, built: BuiltAt, here: string, plan: Plan | null
 }
 
 /** Lands it, or says why not: the session goes first to where this step of the landing is taken. */
-async function landAs($: any, press: LandingPress, due: DueLanding): Promise<string | Refusal | null> {
+async function landAs($: any, press: LandingPress, due: DueLanding): Promise<Why | null> {
   const { refusal } = await mayPress($, press, due)
   if (refusal !== null) return refusal
   const landing = LANDINGS_OF[press]
@@ -297,7 +297,7 @@ async function landAs($: any, press: LandingPress, due: DueLanding): Promise<str
   if (left !== null) return left
   // What Git then refuses there for a file of the owner's ends the landing.
   const isAway = as === 'here' && branch !== null && (await readBranch($, home)) !== branch
-  const unsent = await sendClose($, promptOf(press, { path: `${at}/${path}`, way: { rules: rulesOf($), step, branch: isAway ? branch : null } })!)
+  const unsent = await sendClose($, promptOf(press, { path: `${at}/${path}`, way: { rules: rulesOf($), step, branch: isAway ? branch : null } }))
   if (as !== 'here' && folderKey(due.here) !== folderKey(mainRoot)) void readRepo($, true).catch(() => undefined)
   return unsent
 }
@@ -310,7 +310,7 @@ async function isBehindAt($: any, mainRoot: string, plan: Plan | null): Promise<
 }
 
 /** What the last press on a landing was refused for, by its plan, where that goes with its reason. */
-const inWay = new Map<string, { press: LandingPress; why: Refusal; words: string; asked: PressAt }>()
+const inWay = new Map<string, { press: LandingPress; why: Why; words: Worded; asked: PressAt }>()
 let refusalsSeenAt = 0
 /** A refusal goes once its reason does: nobody has to press again to hear that. */
 export async function lookInWay($: any): Promise<void> {
@@ -321,7 +321,7 @@ export async function lookInWay($: any): Promise<void> {
     const { press, why, words, asked } = one
     if ((await holdsStill($, press, why, asked).catch(() => true)) || inWay.get(piece) !== one) continue
     inWay.delete(piece)
-    await putWorktree($, seen => (seen !== null && seen.land?.refusal === words && pieceName(seen.path) === piece ? { ...seen, land: { ...seen.land, refusal: null } } : seen))
+    await putWorktree($, seen => (seen !== null && seen.land && seen.land.refusal === words && pieceName(seen.path) === piece ? { ...seen, land: { ...seen.land, refusal: null } } : seen))
     await putLandings($, list => list.map(row => (row.piece === piece && row.refusal === words ? { ...row, refusal: null } : row)))
   }
 }
@@ -370,26 +370,26 @@ export async function buildThere($: any, { home, place }: Pick<Lands, 'home' | '
 export const isTheirs = (own: OwnLanding): boolean => mem.ownLanding !== own || own.isTaken
 
 /** Sends a Close prompt into this session, which then carries it out; why not, null once it went. The cockpit's own, of the landing `own`, is never left in the input: nobody is there to send it. */
-export async function sendClose($: any, text: string, own: OwnLanding | null = null): Promise<string | null> {
+export async function sendClose($: any, text: string, own: OwnLanding | null = null): Promise<Why | null> {
   // A landing that waited may have gone in since the press was looked at.
   const uncleared = (own === null ? landsHere() : null) ?? (await clearPastLine($, own === null))
   if (uncleared !== null) return uncleared
   await heardClose($, text)
   if (own !== null) {
-    if (!isTheirs(own)) return (await submit($, text, own)) ? null : 'the prompt did not go in.'
+    if (!isTheirs(own)) return (await submit($, text, own)) ? null : promptLost('Landing')
     mem.closing = null
-    return WENT_ON
+    return landingEnded('went on')
   }
   if (!(await sendOrKeep($, text, () => false))) await putClosing($, () => null)
   return null
 }
 
 /** Clears the conversation for a prompt of the cockpit's, but only past three quarters of the handoff budget; why it could not, null when the prompt may go in. `isPressed`: for the press at work, which may stand on a surface that clears nothing. */
-export async function clearPastLine($: any, isPressed = true): Promise<string | null> {
+export async function clearPastLine($: any, isPressed = true): Promise<Outcome | null> {
   if (isPressed && pressing.get('send')?.mayClear === false) return null
   if (!(await isPastClearLine($))) return null
   const session = await clearConversation($)
-  if (session === null) return NOT_CLEARED
+  if (session === null) return notCleared()
   ownSessions.add(session)
   // A landing that this was done for is the new conversation's.
   await keepLanding($).catch(() => undefined)

@@ -1,11 +1,11 @@
 // The question before an auto run, in the pane and by the command, and Stop and Dismiss.
 
-import type { CockpitAsk, CockpitRun } from '../../types'
+import type { CockpitAsk, CockpitRun, Worded } from '../../types'
 import { isLandingOn } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
 import { titleRow } from './pages.mjs'
 import { pieceName } from './model.mjs'
-import { isRunTold, nothingOn, refusalText, stoppedAgain, stoppedEarly } from './press.mjs'
+import { isRunTold, loadedAnew, noPlan, notDone, nothingOn, refusalText, stoppedAgain, stoppedEarly } from './press.mjs'
 import type { Refusal } from './press.mjs'
 import { advance, asideKeyIn, goOn, isUnderWay, runFrom, stopRow } from './run.mjs'
 import type { Stop } from './run.mjs'
@@ -24,15 +24,16 @@ import { currentRoot, dropOverAt, readFiles, withoutAside } from './plans'
 import { appendStop } from './prompt'
 import { cancelRetry, changeRun, changeRuns, changeStored, factsNow, held, inOlder, isBusy, isHeld, isLive, isTalkedIn, keepLeft, letGo, readRun, showRun, showRunRow } from './run'
 import type { Wish } from './run'
-import { focus, openAsked, pressHead, showView, stepBack } from './seat'
-import { NOT_STARTED_AS, OPENED, askAbout, dropModeWait, isTurnOnElsewhere, notStarted, refusedBy, say, whyNot, wordsOf } from './start'
+import { focus, openAsked, showView, stepBack } from './seat'
+import { OPENED, askAbout, dropModeWait, isTurnOnElsewhere, notStarted, refusedBy, say } from './start'
+import { pressButton } from './way'
 import { dropStart, keepPick } from './worktree'
 
 /** `inWhole`: pressed in the whole view; `isTyped`: by the command, which `wanted` may name a plan for, else it is the one on show. */
 type Asking = { inWhole?: boolean; wanted?: string; isTyped?: boolean }
 /** Auto run, Go on and `/dforge:cockpit run`: the question in the pane, or the words that say why there is none. */
 export function askRun($: any, asking: Asking = {}): Promise<string> {
-  return askForRun($, asking).catch((error: unknown) => NOT_STARTED_AS(wordsOf(refusedBy(error))))
+  return askForRun($, asking).catch((error: unknown) => notDone('Auto run not started', refusedBy(error)))
 }
 
 async function askForRun($: any, { inWhole = false, wanted, isTyped = false }: Asking): Promise<string> {
@@ -40,7 +41,7 @@ async function askForRun($: any, { inWhole = false, wanted, isTyped = false }: A
   // A run this session builds is on wherever the session stands; one that is over is its checkout's.
   const at = held !== null && isLive(await readRun($, held.root)) ? held.root : here
   const first = await mayPress($, 'Auto run', { root: at, path: wanted ?? '', given: { part: 'first' } })
-  if (first.refusal !== null) return NOT_STARTED_AS(refusalText(first.refusal))
+  if (first.refusal !== null) return notDone('Auto run not started', first.refusal)
   await dropOverAt($, at)
   const run = await readRun($, at)
   // A run that waits for the owner who talked in its session: Go on sends the nudge.
@@ -52,7 +53,7 @@ async function askForRun($: any, { inWhole = false, wanted, isTyped = false }: A
   let ask: CockpitAsk
   if (run?.state === 'stopped') {
     const { refusal, facts, plan } = await mayPress($, 'Go on', { root: at, path: run.plan, given: { isTyped, part: 'rest', ...onRecordOf(run, { root: at, path: run.plan }, await $.clock.now()) } })
-    if (refusal !== null) return NOT_STARTED_AS(refusalText(refusal))
+    if (refusal !== null) return notDone('Auto run not started', refusal)
     const ways = goOn(run, { isTurnRunning: mem.isTurnLive, isSessionOpen: isHeld(run, at) })
     if (ways === 'unstop') {
       const on = await changeRun($, at, (now, time) => (now?.state === 'stopped' ? advance(now, { act: 'unstop' }, time) : undefined), BUSY_WAITS, true)
@@ -66,9 +67,9 @@ async function askForRun($: any, { inWhole = false, wanted, isTyped = false }: A
     await readFiles($, true)
     const snapshot = await getSnapshot($)
     const path = wanted ?? snapshot?.shown?.path
-    if (path === undefined) return 'No open plan in docs/dforge.'
+    if (path === undefined) return refusalText(noPlan())
     const { refusal, plan } = await mayPress($, 'Auto run', { root: at, path, given: { isTyped, part: 'rest' } })
-    if (refusal !== null) return NOT_STARTED_AS(refusalText(refusal))
+    if (refusal !== null) return notDone('Auto run not started', refusal)
     ask = await askAbout($, at, path, plan, null, null)
   }
   await putAsk($, () => ask)
@@ -100,7 +101,7 @@ export async function stopRun($: any, only?: 'stop' | 'dismiss', isLong = false,
   const due = landing === null && mem.wish?.kind !== 'handoff' ? mem.wish : null
   const early = earlyOf(due)
   if (early !== null) mem.wish = null
-  const said = await stopOrDismiss($, only, doingWhat, landing, drawn).catch((error: unknown) => `${NOT_DONE[doingWhat.isStop ? 'Stop' : 'Dismiss']}: ${whyNot(error)}`)
+  const said = await stopOrDismiss($, only, doingWhat, landing, drawn).catch((error: unknown) => notDone(NOT_DONE[doingWhat.isStop ? 'Stop' : 'Dismiss'], refusedBy(error)))
   if (due !== null) await dropStarting($).catch(() => undefined)
   return early === null ? said : said === NONE_ON ? early : `${said} ${early}`
 }
@@ -158,7 +159,7 @@ async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doing
   let isTurnOn = false
   let hasStopped = false
   /** Why the run was left as it is, when it moved since it was drawn or may not go yet. */
-  let notDone = null as { press: 'Stop' | 'Dismiss'; why: Refusal } | null
+  let left = null as { press: 'Stop' | 'Dismiss'; why: Refusal } | null
   // A start or a Go on names this session before it holds the run, and its own clear gives the session another name.
   const session = await $.session.id()
   // A run in the hands of a session of an older dforge can be stopped from here, and no more.
@@ -169,14 +170,14 @@ async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doing
     hasStopped = false
     then = now?.then
     isTurnOn = !(isHeld(now, at) || mem.isOwnClear || now?.owner === session) || isBusy()
-    notDone = null
+    left = null
     if (now === null) return undefined
     // Beside a landing only the run that it follows goes, once nobody has it in hand.
     if (landing !== null && (now.state !== 'finished' || pieceName(now.plan) !== landing || older !== null || isTurnOnElsewhere(now, at, time))) return void (hasRun = false)
     // The command is a Stop of what is under way, and a Dismiss of what is over.
     const press = only === 'stop' || (only === undefined && isUnderWay(now)) ? 'Stop' : 'Dismiss'
     const why = refusedOn(press, now, { root: at, path: now.plan }, time, { ...(drawn?.path === now.plan ? drawn : {}), isOlder: older !== null })
-    if (why !== null) return void (notDone = { press, why })
+    if (why !== null) return void (left = { press, why })
     // Stopped by you, the wait keeps its sessions, head and files.
     const isWaitStopped = !isLive(now) && isUnderWay(now) && only !== 'dismiss'
     hasStopped = isLive(now) || isWaitStopped
@@ -190,10 +191,10 @@ async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doing
   // It may have finished since the first look, and its landing begun.
   over ||= await ends()
   if (!hasRun) return over || NONE_ON
-  if (notDone !== null) {
+  if (left !== null) {
     await showRunRow($)
     if (only === 'stop' && over !== '') return over
-    return andRun(hadWait ? 'Auto run stopped.' : `${NOT_DONE[notDone.press]}: ${refusalText(notDone.why)}`)
+    return andRun(hadWait ? 'Auto run stopped.' : notDone(NOT_DONE[left.press], left.why))
   }
   // Your Stop and Dismiss drop the plan kept to follow the run.
   const dropped = then === undefined || run?.then !== undefined ? '' : ` ${then} no longer follows it.`
@@ -247,7 +248,7 @@ export async function tellLost($: any): Promise<void> {
   hasLookedForLost = true
   if (mem.wish !== null || mem.acting !== null || (await getStarting($)) === null) return
   await dropStarting($)
-  say($, 'Auto run not started: dforge was loaded anew before it began. Start it once more.')
+  say($, notDone('Auto run not started', loadedAnew()))
 }
 
 /** The row says no longer that a run starts. */
@@ -256,10 +257,10 @@ export async function dropStarting($: any): Promise<void> {
 }
 
 /** The question again, its last row why the press started nothing, until the next press. */
-export async function showRefused($: any, why: string): Promise<void> {
+export async function showRefused($: any, why: Worded): Promise<void> {
   const ask = await getAsk($)
   if (ask === null) return
-  await putAsk($, () => ({ ...ask, notStarted: String(withoutControls(why)) }))
+  await putAsk($, () => ({ ...ask, notStarted: withoutControls(why) }))
   await showView($, 'run')
 }
 
@@ -269,8 +270,8 @@ async function dismissAside($: any): Promise<boolean> {
   const path = snapshot?.shown?.path
   if (path === undefined || asides[path] === undefined || shownRun?.run.plan === path) return false
   const at = await currentRoot($)
-  const why = await changeRuns($, at, runs => (asideKeyIn(runs, at, path) === null ? undefined : withoutAside(runs, at, path)), PATIENT_WAITS, true).then(() => null, whyNot)
-  say($, why === null ? `the auto run of ${path} set aside was dismissed.` : `Not dismissed: ${why}`)
+  const why = await changeRuns($, at, runs => (asideKeyIn(runs, at, path) === null ? undefined : withoutAside(runs, at, path)), PATIENT_WAITS, true).then(() => null, refusedBy)
+  say($, why === null ? `the auto run of ${path} set aside was dismissed.` : notDone('Not dismissed', why))
   await showRunRow($).catch(() => undefined)
   return true
 }
@@ -344,6 +345,6 @@ export async function drawAsk($: any, table: any, columns: number) {
   const [ask, options] = await Promise.all([getAsk($), getOptions($)])
   if (ask === null) return <Box />
   const title = titleRow([ask.ways === null ? 'dforge · auto run' : 'dforge · go on'], { text: 'Back', button: 'Back' }, columns, table.isWhole)
-  const [first, ...rest] = rowsFor(table, [title, ...askRows(ask, columns, iconsFor(table, options.icons))]).map((row, index) => drawRow(table, `run-row-${index}`, row, label => (label === 'Back' ? pressHead($, label) : pressRun($, label))))
+  const [first, ...rest] = rowsFor(table, [title, ...askRows(ask, columns, iconsFor(table, options.icons))]).map((row, index) => drawRow(table, `run-row-${index}`, row, label => (pressButton($, label))))
   return drawPage(table, first, rest)
 }

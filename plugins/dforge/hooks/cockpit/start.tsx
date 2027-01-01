@@ -1,43 +1,40 @@
 // Starting: why a run does not start or go on, the modes it waits for, and the start itself.
 
-import type { CockpitAsk, CockpitAwaited, CockpitRun } from '../../types'
+import type { CockpitAsk, CockpitAwaited, CockpitRun, Worded } from '../../types'
 import { pieceOf as madeForOf } from './branches.mjs'
 import { approvalsOf, baseOf, requestInto } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
 import { buildingPhases, choicesOf, folderKey, pieceName, parsePlan, partOf, partsAfter, partsBefore, placeOf, settledPhases, worktreeFolder } from './model.mjs'
 import type { LandsBy, Plan } from './model.mjs'
-import { NUDGE, advance, askedFolder, asideKeyIn, asideRuns, canStartWords, checkQuestion, mendQuestion, countDenials, herePrompt, isCleanStop, isTurnElsewhere, newRun, oldRunAsk, planAt as planPathAt, plannedSessions, questionPlan, runFrom, sessionWords, setAside, startWords, takeBack, unknownFiles, withOwnerEdits, withThen } from './run.mjs'
+import { NUDGE, advance, askedFolder, asideKeyIn, asideRuns, canStartWords, checkQuestion, mendQuestion, countDenials, herePrompt, isCleanStop, isTurnElsewhere, newRun, oldRunAsk, planAt as planPathAt, plannedSessions, questionPlan, runFrom, setAside, startWords, takeBack, unknownFiles, withOwnerEdits, withThen } from './run.mjs'
 import type { Bases, QuestionFacts } from './run.mjs'
-import { isModeInWay, notOffered, oldChanged, oldTurnOn, promptOf, refusalOf, refusalText, shownWhy, takenFirst } from './press.mjs'
-import type { By, Reader, Refusal } from './press.mjs'
+import { isModeInWay, notCarriedOut, notCleared, notDone, notOffered, oldChanged, oldTurnOn, pickUnread, planUnread, promptOf, refusalOf, refusalText, shownWhy, takenFirst } from './press.mjs'
+import type { By, Reader, Refusal, Why } from './press.mjs'
 import { Refused } from './storage'
 import { leftWords } from './view.mjs'
 import { putCovered, getSnapshot, getEngine, getRun, getStarts, putStarts, getAwaited, putAwaited, getPlaced, getAside } from './state'
 import { approvedAt, changeLanding, landingFile, takeAnswers } from './answers'
 import { askRun } from './ask'
 import { mainOf, planHome } from './deferred'
-import { atWorkIn, isCodexTold, keptRun, mayPress, onRecordOf, saidBy, tellAtWork, tellCodex } from './facts'
+import { isCodexTold, keptRun, mayPress, onRecordOf, saidBy, tellCodex } from './facts'
 import { askNote } from './handoff'
-import { askedRun, clearConversation, drive, isAskedRun, isSameStop, leaveRun, nextSession, plainStop, sendOrKeep, stoodOf, stopKept, wake } from './judge'
-import { firstOf } from './land'
+import { askedRun, clearConversation, drive, isAskedRun, isSameStop, leaveRun, nextSession, plainStop, sendOrKeep, stopKept, wake } from './judge'
 import { NOTHING_AGAINST, landsSoFar } from './landself'
-import { HOOK_LIST_MS, MINUTE_MS, PATIENT_WAITS, REPO_MS, mem } from './memory'
+import { MINUTE_MS, PATIENT_WAITS, REPO_MS, mem } from './memory'
 import { currentRoot, dropOver, dropOverAt, limitsFrom, listPieces, madeAt, oversOf, plansIn, readBranch, readEngine, realOf } from './plans'
 import { acted, same } from './project'
 import { gitAt } from './remove'
 import { resume } from './resume'
-import { asDoing, autoRunOf, blockerAt, changeDoing, changeRun, changeRuns, checkedRun, headAt, held, isHeld, isLive, isOnDefault, notify, owe, owed, ownerFilesAt, planAt, planNow, planSoon, readRun, runsAt, runsKeptAt, showRun, tellOwner, uncommittedAt, within } from './run'
+import { asDoing, autoRunOf, blockerAt, changeDoing, changeRun, changeRuns, checkedRun, headAt, held, isHeld, isLive, isOnDefault, notify, owe, owed, ownerFilesAt, planAt, planNow, readRun, runsAt, showRun, tellOwner, uncommittedAt } from './run'
 import type { AskedRun, Old, PlanAt, Step, Uncommitted, Wish } from './run'
 import { pickPlan, setLine, whole } from './seat'
-import { isNewWorktree, planText, subsAgain, withBase } from './subs'
+import { isNewWorktree, subsAgain, withBase } from './subs'
 import { later } from './waits'
-import { isInTurn } from './work'
-import { agentsListed, isBackground, keepPick, mainRootOf, recordRefusal } from './worktree'
+import { isBackground, keepPick, mainRootOf, recordRefusal } from './worktree'
 
-/** Why a press came to nothing: in the words of what is not kept or not known, where it has any. */
-export const whyNot = (error: unknown): string => (error instanceof Refused ? error.message : 'the cockpit could not carry it out. Ask again.')
-export const NOT_STARTED_AS = (why: string): string => `Auto run not started: ${why}`
-export const NOT_CLEARED = 'the conversation could not be cleared.'
+/** Why what the cockpit meant to do came to nothing: as what it threw has it, where that is its own. */
+export const refusedBy = (error: unknown): Why => (error instanceof Refused ? error.refusal : notCarriedOut())
+export const NOT_STARTED_AS = (why: Worded): string => `Auto run not started: ${why}`
 /** A line the owner must read: it stays in the transcript, where a toast is gone in seconds. The engine draws `dforge:` ahead of it. */
 export function say($: any, text: string): void {
   $.ui.log(text)
@@ -50,16 +47,11 @@ export const saidAfter: string[] = []
 /** Who reads a refusal: the owner at their press, or after what the cockpit did by itself. */
 const readerOf = (by: By = 'press'): Reader => (by === 'press' ? 'here' : by === 'landing' ? 'ended' : by)
 /** The run that was asked for does not start: said here, kept for the question that it was pressed in, and for the reader elsewhere of a session in a worktree. */
-export function notStarted($: any, why: string | Refusal, by?: By): void {
-  const words = typeof why === 'string' ? why : refusalText(why, readerOf(by))
-  mem.refusedNow = { here: words, there: typeof why === 'string' ? why : refusalText(why, 'there') }
+export function notStarted($: any, why: Why, by?: By): void {
+  const words = refusalText(why, readerOf(by))
+  mem.refusedNow = { here: words, there: refusalText(why, 'there') }
   say($, NOT_STARTED_AS(words))
 }
-/** Why a look at the stored files ended a press: the refusal where press.mjs has one. */
-export const refusedBy = (error: unknown): string | Refusal => (error instanceof Refused && error.refusal !== null ? error.refusal : whyNot(error))
-/** The same as the owner reads it here. */
-export const wordsOf = (why: string | Refusal): string => (typeof why === 'string' ? why : refusalText(why))
-const UNREAD = 'the question was not in the words the cockpit reads.'
 // What the model reads for a dialog with nobody at the prompt: in a turn of an auto run, and of the landing after it.
 export const NOT_ASKED = "dforge: this is an auto run and nobody is at the prompt, so the question was not asked. Take the option you would recommend and write it in the plan's Log as an Owner choice, or defer it as an item, as dforge:handoff's auto-run.md says; then go on."
 export const NOT_ASKED_LANDING = 'dforge: the cockpit sent this landing and nobody is at the prompt, so the question was not asked. When the branch cannot land without the answer, land nothing and end with `Not landed: <why>`.'
@@ -82,8 +74,8 @@ export const BACKGROUND_CONTEXT = "dforge: nothing starts in this session. Unles
 export const OTHERS_CONTEXT = "dforge: that plan is another checkout's, so nothing starts here; the owner was told where it starts. Say so in one line and end the turn."
 export const MISSED_CONTEXT = 'dforge: the cockpit could not read this pick, so nothing starts; the owner was told how to start it. Say so in one line and end the turn.'
 export const MISSED = {
-  auto: `Auto run not started: ${UNREAD} Start it with /dforge:cockpit run.`,
-  new: `New session not started: ${UNREAD} Type /clear, then ask for the plan to be built.`,
+  auto: notDone('Auto run not started', pickUnread('auto')),
+  new: notDone('New session not started', pickUnread('new')),
 }
 
 /** The owner's word, carried out: a first start, Go on in its two forms, or the attended new session. */
@@ -92,10 +84,10 @@ export async function grant($: any, due: Wish, step: Step): Promise<void> {
   const isOver = () => step.isOver
   const isAuto = 'isAuto' in due && due.isAuto === true
   const by: By = isAuto ? 'goOn' : 'follows' in due ? 'follows' : 'press'
-  const refuse = async (said: string | Refusal): Promise<void> => {
+  const refuse = async (said: Why): Promise<void> => {
     if (isOver()) return
     if (!isAuto || !('root' in due)) return notStarted($, said, by)
-    const why = typeof said === 'string' ? said : refusalText(said, readerOf(by))
+    const why = refusalText(said, readerOf(by))
     // The cockpit's own Go on says why, and the stop is the owner's: nothing tries it again. A run that stands from here on is told as any that stops, not in a line alone that scrolls away; one that they stopped or took on themselves is no news.
     const words = `the auto run did not go on by itself: ${why}`
     say($, words)
@@ -113,12 +105,13 @@ export async function grant($: any, due: Wish, step: Step): Promise<void> {
   if (due.kind === 'new') {
     const { refusal } = await mayPress($, 'New session', { root: here, path: due.plan })
     if (isOver()) return
-    if (refusal !== null) return void say($, `New session not started: ${refusalText(refusal)}`)
+    if (refusal !== null) return void say($, notDone('New session not started', refusal))
+    const prompt = promptOf('New session', { path: due.plan })
     const session = await clearConversation($)
-    if (session === null) return isOver() ? undefined : say($, `New session not started: ${NOT_CLEARED}`)
+    if (session === null) return isOver() ? undefined : say($, notDone('New session not started', notCleared({ say: prompt })))
     // The owner's prompt goes in, whatever becomes of the run's record.
     await leaveRun($, 'cleared').catch(() => undefined)
-    return void (await sendOrKeep($, promptOf('New session', { path: due.plan })!, isOver))
+    return void (await sendOrKeep($, prompt, isOver))
   }
   if ('isPicked' in due) {
     // A pick in plan mode or dontAsk waits for the mode to change.
@@ -157,7 +150,7 @@ export async function grant($: any, due: Wish, step: Step): Promise<void> {
   const over = plan === null ? null : oversOf([plan])
   if (plan !== null && over !== null && over.size > 0) {
     // Its line says why; where another session still works on it the run stays, and is told of here.
-    if (!(await dropOver($, at, over, { isEnded: true, isPress: !isAuto }))) await refuse(`${over.get(plan.path)!.why}.`)
+    if (!(await dropOver($, at, over, { isEnded: true, isPress: !isAuto }))) await refuse(refusal ?? takenFirst())
     return
   }
   if (refusal !== null) {
@@ -226,7 +219,7 @@ export async function grant($: any, due: Wish, step: Step): Promise<void> {
   if (isOn || !(await unclaim($, at, current, undone))) return
   const kept = await readRun($, at)
   if (held !== null && kept !== null) await showRun($, kept)
-  await refuse(NOT_CLEARED)
+  await refuse(notCleared())
 }
 
 /** Whether the stopped run `from` is clean at Go on: read now, from its note, the head and its plan. */
@@ -507,7 +500,7 @@ async function startRun($: any, at: string, path: string, step: Step, { old, isF
   const asks = { root: at, path, isSetAside: old !== undefined }
   const { refusal, facts, plan } = await mayPress($, 'Start', { ...asks, given: { by, part: 'rest' } })
   if (isOver()) return
-  if (refusal !== null || plan === null) return void notStarted($, refusal ?? '', by)
+  if (refusal !== null || plan === null) return void notStarted($, refusal ?? planUnread(), by)
   const [head, current] = await Promise.all([headAt($, at, null), $.session.id()])
   if (isOver()) return
   const ownerFiles = facts.changes!.files!
@@ -573,7 +566,7 @@ async function startRun($: any, at: string, path: string, step: Step, { old, isF
   })
   if (isOn) return sayStart($, at, path, plan.plan).catch(() => undefined)
   // A refused clear leaves the checkout as it was: the old record back in its place.
-  if (await (old === undefined ? unclaim($, at, current, null) : putBackAside($, at, current, old.plan))) await notStarted($, NOT_CLEARED)
+  if (await (old === undefined ? unclaim($, at, current, null) : putBackAside($, at, current, old.plan))) await notStarted($, notCleared())
 }
 
 /** What a run goes by that has just started, once in its transcript; nothing for one that was stopped as it did. */
@@ -913,10 +906,10 @@ async function plannedRefusal($: any, at: string, path: string, isAlone: boolean
 export async function runPlanned($: any, path: string): Promise<string> {
   const at = await currentRoot($)
   const isAlone = await isBackground($)
-  const refusal = await plannedRefusal($, at, path, isAlone).catch(refusedBy)
+  const refusal: Why | null = await plannedRefusal($, at, path, isAlone).catch(refusedBy)
   if (refusal !== null) {
-    await recordRefusal($, at, path, typeof refusal === 'string' ? refusal : refusalText(refusal, 'there'))
-    return NOT_STARTED_AS(wordsOf(refusal))
+    await recordRefusal($, at, path, refusalText(refusal, 'there'))
+    return notDone('Auto run not started', refusal)
   }
   if (!isAlone) {
     // The run of another plan here is asked about first, by the cockpit's own question.

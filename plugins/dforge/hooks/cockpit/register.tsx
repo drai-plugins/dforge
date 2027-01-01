@@ -31,36 +31,36 @@ import { lineElsewhere } from './handoff.mjs'
 import { iconsOf } from './icons.mjs'
 import { APP, paletteFor } from './palette.mjs'
 import { pieceName } from './model.mjs'
-import { LANDINGS_OF, isModeInWay, stillWorking } from './press.mjs'
-import type { LandingPress, RemovePress } from './press.mjs'
-import { PLACED_LINE, PLANNING_LINE, backgroundPick, worktreePick, placedPick, mendedWords, failureIn, elsewhereWords, isEnding, missedPick, runNameOf, runPlanOf, startPick } from './run.mjs'
+import { isModeInWay, notDone, notHandedOff, notOurs, stillWorking } from './press.mjs'
+import { PLACED_LINE, PLANNING_LINE, backgroundPick, worktreePick, placedPick, mendedWords, failureIn, isEnding, missedPick, startPick } from './run.mjs'
 import { CARDS, ESCAPE_FOCUS, escapeStep, handoffLines, optionsFrom } from './settings.mjs'
 import type { CardKey } from './settings.mjs'
 import { homeOf } from './storage'
-import { accountCard, agentsCard, builtCard, contextCard, SUBS_SHOWN, subsCard, deferredCard, deferredKey, DESIGNS_LIST, HANDOFFS_LIST, SAID, designsCard, escapeKeeps, handKey, handoffsCard, headKey, headerRow, noPlansCard, plansCard, promptRows, repoCard, resumeRows, shellsCard, stopRows, HAND_BUTTONS, saidRows, wholeHeaderRows } from './view.mjs'
+import { accountCard, agentsCard, builtCard, contextCard, SUBS_SHOWN, subsCard, deferredCard, deferredKey, SAID, designsCard, escapeKeeps, handKey, handoffsCard, headKey, headerRow, noPlansCard, plansCard, promptRows, repoCard, resumeRows, shellsCard, stopRows, saidRows, wholeHeaderRows } from './view.mjs'
 import { stripRows } from './strip.mjs'
+import { pressButton, pressCard, pressTyped } from './way'
 import { getView, getSeat, getCovered, putCovered, getNotResumed, putNotResumed, getPlan, getSnapshot, getOptions, getContext, getUsage, putUsage, getTokens, getWaiting, getSubs, getShells, getAccount, getEngine, putEngine, getRemote, getTheme, getVersion, getRepo, getMinute, getBeat, getHandoff, getHand, getRun, getClosing, getStarts, getWorker, getAwaited, getStarting, getPicked, putPlaced, getNext, getList, getPage, getWorktree, getLeave, getCopied, getHanded, getRemovals, getStrays, getLandings, getSending, getDeferred, getPicking, getDesigning, getAside } from './state'
-import { COUNTED_ABOVE, counted, dismissLanding, liftHalt, refusedInRun } from './answers'
-import { askRun, drawAsk, hiddenButton, pressRun, stopRun, stoppedIn, tellLost } from './ask'
+import { COUNTED_ABOVE, counted, liftHalt, refusedInRun } from './answers'
+import { drawAsk, hiddenButton, stoppedIn, tellLost } from './ask'
 import { handoffNow, setHandoff } from './budget'
-import { areDesignsOpen, askDeferred, openPicks, pressDeferred, pressDesign, turnDeferred } from './deferred'
-import { DEFERRED_BUTTONS, HANDOFF_BUTTONS, drawCard, drawPage, drawRow, drawSettings, iconsFor } from './draw'
-import { dropPress, hasHandButton, hasShort, heardPress, lookAgain, notHanded, onHand, onHandBusy, pressHand, showHand, takeShort } from './handoff'
+import { areDesignsOpen, askDeferred, openPicks, turnDeferred } from './deferred'
+import { drawCard, drawPage, drawRow, drawSettings, iconsFor } from './draw'
+import { dropPress, hasHandButton, hasShort, heardPress, lookAgain, onHandBusy, showHand, takeShort } from './handoff'
 import { carryOn, isNearlyFull, isPastLimit, leaveRun, leaveWait, passLimit, wake } from './judge'
-import { answersSoon, closePassed, giveMerge, heardClose, hideClosing, landingsDrawn, pressCopy, pressHanded, pressLanding, pressLeave, pressOnce, pressing, stampMerge, takeMerge } from './land'
+import { answersSoon, closePassed, giveMerge, heardClose, hideClosing, landingsDrawn, pressing, stampMerge, takeMerge } from './land'
 import { endFound, goneOn, heardAtPrompt, heardLanding, keepEnd, keepLanding, landAgain, landBeat, landTimer, landingTurn, leaveLanding } from './landself'
 import { ARGUMENTS, COLUMNS, COMMAND, NOT_LOOKED, PANE, POLL_MS, SETTLE_MS, SHORT, mem } from './memory'
 import { OWNERS_COMMANDS, currentRoot, heardOwners, lostRunOf, readAccount, readContext, readRemote, stir } from './plans'
 import { acted, isSwitchOn, loadOptions, takeOver } from './project'
 import type { Card } from './project'
 import { changeFile, checkWritten, forgetNotes, forgetWritten, handOff, heardNote, showDue, toldProblems } from './prompt'
-import { REMOVE_LABELS, keptAsItWas, pressRemove, ringOnRepo, setRemoval } from './remove'
+import { keptAsItWas, ringOnRepo, setRemoval } from './remove'
 import { forgetRepo, readRepo } from './repo'
-import { askResume, drawnNote, hiddenHandoff, isNewChat, leaveList, notResumed, pressHandoff, readNext, sayWaiting, shelfOf, thereIn } from './resume'
+import { drawnNote, hiddenHandoff, isNewChat, leaveList, notResumed, readNext, sayWaiting, shelfOf, thereIn } from './resume'
 import { FAILURE_MS, OWNER_ORIGINS, cancelRetry, followAgain, held, heldBy, isLive, keepKnown, letGo, planFacts, readRun, showLive, takeEdits, workAgain, workWait } from './run'
-import { WHOLE_COLUMNS, actsHere, appJoined, askBudget, band, cameByItself, docks, focus, glanceNow, glanceOrBroken, headNow, heardBand, heardPane, heardReason, isUnseen, moveBudget, openAsked, openDock, openWhole, opensAtStart, pressCard, pressHead, seat, showView, shownAt, sit, standAside, takeSeat, toggleCollapsed, whole } from './seat'
-import { BACKGROUND_CONTEXT, CLOSED, ELSEWHERE_CONTEXT, MISSED, MISSED_CONTEXT, NOT_ASKED, NOT_ASKED_LANDING, NOT_STARTED_AS, OLD_CONTEXT, OPENED, OTHERS_CONTEXT, OWNER_WRITES, PICKED, dropModeWait, heardState, holdsOld, modeChanged, modeContext, otherFolder, permissionMode, planHere, planNamed, refusedBy, runPlanned, say, sendBack, whyNot, wordsOf } from './start'
-import { backgroundRun, heldBack, moveForPick, pressBackground, startAtStop, subsAgain } from './subs'
+import { WHOLE_COLUMNS, actsHere, appJoined, askBudget, band, cameByItself, docks, focus, glanceNow, glanceOrBroken, headNow, heardBand, heardPane, heardReason, isUnseen, moveBudget, openAsked, openDock, openWhole, opensAtStart, pressHead, seat, showView, shownAt, sit, standAside, takeSeat, toggleCollapsed, whole } from './seat'
+import { BACKGROUND_CONTEXT, CLOSED, ELSEWHERE_CONTEXT, MISSED, MISSED_CONTEXT, NOT_ASKED, NOT_ASKED_LANDING, OLD_CONTEXT, OPENED, OTHERS_CONTEXT, OWNER_WRITES, PICKED, dropModeWait, heardState, holdsOld, modeChanged, modeContext, otherFolder, permissionMode, say, sendBack } from './start'
+import { heldBack, moveForPick, startAtStop, subsAgain } from './subs'
 import { AWAY_LINE, ENDED, agentsNow, askInDialog, askOwner, atWork, awayNow, cacheTimer, changeAgents, checkSession, countAgent, forgetWork, heardRun, holdEnd, holdShell, isPlaced, isShown, keepCache, keepQuestion, knownFor, later, letStay, openCalls, otherWork, passEnding, sayEnd, saysMore, setAway, staying, stepped, taskEnded, taskName, tick, watchOf } from './waits'
 import type { Running } from './waits'
 import { compactedNow, countPhase, countTokens, heardPrompt, heardThere, heardWork, isBuiltAway, takesUp, tokensFrom } from './work'
@@ -430,7 +430,7 @@ export const register: Register = on => {
     if (!mem.isOwnClear && loaded.id !== undefined) {
       subsAgain.length = 0
       await leaveRun($, 'cleared').catch(() => undefined)
-      await leaveLanding($, 'its conversation was left').catch(() => undefined)
+      await leaveLanding($, 'left').catch(() => undefined)
     }
     if (loaded.id !== undefined) later($, () => keepCache($))
     return loaded
@@ -439,7 +439,7 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     // What was picked in a conversation goes with it.
     if (e.reason === 'clear' || e.reason === 'resume') await keepPick($, null).catch(() => undefined)
-    if (!mem.isOwnClear) await leaveLanding($, e.reason === 'clear' || e.reason === 'resume' ? 'its conversation was left' : 'its session was closed').catch(() => undefined)
+    if (!mem.isOwnClear) await leaveLanding($, e.reason === 'clear' || e.reason === 'resume' ? 'left' : 'closed').catch(() => undefined)
     mem.closing = null
     await giveMerge($).catch(() => undefined)
     const unbegun = mem.isOwnClear ? null : dropStart('its conversation was left')
@@ -472,7 +472,7 @@ export const register: Register = on => {
       dropModeWait($, 'you typed a prompt')
       if (mem.writing !== null) {
         if (mem.wish?.kind === 'handoff') mem.wish = null
-        dropPress($, 'you typed a prompt.')
+        dropPress($, notHandedOff('typed'))
       }
       if (mem.lacking !== null) {
         mem.lacking = null
@@ -539,7 +539,7 @@ export const register: Register = on => {
       const folder = found === null && background === null && moved === null ? null : await otherFolder($, e)
       if (folder !== null) {
         const what = found !== null ? (found.pick === 'auto' ? 'Auto run' : 'New session') : background !== null ? 'Background session' : 'New worktree'
-        say($, `${what} not started: ${elsewhereWords(`${folder}/${found?.plan ?? background ?? moved}`, folder)}`)
+        say($, notDone(`${what} not started`, notOurs(`${folder}/${found?.plan ?? background ?? moved}`, folder)))
         return { ...called, context: [...(called.context ?? []), OTHERS_CONTEXT] }
       }
       const isElsewhere = found?.isWorktree === true || moved !== null
@@ -626,25 +626,9 @@ export const register: Register = on => {
       return { text: opened.isPlaced ? OPENED : `Cockpit waiting: ${opened.reason ?? 'no surface placed it'}` }
     }
     if (/^budget\b/.test(args)) return { text: await askBudget($, args.slice('budget'.length).trim()) }
-    if (args === 'handoff') {
-      const said = await pressHand($).catch((error: unknown) => notHanded(whyNot(error)))
-      return { text: said === null ? 'The session writes its note, then goes on from it in a cleared conversation.' : `${said[0]!.toUpperCase()}${said.slice(1)}` }
-    }
-    if (/^run\b/.test(args) && mem.writing !== null) return { text: await askRun($, { isTyped: true }) }
-    if (args === 'run') return { text: await askRun($, { isTyped: true }) }
-    if (args === 'stop') return { text: await stopRun($, undefined, e.command === COMMAND) }
-    if (args === 'resume') return { text: await askResume($).catch((error: unknown) => `Not resumed: ${whyNot(error)}`) }
     if (args === 'deferred') return { text: await askDeferred($) }
-    const name = runNameOf(args)
-    const named = name === null ? null : await planNamed($, name).catch(() => null)
-    if (name !== null && named === null) return { text: `Auto run not started: no plan here is named "${name}". /${e.command} run <plan> takes its path or its folder's name.` }
-    const written = named ?? runPlanOf(args)
-    // A plan a worktree of this main checkout builds, and no session there: its background session starts.
-    const inBackground = typeof written === 'string' ? await backgroundRun($, written).catch(() => null) : null
-    if (inBackground !== null) return { text: inBackground }
-    const planned = typeof written === 'string' ? await planHere($, written) : null
-    if (planned !== null && planned.folder !== null) return { text: `Auto run not started: ${elsewhereWords(written!, planned.folder)}` }
-    if (planned !== null) return { text: await runPlanned($, planned.plan).catch((error: unknown) => NOT_STARTED_AS(wordsOf(refusedBy(error)))) }
+    const pressed = await pressTyped($, e.command, args)
+    if (pressed !== null) return { text: pressed }
     if (args !== '') return { text: `Usage: /${e.command} ${ARGUMENTS}` }
 
     const isAskedFor = await isUnseen($).catch(() => false)
@@ -713,7 +697,7 @@ export const register: Register = on => {
     if (e.ctrl || e.meta) return next(e)
     const label = await hiddenButton($, e.key)
     if (label === undefined) return next(e)
-    later($, () => pressRun($, label))
+    later($, () => pressButton($, label))
     return {}
   })
 
@@ -722,7 +706,7 @@ export const register: Register = on => {
     if (e.ctrl || e.meta) return next(e)
     const press = await hiddenHandoff($, e.key)
     if (press === undefined) return next(e)
-    later($, () => pressHandoff($, press.label, press.due))
+    later($, () => pressButton($, press.label, { due: press.due }))
     return {}
   })
 
@@ -742,7 +726,7 @@ export const register: Register = on => {
     const does = handKey({ view, hidden, collapsed, isWriting: mem.writing !== null, hasButton: hasHandButton(hand, shownRun) })
     if (does === null) return next(e)
     if (does === 'busy') onHandBusy($)
-    else later($, () => onHand($))
+    else later($, () => pressButton($, 'Hand off'))
     return {}
   })
 
@@ -959,7 +943,7 @@ export const register: Register = on => {
     return drawPage(
       table,
       (isWhole ? wholeHeaderRows : (...given: Parameters<typeof headerRow>) => [headerRow(...given)])({ version, index, count, isList }, columns).map((row, line) => drawRow(table, line === 0 ? 'header' : `header-${line}`, row, label => pressHead($, label))),
-      cards.map(card => drawCard(table, card, isFolded(card.key as CardKey), isWhole || isHidden(card.key as CardKey) ? null : () => toggleCollapsed($, card.key as CardKey), (label, at) => (label === 'Hand off' ? onHand($) : label === 'Run in background' ? pressBackground($) : label === 'Leave' ? pressLeave($) : label === 'Copy' || label === 'Copy path' ? pressCopy($, e.surface) : HAND_BUTTONS.includes(label) ? pressOnce('hand', () => pressHanded($, label, at ?? '', promptAt(at ?? ''), e.surface)) : label in LANDINGS_OF ? pressLanding($, label as LandingPress, at, canResume) : label === 'Dismiss' && at !== undefined ? dismissLanding($, at) : REMOVE_LABELS.includes(label) ? pressRemove($, label as RemovePress, at) : label === 'Plan' || at === DESIGNS_LIST ? pressDesign($, label, at, canResume) : at === HANDOFFS_LIST ? pressHandoff($, label, undefined) : DEFERRED_BUTTONS.includes(label) || (label === 'More' && picking !== null) ? pressDeferred($, label, at, canResume) : HANDOFF_BUTTONS.includes(label) ? pressHandoff($, label, shelf.resumes.get(at ?? '')) : pressRun($, label, false, at)))),
+      cards.map(card => drawCard(table, card, isFolded(card.key as CardKey), isWhole || isHidden(card.key as CardKey) ? null : () => toggleCollapsed($, card.key as CardKey), (label, at) => pressButton($, label, { at, due: shelf.resumes.get(at ?? ''), line: promptAt(at ?? ''), mayClear: canResume, isPicking: picking !== null, surface: e.surface }))),
       'md',
     )
   })

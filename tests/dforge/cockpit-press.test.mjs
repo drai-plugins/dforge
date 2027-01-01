@@ -6,6 +6,7 @@ import test from 'node:test';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
 import { LANDINGS_OF, PRESSES, askedAgain, brokenTree, goesByItself, heldOpen, landsFirst, landsNext, movedOn, noRepository, noTree, nothingOn, offersOf, oldChanged, oldTurnOn, olderRun, pickedApart, promptOf, reasonOf, refusalOf, refusalText, removalCut, removalOffers, runMayBeOn, runsUnread, stands, stillRuns, stoppedAgain, stoppedEarly, takenFirst, usesUnread } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import * as press from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { designSeen } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { glanceOf, statusOf } from '../../plugins/dforge/hooks/cockpit/status.mjs';
 import { plansCard } from '../../plugins/dforge/hooks/cockpit/view.mjs';
@@ -844,3 +845,54 @@ else {
     assert.equal(promptOf('New session', { path }), `Build ${path} (dforge:using-dforge).`);
   });
 }
+
+test('what an action came to: each in its words, the next step last, for whoever pressed and for a landing by itself', () => {
+  const CLAIM = { session: '4f2a91c0-7', at: new Date(2026, 11, 10, 14, 2).getTime() };
+  for (const [outcome, here, ended = null] of [
+    [press.notCarriedOut(), 'the cockpit could not carry it out. Ask again.', 'the cockpit could not carry it out. Press Merge or Pull request to land it.'],
+    [press.notCleared(), 'the conversation could not be cleared. Type /clear, then press again.', 'the conversation could not be cleared. Type /clear, then press Merge or Pull request.'],
+    [press.notCleared({ instead: 'Resume' }), 'the conversation could not be cleared. Type /clear, then press Resume.'],
+    [press.notCleared({ say: 'Build a.md (dforge:using-dforge).' }), 'the conversation could not be cleared. Type /clear, then say: Build a.md (dforge:using-dforge).'],
+    [press.promptLost('Hand off'), 'the prompt did not go in. Press Hand off again.'],
+    [press.promptLost('Landing'), 'the prompt did not go in. Press Merge or Pull request to land it.'],
+    [press.promptKept(true, 'Build a.md.'), 'the prompt did not go in. It is in your input: send it.'],
+    [press.promptKept(false, 'Build a.md.'), 'the prompt did not go in. Paste this: Build a.md.'],
+    [press.notMoved('D:/shop', 'the folder is not trusted.'), '/cd was refused: the folder is not trusted. Type /cd D:/shop, then press again.', '/cd was refused: the folder is not trusted. Type /cd D:/shop, then press Merge or Pull request.'],
+    [press.notMoved('D:/shop', ''), '/cd was refused: the session stayed where it is. Type /cd D:/shop, then press again.'],
+    [press.notMoved('D:/shop', null), 'this session did not get into D:/shop. Type /cd D:/shop, then press again.'],
+    ...[['interrupted', 'the turn was interrupted.'], ['failed', 'the turn failed.'], ['typed', 'you typed a prompt.'], ['no note', 'no note was written.']].map(([is, why]) => [press.notHandedOff(is), `${why} Press Hand off again.`]),
+    [press.notHandedOff('asks'), 'it asks you something: answer, then press Hand off again.'],
+    [press.notHandedOff('git unread'), 'Git cannot be read here. Run git status here, mend what it says, then press again.'],
+    [press.notHandedOff('lacks', 'the branch'), 'the note lacks: the branch. Press Hand off again, and the session adds it.'],
+    [press.noteTaken(CLAIM, CLAIM.at), 'session 4f2a… took this note at 14:02. Press again to take it all the same.'],
+    [press.claimUnwritten('EBUSY', 'Continue from a.md'), 'the claim cannot be written (EBUSY). Type /clear, then paste: Continue from a.md'],
+    [press.fileUnread('a.json'), 'a.json cannot be read. Look at a.json: mend or delete it, then press again.'],
+    [press.fileUnwritten('a.json', 'EBUSY'), 'a.json could not be written (EBUSY). Look whether it can be, then press again.'],
+    [press.folderUnread('.dforge'), '.dforge cannot be looked at. Look whether it is there and whole, then press again.'],
+    [press.folderLinked('.dforge'), '.dforge is a link, and the cockpit keeps nothing behind one. Make it a folder, then press again.'],
+    [press.loadedAnew(), 'dforge was loaded anew before it began. Start it once more.'],
+    [press.pickUnread('auto'), 'the question was not in the words the cockpit reads. Start it with /dforge:cockpit run.'],
+    [press.pickUnread('new'), 'the question was not in the words the cockpit reads. Type /clear, then ask for the plan to be built.'],
+    [press.pickDropped('you stopped it', 'a.md'), 'you stopped it. Say: Ask how a.md is built (dforge:planning §5).'],
+    [press.notInBackground('error: not logged in'), 'error: not logged in. Press again once that is mended.'],
+    [press.notInBackground(null), 'claude could not start. Run claude in a terminal, mend what it says, then press again.'],
+    [press.maybeInBackground('claude --bg gave no answer'), 'claude --bg gave no answer. The Plans card shows it if it comes; if not, start it again.'],
+    [press.notBegunThere('Not approved.', '5f3a'), 'Not approved. Look in with claude attach 5f3a, or stop it with claude stop 5f3a.'],
+    [press.gitRefused('fatal: broken'), 'fatal: broken. Press Retry once that is mended.'],
+    [press.gitRefused('fatal: submodules', 'git worktree remove x'), 'fatal: submodules. By hand: git worktree remove x.'],
+    [press.holdersUnlisted('git worktree remove x'), 'who stands in it could not be listed. Retry, or by hand: git worktree remove x.'],
+    [press.folderAside('D:/x-check'), 'the folder is now at D:/x-check, and nothing else ran. It gets its name back by itself in a minute or two: Retry then.'],
+    [press.removalTooLong('D:/x'), 'it ran past ten minutes: D:/x may be half removed. Look at it, then press Retry.'],
+    [press.landingEnded('went on'), 'you went on in its session. Press Merge or Pull request to land it.'],
+    [press.noSuchPlan('csv', 'cockpit'), 'no plan here is named "csv". /cockpit run <plan> takes its path or its folder\'s name.'],
+    [press.notOurs('D:/b/a.md', 'D:/b'), 'D:/b/a.md belongs to D:/b: start it there.'],
+    [press.noPlan(), 'No open plan in docs/dforge. Say what you want to build.'],
+    [press.noNotes(), 'No handoff note here. Say what to go on with.'],
+    [press.cardHidden('deferred'), 'The Deferred list stands in the Plans card: show that card in the settings.'],
+    [press.cardHidden('handoffs'), 'Several handoff notes are here: show the Plans card in the settings to choose one.'],
+  ]) {
+    assert.equal(refusalText(outcome), here);
+    if (ended !== null) assert.equal(refusalText(outcome, 'ended'), ended);
+  }
+  assert.equal(press.notDone('Not planned', press.notCarriedOut()), 'Not planned: the cockpit could not carry it out. Ask again.');
+});

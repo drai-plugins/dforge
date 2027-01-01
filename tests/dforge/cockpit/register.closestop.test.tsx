@@ -558,7 +558,7 @@ for (const [name, act] of [
       await says($, w, 'busy')
       await mainStep($)
       expect([await stopsWith($, [], 'Nothing is built.'), w.bgCalls, w.enters]).toEqual([undefined, [], []])
-      if (name === 'Escape') expect(w.logs).toEqual([`${pick === 'Background' ? 'Background session' : 'New worktree'} not started: you interrupted the turn that makes its worktree.`])
+      if (name === 'Escape') expect(w.logs).toEqual([`${pick === 'Background' ? 'Background session' : 'New worktree'} not started: you interrupted the turn that makes its worktree. Say: Ask how ${D1} is built (dforge:planning §5).`])
     })
   }
 }

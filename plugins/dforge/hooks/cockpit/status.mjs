@@ -1,10 +1,9 @@
 // How a plan stands, in one place: Plans draws its second row from
 // statusOf, the card above the input its first line and its last from glanceOf. Pure: the mod hands it readings.
 import { billingLabel, modelName } from './account.mjs';
-import { goOnPrompt } from './landing.mjs';
 import { agoText, kTokens, limitLabel, withoutControls } from './meter.mjs';
 import { buildingPhases, currentPhase, phaseWords, pieceName, stuckOf, stuckWords } from './model.mjs';
-import { isRunTold, landingSeen, leftOpen, offersOf, shownWhy } from './press.mjs';
+import { isRunTold, landingSeen, leftOpen, lostOffers, offersOf, promptOf, shownWhy } from './press.mjs';
 import { choiceWords, clockWords, cutText, isLimitWait, limitWaitWords, retryWords, sessionWords, stopWords, waitWords } from './run.mjs';
 
 const DIM = { dim: true };
@@ -142,7 +141,7 @@ function landingOf({ plan, path, stands, deferred, land, landing }) {
   if ((deferred?.own ?? 0) > 0 && ['kept', 'landed', 'left'].includes(view.state)) {
     return { icon: 'ok', words: view.state === 'kept' ? 'finished, branch kept' : said.words, look: loud('green'), why: said.why };
   }
-  const prompt = goOnPrompt(view, builtAt(plan, path, stands));
+  const prompt = promptOf('Continue', { path: builtAt(plan, path, stands), landing: view });
   return { ...said, say: prompt === null ? null : `Say: ${prompt}` };
 }
 
@@ -151,14 +150,16 @@ const builtAt = (plan, path, stands) => (stands !== 'here' && plan.worktree !== 
 
 // ---- Its report ----
 
+const UNREAD_REPORT = 'its report cannot be read';
+
 function reported({ plan, path, stands, run, report, worktree, land }) {
-  if (report !== null && 'error' in report) return { icon: 'bad', words: 'its report cannot be read', short: 'report not read', tiny: 'bad report', look: loud('red'), why: report.error, say: `${sayGoOn(path)}: its report cannot be read` };
-  if (worktree?.kind === 'none' && worktree.isReported === true) return { icon: 'bad', words: 'its report cannot be read', short: 'report not read', tiny: 'bad report', look: loud('red'), say: `Say: Continue ${builtAt(plan, path, stands)}: its report cannot be read` };
+  if (report !== null && 'error' in report) return { icon: 'bad', words: UNREAD_REPORT, short: 'report not read', tiny: 'bad report', look: loud('red'), why: report.error, say: sayGoOn(path, UNREAD_REPORT) };
+  if (worktree?.kind === 'none' && worktree.isReported === true) return { icon: 'bad', words: UNREAD_REPORT, short: 'report not read', tiny: 'bad report', look: loud('red'), say: `Say: ${promptOf('Continue', { path: builtAt(plan, path, stands), why: UNREAD_REPORT })}` };
   if (report === null && worktree?.kind !== 'report') return null;
   const lead = run?.record?.state === 'finished' ? 'finished' : 'verified';
   const left = leftOpen({ plan, report, worktree, land });
   if (left !== null) {
-    const say = `Continue ${builtAt(plan, path, stands)}: ${report === null ? left.words : left.why}`;
+    const say = promptOf('Continue', { path: builtAt(plan, path, stands), why: report === null ? left.words : left.why });
     return { icon: 'need', words: `${lead}, ${left.words}`, look: loud('yellow'), why: left.why, say, or: land === null ? ACCEPT : null, card: 'Open' };
   }
   return { icon: 'ok', words: land === null ? lead : `${lead}, not landed yet`, short: lead, look: loud('green'), card: land === null ? null : 'Open' };
@@ -169,7 +170,7 @@ const ACCEPT = 'or accept it as it is: say "close it, accepted"';
 
 // ---- Built elsewhere ----
 
-const sayGoOn = path => `Say: Continue ${pieceName(path)}`;
+const sayGoOn = (path, why = null) => `Say: ${promptOf('Continue', { path: pieceName(path), why })}`;
 
 function elsewhere({ plan, path, stands, worktree, isInSubs = false }) {
   if (stands === 'here') return null;
@@ -337,7 +338,7 @@ function dutySays({ isWriting, lacks, past }) {
 /** No plan on show: what the first line says in its place, and the button for it. */
 function ofNone({ fails, lostRun, duty, step, notes, landings, deferred, designs }) {
   if (fails !== null) return { says: FAILS[fails], press: null };
-  if (lostRun !== null) return { says: says(`The auto run of "${lostRun.name}" ${lostRun.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, 'A run without its plan file.', tone('yellow')), press: lostRun.isOn ? 'Stop' : 'Open' };
+  if (lostRun !== null) return { says: says(`The auto run of "${lostRun.name}" ${lostRun.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, 'A run without its plan file.', tone('yellow')), press: lostOffers(lostRun).find(one => ON_CARD.includes(one)) ?? 'Open' };
   if (duty !== null) return { says: dutySays(duty), press: duty.press };
   if (step !== null) return { says: NO_PLAN, press: 'Resume', near: step };
   if (notes.length > 1) return { says: says(`${notes.length} handoffs to choose from`, `${notes.length} handoffs`, { bold: true }), press: 'Handoffs', near: [...new Set(notes.map(one => one.name))].join(' · ') };

@@ -67,8 +67,6 @@ export function isStopped(record: Landing | null | undefined): boolean
 export function isLandingOn(view: LandingView | null): boolean
 export function toldIn(record: Landing | null | undefined, now: number): LandingView | null
 export function stamped<T extends Landing>(record: T, view: LandingView, now: number): T
-export function goOnPrompt(view: LandingView | null, path: string): string | null
-export function landingWords(title: string, view: LandingView, path: string, next?: string): string
 /** `what`: the commit, the link, or why it did not land. */
 export function endOfLanding(answer: string | null | undefined): { said: 'landed' | 'pull request' | 'moved' | 'not landed'; what: string } | null
 export function withLanding<T extends Landing>(record: T, view: LandingView | null, now: number): T

@@ -1,6 +1,6 @@
 // Remove: a landed worktree goes, with what the owner saw go with it.
 
-import type { CockpitInner, CockpitRemoval, CockpitSeen, CockpitSeenEntry, CockpitStrays } from '../../types'
+import type { CockpitInner, CockpitRemoval, CockpitSeen, CockpitSeenEntry, CockpitStrays, Worded } from '../../types'
 import { sessionsIn, startedFor } from './agents.mjs'
 import { pieceOf as madeForOf, whyKept } from './branches.mjs'
 import type { Made } from './branches.mjs'
@@ -12,8 +12,8 @@ import { LOOSE_FILES, NAMED, SEES_ALL, ignoredIn, recordedFolder, statusFrom } f
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { lookKept, slash } from './storage'
-import { needsForce, refusalText, removalCut } from './press.mjs'
-import type { RemovePress } from './press.mjs'
+import { folderAside, gitRefused, holdersUnlisted, needsForce, refusalText, removalCut, removalTooLong } from './press.mjs'
+import type { Outcome, RemovePress } from './press.mjs'
 import { changedSince, staysWords } from './view.mjs'
 import { getRemovals, putRemovals, getStrays, putStrays } from './state'
 import { foundAt } from './answers'
@@ -463,7 +463,8 @@ async function seeIn($: any, one: CockpitRemoval): Promise<{ kind: 'held'; sessi
   const seen: CockpitSeen = { status, ignored, made: await sized(made), more, missing, ...(folderKey(home) === folderKey(main) ? {} : { home }), inner, sessions: who === null ? null : who.background, branch, stays: await branchStays($, one), ...((await isWindows($)) ? {} : { isUnseen: true }) }
   return { kind: 'seen', seen, changed: null }
 }
-const seeFailed = (error: unknown): { kind: 'failed'; words: string } => ({ kind: 'failed', words: firstLine((error as Error)?.message ?? error) || 'it stopped.' })
+const seeFailed = (error: unknown): { kind: 'failed'; words: Worded } => failed(gitRefused(firstLine((error as Error)?.message ?? error) || 'it stopped'))
+const failed = (why: Outcome): { kind: 'failed'; words: Worded } => ({ kind: 'failed', words: refusalText(why) })
 
 const isAtWork = ({ step }: CockpitRemoval): boolean => step.kind === 'reading' || step.kind === 'removing'
 /** Since when this process knows of a removal at work that none of its presses is behind. */
@@ -615,7 +616,7 @@ async function removeNow($: any, one: CockpitRemoval, isForce: boolean): Promise
   mem.agentsSeen = mem.agentsHeard = null
   const who = await whoStands($, one)
   // Only on Windows does the trial move below meet whoever stands there and is not listed.
-  if (who === null && now.isUnseen) return void (await step({ kind: 'failed', words: `who stands in it could not be listed. Retry, or by hand: ${command(force.length > 0)}` }))
+  if (who === null && now.isUnseen) return void (await step(failed(holdersUnlisted(command(force.length > 0)))))
   const session = who === null ? null : (who.open ?? who.background[0] ?? null)
   if (session !== null) return void (await step({ kind: 'held', session }))
   const main = mainOfTree(folder)
@@ -628,17 +629,17 @@ async function removeNow($: any, one: CockpitRemoval, isForce: boolean): Promise
   for (let ran = await moves(folder, aside); ran.exitCode !== 0; ran = await moves(folder, aside)) {
     // Only a folder that the system does not give away is held by somebody: anything else that git says no closed terminal mends.
     const why = gitWords(ran)
-    if (!why.includes('failed to move')) return void (await step({ kind: 'failed', words: why.includes('submodule') ? `${why}. By hand: ${command(true)}` : why }))
+    if (!why.includes('failed to move')) return void (await step(failed(gitRefused(why, why.includes('submodule') ? command(true) : null))))
     if ((tries -= 1) === 0) return void (await step({ kind: 'held', session: null, ...(isStartedIn(folder) ? { isOwn: true as const } : {}) }))
     await $.clock.sleep(HOLD_PAUSE_MS)
   }
-  if ((await moves(aside, folder)).exitCode !== 0) return void (await step({ kind: 'failed', words: `the folder is now at ${aside}, and nothing else ran. It gets its name back by itself in a minute or two: Retry then.` }))
+  if ((await moves(aside, folder)).exitCode !== 0) return void (await step(failed(folderAside(aside))))
   // One whose folder is gone goes by name too, never by `git worktree prune`: that forgets every other one that is not there, as on a drive that is not plugged in.
   const removed = await gitAt($, main, [...SEES_ALL, 'worktree', 'remove', ...force, folder], REMOVE_MS)
   const isBroken = removed.exitCode !== 0
   const isHalf = isBroken && (await isForgotten($, main, folder))
-  if (!isHalf && (removed.exitCode === null || removed.exitCode === undefined)) return void (await step({ kind: 'failed', words: `it ran past ten minutes: ${folder} may be half removed.` }))
-  if (!isHalf && isBroken) return void (await step({ kind: 'failed', words: gitWords(removed) }))
+  if (!isHalf && (removed.exitCode === null || removed.exitCode === undefined)) return void (await step(failed(removalTooLong(folder))))
+  if (!isHalf && isBroken) return void (await step(failed(gitRefused(gitWords(removed)))))
   // Git ends well, too, where it left links, and every folder that holds one.
   const rest = await clearLeft(diskOf($), folder)
   if (spot !== null) await dropSpot($, main, spot)

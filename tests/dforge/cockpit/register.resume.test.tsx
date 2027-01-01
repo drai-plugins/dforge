@@ -172,7 +172,7 @@ test('resume: taken once: a clear that fails gives the claim back, whoever had i
   w.failClears = 2
   await answered($, 'resume')
   await w.clock.advance(SETTLE + 3000)
-  expect([w.clears, w.files[file]?.text, w.logs.at(-1)]).toEqual([0, text, 'not resumed: the conversation could not be cleared.'])
+  expect([w.clears, w.files[file]?.text, w.logs.at(-1)]).toEqual([0, text, 'not resumed: the conversation could not be cleared. Type /clear, then press again.'])
   delete w.files[file]
   w.failWrite = true
   await resumes($, w)
@@ -192,7 +192,7 @@ test('resume: the prompt is kept: in the input after what is typed there, else a
   await answered($, 'resume')
   w.onClear = async () => void (w.draft = 'typed meanwhile')
   await w.clock.advance(SETTLE)
-  const KEPT = 'the prompt did not go in. It is in your input.'
+  const KEPT = 'the prompt did not go in. It is in your input: send it.'
   expect([w.clears, w.draft, w.logs]).toEqual([1, `typed meanwhile\n${ROW}`, [KEPT]])
   w.draft = ''
   w.hasBox = false
@@ -210,7 +210,7 @@ test('resume: the prompt is kept: in the input after what is typed there, else a
 
 test('resume: the command: the only note there is, with the pane closed; several open the list, none says so; only in the terminal', async ($, on) => {
   const w = await resumable($, on, { files: { [D1]: PLAN_TEXT }, options: { collapsed: ['plans'] } })
-  expect(await answered($, 'resume')).toBe('No handoff note here.')
+  expect(await answered($, 'resume')).toBe('No handoff note here. Say what to go on with.')
   put(w, NOTE, NOTE_TEXT)
   put(w, PIECE_NOTE, NOTE_TEXT)
   expect(await answered($, 'resume')).toBe('Cockpit opened.')
@@ -280,7 +280,7 @@ test('resume: after a finish: the press clears and sends exactly the text in the
 
 test('resume: only two forms: a line to copy, a file that is not there, more words, a closed plan and another branch give none', async ($, on) => {
   const w = await runSession($, on, { files: { [PIECE_PLAN]: STUDIO(PLAN_TEXT), [DESIGN]: '# A list\n' } })
-  const NONE = 'No handoff note here.'
+  const NONE = 'No handoff note here. Say what to go on with.'
   const BUILD = `Continue ${PIECE_PLAN} (dforge:using-dforge)`
   for (const text of [`Close ${D1}: accepted.`, 'cd /repo; claude', 'git push', 'gh pr create', `Plan ${WORK}/none/design.md with dforge:planning.`, 'Plan /etc/design.md with dforge:planning.', `${PLAN_NEXT} And then land it.`, `Build ${WORK}/none/plan.md`]) {
     expect({ text, said: await next($, w, VERIFIED(text)) }).toEqual({ text, said: NONE })
@@ -317,7 +317,7 @@ for (const [name, exitTo, home] of [["the owner's worktree, where its plan was m
     Object.assign(w, { exitAnswer: { result: {} }, exitTo, onEnter: () => (w.sessionRoot = w.enters.at(-1)!) })
     // The worktree has its copy to read; where the plan was made is what counts.
     put(w, `${WORKTREE}/${DESIGN}`, '# A list\n')
-    expect(await next($, w, VERIFIED(PLAN_NEXT))).toBe('No handoff note here.')
+    expect(await next($, w, VERIFIED(PLAN_NEXT))).toBe('No handoff note here. Say what to go on with.')
     put(w, `${home}/${DESIGN}`, '# A list\n')
     expect(await next($, w, VERIFIED(PLAN_NEXT))).toBe(`Clearing, then: ${PLAN_NEXT}`)
     expect([w.clears, prompts(w), w.sessionRoot]).toEqual([1, [PLAN_NEXT], home])
@@ -328,7 +328,7 @@ test('resume: after a finish: a step on the plan itself goes in with its reason 
   const w = await runSession($, on, { files: { [PIECE_PLAN]: BUILT(STUDIO(PLAN_TEXT)), [PIECE_REPORT]: REPORT_TEXT } })
   const FIX = `Continue ${PIECE_PLAN}: fix F3, the label that is cut`
   put(w, PIECE_REPORT, FINISHED_REPORT)
-  expect(await next($, w, VERIFIED(FIX))).toBe('No handoff note here.')
+  expect(await next($, w, VERIFIED(FIX))).toBe('No handoff note here. Say what to go on with.')
   put(w, PIECE_REPORT, REPORT_TEXT, NOW + 1)
   await turn($, w, VERIFIED(FIX))
   await answered($, 'resume')

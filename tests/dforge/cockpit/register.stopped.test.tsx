@@ -237,7 +237,7 @@ test('go on: a run whose session closed is taken up by a new one; refused, it st
   await pane.press({ key: 'run-fresh' })
   await w.clock.advance(5000)
   expect([record(w).state, record(w).kind, record(w).owner, w.prompts]).toEqual(['stopped', 'closed', 'gone', []])
-  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared.')
+  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared. Type /clear, then press again.')
   await pane.unmount()
   pane = await asked($, w)
   await pane.press({ key: 'run-fresh' })
@@ -369,7 +369,7 @@ test('busy disk: a first start says so, before its clear and after it, and leave
   await picks($, w, 'Auto run')
   await turn($, w, 'The cockpit starts it.')
   await w.clock.advance(TRIES)
-  expect([w.logs, w.clears, record(w)]).toEqual([[`Auto run not started: ${BUSY}`], 0, null])
+  expect([w.logs, w.clears, record(w)]).toEqual([[`Auto run not started: ${BUSY} Look whether it can be, then press again.`], 0, null])
   await diskIsBack(w)
   expect([w.clears, record(w)]).toEqual([0, null])
 
@@ -377,7 +377,7 @@ test('busy disk: a first start says so, before its clear and after it, and leave
   await picks($, w, 'Auto run')
   await turn($, w, 'The cockpit starts it.')
   await w.clock.advance(TRIES)
-  expect([w.clears, w.prompts, w.notices, w.line]).toEqual([1, [], [`Auto run not started: ${BUSY}`], undefined])
+  expect([w.clears, w.prompts, w.notices, w.line]).toEqual([1, [], [`Auto run not started: ${BUSY} Look whether it can be, then press again.`], undefined])
   await diskIsBack(w)
   expect(record(w)).toBe(null)
   await picks($, w, 'Auto run')
@@ -396,7 +396,7 @@ for (const [what, fails] of [
     fails(w)
     await pane.press({ key: 'run-fresh' })
     await w.clock.advance(SETTLE + TRIES)
-    expect([w.prompts, [...w.notices, ...w.logs]]).toEqual([[], [`Auto run not started: ${BUSY}`]])
+    expect([w.prompts, [...w.notices, ...w.logs]]).toEqual([[], [`Auto run not started: ${BUSY} Look whether it can be, then press again.`]])
     expect(record(w).state).toBe('running')
     await diskIsBack(w)
     expect(record(w)).toEqual(STOPPED_AT_CAP)
@@ -421,11 +421,11 @@ test('busy disk: Stop and Dismiss say that they did not, by key and by command',
     w.failProject = always
     const told = answered($, 'stop')
     await w.clock.advance(5000)
-    expect(await told).toBe(`Not ${word}: ${BUSY}`)
+    expect(await told).toBe(`Not ${word}: ${BUSY} Look whether it can be, then press again.`)
     const pressed = pane.press({ key: word === 'stopped' ? 'run-stop' : 'run-dismiss' })
     await w.clock.advance(5000)
     await pressed
-    expect(w.logs.at(-1)).toBe(`Not ${word}: ${BUSY}`)
+    expect(w.logs.at(-1)).toBe(`Not ${word}: ${BUSY} Look whether it can be, then press again.`)
     w.failProject = null
   }
   await pane.press({ key: 'pane-refresh' })
@@ -512,7 +512,7 @@ test('owed stop: a Go on after it is not stopped by it, and refused while the di
   const pane = await asked($, w)
   await pane.press({ key: 'run-fresh' })
   await passes(w, SETTLE + TRIES)
-  expect([w.logs.at(-1), w.clears]).toEqual([`Auto run not started: ${BUSY}`, 1])
+  expect([w.logs.at(-1), w.clears]).toEqual([`Auto run not started: ${BUSY} Look whether it can be, then press again.`, 1])
   w.failProject = null
   await answered($, 'run')
   await pane.press({ key: 'run-fresh' })
@@ -906,7 +906,7 @@ test('old run: put back: a clear that fails puts the old record back as it was; 
   // The clear is tried a second time two seconds on.
   await w.clock.advance(2000)
   expect([w.clears, runsOf(w)]).toEqual([0, { '/repo': OLD_RUN }])
-  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared.')
+  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared. Type /clear, then press again.')
 
   // Another terminal goes on with it while the question is answered.
   await picks($, w, 'Auto run')
@@ -1625,7 +1625,7 @@ test('a press on Start that is refused says so, and has its button back (G3.391)
   w.failClears = 2
   await pane.press({ key: 'run-start' })
   await w.clock.advance(5000)
-  expect([w.logs, record(w)]).toEqual([['Auto run not started: the conversation could not be cleared.'], null])
+  expect([w.logs, record(w)]).toEqual([['Auto run not started: the conversation could not be cleared. Type /clear, then press again.'], null])
   await pane.press({ key: 'run-cancel' })
   expect(await buttonsOf(pane)).toContain('Auto run')
 })

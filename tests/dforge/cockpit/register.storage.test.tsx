@@ -19,7 +19,7 @@ const leaves = (w: World, options: Record<string, unknown>) => put(w, SETTINGS, 
 const ZEROS = '\0'.repeat(64)
 const UNREAD = `${SETTINGS} cannot be read. Until it can be, or you change a setting, the defaults hold.`
 const storeUnread = (where = OWN_STORE) => `${where} cannot be read. Until it can be, what it holds of this profile's settings, picks and runs from an earlier dforge is not taken over, and each start tries again. If you delete it, you go on without them.`
-const notChanged = (why: string) => `nothing was changed: ${SETTINGS} could not be written (${why}). Ask again.`
+const notChanged = (why: string) => `nothing was changed: ${SETTINGS} could not be written (${why}). Look whether it can be, then press again.`
 /** Past every wait of a reading, a writing over and a disk that refuses. */
 const PATIENCE = 12_000
 
@@ -884,7 +884,7 @@ for (const folder of [STATE, `${STATE}/runs`]) {
     await starts($, w)
     // The plan now on show could not be kept either.
     const LINK = `${folder} is a link, and the cockpit keeps nothing behind one.`
-    expect([w.logs, w.clears, w.calls.filter(call => call.startsWith('write ') && !call.startsWith(`write ${HOME}/`))]).toEqual([[LINK, `Auto run not started: ${LINK}`], 0, []])
+    expect([w.logs, w.clears, w.calls.filter(call => call.startsWith('write ') && !call.startsWith(`write ${HOME}/`))]).toEqual([[LINK, `Auto run not started: ${LINK} Make it a folder, then press again.`], 0, []])
   })
 }
 
@@ -952,7 +952,7 @@ test('runs: in a worktree whose main checkout Git does not name none starts, and
   setRuns(w, { [WORKTREE]: { ...LIVE, plan: D1 } })
   const before = w.files[runsFileOf(WORKTREE)]!.text
   expect([await starts($, w), w.clears]).toEqual([`Auto run not started: ${NOT_NAMED} Run git status there and mend what it says.`, 0])
-  expect(await answered($, 'stop')).toBe(`Not stopped: ${NOT_NAMED}`)
+  expect(await answered($, 'stop')).toBe(`Not stopped: ${NOT_NAMED} Run git status there and mend what it says.`)
   expect([w.files[runsFileOf(WORKTREE)]!.text, Object.keys(w.files).filter(path => path.startsWith(`${WORKTREE}/.dforge`))]).toEqual([before, []])
 })
 

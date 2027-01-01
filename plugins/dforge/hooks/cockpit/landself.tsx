@@ -1,14 +1,15 @@
 // After an auto run's report the cockpit lands the branch by itself.
 
 import type { CockpitLandingStep, CockpitCarried, CockpitOwnLanding, CockpitRun } from '../../types'
-import { YOU_STOPPED, alongWords, answersChanged, baseOf, baseWhy, landingStep, coversTip, endOfLanding, isEvidence, isLandingOn, isOnOwners, isStopped, landingNow, landingWords, outcomeOf, seenNow, stamped, toldIn, withLanding } from './landing.mjs'
+import { alongWords, answersChanged, baseOf, baseWhy, landingStep, coversTip, endOfLanding, isEvidence, isLandingOn, isOnOwners, isStopped, landingNow, outcomeOf, seenNow, stamped, toldIn, withLanding } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
 import { folderKey, isToLand, pieceName, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { GoodReport, Plan } from './model.mjs'
-import { landsFirst, landsNext, landsOff, movedOn, notAnswered, noteBeingWritten, planUnread, reasonOf, refusalText, reportUnread, startDue, stillRuns } from './press.mjs'
-import type { FactName, PressFacts, Refusal } from './press.mjs'
+import { landingEnded, landingWords, landsFirst, landsNext, landsOff, movedOn, notAnswered, notCarriedOut, noteBeingWritten, planUnread, promptOf, reasonOf, refusalText, reportUnread, startDue, stillRuns, toMend } from './press.mjs'
+import type { FactName, PressFacts, Refusal, Why } from './press.mjs'
+import { changedIn } from './prompt'
 import { committedArgs, committedFrom, unreadArgs } from './repo.mjs'
-import { closeOf, dueThen, endingOf, isEnding, isPathIn, landingAsk, landingFalse, landingPrompt, theirFiles, waitWords } from './run.mjs'
+import { closeOf, dueThen, endingOf, isEnding, isPathIn, landingAsk, landingFalse, theirFiles, waitWords } from './run.mjs'
 import type { LandingView } from './view.mjs'
 import { getClosing, getCarried, putCarried } from './state'
 import { changeLanding, drawLandings, landingAt, landingFile, landingsFolder, liftHalt, mainAt, readLanding, withMain } from './answers'
@@ -22,7 +23,6 @@ import type { Lands } from './land'
 import { COMMAND, MINUTE_MS, SETTLE_MS, SHORT, STEP_MS, WORK_MS, mem } from './memory'
 import { currentRoot, isReadable, listPieces, madeAt, plansIn, readBranch, realOf } from './plans'
 import { acted, isSwitchOn, same } from './project'
-import { changedIn } from './prompt'
 import { gitAt } from './remove'
 import { readRepo, rulesOf } from './repo'
 import { isStarting } from './resume'
@@ -52,7 +52,7 @@ export function promptIsOf(own: OwnLanding | null): void {
   if (mem.ownLanding !== null) mem.ownLanding.hasPrompt = mem.ownLanding === own
 }
 /** Why nothing else is begun in this conversation: a landing's prompt is in, and what came of it is not judged yet; null for none. One that only waits ends for whatever begins. */
-export const landsHere = (): string | null => (mem.ownLanding?.isSent === true ? refusalText(landsFirst({ title: mem.ownLanding.title, command: hasShort ? SHORT : COMMAND })) : null)
+export const landsHere = (): Refusal | null => (mem.ownLanding?.isSent === true ? landsFirst({ title: mem.ownLanding.title, command: hasShort ? SHORT : COMMAND }) : null)
 export let landTimer: { cancel: () => void } | null = null
 export let landBeat: { cancel: () => void } | null = null
 /** How long a landing waits for another one, or for text not sent yet; how often the prompt goes again after the default branch was merged in. */
@@ -61,12 +61,14 @@ const LAND_AGAIN = 2
 /** How long it waits for the checkout it goes into, while that is busy. */
 const MAIN_WAIT_MS = 24 * 60 * MINUTE_MS
 const bare = (words: string): string => words.trim().replace(/[.:]$/, '')
-const notLanded = (why: string): LandingView => ({ state: 'not landed', why: bare(why) })
 /** The same for what a session can mend, and the owner's press alone does not. */
-const toMend = (why: string): Extract<LandingView, { state: 'not landed' }> => ({ state: 'not landed', why: bare(why), isMendable: true })
-/** How one ends: what its file keeps, the reason alone, and what its owner does `next`, where a rule says it. `still`: how long it had waited for it. */
-type Ending = { view: LandingView; next?: string }
-const endingFor = (why: Refusal | string, still = ''): Ending => (typeof why === 'string' ? { view: notLanded(why) } : { view: (why.isMendable ? toMend : notLanded)(`${bare(why.why)}${still}`), next: landsNext(why) })
+const mended = (why: string): Extract<LandingView, { state: 'not landed' }> => ({ state: 'not landed', why: bare(why), isMendable: true })
+/** How one ends: what its file keeps, the reason alone, and what its owner does `next`. `still`: how long it had waited for it. */
+type Ending = { view: LandingView; next: string }
+const endingFor = (why: Why, still = ''): Ending => {
+  const words = `${bare(why.why)}${still}`
+  return { view: why.isMendable ? mended(words) : { state: 'not landed', why: words }, next: landsNext(why) }
+}
 
 const isInMain = (own: Pick<OwnLanding, 'at' | 'mainRoot'>): boolean => folderKey(own.at) === folderKey(own.mainRoot)
 /** The checkout that a landing goes into. */
@@ -112,12 +114,12 @@ export async function landAfter($: any, at: string, run: CockpitRun, end: typeof
     const live = await landingPlan($, place)
     return live === null ? cannotBegin($, place, end, planUnread()) : await landsAfter($, place, run, end, live)
   } catch {
-    return cannotBegin($, place, end, NOT_CARRIED)
+    return cannotBegin($, place, end, notCarriedOut())
   }
 }
 
 /** The landing of a run that has finished cannot begin: what its owner hears of that, where the plan was to land by their answer and has not. */
-async function cannotBegin($: any, place: BuiltAt, end: typeof mem.runEnd, why: Refusal | string): Promise<AfterRun> {
+async function cannotBegin($: any, place: BuiltAt, end: typeof mem.runEnd, why: Why): Promise<AfterRun> {
   const own = mem.ownLanding
   // What had begun of it is over: nothing looks at it again.
   if (own?.path === place.path && own.at === place.at) mem.ownLanding = null
@@ -143,7 +145,7 @@ async function landsAfter($: any, place: BuiltAt, run: CockpitRun, end: typeof m
   if (!isToLand(plan)) {
     const why = (await landsSoFar($, at, run.plan, plan)).not
     // One that its line keeps lands nothing, and what keeps it is told where the run has changed that line.
-    const view = why === null ? landingNow(plan, report, items, null, record?.landsBy) : toMend(why)
+    const view = why === null ? landingNow(plan, report, items, null, record?.landsBy) : mended(why)
     if (view === null || (view.state !== 'not landed' && (record === null || record.landsBy === plan.landsBy))) return NOTHING_AFTER
     // On a branch of the owner's there is none to land, by a press or a session.
     return { isOn: false, kept: plan.from === null ? `"${titleOf(plan.title)}" is not landed: ${why}.` : landingWords(plan.title, view, namedPath(place)) }
@@ -153,7 +155,7 @@ async function landsAfter($: any, place: BuiltAt, run: CockpitRun, end: typeof m
   const mayPass = (outcome?.kind === 'open' || outcome?.isDoubt === true) && stayingWork().length > 0
   if ((outcome?.kind === 'kept' || outcome?.kind === 'open') && !mayPass) return { isOn: false, kept: landingWords(plan.title, { state: outcome.kind, why: outcome.why! }, namedPath(place)) }
   if (outcome === null) return cannotBegin($, place, end, reportUnread(namedPath(place)))
-  const against = record === null ? notAnswered(answersChanged(null, live.text)!) : mem.isTakenUp ? WENT_ON : (await isSwitchOn($, 'land')) ? null : landsOff()
+  const against = record === null ? notAnswered(answersChanged(null, live.text)!) : mem.isTakenUp ? landingEnded('went on') : (await isSwitchOn($, 'land')) ? null : landsOff()
   if (against !== null) {
     const { view, next } = endingFor(against)
     await changeLanding($, file, one => (one === null ? undefined : withLanding(one, view, now)))
@@ -290,7 +292,7 @@ async function tellPrompt($: any, own: OwnLanding, why: string): Promise<void> {
 export async function stoppedThere($: any, own: OwnLanding): Promise<boolean> {
   if (!isStopped(await landingAt($, own.mainRoot, own.path)) || mem.ownLanding !== own) return false
   mem.isHalted = true
-  await endLanding($, own, notLanded(YOU_STOPPED), { isLeft: true })
+  await endFor($, own, landingEnded('stopped'), { isLeft: true })
   return true
 }
 
@@ -306,7 +308,7 @@ async function beatLanding($: any, own: OwnLanding): Promise<void> {
   if (await stoppedThere($, own)) return
   if (own.stepSince !== null && now - own.stepSince >= STEP_MS) {
     own.stepSince = null
-    return endLanding($, own, notLanded('the cockpit was stopped in the middle of it'))
+    return endFor($, own, landingEnded('cut off'))
   }
   await changeLanding($, await landingFile($, own.mainRoot, pieceName(own.path)), one => (one === null || mem.ownLanding !== own || isStopped(one) ? undefined : stamped(one, own.view, now))).catch(() => undefined)
   if (own.then !== null) await changeRun($, own.at, (run, time) => (run?.state === 'finished' && run.owner === own.owner ? { ...run, stampedAt: time } : undefined)).catch(() => undefined)
@@ -335,7 +337,7 @@ async function stepLanding($: any): Promise<void> {
   try {
     await (own.isSent ? judgeLanding($, own) : sendLanding($, own))
   } catch {
-    await endLanding($, own, notLanded(NOT_CARRIED))
+    await endFor($, own, notCarriedOut())
   } finally {
     own.stepSince = null
     if (mem.ownLanding !== own) later($, () => keepLanding($))
@@ -494,9 +496,6 @@ export async function hasMoved($: any, own: Pick<OwnLanding, 'mainRoot' | 'by' |
   return ran.some(one => one.exitCode === 1)
 }
 
-export const WENT_ON = 'you went on in its session'
-const NOT_CARRIED = 'the cockpit could not carry it out'
-const INTERRUPTED = 'its turn was interrupted'
 
 /** What the rules say of this landing, by what they do to it: `soon`, `ends` or `home`. Each condition is read anew; what lies loose beside the branch is kept for the owner's word. */
 async function asksRules($: any, own: OwnLanding, part: 'soon' | 'ends' | 'home', live: ItselfAt['live'] = null): Promise<Refusal | null> {
@@ -510,7 +509,7 @@ async function asksRules($: any, own: OwnLanding, part: 'soon' | 'ends' | 'home'
 /** Sends the landing's prompt when everything holds; waits for what will pass, and ends the landing for anything else. */
 async function sendLanding($: any, own: OwnLanding): Promise<void> {
   if (await stoppedThere($, own)) return
-  if (own.isTaken) return endLanding($, own, notLanded(WENT_ON))
+  if (own.isTaken) return endFor($, own, landingEnded('went on'))
   const wait = await asksRules($, own, 'soon')
   if (mem.ownLanding !== own) return
   if (wait !== null) return waitToLand($, own, wait)
@@ -538,7 +537,7 @@ async function sendLanding($: any, own: OwnLanding): Promise<void> {
   const stands = standsFor(step, own.at, homeNow(own))
   if (!isAtHome(own) && folderKey(await currentRoot($)) !== folderKey(stands)) {
     const left = await goHome($, stands, own.mainRoot)
-    if (left !== null) return endLanding($, own, notLanded(left))
+    if (left !== null) return endFor($, own, left)
     void readRepo($, true).catch(() => undefined)
   }
   await showLanding($, own, { state: isBehind ? 'moved' : 'landing', by: own.by, into: own.into })
@@ -549,9 +548,9 @@ async function sendLanding($: any, own: OwnLanding): Promise<void> {
   // From here on what the session does is the landing's: its turn may begin before the submit comes back.
   Object.assign(own, { isSent: true, hasPrompt: true, isAsked: false, isBeaten: false, ended: null, quiet: 0, step, moves: own.moves + (isAgain ? 1 : 0) })
   await keepLanding($).catch(() => undefined)
-  if (isTheirs(own)) return endLanding($, own, notLanded(WENT_ON))
-  const unsent = await sendClose($, landingPrompt(`${own.at}/${own.path}`, own.by === 'merge' ? 'merge' : 'pr', { rules: rulesOf($), isAfterRun: true, moved: isBehind && step !== 'branch' ? own.into : null, step }), own)
-  if (unsent !== null) return endLanding($, own, notLanded(unsent))
+  if (isTheirs(own)) return endFor($, own, landingEnded('went on'))
+  const unsent = await sendClose($, promptOf('Landing', { path: `${own.at}/${own.path}`, by: own.by === 'merge' ? 'merge' : 'pr', way: { rules: rulesOf($), moved: isBehind && step !== 'branch' ? own.into : null, step } }), own)
+  if (unsent !== null) return endFor($, own, unsent)
   acted($, 'land')
 }
 
@@ -579,7 +578,7 @@ async function waitToLand($: any, own: OwnLanding, why: Refusal): Promise<void> 
   // What it does not use it does not hold: no claim, and none for a turn of the owner's meanwhile.
   mem.closing = null
   await giveMerge($).catch(() => undefined)
-  if (now - own.waitsSince! >= LAND_WAIT_MS) return endFor($, own, why, ', still after 45 minutes')
+  if (now - own.waitsSince! >= LAND_WAIT_MS) return endFor($, own, why, { still: ', still after 45 minutes' })
   await showLanding($, own, { state: 'waiting', why: reasonOf(why) })
 }
 
@@ -596,7 +595,7 @@ async function waitForHome($: any, own: OwnLanding, why: Refusal): Promise<void>
   delete own.isBrought
   mem.closing = null
   await giveMerge($).catch(() => undefined)
-  if (now - since >= MAIN_WAIT_MS) return endFor($, own, why, ', still after a day')
+  if (now - since >= MAIN_WAIT_MS) return endFor($, own, why, { still: ', still after a day' })
   await showLanding($, own, { state: 'waiting', why: reasonOf(why) })
   if (isFirst && mem.ownLanding === own) await tellOwner($, `"${own.title}" waits to land: ${refusalText(why, 'waiting')} The cockpit looks again each minute, for a day.`, own.at, own.path)
 }
@@ -615,7 +614,7 @@ export async function heardLanding($: any, own: OwnLanding, reason: string, answ
   if (mem.ownLanding !== own) return
   // At once: a prompt that was in the queue begins its turn right behind the owner's Escape.
   if (reason === 'aborted') {
-    const end = endLanding($, own, notLanded(INTERRUPTED), { isLeft: true }).catch(() => undefined)
+    const end = endFor($, own, landingEnded('interrupted'), { isLeft: true }).catch(() => undefined)
     mem.cutShort = { own, end }
     return end
   }
@@ -644,7 +643,7 @@ async function judgeLanding($: any, own: OwnLanding): Promise<void> {
     const against = await falseLanded($, own, live.plan)
     if (mem.ownLanding !== own) return
     if (against === null) return endLanding($, own, null)
-    const view = { ...toMend(`${against}, though its plan says that it has landed`), falseLine: live.plan.landed! }
+    const view = { ...mended(`${against}, though its plan says that it has landed`), falseLine: live.plan.landed! }
     if (own.isAsked || own.isTaken || !own.hasPrompt) return endLanding($, own, view)
     own.isAsked = true
     await showLanding($, own, { state: 'asked', by: own.by, into: own.into })
@@ -657,9 +656,9 @@ async function judgeLanding($: any, own: OwnLanding): Promise<void> {
   }
   own.waitsSince = null
   const said = ended.reason === 'answer' ? endOfLanding(ended.answer) : null
-  if (said?.said === 'not landed') return endLanding($, own, toMend(said.what))
+  if (said?.said === 'not landed') return endFor($, own, toMend(said.what, { path: namedPath(own) }))
   // Its session is at other work, which hears nothing of it.
-  if (!own.hasPrompt) return endLanding($, own, notLanded('its session was given other work'), { isLeft: true })
+  if (!own.hasPrompt) return endFor($, own, landingEnded('other work'), { isLeft: true })
   if (said?.said === 'moved') {
     if (own.step === 'branch') own.isBrought = true
     else own.moves += 1
@@ -667,11 +666,11 @@ async function judgeLanding($: any, own: OwnLanding): Promise<void> {
     own.isSent = false
     return sendLanding($, own)
   }
-  if (own.isTaken) return endLanding($, own, notLanded(WENT_ON))
-  if (own.isAsked) return endLanding($, own, notLanded('its session did not say how it ended'))
+  if (own.isTaken) return endFor($, own, landingEnded('went on'))
+  if (own.isAsked) return endFor($, own, landingEnded('silent'))
   own.isAsked = true
   await showLanding($, own, { state: 'asked', by: own.by, into: own.into })
-  if (mem.ownLanding === own && !(await submit($, landingAsk(`${own.at}/${own.path}`, rulesOf($)), own))) await endLanding($, own, notLanded('its session did not say how it ended'))
+  if (mem.ownLanding === own && !(await submit($, landingAsk(`${own.at}/${own.path}`, rulesOf($)), own))) await endFor($, own, landingEnded('silent'))
 }
 
 /**
@@ -716,16 +715,16 @@ async function endLanding($: any, own: OwnLanding, view: LandingView | null, { i
   wake($)
 }
 
-/** It ends for what a rule says. */
-async function endFor($: any, own: OwnLanding, why: Refusal, still = ''): Promise<void> {
+/** It ends for `why`. `still`: how long it had waited for that. */
+async function endFor($: any, own: OwnLanding, why: Why, { still, ...how }: { still?: string; isLeft?: boolean; isSaid?: boolean } = {}): Promise<void> {
   const { view, next } = endingFor(why, still)
-  await endLanding($, own, view, { next })
+  await endLanding($, own, view, { ...how, next })
 }
 
 /** The owner's clear, resume or rewind, or the end of the process: a landing in hand ends there. */
-export async function leaveLanding($: any, why: string): Promise<void> {
+export async function leaveLanding($: any, is: 'left' | 'closed'): Promise<void> {
   mem.runEnd.isTheirs = true
-  if (mem.ownLanding !== null) await endLanding($, mem.ownLanding, notLanded(why), { isLeft: true })
+  if (mem.ownLanding !== null) await endFor($, mem.ownLanding, landingEnded(is), { isLeft: true })
 }
 
 /** The owner goes on in this conversation: nothing of a run that has reported lands in it by itself, nor does another start over it. A landing that only waits ends at once, one whose turn runs with that turn. */
@@ -745,7 +744,7 @@ export async function goneOn($: any, text: string): Promise<void> {
   if (own === null) return
   own.isTaken = true
   later($, () => keepLanding($))
-  if (!own.isSent) return endLanding($, own, notLanded(WENT_ON))
+  if (!own.isSent) return endFor($, own, landingEnded('went on'))
   // Its turn is over and not judged yet: what it said comes first.
   if (own.ended !== null) await judgeLanding($, Object.assign(own, { ended: { ...own.ended, dueAt: 0 } }))
 }
@@ -764,7 +763,7 @@ async function stopOthers($: any, piece: string | null): Promise<string | null> 
     // It may land in a third checkout, the one that has the plan's base out.
     if (![main, at].some(isOf) && !isOf(await realOf($, await landingHome($, { at, path: seen.path, mainRoot: main }, await planText($, `${at}/${seen.path}`))))) continue
     let isOn = false
-    await changeLanding($, file, one => ((isOn = isLandingOn(toldIn(one, now))) ? withLanding(one!, notLanded(YOU_STOPPED), now) : undefined)).catch(() => (isOn = false))
+    await changeLanding($, file, one => ((isOn = isLandingOn(toldIn(one, now))) ? withLanding(one!, endingFor(landingEnded('stopped')).view, now) : undefined)).catch(() => (isOn = false))
     if (isOn) said.push(`The landing of "${titleOf(seen.title)}" in another session is stopped: it takes no further step.`)
   }
   if (said.length === 0) return null
@@ -817,6 +816,6 @@ export async function stopLanding($: any, only: 'stop' | 'dismiss' | undefined, 
     return !isDone(cut.own) && (await hasLanded($, `${homeNow(cut.own)}/${cut.own.path}`)) ? null : stoppedSaid(cut.own)
   }
   mem.isHalted = true
-  await endLanding($, own, notLanded(YOU_STOPPED), { isLeft: true, isSaid: true })
+  await endFor($, own, landingEnded('stopped'), { isLeft: true, isSaid: true })
   return stoppedSaid(own)
 }

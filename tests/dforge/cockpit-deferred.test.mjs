@@ -18,7 +18,6 @@ import {
   baseWhy,
   coversTip,
   endOfLanding,
-  goOnPrompt,
   isEvidence,
   addsPlaceOnly,
   ownersLine,
@@ -29,7 +28,6 @@ import {
   landingName,
   landingNow,
   landingOffer,
-  landingWords,
   neverLands,
   otherLandings,
   outcomeOf,
@@ -45,6 +43,7 @@ import {
 import { keptText } from '../../plugins/dforge/hooks/cockpit/kept.mjs';
 import { unlandedFrom } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { currentPhase, currentPhases, gatesWithoutRow, isClosed, parsePlan, parseReport, sessionOf, settledPhases, stuckOf, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
+import { landingWords, promptOf } from '../../plugins/dforge/hooks/cockpit/press.mjs';
 
 // No branch on record and none by its plan's words: dforge's are those of the old name (cockpit-branches.test.mjs has the others).
 const NONE_MADE = madeFrom([], [], []);
@@ -1557,14 +1556,14 @@ test('a branch that was not landed says how it goes on: by a prompt to copy wher
   const PRESS = 'Press Merge or Pull request to land it.';
   const conflict = { state: 'not landed', why: 'main has a conflict in a.ts', isMendable: true };
   assert.equal(heard(conflict), `"Export CSV" is not landed, its branch is kept. To go on, say: ${PROMPT('main has a conflict in a.ts')}`);
-  for (const state of ['kept', 'open']) assert.equal(goOnPrompt({ state, why: 'the gate "Lint" failed' }, PLAN_AT), PROMPT('the gate "Lint" failed'), state);
+  for (const state of ['kept', 'open']) assert.equal(promptOf('Continue', { path: PLAN_AT, landing: { state, why: 'the gate "Lint" failed' } }), PROMPT('the gate "Lint" failed'), state);
   assert.equal(heard({ state: 'not landed', why: 'the main checkout is on fix/tax, not main' }), `"Export CSV" is not landed: the main checkout is on fix/tax, not main. Its branch is kept. ${PRESS}`);
   // What comes first is said in its place.
   assert.equal(landingWords('Export CSV', { state: 'not landed', why: 'landing is turned off in Settings' }, PLAN_AT, 'Turn it on there, or press Merge or Pull request.'), '"Export CSV" is not landed: landing is turned off in Settings. Its branch is kept. Turn it on there, or press Merge or Pull request.');
   assert.equal(landingWords('Export CSV', conflict, PLAN_AT, 'Look.'), heard(conflict), 'the prompt is its step');
   // What says "you" is no prompt: the session would take it for itself.
-  assert.equal(goOnPrompt({ state: 'not landed', why: 'you stopped it' }, PLAN_AT), null);
-  for (const view of [null, { state: 'landed', by: 'merge', into: 'main' }, { state: 'left' }, { state: 'pull request' }, { state: 'waiting', why: 'x' }, { state: 'landing', by: 'merge', into: 'main' }]) assert.equal(goOnPrompt(view, PLAN_AT), null, JSON.stringify(view));
+  assert.equal(promptOf('Continue', { path: PLAN_AT, landing: { state: 'not landed', why: 'you stopped it' } }), null);
+  for (const view of [null, { state: 'landed', by: 'merge', into: 'main' }, { state: 'left' }, { state: 'pull request' }, { state: 'waiting', why: 'x' }, { state: 'landing', by: 'merge', into: 'main' }]) assert.equal(promptOf('Continue', { path: PLAN_AT, landing: view }), null, JSON.stringify(view));
   // The word that a session can mend it is read back from the file.
   assert.deepEqual(toldIn(landingFrom(keptText({ ...FILE, landing: { ...conflict, at: 0 } })), 1), conflict);
 });

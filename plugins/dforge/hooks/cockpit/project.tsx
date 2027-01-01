@@ -3,7 +3,7 @@
 import type { CockpitOptions } from '../../types'
 import type { PlanSizes } from './handoff.mjs'
 import { actedFrom, checkoutName, cockpitFile, cockpitFrom, cockpitUnreadWords, olderCockpit, olderUnreadWords, withOlderCockpit } from './kept.mjs'
-import { noRepository } from './press.mjs'
+import { fileUnread, noRepository } from './press.mjs'
 import { DEFAULT_OPTIONS, OLDER_KEYS, differWords, givenOptions, optionsFrom, unreadWords, withGiven } from './settings.mjs'
 import type { Safety, Switch } from './settings.mjs'
 import { Refused, changeKept, errnoOf, homeOf, lastKept, lookKept, readKept, readyState, settingsPath, slash, versionOf } from './storage'
@@ -208,7 +208,7 @@ export async function cockpitAt($: any, at: string): Promise<{ plan: string | un
   if (kept.is === 'unreadable') tellOnce($, cockpitUnreadWords(path), path)
   else toldOfFiles.delete(path)
   const value = kept.value ?? lastKept(path) ?? (older === null ? null : {})
-  if (value === null) throw new Refused(`${path} cannot be read.`)
+  if (value === null) throw new Refused(fileUnread(path))
   const { picked, sizes, fetchedAt } = cockpitFrom(older === null ? value : withOlderCockpit(value, older.value))
   return { plan: picked[spot.name], sizes, fetchedAt }
 }

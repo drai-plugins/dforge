@@ -1,6 +1,6 @@
 // What the main session says of the runs in the background.
 
-import type { CockpitNote, CockpitOwnLanding, CockpitSubs, CockpitWorktree } from '../../types'
+import type { CockpitNote, CockpitOwnLanding, CockpitSubs, CockpitWorktree, Worded } from '../../types'
 import { sessionsIn, startedFor } from './agents.mjs'
 import { isOwn, pieceOf as madeForOf } from './branches.mjs'
 import type { Made } from './branches.mjs'
@@ -11,7 +11,8 @@ import { startsFile } from './kept.mjs'
 import { withoutControls } from './meter.mjs'
 import { PLANS_FOLDER, WORK_FOLDER, folderKey, landingState, pieceName, reportSummary, notesIn, parseHandoff, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { Plan, Report } from './model.mjs'
-import { brokenTree, noTree, refusalText } from './press.mjs'
+import { brokenTree, noTree, notBegunThere, notDone, reasonOf, refusalText } from './press.mjs'
+import type { Refusal, Why } from './press.mjs'
 import { claudeLines, endingWith, planAt as planPathAt } from './run.mjs'
 import { lookKept, slash } from './storage'
 import { didBegin, entriesFrom, jobId, newsOf, subRows, subState } from './subs.mjs'
@@ -241,15 +242,15 @@ function startOnce($: any, plan: string, worktree: string): Promise<Started> {
 
 /** What the owner reads of a start: the session, where its run shows, how to see and stop it, or that its run has not begun; or why nothing started, or is not known to have. */
 const startedWords = (started: Started): string =>
-  started.isStarted
-    ? started.hasBegun
+  started.not !== null
+    ? notStartedWords(started, started.not)
+    : started.hasBegun
       ? `Background session ${started.id} started in ${started.worktree}, in ${started.mode} mode: its run is on and shows in the cockpit; claude attach ${started.id} shows it, claude stop ${started.id} stops it.${started.lands}`
       : started.refused
-      ? `Background session ${started.id} is there, and its auto run did not start: ${started.refused.replace(/\.$/, '')}. Look in with claude attach ${started.id}, or stop it with claude stop ${started.id}.`
-      : `Background session ${started.id} is there, and its run has not begun yet: ${started.isKept ? 'the cockpit says here when it has, or that it has not' : `look in with claude attach ${started.id}`}.${started.lands}`
-    : started.isUnknown
-      ? `It is not known whether the background session started: ${started.why}. The Plans card shows it if it comes; if not, start it again.`
-      : `Background session not started: ${started.said}`
+        ? notDone(`Background session ${started.id} is there, and its auto run did not start`, notBegunThere(started.refused, started.id!))
+        : `Background session ${started.id} is there, and its run has not begun yet: ${started.isKept ? 'the cockpit says here when it has, or that it has not' : `look in with claude attach ${started.id}`}.${started.lands}`
+/** Why nothing started, or is not known to have. */
+const notStartedWords = ({ isUnknown }: Pick<Started, 'isUnknown'>, not: Why): Worded => notDone(isUnknown ? 'It is not known whether the background session started' : 'Background session not started', not)
 
 /** At the Stop of a turn whose pick left a start: what holds it once, the words the model goes on with; null when the worktree is not made. */
 export async function startAtStop($: any, start: { kind: 'background' | 'move'; plan: string }): Promise<string | null> {
@@ -268,9 +269,9 @@ export async function startAtStop($: any, start: { kind: 'background' | 'move'; 
     return `dforge: ${startedWords(started)}${named} Tell the owner so in a few lines${started.hasBegun ? '' : ', not that the plan is being built'}, and give no line to paste.`
   }
   if (started.isUnknown) return `dforge: ${startedWords(started)} Tell the owner so in a few lines, with /dforge:cockpit run ${start.plan} as the way to start it again, and give no other line.`
-  if (started.id !== null) return `dforge: nothing was started: ${started.why}. Tell the owner so: claude attach ${started.id} shows it.`
-  if (started.isOver) return `dforge: nothing was started: ${started.said} Tell the owner so, and give no line to paste.`
-  return backgroundSaid($, start.plan, `dforge: the background session did not start: ${started.why}. Give the owner the line that starts it: end your message with`)
+  if (started.id !== null) return `dforge: nothing was started: ${reasonOf(started.not!)}. Tell the owner so: claude attach ${started.id} shows it.`
+  if (started.isOver) return `dforge: nothing was started: ${refusalText(started.not!)} Tell the owner so, and give no line to paste.`
+  return backgroundSaid($, start.plan, `dforge: the background session did not start: ${reasonOf(started.not!)}. Give the owner the line that starts it: end your message with`)
 }
 
 /** The worktree that this session was moved into, and the plan that it was made for. */
@@ -377,14 +378,14 @@ export async function backgroundRun($: any, written: string): Promise<string | n
   if (found.folder !== null && folderKey(found.folder) !== folderKey(place.worktree)) return null
   const started = await startOnce($, found.plan, place.worktree)
   await readWorktree($, true).catch(() => undefined)
-  return started.isStarted || started.isUnknown ? startedWords(started) : `Auto run not started: ${started.said}`
+  return started.not === null || started.isUnknown ? startedWords(started) : notDone('Auto run not started', started.not)
 }
 
 /** Why no session can be started for a plan that is built elsewhere. A session that ended while it made the worktree leaves the folder without the plan: the words that finish it. */
-async function noPlace($: any, path: string, plan: Plan | null): Promise<string> {
+async function noPlace($: any, path: string, plan: Plan | null): Promise<Refusal> {
   const mainRoot = await mainRootOf($, await currentRoot($))
   const isThere = plan !== null && plan.worktree !== null && (await $.fs.exists(`${worktreeFolder({ worktree: plan.worktree }, mainRoot)}/.git`).catch(() => false))
-  return refusalText(isThere ? brokenTree(path) : noTree(path))
+  return isThere ? brokenTree(path) : noTree(path)
 }
 
 /** Run in background: the same start for the shown plan. The row says that it starts, then the session's stands there, or why it did not start beside the button. */
@@ -396,7 +397,8 @@ export async function pressBackground($: any): Promise<void> {
   const start = place === null ? null : startOnce($, shown.path, place.worktree)
   if (start !== null) await readWorktree($, true).catch(() => undefined)
   const started = await start
-  const said = started === null ? `Background session not started: ${await noPlace($, shown.path, shown.plan)}` : started.isStarted ? null : startedWords(started)
+  const not = started === null ? await noPlace($, shown.path, shown.plan) : started.not
+  const said = not === null ? null : notStartedWords(started ?? {}, not)
   // The session's row has no place for what speaks against its landing.
   if (isFirst && started?.isStarted && started.lands !== '') say($, started.lands.trim())
   const before = await getWorktree($)

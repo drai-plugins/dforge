@@ -7,7 +7,7 @@ import type { Landing } from './landing.mjs'
 import { folderKey, pieceName, parsePlan, placeOf, worktreeFolder } from './model.mjs'
 import type { Plan } from './model.mjs'
 import { creditIn, creditWords, messageOf } from './attribution.mjs'
-import { usesUnread } from './press.mjs'
+import { fileUnread, notDone, usesUnread } from './press.mjs'
 import { STALE_MS, NOT_DEFERRED } from './run.mjs'
 import { Refused, WRITE_TRIES, homeOf, lookKept, putKept, slash, writeOver } from './storage'
 import type { OtherLanding } from './view.mjs'
@@ -19,7 +19,7 @@ import { currentRoot, listFolder, plansIn, realOf } from './plans'
 import type { Found } from './plans'
 import { acted, isSwitchOn, same, spotOf } from './project'
 import { held, isLive, readRun } from './run'
-import { say, whyNot } from './start'
+import { refusedBy, say } from './start'
 import { copyThere, readWorktree, wokeAt } from './subs'
 import { isShown, later } from './waits'
 
@@ -60,7 +60,7 @@ async function answersFile($: any, at: string, path: string): Promise<string> {
 export async function changeLanding($: any, file: string, change: (record: Landing | null, isBroken: boolean) => Landing | undefined): Promise<Landing | null> {
   for (let round = 0; round < WRITE_TRIES; round += 1) {
     const kept = await lookKept($, file)
-    if (kept.version === null) throw new Refused(`${file} cannot be read.`)
+    if (kept.version === null) throw new Refused(fileUnread(file))
     const before = kept.value === null ? null : landingFrom(kept.value)
     const next = change(before, kept.is !== 'none' && before === null)
     if (next === undefined || same(next, before)) return before
@@ -332,6 +332,6 @@ export async function dismissLanding($: any, piece: string): Promise<void> {
     await changeLanding($, file, record => (record?.landing ? { ...record, landing: { ...record.landing, isDismissed: true } } : undefined))
     await readLandings($)
   } catch (error) {
-    say($, `Not dismissed: ${whyNot(error)}`)
+    say($, notDone('Not dismissed', refusedBy(error)))
   }
 }

@@ -1054,7 +1054,7 @@ test('worktrees: Run in background starts the session as the pick does; its row 
   await w.clock.advance(30_000)
   await pane.press({ key: 'run-background' })
   await w.clock.advance(0)
-  expect(await wtRows(pane)).toEqual(['🔔 no session builds it', 'Background session not started: error: not logged', 'in.'])
+  expect(await wtRows(pane)).toEqual(['🔔 no session builds it', 'Background session not started: error: not logged', 'in. Press again once that is mended.'])
   // The words stay, and so does the way to try again.
   await w.clock.advance(60_000)
   expect(await buttonsOf(pane)).toEqual(['Run in background'])

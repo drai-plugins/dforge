@@ -2177,7 +2177,7 @@ export const LATE: [string, string, ($: any, w: World) => unknown, Given?][] = [
   ['a turn that begins first', 'this session is still working. Press again once its turn is over.', $ => mainStep($)],
   ['text typed first', 'the input holds text you have not sent. Send or clear it, then press again.', (_, w) => void (w.draft = 'and then')],
   ['a dialog that opens first', 'a dialog is open: answer it first.', ($, w) => says($, w, 'waiting')],
-  ['the conversation will not clear', 'the conversation could not be cleared.', (_, w) => void (w.failClears = 2)],
+  ['the conversation will not clear', 'the conversation could not be cleared. Type /clear, then press again.', (_, w) => void (w.failClears = 2)],
   ['the session moves to another checkout', `it belongs to another folder. Paste this: cd '/repo'; claude '${ROW}'`, (_, w) => moved(w, '/other')],
 ]
 
@@ -2441,7 +2441,7 @@ export async function noteTurn($: any, w: World, { change, answer = READY, reaso
   await says($, w, 'idle')
   await w.clock.advance(SETTLE)
 }
-export const LACKS = (words: string) => `not handed off: the note lacks: ${words}.`
+export const LACKS = (words: string) => `not handed off: the note lacks: ${words}. Press Hand off again, and the session adds it.`
 
 export const WHERE_LINE = 'its `**Where:**` line, which has to be: `**Where:** /repo · feat/export-csv · a1b2c3d`'
 export const without = (from: RegExp | string, to = '') => (text: string) => text.replace(from, to)

@@ -816,10 +816,10 @@ test('hand off: lacks more than three: three are named and the session is told a
   expect(await handRow(pane)).toEqual(['▲ hand off now, before phase 3'])
 })
 for (const [name, why, run] of [
-  ['a failed turn', 'the turn failed.', ($: any, w: World) => noteTurn($, w, { reason: 'error', answer: '' })],
-  ['an Escape', 'the turn was interrupted.', ($: any, w: World) => noteTurn($, w, { reason: 'aborted', answer: '' })],
-  ['your own prompt', 'you typed a prompt.', ($: any, w: World) => noteTurn($, w, { act: () => ownerTypes($, 'and the tests?') })],
-  ['your prompt once the note is written', 'you typed a prompt.', async ($: any, w: World) => {
+  ['a failed turn', 'the turn failed. Press Hand off again.', ($: any, w: World) => noteTurn($, w, { reason: 'error', answer: '' })],
+  ['an Escape', 'the turn was interrupted. Press Hand off again.', ($: any, w: World) => noteTurn($, w, { reason: 'aborted', answer: '' })],
+  ['your own prompt', 'you typed a prompt. Press Hand off again.', ($: any, w: World) => noteTurn($, w, { act: () => ownerTypes($, 'and the tests?') })],
+  ['your prompt once the note is written', 'you typed a prompt. Press Hand off again.', async ($: any, w: World) => {
     await says($, w, 'busy')
     await mainStep($)
     await notes($, w)
@@ -829,11 +829,11 @@ for (const [name, why, run] of [
     await w.clock.advance(SETTLE)
   }],
   ['an answer that asks you something', 'it asks you something: answer, then press Hand off again.', ($: any, w: World) => noteTurn($, w, { answer: asks.replace('x/handoff.md', NOTE) })],
-  ['a turn that named the note and then failed', 'the turn failed.', ($: any, w: World) => noteTurn($, w, { reason: 'error' })],
-  ['a turn that named the note and was then interrupted', 'the turn was interrupted.', ($: any, w: World) => noteTurn($, w, { reason: 'aborted' })],
-  ['no note', 'no note was written.', ($: any, w: World) => turn($, w, 'There is nothing to hand off.')],
-  ['Git that cannot be read', 'Git cannot be read here.', ($: any, w: World) => noteTurn($, w, { act: () => void (w.status = { unknown: 'later' }) })],
-  ['a HEAD that another program holds', 'Git cannot be read here.', ($: any, w: World) => noteTurn($, w, { act: () => void (w.detect = detect({ branch: null, revision: null })) })],
+  ['a turn that named the note and then failed', 'the turn failed. Press Hand off again.', ($: any, w: World) => noteTurn($, w, { reason: 'error' })],
+  ['a turn that named the note and was then interrupted', 'the turn was interrupted. Press Hand off again.', ($: any, w: World) => noteTurn($, w, { reason: 'aborted' })],
+  ['no note', 'no note was written. Press Hand off again.', ($: any, w: World) => turn($, w, 'There is nothing to hand off.')],
+  ['Git that cannot be read', 'Git cannot be read here. Run git status here, mend what it says, then press again.', ($: any, w: World) => noteTurn($, w, { act: () => void (w.status = { unknown: 'later' }) })],
+  ['a HEAD that another program holds', 'Git cannot be read here. Run git status here, mend what it says, then press again.', ($: any, w: World) => noteTurn($, w, { act: () => void (w.detect = detect({ branch: null, revision: null })) })],
 ] as [string, string, ($: any, w: World) => Promise<unknown>][]) {
   test(`hand off: ${name} clears nothing and says why`, async ($, on) => {
     const { w, pane } = await attended($, on)
@@ -938,7 +938,7 @@ test('hand off: refused, a conversation that will not clear', async ($, on) => {
   await presses($, w)
   await noteTurn($, w, { act: () => void (w.failClears = 2) })
   await w.clock.advance(5000)
-  expect([w.clears, w.logs]).toEqual([0, ['not handed off: the conversation could not be cleared.']])
+  expect([w.clears, w.logs]).toEqual([0, ['not handed off: the conversation could not be cleared. Type /clear, then press Resume.']])
 })
 
 for (const [name, why, act] of REFUSALS.filter(([name]) => ['a dialog', 'a turn', 'an agent', 'unsent text', 'a run that is on elsewhere'].includes(name)).map(([name, why, , act]) => [name, why, act] as const)) {

@@ -3,8 +3,8 @@
 // with what is kept of each start. Pure: the mod hands in the entries, the
 // runs' records, the landings and the time.
 import { sessionsIn } from './agents.mjs';
-import { landingWords } from './landing.mjs';
 import { withoutControls } from './meter.mjs';
+import { landingWords } from './press.mjs';
 import { STALE_MS, clockWords, isLimitWait, isUnderWay, limitName, sessionWords, stoppedFor, waitWords } from './run.mjs';
 
 const ID = /^[0-9a-f]{6,}$/;

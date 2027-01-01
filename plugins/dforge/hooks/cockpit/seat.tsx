@@ -4,6 +4,7 @@ import type { CockpitContext, CockpitDeferred, CockpitOptions, CockpitSnapshot, 
 import { deferredCount } from './deferred.mjs'
 import { windowLabel } from './meter.mjs'
 import { pieceName } from './model.mjs'
+import { notDone, refusalText } from './press.mjs'
 import { repoFrom } from './repo.mjs'
 import { BUDGET, CARDS, ESCAPE_FOCUS, HIDEABLE, budgetFrom, escapeStep, handoffLines, isShare, optionsFrom, stepBudget } from './settings.mjs'
 import type { CardKey, Switch } from './settings.mjs'
@@ -13,19 +14,18 @@ import { glanceOf } from './status.mjs'
 import type { GlanceFacts } from './status.mjs'
 import { isFramed } from './strip.mjs'
 import { getView, putView, putSeat, putCovered, putPlan, getSnapshot, getOptions, getContext, getUsage, getWaiting, getAccount, getEngine, getRepo, putRepo, getMinute, getHand, getRun, getClosing, putList, getLandings, getSending, getDeferred, getPicking, putPicking, getDesigning, putDesigning, NO_DESIGNING } from './state'
-import { pressRun } from './ask'
 import { budgetNow } from './budget'
-import { areDesignsOpen, askDeferred } from './deferred'
-import { hasHandButton, onHand } from './handoff'
+import { areDesignsOpen } from './deferred'
+import { hasHandButton } from './handoff'
 import { landingsDrawn, pressOnce, pressing } from './land'
 import { BUSY_WAITS, COLUMNS, COMMAND, NOT_LOOKED, PANE, SETTLE_MS, mem } from './memory'
 import { lostRunOf, readFiles } from './plans'
 import { changeCockpit, loadOptions, same, showActed, showOptions } from './project'
 import { readRepo } from './repo'
-import { drawnNote, leaveList, openList, pressHandoff, sayWaiting, shelfNow, showList } from './resume'
-import type { Resumed, Shelf } from './resume'
+import { drawnNote, leaveList, sayWaiting, shelfNow, showList } from './resume'
+import type { Shelf } from './resume'
 import { factsNow, recordsFrom } from './run'
-import { OPENED, say, whyNot } from './start'
+import { refusedBy, say } from './start'
 import { readWorktree } from './subs'
 import { checkSession, isPlaced, later, readAll, refreshNow } from './waits'
 
@@ -111,7 +111,7 @@ async function openPane($: any, how: Record<string, unknown>): Promise<Opened> {
 export async function openDock($: any, isAsked: boolean): Promise<Opened> {
   const opened = await openPane($, isAsked ? { focus: true } : {}).catch((error: unknown): Opened => {
     if (!mem.isTerminal) throw error
-    return { isPlaced: false, reason: whyNot(error) }
+    return { isPlaced: false, reason: refusalText(refusedBy(error)) }
   })
   if (opened.isPlaced) await sit($, 'pane')
   else if (mem.isTerminal) {
@@ -284,25 +284,6 @@ export function glanceOrBroken(facts: GlanceFacts) {
   }
 }
 
-async function holdsDraft($: any): Promise<boolean> {
-  return ((await $.prompt.read().catch(() => null))?.text ?? '').trim() !== ''
-}
-
-/** The card's one button, which does what the pane's does; what takes more than a press opens the whole view. */
-export async function pressCard($: any, label: string, due: Resumed | undefined): Promise<void> {
-  if (label === 'Resume') return pressHandoff($, label, due)
-  if (label === 'Hand off') return onHand($)
-  // With words in the input the host gives no whole window but some rows over it, which would hide the most of what is asked.
-  if (label !== 'Stop' && mem.room?.isFullscreen === true && (await holdsDraft($))) return say($, 'Cockpit not opened: the input holds text you have not sent. Send or clear it first.')
-  if (label === 'Auto run' || label === 'Go on' || label === 'Stop') return pressRun($, label, true)
-  if (label === 'Open') {
-    await showView($, 'cards')
-    return void (await openWhole($))
-  }
-  const said = await (label === 'Deferred' ? askDeferred($, true) : openList($, true))
-  if (said !== OPENED) say($, said)
-}
-
 /** Whether the pane is to open by itself. The one reading made while it is closed: is there a plan to show? Where nobody can tell, it opens. */
 export async function opensAtStart($: any, openAtStart: CockpitOptions['openAtStart']): Promise<boolean> {
   if (openAtStart !== 'with-plan') return openAtStart === 'always'
@@ -392,7 +373,7 @@ async function changeSettings($: any, change: (value: Values) => Values | undefi
   try {
     await keepSettings($, change)
   } catch (error) {
-    say($, `nothing was changed: ${(error as Error).message} Ask again.`)
+    say($, notDone('nothing was changed', refusedBy(error)))
     throw error
   }
   await showOptions($)

@@ -5,7 +5,8 @@ import { agentTotals, isHeldFile, plainPath, readingJudge, readingWords } from '
 import { checkWords, kindOf, problemsOf } from './check.mjs'
 import { itemNumbers, parseItems } from './deferred.mjs'
 import { folderKey, insideOf, namedNote, namesNote, noteNames, parseHandoff, parsePlan, placeOf } from './model.mjs'
-import { EARLIER, handoffPrompt, hasPrompt } from './run.mjs'
+import { promptOf } from './press.mjs'
+import { EARLIER, hasPrompt } from './run.mjs'
 import { slash } from './storage'
 import { GO_ON_LINE, RESUME_LINE } from './view.mjs'
 import { isRuns } from './answers'
@@ -219,7 +220,7 @@ async function appendPrompt($: any, note: { path: string; text: string; mtimeMs:
     if (!isStop && mem.isTerminal) await $.session.append({ message: { type: 'system', name: 'dforge.next', content: [{ type: 'text', text: isRun ? GO_ON_LINE : RESUME_LINE }], data: { resume: true, isRun } } })
     return true
   }
-  const text = handoffPrompt(note.path, parseHandoff(note.text)?.step ?? null)
+  const text = promptOf('Resume', { path: note.path, step: parseHandoff(note.text)?.step ?? null })
   await $.session.append({ message: { type: 'system', name: 'dforge.next', content: [{ type: 'text', text }], ...(isRun ? { data: { isRun } } : {}) } })
   return true
 }

@@ -2,10 +2,10 @@
 
 import type { CockpitHand, CockpitShownRun } from '../../types'
 import { asksOwner } from './agents.mjs'
-import { lacksWords, noteLacks, pressPrompt } from './handoff.mjs'
+import { lacksWords, noteLacks } from './handoff.mjs'
 import type { NoteGap } from './handoff.mjs'
-import { noteBeingWritten, refusalText, stands, stillWorking } from './press.mjs'
-import type { Refusal } from './press.mjs'
+import { noteBeingWritten, notDone, notHandedOff, promptLost, promptOf, refusalText, stands, stillWorking } from './press.mjs'
+import type { Why } from './press.mjs'
 import { handoffLines } from './settings.mjs'
 import { pieceName } from './model.mjs'
 import { dueWords } from './view.mjs'
@@ -22,7 +22,7 @@ import { busyNow, dirOf, isStarting, pathBeside, resume, resumedFile } from './r
 import { isLive, ownerFilesAt, within } from './run'
 import type { Step } from './run'
 import { isCompactedFirst } from './seat'
-import { say, whyNot, wordsOf } from './start'
+import { refusedBy, say } from './start'
 import { later, setAway, submitOwn } from './waits'
 import type { Said } from './waits'
 
@@ -30,7 +30,7 @@ import type { Said } from './waits'
 export type Writing = { isSent: boolean; isDue: boolean }
 
 export const NOT_HANDED = 'not handed off'
-export const notHanded = (why: string | Refusal): string => `${NOT_HANDED}: ${wordsOf(why)}`
+export const notHanded = (why: Why): string => notDone(NOT_HANDED, why)
 
 /** Draws what Context says of a hand-off: the plan is looked at past the budget alone. */
 export async function showHand($: any): Promise<void> {
@@ -47,7 +47,7 @@ export async function showHand($: any): Promise<void> {
 }
 
 /** The press is over with nothing cleared: why, and the row of a note that was written all the same. */
-export function dropPress($: any, why: string | Refusal): void {
+export function dropPress($: any, why: Why): void {
   mem.writing = null
   say($, notHanded(why))
   later($, () => showHand($))
@@ -85,7 +85,7 @@ export async function askNote($: any, step: Step): Promise<void> {
   const given = { isWriting: false, hasTalked: true, begun: isStarting(step) ? ('start' as const) : null }
   const { refusal } = await mayPress($, 'Hand off', { root: await currentRoot($), path: '', given })
   const { state, transcriptPath } = await $.session.info()
-  const prompt = pressPrompt({ plan: (await planInHand($))?.path ?? null, transcript: transcriptPath ?? '', gaps: mem.lacking ?? [] })
+  const prompt = promptOf('Hand off', { path: (await planInHand($))?.path ?? null, transcript: transcriptPath ?? '', gaps: mem.lacking ?? [] })
   if (step.isOver || mem.writing !== press) return
   // A prompt on its way makes the engine busy before its turn's first request.
   if (refusal !== null || mem.isTurnLive || mem.turnsBegun !== turn || (state ?? mem.doing).status === 'busy') return dropPress($, refusal ?? stillWorking())
@@ -96,14 +96,14 @@ export async function askNote($: any, step: Step): Promise<void> {
   // Before it goes in: its turn may end before this comes back.
   press.isSent = true
   later($, () => showHand($))
-  if (!(await submitOwn($, 'press', prompt)) && mem.writing === press) dropPress($, 'the prompt did not go in.')
+  if (!(await submitOwn($, 'press', prompt)) && mem.writing === press) dropPress($, promptLost('Hand off'))
 }
 
 /** A main turn ended while a press stands: the note is due, or the press is over. The turn that a stopped command wakes changes nothing that the first one said. */
 export function heardPress($: any, press: Writing, reason: string, { answer, isNew, isAnswer }: Said): void {
-  if (reason === 'aborted') return dropPress($, 'the turn was interrupted.')
-  if (!press.isDue && reason !== 'answer') return dropPress($, 'the turn failed.')
-  if (isNew && isAnswer && asksOwner(answer)) return dropPress($, 'it asks you something: answer, then press Hand off again.')
+  if (reason === 'aborted') return dropPress($, notHandedOff('interrupted'))
+  if (!press.isDue && reason !== 'answer') return dropPress($, notHandedOff('failed'))
+  if (isNew && isAnswer && asksOwner(answer)) return dropPress($, notHandedOff('asks'))
   press.isDue = true
   wake($)
 }
@@ -132,12 +132,12 @@ export async function goOnFromNote($: any, step: Step): Promise<void> {
   // One in another checkout is refused as Resume does, with the line to paste there.
   const gaps = note === null || !note.path.startsWith(`${at}/`) ? [] : await within($, gapsOf($, at, note), LIST_MS).catch(() => null)
   if (isLeft()) return
-  if (note === null) return dropPress($, 'no note was written.')
-  if (gaps === null) return dropPress($, 'Git cannot be read here.')
+  if (note === null) return dropPress($, notHandedOff('no note'))
+  if (gaps === null) return dropPress($, notHandedOff('git unread'))
   if (gaps.length > 0) {
     mem.lacking = gaps
     mem.rowDue = null
-    return dropPress($, `the note lacks: ${lacksWords(gaps)}.`)
+    return dropPress($, notHandedOff('lacks', lacksWords(gaps)))
   }
   const due = await resumedFile($, at, note)
   if (isLeft()) return
@@ -163,7 +163,7 @@ export const hasHandButton = ({ words, isWriting, lacks }: CockpitHand, shownRun
 }
 
 export async function onHand($: any): Promise<void> {
-  const said = await pressHand($).catch((error: unknown) => notHanded(whyNot(error)))
+  const said = await pressHand($).catch((error: unknown) => notHanded(refusedBy(error)))
   if (said !== null) say($, said)
 }
 /** The key, while the note is being written. */

@@ -1,4 +1,4 @@
-import type { CockpitAsk, CockpitDesign, CockpitHanded, CockpitNote, CockpitShells, CockpitSubs } from '../../types'
+import type { CockpitAsk, CockpitDesign, CockpitHanded, CockpitNote, CockpitShells, CockpitSubs, Worded } from '../../types'
 import type { Account } from './account.mjs'
 import type { AgentTotals } from './agents.mjs'
 import type { Item } from './deferred.mjs'
@@ -99,7 +99,7 @@ export type WorktreeView = { isReported?: boolean } & (
   | { kind: 'report'; summary: { done: number; total: number; gatesPass: number; gatesTotal: number; finished: boolean } }
 )
 /** Land it, or a pull request open, `isUnopened`: pushed alone; a refusal under it. `isSending`: a press on it is at work. */
-export type LandView = { kind: 'land' | 'pull request'; isUnopened?: boolean; refusal?: string | null; isSending?: boolean }
+export type LandView = { kind: 'land' | 'pull request'; isUnopened?: boolean; refusal?: Worded | null; isSending?: boolean }
 /** Where a plan's landing stands: under way, `asked` again how it ended, `moved` while its gates run again after the default branch was merged in; over; or its branch kept, `open` for a gate that is not passed, `left` by its own line. `isMendable`: a session can mend what kept it from landing, and the owner's press alone does not. */
 export type LandingView =
   | { state: 'landing' | 'asked' | 'moved' | 'landed'; by: LandsBy; into: string }
@@ -111,7 +111,7 @@ export type LandingView =
   | { state: 'pull request'; isUnopened?: true }
   | { state: 'left' }
 /** Another plan's landing: `items`, how many of its own are deferred; a refusal of a press under it; `canStop`: this session carries it out. */
-export type OtherLanding = { piece: string; title: string; landing: LandingView; items?: number; refusal?: string | null; isSending?: boolean; canStop?: boolean }
+export type OtherLanding = { piece: string; title: string; landing: LandingView; items?: number; refusal?: Worded | null; isSending?: boolean; canStop?: boolean }
 /** The items deferred here, in how many plans, and `own` of them of the plan on show. */
 export type DeferredCount = { own?: number; items: number; plans: number }
 /** The open items of one plan, `isKept` when its branch has not landed. */
@@ -144,7 +144,7 @@ export type RemovalStep =
   | { kind: 'removing'; size?: number | null }
   | { kind: 'seen'; seen: Seen; changed: string | null }
   | { kind: 'held'; session: string | null }
-  | { kind: 'failed'; words: string }
+  | { kind: 'failed'; words: Worded }
   /** The worktree is gone: `why` its branch is not, null once it is; `left`: git's words where half of the folder stayed, and what to do. */
   | { kind: 'kept'; why: string | null; left?: string }
 /** The left-over branches of dforge's, and which default branches git was asked of. */

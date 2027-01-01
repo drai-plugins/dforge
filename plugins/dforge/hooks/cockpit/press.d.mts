@@ -1,6 +1,8 @@
 // Types for press.mjs.
-import type { CockpitLandingStep, CockpitRemoval, CockpitRun, CockpitSeen, CockpitShownRun } from '../../types'
+import type { CockpitLandingStep, CockpitRemoval, CockpitRun, CockpitSeen, CockpitShownRun, Worded } from '../../types'
+import type { Claim } from './claims.mjs'
 import type { Group } from './deferred.mjs'
+import type { NoteGap } from './handoff.mjs'
 import type { DesignSeen, Plan, Report, Stands } from './model.mjs'
 import type { StatusFacts } from './status.mjs'
 import type { AutoRun, LandingView, NoteEnd, WorktreeView } from './view.mjs'
@@ -11,6 +13,8 @@ type Drawn = 'Auto run' | 'Go on' | 'Run in background' | 'Stop' | 'Dismiss' | '
 export type RemovePress = 'Remove' | 'Force remove' | 'Retry' | 'Keep it' | 'OK'
 export type Press = Drawn | RemovePress | 'Start' | 'Fresh session' | 'Go on here' | 'Take up' | 'This session' | 'New session' | 'Codex' | 'Hand off' | 'Leave' | 'Plan' | 'Plan them' | 'Landing' | 'Landing to come'
 export const PRESSES: readonly Drawn[]
+/** Each press that has rules. */
+export const RULED: readonly Press[]
 
 /**
  * The run on record in the checkout: `isHere`, this session holds it, and `isAtWork` while it is busy; `isTurnOn`, its last turn
@@ -104,26 +108,42 @@ export type Next =
   | { wait: string }
 declare const made: unique symbol
 type Words = { why: string; next: Next }
+declare const came: unique symbol
+type Readers = { there?: Words; codex?: Words; ended?: Words; isMendable?: true }
 /** Why a press does not go: press.mjs alone makes one. `again`: once it is told, the owner's next press goes all the same. `isMendable`, of a landing: a session goes on with it. */
-export type Refusal = Words & { again?: 'atWork' | 'codex' | 'claim' | 'ownWords'; there?: Words; codex?: Words; ended?: Words; isMendable?: true; readonly [made]: true }
+export type Refusal = Words & Readers & { again?: 'atWork' | 'codex' | 'claim' | 'ownWords'; readonly [made]: true }
+/** What an action came to that no rule held back and that did not go through: press.mjs alone makes one too. */
+export type Outcome = Words & Readers & { again?: undefined; readonly [came]: true }
+export type Why = Refusal | Outcome
 
 export function offersOf(facts: PressFacts): Press[]
 export function stands(press: Press, facts: PressFacts): boolean
+export function lostOffers(lost: { isOn: boolean }): Press[]
 export function refusalOf(press: Press, facts: PressFacts): Refusal | { needs: FactName } | null
-export function goesByItself(refusal: Refusal): boolean
-export function askedAgain(refusal: Refusal, facts: PressFacts): Refusal | { needs: FactName } | null
+export function goesByItself(refusal: Why): boolean
+export function askedAgain(refusal: Why, facts: PressFacts): Refusal | { needs: FactName } | null
 export function shownWhy(press: Press, facts: PressFacts): string | null
 /** What the dialog that asks how a plan is built cannot offer, and why: null for what it can. */
 export type NotOffered = { build: string | null; fresh: string | null; run: string | null }
 export function notOffered(facts: PressFacts, isKept?: boolean): NotOffered
 export type LandingPress = 'Merge' | 'Pull request' | 'It is merged'
 export const LANDINGS_OF: Readonly<Record<LandingPress, 'merge' | 'pr' | 'pr-merged'>>
-/** `way`, of a landing: the rules it goes by, the branch to go to first, and the step to take. */
-export function promptOf(press: Press, facts: Pick<PressFacts, 'path' | 'design'> & { groups?: readonly Group[]; isAway?: boolean; way?: { rules: string; branch?: string | null; step?: CockpitLandingStep | null } }): string | null
+/**
+ * `path`: the plan, or the note of a Resume, whose `step` comes with it. `way`, of a landing: the rules it goes by, the branch to go to
+ * first, the step to take, and the branch that has `moved`; `by`, of one that follows a run: its plan's answer. `transcript`, `gaps`: of a
+ * Hand off. `Continue` and `Settle`, what a sentence tells the owner to say: `why`, or the `landing` it is about; the deferred item `n`.
+ */
+type PromptFacts = { path?: string | null; design?: DesignSeen; groups?: readonly Group[]; isAway?: boolean; by?: 'merge' | 'pr'; way?: { rules: string; branch?: string | null; step?: CockpitLandingStep | null; moved?: string | null }; step?: string | null; transcript?: string; gaps?: readonly NoteGap[]; landing?: LandingView | null; why?: string | null; n?: number; kind?: string | null }
+export function promptOf(press: 'New session' | 'Resume' | 'Landing' | 'Hand off' | LandingPress, facts: PromptFacts): string
+export function promptOf(press: 'Continue', facts: PromptFacts & { landing?: undefined }): string
+export function promptOf(press: Press | 'Continue' | 'Settle', facts: PromptFacts): string | null
 export type Reader = 'here' | 'there' | 'codex' | 'waiting' | 'ended' | 'goOn' | 'follows'
-export function refusalText(refusal: Refusal, reader?: Reader): string
-export function reasonOf(refusal: Refusal): string
-export function landsNext(refusal: Refusal): string
+export function refusalText(refusal: Why, reader?: Reader): Worded
+export function notDone(lead: string, refusal: Why, reader?: Reader): Worded
+export function reasonOf(refusal: Why): string
+export function landsNext(refusal: Why): string
+export function landingWords(title: string, view: LandingView, path: string, next?: string): string
+export function toMend(why: string, of: { path: string }): Refusal
 export function notAnswered(why: string): Refusal
 export function landsOff(): Refusal
 export function planUnread(): Refusal
@@ -162,6 +182,36 @@ export function usesUnread(): Refusal
 export function oldTurnOn(): Refusal
 export function oldChanged(so?: string): Refusal
 export function takenFirst(): Refusal
+export function notOurs(path: string, folder: string): Refusal
+export function noSuchPlan(name: string, command: string): Refusal
+export function noPlan(): Refusal
+export function noNotes(): Refusal
+export function cardHidden(list: 'deferred' | 'handoffs'): Refusal
+
+export function notCarriedOut(): Outcome
+export function notCleared(of?: { instead?: Press; say?: string }): Outcome
+export function promptLost(press: 'Hand off' | 'Landing'): Outcome
+export function promptKept(isFilled: boolean, text: string): Outcome
+export function notMoved(folder: string, words: string | null): Outcome
+export function notHandedOff(is: 'interrupted' | 'failed' | 'typed' | 'asks' | 'no note' | 'git unread'): Outcome
+export function notHandedOff(is: 'lacks', lacks: string): Outcome
+export function noteTaken(claim: Claim | null, now: number): Outcome
+export function claimUnwritten(reason: string, text: string): Outcome
+export function fileUnread(path: string): Outcome
+export function fileUnwritten(path: string, why: string): Outcome
+export function folderUnread(folder: string): Outcome
+export function folderLinked(folder: string): Outcome
+export function loadedAnew(): Outcome
+export function pickUnread(pick: 'auto' | 'new'): Outcome
+export function pickDropped(why: string, path: string): Outcome
+export function notInBackground(words: string | null): Outcome
+export function maybeInBackground(words: string): Outcome
+export function notBegunThere(why: string, id: string): Outcome
+export function gitRefused(words: string, byHand?: string | null): Outcome
+export function holdersUnlisted(byHand: string): Outcome
+export function folderAside(aside: string): Outcome
+export function removalTooLong(folder: string): Outcome
+export function landingEnded(is: 'stopped' | 'went on' | 'interrupted' | 'cut off' | 'other work' | 'silent' | 'left' | 'closed'): Outcome
 
 export function runSeen(of: { shownRun: CockpitShownRun | null; aside?: CockpitRun | null; path: string; stands: Stands; isRead: boolean; isTerminal: boolean }): AutoRun | null
 export function noteEndOf(of: { isUsed: boolean; isTaken: boolean; isReady: boolean; at?: string | null }): NoteEnd

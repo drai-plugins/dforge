@@ -1,9 +1,10 @@
 // What a press may do: the one function from the facts to the buttons that stand, and to why a press does not go.
-import { landingHereWords, mergeClaimWords } from './claims.mjs';
+import { landingHereWords, mergeClaimWords, noteClaimWords } from './claims.mjs';
 import { planItemsPrompt } from './deferred.mjs';
-import { asksLeft, asksLeftWords, gateDoubt, gateWhy, isLandingOn as isUnderWayIn, neverLands, NO_FROM, NO_REMOTE, NOT_KNOWN, offerOf } from './landing.mjs';
+import { pressPrompt } from './handoff.mjs';
+import { asksLeft, asksLeftWords, gateDoubt, gateWhy, isLandingOn as isUnderWayIn, neverLands, NO_FROM, NO_REMOTE, NOT_KNOWN, offerOf, YOU_STOPPED } from './landing.mjs';
 import { buildingPhases, isBehind, phaseWords, pieceName } from './model.mjs';
-import { branchWords, codexSays, cutText, isLimitWait, isUnderWay as isGoing, landingPrompt, newSessionPrompt, sessionWords, stopWords, waitsWords } from './run.mjs';
+import { branchWords, codexSays, cutText, handoffPrompt, isLimitWait, isUnderWay as isGoing, landingPrompt, newSessionPrompt, sessionWords, stopWords, waitsWords } from './run.mjs';
 import { withoutControls } from './meter.mjs';
 
 // ---- What the pane knows of a run and a note ----
@@ -83,7 +84,7 @@ const STOP_IT = 'stop it with /dforge:cockpit stop';
 /** `lead`, or Stop: its button where that stands, else the command that ends what is on from anywhere. */
 const orStop = (f, lead) => (!f.isTyped && offersOf(f).includes('Stop') ? { act: `${lead}, or press Stop`, press: ['Stop'] } : { act: `${lead}, or ${STOP_IT}` });
 
-const sayContinue = f => ({ say: `Continue ${f.path}` });
+const sayContinue = f => ({ say: PROMPTS.Continue({ path: f.path }) });
 const over = { why: 'It is over:', next: { act: 'see Plans' } };
 
 /** What a plan that is built and verified still has to come: its landing, in each of its states. */
@@ -335,7 +336,7 @@ const NO_REMOTE_HERE = { stays: true, needs: ['hasRemote'], holds: f => !f.hasRe
 
 const itself = (does, rules) => rules.map(rule => ({ ...rule, itself: does }));
 /** What a session can mend, and the owner's press alone does not: how it goes on is one prompt, in `landingWords`. */
-const toMend = (why, f) => refuse(`${withoutControls(why)}.`, sayContinue(f), { isMendable: true });
+export const toMend = (why, f) => refuse(`${withoutControls(why)}.`, sayContinue(f), { isMendable: true });
 /** A landing that has not begun cannot: its plan or its report is not there to read. */
 export const planUnread = () => NO_WAY['plan unread']();
 export const reportUnread = path => toMend('its report cannot be read', { path });
@@ -456,6 +457,84 @@ export const noTree = path => refuse(`${withoutControls(path)} has no worktree h
 export const brokenTree = path => refuse('its worktree is there without the plan: its making broke off.', { act: `Say here: finish the worktree of ${pieceName(path)}, as "Make it" in dforge:planning's worktree.md says from step 2 on` });
 /** Another session's claim of the checkout was there first. */
 export const takenFirst = inOther;
+/** A plan of another checkout. */
+export const notOurs = (path, folder) => refuse(`${withoutControls(path)} belongs to ${withoutControls(folder)}:`, { act: 'start it there' });
+export const noSuchPlan = (name, command) => refuse(`no plan here is named "${withoutControls(name)}".`, { act: `/${command} run <plan> takes its path or its folder's name` });
+export const noPlan = () => refuse('No open plan in docs/dforge.', { act: 'Say what you want to build' });
+export const noNotes = () => refuse('No handoff note here.', { act: 'Say what to go on with' });
+/** A list stands in a card that the owner has hidden. */
+export const cardHidden = list => refuse(list === 'deferred' ? 'The Deferred list stands in the Plans card:' : 'Several handoff notes are here:', { act: list === 'deferred' ? 'show that card in the settings' : 'show the Plans card in the settings to choose one' });
+
+// ---- What an action came to ----
+// The press was allowed and did not go through: no rule can say so before, and what is told has its next step all the same.
+
+/** What the cockpit meant to do threw, in no words of its own. */
+export const notCarriedOut = () => refuse('the cockpit could not carry it out.', { act: 'Ask again' }, { ended: { why: 'the cockpit could not carry it out.', next: LAND_IT } });
+/** `instead`: the button that goes on from there, where it is another than the one that was pressed; `say`: the prompt that was to go in. */
+export const notCleared = ({ instead, say } = {}) =>
+  refuse('the conversation could not be cleared.', say !== undefined ? { act: `Type /clear, then say: ${say.replace(/\.$/, '')}` } : instead !== undefined ? { act: `Type /clear, then press ${instead}`, press: [instead] } : { act: 'Type /clear', isAgain: true });
+/** A prompt of the cockpit's that the host did not take. */
+export const promptLost = press => refuse('the prompt did not go in.', press === 'Hand off' ? HAND_OFF_AGAIN : LAND_IT);
+/** One that is not lost: it stands in the input, or is a line to copy. */
+export const promptKept = (isFilled, text) => refuse('the prompt did not go in.', isFilled ? { act: 'It is in your input: send it' } : { paste: `Paste this: ${text}` });
+/** The host did not take the session to `folder`; `words`: what its /cd said, null where it said that it went. */
+export const notMoved = (folder, words) => refuse(words === null ? `this session did not get into ${withoutControls(folder)}.` : `/cd was refused: ${withoutControls(words.replace(/\.$/, '') || 'the session stayed where it is')}.`, { act: `Type /cd ${withoutControls(folder)}`, isAgain: true });
+
+const HAND_OFF_AGAIN = { press: ['Hand off'], when: 'again' };
+/** What became of a Hand off: how the turn that was to write its note ended, and what is wrong with that note. `lacks`: what it lacks. */
+const NOT_HANDED = {
+  interrupted: () => refuse('the turn was interrupted.', HAND_OFF_AGAIN),
+  failed: () => refuse('the turn failed.', HAND_OFF_AGAIN),
+  typed: () => refuse('you typed a prompt.', HAND_OFF_AGAIN),
+  asks: () => refuse('it asks you something:', { act: 'answer, then press Hand off again', press: ['Hand off'] }),
+  'no note': () => refuse('no note was written.', HAND_OFF_AGAIN),
+  'git unread': () => refuse('Git cannot be read here.', { act: 'Run git status here, mend what it says', isAgain: true }),
+  lacks: lacks => refuse(`the note lacks: ${withoutControls(lacks)}.`, { press: ['Hand off'], when: 'again, and the session adds it' }),
+};
+export const notHandedOff = (is, lacks) => NOT_HANDED[is](lacks);
+
+/** Another session took the note; `claim` null for one that cannot be read. With the next press it is taken all the same. */
+export const noteTaken = (claim, now) => refuse(noteClaimWords(claim, now), { act: 'Press again to take it all the same' });
+export const claimUnwritten = (reason, text) => refuse(`the claim cannot be written (${withoutControls(reason)}).`, { paste: `Type /clear, then paste: ${text}` });
+
+/** What the cockpit keeps on the disk, and what the disk does not give or take. */
+export const fileUnread = path => refuse(`${withoutControls(path)} cannot be read.`, { act: `${lookAt(path)}: mend or delete it`, isAgain: true });
+export const fileUnwritten = (path, why) => refuse(`${withoutControls(path)} could not be written (${withoutControls(why)}).`, { act: 'Look whether it can be', isAgain: true });
+export const folderUnread = folder => refuse(`${withoutControls(folder)} cannot be looked at.`, LOOK_WHOLE);
+export const folderLinked = folder => refuse(`${withoutControls(folder)} is a link, and the cockpit keeps nothing behind one.`, { act: 'Make it a folder', isAgain: true });
+
+/** A press that waited for the session to be idle went with the process that knew of it. */
+export const loadedAnew = () => refuse('dforge was loaded anew before it began.', { act: 'Start it once more' });
+/** A pick in a dialog that was not asked in the words of the cockpit. */
+export const pickUnread = pick => refuse('the question was not in the words the cockpit reads.', { act: pick === 'auto' ? 'Start it with /dforge:cockpit run' : 'Type /clear, then ask for the plan to be built' });
+/** A pick that its owner took back before it began, or left: `why`. */
+export const pickDropped = (why, path) => refuse(`${why}.`, askHow(path));
+
+/** `claude --bg` did not start a session: `words`, its own, null where the program did not run. */
+export const notInBackground = words => (words === null ? refuse('claude could not start.', { act: 'Run claude in a terminal, mend what it says', isAgain: true }) : refuse(`${withoutControls(words).replace(/\.$/, '')}.`, { act: 'Press again once that is mended' }));
+/** Nobody can say whether it did. */
+export const maybeInBackground = words => refuse(`${withoutControls(words)}.`, { act: 'The Plans card shows it if it comes; if not, start it again' });
+/** Its session is there, and its run did not begin, by that session's own word. */
+export const notBegunThere = (why, id) => refuse(`${withoutControls(why).replace(/\.$/, '')}.`, { act: `Look in with claude attach ${id}, or stop it with claude stop ${id}` });
+
+/** A removal that did not go through. `byHand`: the command that does it. */
+export const gitRefused = (words, byHand = null) => refuse(`${withoutControls(words).replace(/\.$/, '')}.`, byHand === null ? { press: ['Retry'], when: 'once that is mended' } : { act: `By hand: ${byHand}` });
+export const holdersUnlisted = byHand => refuse('who stands in it could not be listed.', { act: `Retry, or by hand: ${byHand}` });
+export const folderAside = aside => refuse(`the folder is now at ${withoutControls(aside)}, and nothing else ran.`, { act: 'It gets its name back by itself in a minute or two: Retry then' });
+export const removalTooLong = folder => refuse(`it ran past ten minutes: ${withoutControls(folder)} may be half removed.`, { act: 'Look at it, then press Retry', press: ['Retry'] });
+
+/** How a landing ended that no rule ended. */
+const LANDING_ENDS = {
+  stopped: YOU_STOPPED,
+  'went on': 'you went on in its session',
+  interrupted: 'its turn was interrupted',
+  'cut off': 'the cockpit was stopped in the middle of it',
+  'other work': 'its session was given other work',
+  silent: 'its session did not say how it ended',
+  left: 'its conversation was left',
+  closed: 'its session was closed',
+};
+export const landingEnded = is => refuse(`${LANDING_ENDS[is]}.`, LAND_IT);
 
 const ON_ITS_WAY = hides(f => f.startsAfter !== null, () => refuse('A start is already on its way.', { act: 'Wait for it, or stop it with /dforge:cockpit stop' }));
 const NO_RUN = hides(f => recordOf(f) === null, nothingOn, ['onRecord']);
@@ -529,6 +608,8 @@ const ASKED = {
   Landing: LANDS_ITSELF,
   'Landing to come': [...itself('ends', [NEVER, ...NEVER_ITSELF]), ...AT_HOME],
 };
+/** Each press that has rules. */
+export const RULED = [...PRESSES, ...Object.keys(ASKED)];
 /** The same in the row of another plan, whose files may stand on its branch alone: how its landing was told is all there is to go by. */
 const OF_ROWS = {
   Stop: [hides(f => f.canStop !== true, () => refuse('No landing of it is on here.', { act: 'There is nothing to stop' }))],
@@ -559,6 +640,8 @@ export function offersOf(facts) {
   return (f.isRow === true ? Object.keys(OF_ROWS) : PRESSES).filter(press => standsIn(press, f));
 }
 const standsIn = (press, f) => !rulesOf(press, f).some(rule => rule.hides === true && rule.holds(f));
+/** The one button of a run whose plan file is gone: nothing else can be asked of it. */
+export const lostOffers = ({ isOn }) => [isOn ? 'Stop' : 'Dismiss'];
 /** Whether the button of `press` stands where no plan is on show beside it: Resume in the list of handoffs and under an answer, Hand off in Context. */
 export const stands = (press, facts) => standsIn(press, given({ plan: undefined, ...facts }));
 
@@ -612,15 +695,30 @@ export function notOffered(facts, isKept = false) {
   return { build, fresh, run: fresh ?? (isKept ? null : why('Auto run')) };
 }
 
+/** What an owner says to settle a deferred item, by its kind. */
+const SETTLES = { 'your check': 'I looked, it is fine', approval: 'approved, do it' };
+/** The prompt that goes on with a plan whose branch was not landed: for what a session can mend, which its report says or `isMendable`. Null for the rest, which the owner's press lands. */
+function goOnPrompt(view, path) {
+  const isForSession = view !== null && (view.state === 'kept' || view.state === 'open' || (view.state === 'not landed' && view.isMendable === true));
+  return isForSession ? PROMPTS.Continue({ path, why: view.why }) : null;
+}
 /** The three landings, each by its button, as the prompt that carries it out and the plan's Close have them. */
 export const LANDINGS_OF = { Merge: 'merge', 'Pull request': 'pr', 'It is merged': 'pr-merged' };
 const PROMPTS = {
   ...Object.fromEntries(Object.entries(LANDINGS_OF).map(([press, by]) => [press, ({ path, way }) => landingPrompt(path, by, way)])),
+  // The landing that follows a run goes by the plan's answer, `by`, and not by a button.
+  Landing: ({ path, by, way }) => landingPrompt(path, by, { ...way, isAfterRun: true }),
   'New session': ({ path }) => newSessionPrompt(path),
+  // By the note's whole path and its step.
+  Resume: ({ path, step = null }) => handoffPrompt(path, step),
+  'Hand off': ({ path, transcript, gaps }) => pressPrompt({ plan: path, transcript, gaps }),
+  // No button: what a sentence tells the owner to say. `landing`: of a plan whose branch was not landed, null for one that the press lands.
+  Continue: ({ path, landing, why = null }) => (landing !== undefined ? goOnPrompt(landing, path) : `Continue ${path}${why === null ? '' : `: ${withoutControls(why)}`}`),
+  Settle: ({ path, n, kind }) => (SETTLES[kind] === undefined ? null : `Deferred item ${n} of ${path}: ${SETTLES[kind]}.`),
   Plan: ({ path, design }) => `Plan ${path}${design.parts === null ? '' : ` part ${design.parts.next}`} with dforge:planning.`,
   'Plan them': ({ groups, isAway }) => planItemsPrompt(groups, isAway),
 };
-/** The prompt that a press sends: one for each that sends any. */
+/** The prompt that a press sends, or that a sentence hands out: one for each that has any, and made nowhere else. */
 export const promptOf = (press, facts) => PROMPTS[press]?.(facts) ?? null;
 
 /** Why `press` would not go, said beside its button before anybody presses it; null for nothing. */
@@ -630,7 +728,7 @@ export function shownWhy(press, facts) {
   return said === undefined ? null : press === 'Start' ? refusalText(said) : said.why;
 }
 
-// ---- A refusal in words ----
+// ---- A refusal, and an outcome, in words ----
 
 const ENDS = { here: 'press again', there: 'start it again', codex: 'send the line again', ended: 'press Merge or Pull request', goOn: 'press Go on', follows: 'press Auto run' };
 const capital = text => text[0].toUpperCase() + text.slice(1);
@@ -659,7 +757,21 @@ export function refusalText(refusal, reader = 'here') {
   // A reason that ends in a colon has its step in the same sentence.
   return `${why} ${why.endsWith(':') ? step[0].toLowerCase() + step.slice(1) : step}`;
 }
+/** The same behind what did not go, as `lead` names it. */
+export const notDone = (lead, refusal, reader) => `${lead}: ${refusalText(refusal, reader)}`;
 /** Its reason alone, with no full stop, for a file that keeps it: one that ends in a colon is whole with its step only. */
 export const reasonOf = refusal => (refusal.why.endsWith(':') ? refusalText(refusal) : refusal.why).replace(/\.$/, '');
 /** The step alone, for the reader of a landing that ended by itself. */
 export const landsNext = refusal => nextWords((refusal.ended ?? refusal).next, 'ended');
+
+/** What the owner is told of a landing that ended, or of a branch that a run's report keeps; `path` its plan's, for the prompt that goes on; `next`: what they do first, where the press alone is not the step. */
+export function landingWords(title, view, path, next = nextWords(LAND_IT, 'ended')) {
+  const name = `"${withoutControls(title)}"`;
+  if (view.state === 'landed') return view.by === 'merge' ? `${name} is merged into ${withoutControls(view.into)} on this machine; nothing is pushed.` : `${name}: its pull request is merged into ${withoutControls(view.into)}.`;
+  if (view.isUnopened) return `${name}: its branch is pushed, and its pull request is yours to open. Press "It is merged" in the cockpit once it is.`;
+  if (view.state === 'pull request') return `${name}: its pull request is open and its checks run now; /steward, typed in a session on its branch, watches them. Press "It is merged" in the cockpit once it is.`;
+  const prompt = goOnPrompt(view, path);
+  // The prompt ends with the reason: it is told once.
+  if (prompt !== null) return `${name} is not landed, its branch is kept. To go on, say: ${prompt}`;
+  return `${name} is not landed: ${withoutControls(view.why)}. Its branch is kept. ${next}`;
+}

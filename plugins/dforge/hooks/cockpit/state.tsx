@@ -2,7 +2,7 @@
 // an atom be read and changed only in the file whose constant it is, and reads `lasts` from a literal at the update.
 import { atom, read, update } from 'claude-code'
 
-import type { CockpitAccount, CockpitAgents, CockpitAsk, CockpitAwaited, CockpitAway, CockpitCarried, CockpitClosing, CockpitContext, CockpitDeferred, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHanded, CockpitHandoff, CockpitKnown, CockpitNext, CockpitOptions, CockpitPastLimit, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitShells, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitSubs, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree } from '../../types'
+import type { CockpitAccount, CockpitAgents, CockpitAsk, CockpitAwaited, CockpitAway, CockpitCarried, CockpitClosing, CockpitContext, CockpitDeferred, CockpitDesigning, CockpitEngine, CockpitHand, CockpitHanded, CockpitHandoff, CockpitKnown, CockpitNext, CockpitOptions, CockpitPastLimit, CockpitPicking, CockpitRemoval, CockpitRepo, CockpitRun, CockpitShells, CockpitShownRun, CockpitSnapshot, CockpitStrays, CockpitSubs, CockpitTokens, CockpitUsage, CockpitView, CockpitWaiting, CockpitWorktree, Worded } from '../../types'
 import type { Account } from './account.mjs'
 import { NO_AGENTS } from './agents.mjs'
 import { DEFAULT_OPTIONS } from './settings.mjs'
@@ -17,7 +17,7 @@ const seatAtom = atom({ plugin: 'dforge', key: 'seat' } as const, 0)
 // What was said in the conversation while the whole view stands over it, until the next press there.
 const coveredAtom = atom({ plugin: 'dforge', key: 'covered' } as const, null as string | null)
 /** Why the last press on a Resume sent nothing, until the next press or the end of a turn. */
-const notResumedAtom = atom({ plugin: 'dforge', key: 'notResumed' } as const, null as string | null)
+const notResumedAtom = atom({ plugin: 'dforge', key: 'notResumed' } as const, null as Worded | null)
 const planAtom = atom({ plugin: 'dforge', key: 'plan' } as const, null as string | null)
 // Bump a tag when its value's fields change: a reload keeps the old value.
 const snapshotAtom = atom({ plugin: 'dforge', key: 'snapshot' } as const, null as CockpitSnapshot | null, { shape: 'snapshot-11' })
@@ -77,7 +77,7 @@ const listAtom = atom({ plugin: 'dforge', key: 'list' } as const, null as boolea
 const pageAtom = atom({ plugin: 'dforge', key: 'page' } as const, 0)
 const worktreeAtom = atom({ plugin: 'dforge', key: 'worktree' } as const, null as CockpitWorktree | null)
 // Repo in a linked worktree: its name, and why the last Leave did not leave.
-const leaveAtom = atom({ plugin: 'dforge', key: 'leave' } as const, null as { piece: string; refusal: string | null } | null)
+const leaveAtom = atom({ plugin: 'dforge', key: 'leave' } as const, null as { piece: string; refusal: Worded | null } | null)
 // What the last press of Copy came to: the folder, and why it is not on the clipboard.
 const copiedAtom = atom({ plugin: 'dforge', key: 'copied' } as const, null as { path: string; refusal: string | null } | null)
 const handedAtom = atom({ plugin: 'dforge', key: 'handed' } as const, null as CockpitHanded | null)
@@ -129,10 +129,10 @@ export function getCovered($: any): Promise<string | null> {
 export function putCovered($: any, change: Change<string | null>): Promise<string | null> {
   return update($, coveredAtom, change)
 }
-export function getNotResumed($: any): Promise<string | null> {
+export function getNotResumed($: any): Promise<Worded | null> {
   return read($, notResumedAtom)
 }
-export function putNotResumed($: any, change: Change<string | null>): Promise<string | null> {
+export function putNotResumed($: any, change: Change<Worded | null>): Promise<Worded | null> {
   return update($, notResumedAtom, change)
 }
 export function getPlan($: any): Promise<string | null> {
@@ -339,10 +339,10 @@ export function getWorktree($: any): Promise<CockpitWorktree | null> {
 export function putWorktree($: any, change: Change<CockpitWorktree | null>): Promise<CockpitWorktree | null> {
   return update($, worktreeAtom, change)
 }
-export function getLeave($: any): Promise<{ piece: string; refusal: string | null } | null> {
+export function getLeave($: any): Promise<{ piece: string; refusal: Worded | null } | null> {
   return read($, leaveAtom)
 }
-export function putLeave($: any, change: Change<{ piece: string; refusal: string | null } | null>): Promise<{ piece: string; refusal: string | null } | null> {
+export function putLeave($: any, change: Change<{ piece: string; refusal: Worded | null } | null>): Promise<{ piece: string; refusal: Worded | null } | null> {
   return update($, leaveAtom, change)
 }
 export function getCopied($: any): Promise<{ path: string; refusal: string | null } | null> {

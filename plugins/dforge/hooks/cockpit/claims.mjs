@@ -86,7 +86,6 @@ export const moreTurnWords = (more, copy, place = 'the main checkout') =>
 export const closeWhereWords = (home, isMain = true) => `dforge: this session stands in ${isMain ? 'the main checkout' : "the checkout of the plan's base branch"}, ${home}, where this Close lands the plan. A cd of your shell into the worktree moved no session: take Close's steps from here.`;
 /** The same for a step that is taken in the worktree which built the plan. */
 export const closeThereWords = at => `dforge: this session stands in the worktree that built the plan, ${at}, where this step of its landing is taken. Go to no other checkout.`;
-const AGAIN = 'Press again to take it all the same.';
 
 /** When something was, for the owner: the time, and the day when that was another one. */
 export function timeWords(at, now) {
@@ -96,10 +95,7 @@ export function timeWords(at, now) {
 }
 
 /** Why a note that another session took is not gone on from; `claim` null for one that cannot be read. */
-export function claimWords(claim, now) {
-  if (claim === null) return `another session is taking this note now. ${AGAIN}`;
-  return `session ${claim.session.slice(0, 4)}… took this note at ${timeWords(claim.at, now)}. ${AGAIN}`;
-}
+export const noteClaimWords = (claim, now) => (claim === null ? 'another session is taking this note now.' : `session ${claim.session.slice(0, 4)}… took this note at ${timeWords(claim.at, now)}.`);
 
 /** Of the files in the claims' folder the names of those to delete: old claims of notes, and no other file. */
 export const staleClaims = (files, now) => files.filter(one => one.kind === 'file' && NAME.test(one.name) && now - one.mtimeMs > KEPT_MS).map(one => one.name);

@@ -1193,7 +1193,7 @@ test('/dforge:cockpit run starts a half-built plan from its note', async ($, on)
 
 test('/dforge:cockpit run says why it cannot, and plan mode shows no Start', async ($, on) => {
   const w = await runSession($, on, { files: {} })
-  expect(await answered($, 'run')).toBe('No open plan in docs/dforge.')
+  expect(await answered($, 'run')).toBe('No open plan in docs/dforge. Say what you want to build.')
   w.files[`/repo/${D1}`] = { text: UNMARKED, mtimeMs: NOW }
   w.dirs.add(`/repo/${FOLDER}`)
   w.mode = 'plan'
@@ -1496,8 +1496,8 @@ test('lines: a refused press shows in the question until the next press, and in 
   const pane = await asked($, w)
   await pane.press({ key: 'run-start' })
   await w.clock.advance(SETTLE + 2000)
-  expect((await askText(pane)).at(-1)).toBe('Not started: the conversation could not be cleared.')
-  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared.')
+  expect((await askText(pane)).join(' ').replace(/ +/g, ' ')).toContain('Not started: the conversation could not be cleared. Type /clear, then press again.')
+  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared. Type /clear, then press again.')
   await pane.press({ key: 'run-start' })
   expect((await askText(pane)).some(row => row.startsWith('Not started:'))).toBe(false)
   await w.clock.advance(SETTLE)
