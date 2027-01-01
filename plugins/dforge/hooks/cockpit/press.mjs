@@ -60,8 +60,8 @@ const recordOf = ({ run }) => (run === null || run === 'offer' || run.record.sta
 const isUnread = f => f.error !== null || f.plan === null;
 const isClosed = f => f.plan?.closed != null;
 const isLanded = f => f.plan?.landed != null;
-/** The plan's path where it is built, for a line that a session goes on by. */
-export const builtAt = (plan, path, stands) => (stands === 'elsewhere' && plan.worktree !== null ? `${plan.worktree}/${path}` : path);
+/** The plan's path where it is built, for a line that a session goes on by. A session in the plan's own worktree has the file beside it, whatever branch is out. */
+export const builtAt = ({ plan, path, stands, isOffBranch = false }) => (stands === 'elsewhere' && plan.worktree !== null && !isOffBranch ? `${plan.worktree}/${path}` : path);
 const hasReport = f => f.report !== null || f.worktree?.kind === 'report' || f.worktree?.isReported === true;
 const isLandingOn = ({ landing }) => isUnderWayIn(landing);
 /** Whether the plan's work is over for a run: nothing of it is gone on with. */
@@ -89,8 +89,7 @@ const STOP_IT = 'stop it with /dforge:cockpit stop';
 /** `lead`, or Stop: its button where that stands, else the command that ends what is on from anywhere. */
 const orStop = (f, lead) => (!f.isTyped && offersOf(f).includes('Stop') ? { act: `${lead}, or press Stop`, press: ['Stop'] } : { act: `${lead}, or ${STOP_IT}` });
 
-// A session in the plan's own worktree has the file beside it, whatever branch is out.
-const sayContinue = f => ({ say: PROMPTS.Continue({ path: f.plan == null || f.isOffBranch === true ? f.path : builtAt(f.plan, f.path, f.stands) }) });
+const sayContinue = f => ({ say: PROMPTS.Continue({ path: f.plan == null ? f.path : builtAt(f) }) });
 const over = { why: 'It is over:', next: { act: 'see Plans' } };
 
 /** What a plan that is built and verified still has to come: its landing, in each of its states. */

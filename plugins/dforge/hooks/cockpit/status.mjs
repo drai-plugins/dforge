@@ -133,7 +133,7 @@ const LANDINGS = {
 export const LANDING_ORDER = Object.keys(LANDINGS);
 const isForOwner = ({ state }) => ['not landed', 'open', 'kept', 'pull request'].includes(state);
 
-function landingOf({ plan, path, stands, deferred, land, landing }) {
+function landingOf({ plan, path, stands, isOffBranch, deferred, land, landing }) {
   const view = landingSeen({ plan, landing, land });
   if (view === null) return null;
   const said = LANDINGS[view.state](view);
@@ -141,7 +141,7 @@ function landingOf({ plan, path, stands, deferred, land, landing }) {
   if ((deferred?.own ?? 0) > 0 && ['kept', 'landed', 'left'].includes(view.state)) {
     return { icon: 'ok', words: view.state === 'kept' ? 'finished, branch kept' : said.words, look: loud('green'), why: said.why };
   }
-  const prompt = promptOf('Continue', { path: builtAt(plan, path, stands), landing: view });
+  const prompt = promptOf('Continue', { path: builtAt({ plan, path, stands, isOffBranch }), landing: view });
   return { ...said, say: prompt === null ? null : `Say: ${prompt}` };
 }
 
@@ -149,14 +149,14 @@ function landingOf({ plan, path, stands, deferred, land, landing }) {
 
 const UNREAD_REPORT = 'its report cannot be read';
 
-function reported({ plan, path, stands, run, report, worktree, land }) {
+function reported({ plan, path, stands, isOffBranch, run, report, worktree, land }) {
   if (report !== null && 'error' in report) return { icon: 'bad', words: UNREAD_REPORT, short: 'report not read', tiny: 'bad report', look: loud('red'), why: report.error, say: sayGoOn(path, UNREAD_REPORT) };
-  if (worktree?.kind === 'none' && worktree.isReported === true) return { icon: 'bad', words: UNREAD_REPORT, short: 'report not read', tiny: 'bad report', look: loud('red'), say: `Say: ${promptOf('Continue', { path: builtAt(plan, path, stands), why: UNREAD_REPORT })}` };
+  if (worktree?.kind === 'none' && worktree.isReported === true) return { icon: 'bad', words: UNREAD_REPORT, short: 'report not read', tiny: 'bad report', look: loud('red'), say: `Say: ${promptOf('Continue', { path: builtAt({ plan, path, stands, isOffBranch }), why: UNREAD_REPORT })}` };
   if (report === null && worktree?.kind !== 'report') return null;
   const lead = run?.record?.state === 'finished' ? 'finished' : 'verified';
   const left = leftOpen({ plan, report, worktree, land });
   if (left !== null) {
-    const say = promptOf('Continue', { path: builtAt(plan, path, stands), why: report === null ? left.words : left.why });
+    const say = promptOf('Continue', { path: builtAt({ plan, path, stands, isOffBranch }), why: report === null ? left.words : left.why });
     return { icon: 'need', words: `${lead}, ${left.words}`, look: loud('yellow'), why: left.why, say, or: land === null ? ACCEPT : null, card: 'Open' };
   }
   return { icon: 'ok', words: land === null ? lead : `${lead}, not landed yet`, short: lead, look: loud('green'), card: land === null ? null : 'Open' };

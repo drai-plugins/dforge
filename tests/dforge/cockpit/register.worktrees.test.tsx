@@ -590,6 +590,15 @@ test('worktrees: in the worktree of a plan with another branch out a start names
   w.detect = (path: string) => (norm(path).startsWith(WORKTREE) ? { ...WT_COPY, branch: 'fix/tax' } : MAIN_COPY)
   expect(await answered($, `run ${D1}`)).toBe('Auto run not started: Built on dforge/export-csv. Switch to that branch, then start it.')
   expect(isSentBack(await picks($, w, 'New session', {}), 'No session can build it here: Built on dforge/export-csv. Switch to that branch, then start it.')).toBe(true)
+  // Plans hands out the plan's path as the session has it there, and not with that folder ahead of it once more.
+  put(w, `${WORKTREE}/${REPORT}`, REPORT_TEXT, NOW + 9000)
+  await answered($, '')
+  const pane = await paneOf($)
+  await eachSecond(w, READ_AGAIN)
+  const drawn = (await cardText(pane, 'plans')).replace(/\s/g, '')
+  expect([drawn, drawn.includes(`${BUILT_IN}/docs`)]).toEqual([expect.stringContaining(`Continue${D1}:`), false])
+  await pane.unmount()
+  delete w.files[`${WORKTREE}/${REPORT}`]
   w.sessionRoot = '/repo'
   expect(isSentBack(await picks($, w, 'New session', {}), `No session can build it here: Built in ${BUILT_IN}. `)).toBe(true)
 })

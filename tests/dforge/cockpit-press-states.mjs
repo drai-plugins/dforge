@@ -28,7 +28,7 @@ export const PLACES = {
   'in Codex': { stands: 'here', line: '**Run:** auto run in Codex since 2026-12-14 14:02' },
   'outside Git': { stands: 'here', isNoGit: true },
 };
-/** With the one that a press alone tells from `the worktree, from outside`: Plans draws the two alike. */
+/** With the one that Plans draws as `the worktree, from outside`, but for the paths in its words. */
 export const PRESSED_AT = { ...PLACES, 'its own worktree, on another branch': { stands: 'elsewhere', tree: true, isOffBranch: true } };
 
 const STUCK = phased(D1, ['Order row type (done)', 'Column mapping (done)', 'Write the file (done)', 'Delete the old exports (deferred 1)', 'Tidy the store', 'Report the size']);
@@ -193,6 +193,7 @@ export function seenAt({ place, state, report, run, landing, note }, isTerminal 
       now: NOW,
       isLeft: isLeft && !isUnread && plan.closed === null && phases.length > 0 && (shownRun === null || !isOwn || record.state === 'finished'),
       stands,
+      isOffBranch: PRESSED_AT[place].isOffBranch === true,
       worktree: viewOf({ tree, stands }, report, run),
       ...landingIn(place, state, report, landing),
       startsAfter: own.after ?? null,
@@ -289,5 +290,5 @@ export function pressedAt(one, reasons = [], isTerminal = true, { shown, shownRu
   const record = shownRun?.run ?? null;
   const isHere = shownRun !== null && !shownRun.isElsewhere && record.state !== 'stopped';
   const onRecord = record === null ? null : { run: { leftFiles: [], stood: 'a1', ...record, ...changed }, isHere, isAtWork: false, isTurnOn: false, isAsked: true, isSame: true, title: RUNS[one.run].of ? 'Other plan' : 'Export orders to CSV', ...on };
-  return { ...shown, isOffBranch: PRESSED_AT[one.place].isOffBranch === true, isTerminal, ...CALM, way, onRecord, ...more };
+  return { ...shown, isTerminal, ...CALM, way, onRecord, ...more };
 }

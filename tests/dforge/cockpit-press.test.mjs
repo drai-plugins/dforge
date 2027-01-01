@@ -376,11 +376,11 @@ else {
 
   test('a refusal and the state of one plan hand out the same path to go on with', () => {
     const pathIn = text => /Continue (\S+?)[:.]?(?: |$)/.exec(text)?.[1];
-    for (const place of Object.keys(PLACES)) for (const landing of ['nothing to land', 'merge']) {
-      const one = { ...FREE, place, state: 'built', report: 'asks open', landing };
+    for (const place of Object.keys(PRESSED_AT)) for (const landing of ['nothing to land', 'merge']) for (const report of ['asks open', 'not read']) {
+      const one = { ...FREE, place, state: 'built', report, landing };
       const said = statusOf(seenAt(one).shown).say;
       if (said === null) continue;
-      assert.equal(pathIn(refusalText(refusalOf('Auto run', pressedAt(one)))), pathIn(said), `${place} · ${landing}`);
+      assert.equal(pathIn(refusalText(refusalOf('Auto run', pressedAt(one)))), report === 'not read' && !said.includes('docs/') ? PATH : pathIn(said), `${place} · ${landing} · ${report}`);
     }
   });
 

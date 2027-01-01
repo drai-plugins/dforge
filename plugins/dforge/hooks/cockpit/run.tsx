@@ -663,6 +663,7 @@ export function planFacts({ shown, shownRun, asides, startedAt, now, worktree, s
     now,
     isLeft: isOld && !isTaken,
     stands: shown.stands,
+    isOffBranch: shown.stands === 'elsewhere' && shown.plan !== null && isOwnTree(mem.root, shown.plan),
     worktree: worktreeShown(own?.view ?? null, now),
     land: own?.land && !closed ? { ...own.land, isSending: sending === pieceName(path) } : null,
     landing: closed?.landing ?? own?.landing ?? null,

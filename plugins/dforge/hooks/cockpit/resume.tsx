@@ -179,7 +179,7 @@ export async function noteWay($: any, at: string, { root: drawnIn, path, text, p
     // A newer note of the same plan there is the live one, by either of its names.
     const times = await Promise.all([...new Set([path, ...(planPath === null ? [] : notesOf(planPath))])].map(async one => Number((await $.fs.stat(`${stands.folder}/${one}`).catch(() => null))?.mtimeMs ?? 0)))
     const home = there === undefined || times.some(one => one > stat.mtimeMs) ? null : await entersAt($, at, { folder: stands.folder, branch: there?.plan.branch ?? plan?.branch ?? where.branch })
-    if (home !== null) return { way: planInWay(there, plan === null || planPath === null ? (planPath ?? '') : builtAt(plan, planPath, 'elsewhere'), stat.mtimeMs), home, path: planPath, plan: there?.plan ?? null }
+    if (home !== null) return { way: planInWay(there, plan === null || planPath === null ? (planPath ?? '') : builtAt({ plan, path: planPath, stands: 'elsewhere' }), stat.mtimeMs), home, path: planPath, plan: there?.plan ?? null }
   }
   return { way: await placeInWay($, stands, file, step), home: at, path: planPath, plan }
 }
@@ -212,7 +212,7 @@ async function stepWay($: any, at: string, kind: 'plan' | 'build', path: string)
     const folder = worktreeFolder({ worktree: plan.worktree }, mainRoot)
     const there = await planAlone($, folder, path)
     const home = there === undefined ? null : await entersAt($, at, { folder, branch: there.plan.branch ?? plan.branch })
-    if (home !== null) return { way: planInWay(there, builtAt(plan, path, stands)), home, path, plan: there!.plan }
+    if (home !== null) return { way: planInWay(there, builtAt({ plan, path, stands })), home, path, plan: there!.plan }
   }
   return { way: stands === 'here' ? null : { is: 'elsewhere', path, plan, stands, isOffBranch: isOwnTree(at, plan) }, home: at, path, plan }
 }

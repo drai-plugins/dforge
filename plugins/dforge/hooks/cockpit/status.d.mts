@@ -30,6 +30,8 @@ export type StatusFacts = {
   now?: number
   isLeft?: boolean
   stands?: Stands
+  /** This is the plan's own worktree, and another branch is out in it. */
+  isOffBranch?: boolean
   worktree?: WorktreeView | null
   /** Sub-Sessions draws a row for this very plan. */
   isInSubs?: boolean
