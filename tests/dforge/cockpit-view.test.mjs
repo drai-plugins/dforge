@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { accountColor, accountFrom } from '../../plugins/dforge/hooks/cockpit/account.mjs';
 import { NO_AGENTS, addAgent, addUse, agentTotals } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
@@ -1975,14 +1974,16 @@ test('Escape closes the list that stands in the plan\'s place, but not the hando
   assert.match(mod, /key: 'escape' \}, async \(\$, e, next\) => \{\n(?: {4}[^\n]*\n)*? {4}[^\n]*await leaveList\(\$\)/);
 });
 
-const mod = fs.readFileSync(fileURLToPath(new URL('../../plugins/dforge/hooks/cockpit/register.tsx', import.meta.url)), 'utf8');
+const COCKPIT = new URL('../../plugins/dforge/hooks/cockpit/', import.meta.url);
+/** The text of all the files of the mod. */
+const mod = fs.readdirSync(COCKPIT).filter(name => name.endsWith('.tsx')).map(name => fs.readFileSync(new URL(name, COCKPIT), 'utf8')).join('\n');
 
 test("what no test kit raises, read in the mod: a letter with Ctrl or Alt stays the prompt's, and a page begins at its first row", () => {
   const hooks = mod.split("on('ui.key', ").slice(1).filter(one => /key: \[?'\w'/.test(one.split('\n')[0]));
   assert.equal(hooks.length, 5);
   for (const hook of hooks) assert.equal(hook.split('\n')[1].trim(), 'if (e.ctrl || e.meta) return next(e)', hook.split('\n')[0]);
   // The terminal keeps one place for whatever the pane draws, a box of another key too.
-  assert.match(mod, /\nasync function showView\([^\n]*\n(?:  [^\n]*\n)*?  await update\(\$, viewAtom, [^\n]*\n  await \$\.ui\.scroll\(\{ in: PANE, to: 'start' \}\)/);
+  assert.match(mod, /\n(?:export )?async function showView\([^\n]*\n(?:  [^\n]*\n)*?  await putView\(\$, [^\n]*\n  await \$\.ui\.scroll\(\{ in: PANE, to: 'start' \}\)/);
 });
 
 test('the mod draws its pane, its card and its row in the transcript, and no other place where a fact would stand twice (G3.82)', () => {

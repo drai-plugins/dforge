@@ -6,7 +6,7 @@ beside it stays here. `CLAUDE.md` holds one line, `@AGENTS.md`, so both hosts re
 | Folder | What is in it |
 |---|---|
 | `plugins/dforge/skills`, `agents`, `commands` | words for a model, short: a skill or reference has at most 6,000 bytes, some less |
-| `plugins/dforge/hooks/cockpit` | the cockpit, a mod in TypeScript, for Claude Code alone |
+| `plugins/dforge/hooks/cockpit` | the cockpit, a mod in TypeScript, for Claude Code alone: `register.tsx` holds the hooks, the `.tsx` files beside it what they call, by topic. An atom is read and changed through `state.tsx` alone, a function that takes `$` is a `function`, and what is worked out while files load or written by several stands in `memory.tsx`: the engine asks for it |
 | `plugins/dforge/hooks/codex` | the hooks of an auto run in Codex |
 | `tests/dforge` | node tests, and in `cockpit/` those that Claude Code's own kit runs |
 | `tools/drive` | starts the real program on a toy project, to see the cockpit at work |

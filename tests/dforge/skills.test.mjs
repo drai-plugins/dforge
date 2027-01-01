@@ -269,7 +269,7 @@ test('a heavy gate waits its turn: the plan marks it, and commands.md has the li
   }
 });
 
-// The host reads no file over 1 MiB, and register.tsx is one module: it is taken apart before that.
+// The host reads no file over 1 MiB; register.tsx was near it before it was taken apart.
 test('no file of the cockpit comes near the megabyte that the host reads at most', () => {
   const heavy = files(path.join(PLUGIN, 'hooks/cockpit')).map(file => [path.basename(file), Math.round(fs.statSync(file).size / 1024)]).filter(([, kilobytes]) => kilobytes > 700);
   assert.deepEqual(heavy, []);
@@ -382,7 +382,7 @@ test('an approved plan asks once how to build it, in the words the cockpit hears
 test('a Build dialog that the cockpit sends back is asked again in its words, and the answer ends the turn on its note', () => {
   assert.ok(flatText('skills/planning/start.md').includes("`How should <the plan's path> be built?`"));
   assert.match(read('hooks/cockpit/run.mjs'), /Ask it again at once as below, with no word of it to the owner\./);
-  const mod = read('hooks/cockpit/register.tsx');
+  const mod = files(path.join(PLUGIN, 'hooks/cockpit')).filter(file => file.endsWith('.tsx')).map(file => fs.readFileSync(file, 'utf8')).join('\n');
   for (const pick of ['starts this auto run once your turn ends', 'starts the new session once your turn ends']) assert.match(mod.slice(mod.indexOf(pick)).split('\n')[0], /End the turn now, in one line/, pick);
 });
 
