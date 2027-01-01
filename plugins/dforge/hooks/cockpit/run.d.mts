@@ -2,6 +2,7 @@ import type { CockpitAwaited, CockpitLandingStep as LandingStep, CockpitRun, Coc
 import type { Approval } from './landing.mjs'
 import type { Effort } from './account.mjs'
 import type { LandsBy, NoteStands, Plan, Stands } from './model.mjs'
+import type { NotOffered } from './press.mjs'
 
 export type Run = CockpitRun
 /** What a main turn that ended left behind. */
@@ -122,15 +123,11 @@ export function elsewhereWords(path: string, folder: string): string
 export function askedFolder(input: unknown): string | null
 /** A plan's path, and where it is built as its Branch and Worktree lines say. */
 type Place = { path: string; stands: Stands; worktree: string | null; branch: string | null }
-/** `blocker`: the title of the plan in its way; null for none. */
-type Start = Place & { isClosed: boolean; blocker: string | null }
 export function standsWords(plan: Place): string | null
-export function cannotBuild(plan: Start): string | null
 export function codexSays(line: string): string
 export function codexWords(line: string, isResume?: boolean): string
 export function waitsWords(parts: readonly CockpitAwaited[]): string
 export function canStartWords(parts: readonly { label: string; path: string }[]): string
-export function cannotRun(plan: Start & { isTerminal: boolean; approved: string | null; hasReport: boolean; building: readonly number[]; waitsFor?: readonly CockpitAwaited[]; phasesUnread?: readonly string[] }): string | null
 export function holdsPlan(path: string, plan: string): boolean
 export function ownerFilesOf(changes: readonly { path: string }[] | undefined, plan: string): string[]
 export function stopWords(run: Run, now: number): string
@@ -147,12 +144,9 @@ export function choiceWords(n: number): string
 export function statusText(run: Run, choices: number, now: number, retryAt?: number | null, then?: string | null, waits?: { what: string; by: number } | null): string
 /** The branch that a landing goes to, for a build in this checkout, null where nothing is left to land, and for one on a branch of its own; the same two for a pull request, as the remote has them. Undefined for one that nobody could name. */
 export type Bases = { here: string | null | undefined; made: string | undefined; hereOnRemote: string | null | undefined; madeOnRemote: string | undefined }
-/** What the checkout tells of the plan a start dialog names: `needsPlace` whether its owner has still to say where it is built and how it lands, `canPush` whether there is a remote, `liveElsewhere` the title of a run live in another session here, `aside` whether the plan has a run here a pick goes on with, stopped or set aside, `folder` the other checkout that the dialog's path names. */
-export type QuestionFacts = Start & { approved: string | null; hasReport: boolean; building: readonly number[]; phasesUnread?: readonly string[]; liveElsewhere: string | null; aside: boolean; isLinked: boolean; isPart?: boolean; place?: { name: string; why: string } | null; needsPlace?: boolean; canPush?: boolean; folder?: string | null; waitsFor?: readonly CockpitAwaited[]; bases?: Bases }
+/** What the checkout tells of the plan a start dialog names: what the dialog can `not` offer, and why, `blocker` the title of the plan in its way, `needsPlace` whether its owner has still to say where it is built and how it lands, `canPush` whether there is a remote, `liveElsewhere` the title of a run live in another session here, `folder` the other checkout that the dialog's path names. */
+export type QuestionFacts = { approved: string | null; not: NotOffered; blocker: string | null; liveElsewhere: string | null; isLinked: boolean; isPart?: boolean; place?: { name: string; why: string } | null; needsPlace?: boolean; canPush?: boolean; folder?: string | null; bases?: Bases }
 export function questionPlan(input: unknown): string | null
-export const PLACED: Readonly<Record<'blocked' | 'builtOn' | 'atWork' | 'unread' | 'mayBeOn' | 'older' | 'turnOn' | 'lands', readonly [own: string, there: string]>>
-export function placeSays(kind: keyof typeof PLACED, ...values: string[]): string
-export function refusedThere(why: string): string
 export function checkQuestion(input: unknown, facts: QuestionFacts, denials?: number): { deny: string } | null
 /** The dialog with what the cockpit knows itself put right; null for one that is right, and for one that goes back. */
 export function mendQuestion<T>(input: T, facts: QuestionFacts): T | null

@@ -3,20 +3,22 @@
 import { sessionsIn } from './agents.mjs'
 import { startsFile } from './kept.mjs'
 import { withoutControls } from './meter.mjs'
-import { folderKey, pieceName, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
-import { backgroundArgv, pluginFolder, backgroundWords, refusedThere } from './run.mjs'
+import { folderKey, pieceName, parsePlan, worktreeFolder } from './model.mjs'
+import { refusalText } from './press.mjs'
+import { backgroundArgv, pluginFolder, backgroundWords } from './run.mjs'
 import { changeKept, homeOf, lastKept, lookKept, readyState, slash } from './storage'
 import { didBegin, entriesFrom, hasBegun, jobId } from './subs.mjs'
 import type { SubEntry } from './subs.mjs'
 import { getPicked, putPicked } from './state'
-import { NOTHING_AGAINST, landsLateWords, landsNotWords, landsSoFar } from './landself'
+import { mayPress } from './facts'
+import { landsLateWords, landsNotWords, landsSoFar } from './landself'
 import { HOOK_LIST_MS, LIST_MS, mem } from './memory'
-import { currentRoot, isReadable } from './plans'
+import { currentRoot } from './plans'
 import { same, spotOf } from './project'
 import type { Spot } from './project'
 import { gitAt, worktreesFrom } from './remove'
 import { readRun, within } from './run'
-import { codexAt, permissionMode, titleOf } from './start'
+import { permissionMode, titleOf } from './start'
 import { answeredHere, planText, startKey, startedHere } from './subs'
 
 export type Picked = { kind: 'start' | 'new' | 'background' | 'move'; plan: string }
@@ -127,8 +129,8 @@ async function askAgents($: any): Promise<unknown[] | null> {
   }
 }
 
-/** `isStarted`: its session is there. `hasBegun`: so is its run, by its record; `refused`: why that did not start, by its session's own word. `isKept`: the start is on record, so that the cockpit can say later what became of it. `isUnknown`: it may have started all the same. `lands`: that its branch will not land by itself, and why; empty for nothing known. */
-export type Started = { isStarted: boolean; hasBegun?: boolean; refused?: string | null; isKept?: boolean; isUnknown?: boolean; id: string | null; why: string | null; mode: string; worktree: string; lands: string }
+/** `isStarted`: its session is there. `hasBegun`: so is its run, by its record; `refused`: why that did not start, by its session's own word. `isKept`: the start is on record, so that the cockpit can say later what became of it. `isUnknown`: it may have started all the same. `why`: what kept it from starting, and `said`, the same as the owner reads it, with the next step; `isOver`: the plan itself did, and no line starts it. `lands`: that its branch will not land by itself, and why; empty for nothing known. */
+export type Started = { isStarted: boolean; hasBegun?: boolean; refused?: string | null; isKept?: boolean; isUnknown?: boolean; id: string | null; why: string | null; said?: string; isOver?: boolean; mode: string; worktree: string; lands: string }
 export const firstLine = (text: unknown): string => String(text ?? '').split(/\r?\n/).map(line => line.trim()).find(line => line !== '' && !/^Starting background service/i.test(line)) ?? ''
 /** What an error that was caught says for itself, in one line. */
 export const causeOf = (error: unknown): string => firstLine((error as { message?: unknown } | null)?.message ?? error)
@@ -201,13 +203,13 @@ export async function recordOwn($: any, at: string, plan: string): Promise<void>
  * That the run this background session was started for did not start, and why:
  * its owner reads no word of this session's, so the main one tells it. A start
  * whose own entry is not written yet gets one. Nothing once its run has begun,
- * and nothing of another plan that somebody asks for in here.
+ * and nothing of another plan that somebody asks for in here. `why`: in the words for a reader elsewhere.
  */
 export async function recordRefusal($: any, at: string, plan: string, why: string): Promise<void> {
   if (isOnRecord || !(await isBackground($))) return
   const id = jobId(await $.env.get('CLAUDE_JOB_DIR').catch(() => ''))
   const title = titleOf((await planText($, `${at}/${plan}`))?.title ?? plan)
-  const [profile, now, refused] = [await profileOf($), await $.clock.now(), String(withoutControls(refusedThere(why)))]
+  const [profile, now, refused] = [await profileOf($), await $.clock.now(), String(withoutControls(why))]
   await changeEntry($, await spotOf($, at), entry => {
     if (entry === null || (id !== null && entry.id !== null && entry.id !== id)) return { plan, title, worktree: at, id, profile, by: null, at: now, told: 'none', refused }
     return entry.plan !== plan || didBegin(entry) ? undefined : { ...entry, refused }
@@ -217,25 +219,19 @@ export async function recordRefusal($: any, at: string, plan: string, why: strin
 /**
  * Starts the plan's background session in its worktree: `claude --bg` with the
  * worktree as its folder, this session's mode never wider and its profile.
- * Nothing starts outside a terminal session, from a background session, while
- * a session stands there, or beside a Codex run that the owner was not told of
- * yet. The session is there once the call answers; its run is only once its
- * record says so (H3.04): a session without dforge would else stand idle under
- * a word that its plan is built.
+ * What keeps it from starting, the rules of Run in background say. The session
+ * is there once the call answers; its run is only once its record says so
+ * (H3.04): a session without dforge would else stand idle under a word that
+ * its plan is built.
  */
 export async function startBackground($: any, plan: string, worktree: string): Promise<Started> {
   const mode = backgroundArgv({ piece: '', mode: await permissionMode($), plan })[5]!
-  const refused = (why: string, id: string | null = null): Started => ({ isStarted: false, id, why, mode, worktree, lands: '' })
-  if (!mem.isTerminal) return refused('this session has no terminal')
-  if (await isBackground($)) return refused('this session is itself a background session, and claude --bg from it reaches a hidden second service')
-  const list = await agentsListed($, 0)
-  if (list === null) return refused('claude agents could not be read, and a session may stand there already')
-  const there = sessionsIn(list, worktree)[0]
-  if (there !== undefined) return refused(`session ${there.id} already stands in ${worktree}`, there.id)
-  // Its run would start nothing, and the session stand there with no work. One that cannot be read ends nothing: a stopped run goes on beside it.
-  if (isReadable(await $.fs.read(`${worktree}/${placeOf(plan).report}`).then(parseReport).catch(() => null))) return refused('it has a report')
-  const codex = await codexAt($, worktree, plan)
-  if (codex !== null) return refused(codex.replace(/\.$/, ''))
+  const refused = (why: string, more: Partial<Started> = {}): Started => ({ isStarted: false, id: null, why, said: `${why}.`, mode, worktree, lands: '', ...more })
+  const { refusal, facts } = await mayPress($, 'Run in background', { root: worktree, path: plan, isThere: true, given: { stands: 'elsewhere', worktree: { kind: 'none' } } })
+  if (refusal !== null) return refused(refusal.why.replace(/[.:]$/, ''), { said: refusalText(refusal), isOver: facts.plan !== undefined && refusal.again === undefined, id: typeof facts.standsThere === 'object' ? (facts.standsThere?.id ?? null) : null })
+  const live = facts.plan!
+  // As it was listed for that.
+  const list = (await mem.agentsSeen!.list) ?? []
   const from = await $.clock.now()
   const profile = await profileOf($)
   const argv = backgroundArgv({ piece: pieceName(plan), mode: await permissionMode($), plan: `${worktree}/${plan}`, plugin: pluginFolder($.plugin.root, { profile, home: await homeOf($) }) })
@@ -252,18 +248,17 @@ export async function startBackground($: any, plan: string, worktree: string): P
       mem.agentsHeard = { list: [...list, { id, sessionId: id, kind: 'background', cwd: worktree, startedAt: from }] }
       mem.agentsSeen = { at: await $.clock.now(), list: Promise.resolve(mem.agentsHeard.list) }
     }
-    const live = await planText($, `${worktree}/${plan}`)
-    const entry: SubEntry = { plan, title: titleOf(live?.title ?? plan), worktree, id, profile, by: await $.session.id(), at: from, told: 'none' }
+    const entry: SubEntry = { plan, title: titleOf(live.title), worktree, id, profile, by: await $.session.id(), at: from, told: 'none' }
     const spot = await spotOf($, worktree).catch(() => null)
     // Its session may have been faster, and said there that its run began, or why it did not.
     const isKept = spot !== null && (await changeEntry($, spot, now => (now === null || now.at < from ? entry : didBegin(now) ? { ...entry, hasRun: true } : now.refused !== undefined && (now.id === null || now.id === id) ? { ...entry, refused: now.refused } : entry), true)) !== 'refused'
     startedHere.add(startKey(entry))
-    const { not, late } = live === null ? NOTHING_AGAINST : await landsSoFar($, worktree, plan, live)
+    const { not, late } = await landsSoFar($, worktree, plan, live)
     const { hasBegun: begun, refused: whyNone } = await waitsForRun($, worktree, plan, from, spot)
     if (begun) answeredHere.add(startKey(entry))
     // The answer says it: no line says it again.
     if ((begun || whyNone !== null) && spot !== null) await changeEntry($, spot, now => (now?.id === id && now.at === from ? { ...now, told: begun ? 'begun' : 'refused' } : undefined))
-    return { isStarted: true, hasBegun: begun, refused: whyNone, isKept, id, why: null, mode, worktree, lands: not !== null ? ` ${landsNotWords(live!.title, not)}` : late !== null ? ` ${landsLateWords(live!.title, late)}` : '' }
+    return { isStarted: true, hasBegun: begun, refused: whyNone, isKept, id, why: null, mode, worktree, lands: not !== null ? ` ${landsNotWords(live.title, not)}` : late !== null ? ` ${landsLateWords(live.title, late)}` : '' }
   }
   if (ran === null && !isCut) return refused('claude could not start')
   const said = firstLine(ran?.stderr) || firstLine(ran?.stdout)

@@ -6,9 +6,9 @@ import { approvalsOf, baseOf, requestInto } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
 import { buildingPhases, choicesOf, folderKey, pieceName, parsePlan, partOf, partsAfter, partsBefore, placeOf, settledPhases, worktreeFolder } from './model.mjs'
 import type { LandsBy, Plan } from './model.mjs'
-import { NUDGE, advance, askedFolder, asideKeyIn, asideRuns, cannotBuild, canStartWords, cannotRun, checkQuestion, mendQuestion, codexWords, countDenials, herePrompt, isCleanStop, isTurnElsewhere, newRun, oldRunAsk, planAt as planPathAt, plannedSessions, questionPlan, runFrom, sessionWords, setAside, startWords, takeBack, unknownFiles, withOwnerEdits, withThen } from './run.mjs'
+import { NUDGE, advance, askedFolder, asideKeyIn, asideRuns, canStartWords, checkQuestion, mendQuestion, codexWords, countDenials, herePrompt, isCleanStop, isTurnElsewhere, newRun, oldRunAsk, planAt as planPathAt, plannedSessions, questionPlan, runFrom, sessionWords, setAside, startWords, takeBack, unknownFiles, withOwnerEdits, withThen } from './run.mjs'
 import type { Bases, QuestionFacts } from './run.mjs'
-import { isModeInWay, oldChanged, oldTurnOn, promptOf, refusalOf, refusalText, shownWhy, takenFirst } from './press.mjs'
+import { isModeInWay, notOffered, oldChanged, oldTurnOn, promptOf, refusalOf, refusalText, shownWhy, takenFirst } from './press.mjs'
 import type { By, Reader, Refusal } from './press.mjs'
 import { Refused } from './storage'
 import { leftWords } from './view.mjs'
@@ -16,17 +16,17 @@ import { putCovered, getSnapshot, getEngine, getRun, getStarts, putStarts, getAw
 import { approvedAt, changeLanding, landingFile, takeAnswers } from './answers'
 import { askRun } from './ask'
 import { mainOf, planHome } from './deferred'
-import { atWorkIn, isCodexTold, mayPress, onRecordOf, tellAtWork, tellCodex } from './facts'
+import { atWorkIn, isCodexTold, keptRun, mayPress, onRecordOf, saidBy, tellAtWork, tellCodex } from './facts'
 import { askNote } from './handoff'
 import { askedRun, clearConversation, drive, isAskedRun, isSameStop, leaveRun, nextSession, plainStop, sendOrKeep, stoodOf, stopKept, wake } from './judge'
 import { firstOf } from './land'
-import { NOTHING_AGAINST, landsHere, landsSoFar } from './landself'
+import { NOTHING_AGAINST, landsSoFar } from './landself'
 import { HOOK_LIST_MS, MINUTE_MS, PATIENT_WAITS, REPO_MS, mem } from './memory'
 import { currentRoot, dropOver, dropOverAt, limitsFrom, listPieces, madeAt, oversOf, plansIn, readBranch, readEngine, realOf } from './plans'
 import { acted, same } from './project'
 import { gitAt } from './remove'
-import { ONLY_TERMINAL, resume } from './resume'
-import { asDoing, autoRunOf, blockerAt, changeDoing, changeRun, changeRuns, checkedRun, headAt, held, isHeld, isLive, isOnDefault, notify, owe, owed, ownerFilesAt, placed, planAt, planNow, planSoon, readRun, runsAt, runsKeptAt, showRun, tellOwner, uncommittedAt, within } from './run'
+import { resume } from './resume'
+import { asDoing, autoRunOf, blockerAt, changeDoing, changeRun, changeRuns, checkedRun, headAt, held, isHeld, isLive, isOnDefault, notify, owe, owed, ownerFilesAt, planAt, planNow, planSoon, readRun, runsAt, runsKeptAt, showRun, tellOwner, uncommittedAt, within } from './run'
 import type { AskedRun, Old, PlanAt, Step, Uncommitted, Wish } from './run'
 import { pickPlan, setLine, whole } from './seat'
 import { isNewWorktree, planText, subsAgain, withBase } from './subs'
@@ -475,7 +475,7 @@ async function basesOf($: any, path: string): Promise<Bases | undefined> {
   }
 }
 
-const NOT_HERE: QuestionFacts = { path: '', stands: 'here', worktree: null, branch: null, approved: '', isClosed: false, hasReport: false, building: [], blocker: null, liveElsewhere: null, aside: false, isLinked: false }
+const NOT_HERE: QuestionFacts = { approved: '', not: { build: null, fresh: null, run: null }, blocker: null, liveElsewhere: null, isLinked: false }
 
 /** The plan of this checkout by its folder's name, with its date or, where only one has it, without; null for none. */
 export async function planNamed($: any, name: string): Promise<string | null> {
@@ -505,20 +505,14 @@ async function questionFacts($: any, path: string): Promise<QuestionFacts | null
   const here = await currentRoot($)
   const plan = await planNow($, here, path)
   if (plan === null) return null
-  const [copy, blocker, run, runs, waitsFor] = await Promise.all([$.vcs.detect({ path: here }).catch(() => null), blockerAt($, here, plan), readRun($, here), runsAt($, here), partsAwaited($, here, plan)])
+  const [copy, blocker, { run, isKept }, waitsFor, said] = await Promise.all([$.vcs.detect({ path: here }).catch(() => null), blockerAt($, here, plan), keptRun($, here, path), partsAwaited($, here, plan), saidBy($, path, plan)])
   const liveElsewhere = isLive(run) && !isHeld(run, here) ? ((await planNow($, here, run.plan))?.plan.title ?? run.plan) : null
   const isLinked = typeof copy?.mainRoot === 'string' && typeof copy?.root === 'string' && folderKey(copy.mainRoot) !== folderKey(copy.root)
   return {
-    ...placed(plan),
     approved: plan.plan.approved,
-    isClosed: plan.isClosed,
-    hasReport: plan.hasReport,
-    building: buildingPhases(plan.plan.phases),
-    phasesUnread: plan.plan.phasesUnread,
+    not: notOffered({ ...said, waitsFor }, isKept),
     blocker,
     liveElsewhere,
-    // Its own stopped run, or one set aside: a pick goes on with it, half-built phases and all.
-    aside: (run?.state === 'stopped' && run.plan === path) || Object.hasOwn(asideRuns(runs, here), path),
     isLinked,
     // A design's part: its Where has Background first.
     isPart: plan.plan.isPart,
@@ -526,7 +520,6 @@ async function questionFacts($: any, path: string): Promise<QuestionFacts | null
     // Asked of every plan in Git, but one that is begun or stands in the worktree made for it.
     needsPlace: copy !== null && plan.plan.hasLandsBy === true && !plan.plan.marked && plan.plan.worktree === null && !(await getPlaced($)).includes(path),
     canPush: Boolean(copy?.remote),
-    waitsFor,
   }
 }
 
@@ -616,7 +609,6 @@ async function sayStart($: any, at: string, path: string, plan: Plan): Promise<v
   say($, startWords({ approvals, landsBy: plan.landsBy, against, late, model: engine?.model ?? null, effort: engine?.effort ?? null, week }))
 }
 
-const ON_ELSEWHERE = 'A run is on in another session.'
 export const titleOf = (title: string): string => String(withoutControls(title))
 export type StartWish = Extract<Wish, { kind: 'start' | 'new' }>
 
@@ -922,33 +914,34 @@ export async function askAbout($: any, at: string, path: string, plan: PlanAt | 
   }
 }
 
+/** Why `run <plan>` starts nothing: what Auto run on it would say. Its own stopped run goes on, and another plan's that this session may settle is asked about later. */
+async function plannedRefusal($: any, at: string, path: string, isAlone: boolean): Promise<Refusal | null> {
+  const { at: plan, ...said } = await saidBy($, path, await planNow($, at, path))
+  // Of one that cannot be read nothing else counts.
+  const { run, isKept, now } = plan === null ? { run: null, isKept: false, now: 0 } : await keptRun($, at, path)
+  const isSetAside = run !== null && run.plan !== path && (run.state === 'stopped' || (isLive(run) && isHeld(run, at)))
+  // A background session's first prompt: the press that started it has met the line of Codex, in the main checkout, and the start behind this one goes by that too.
+  const given = { ...said, isTyped: true, ...onRecordOf(isSetAside ? null : run, { root: at, path }, now), ...(isAlone ? { isCodexTold: true } : {}) }
+  const { refusal } = await mayPress($, isKept ? 'Take up' : 'Auto run', { root: at, path, plan, given })
+  if (isAlone && refusal === null && plan !== null) tellCodex(at, path, plan.plan)
+  return refusal
+}
+
 /**
  * `/dforge:cockpit run <plan>`: that plan on show, and the question of its auto run. The first prompt of a
  * background session gives it too, with nobody there to answer: that one is a pick of Auto run, granted once
  * the session is idle, with the pick's own checks.
  */
 export async function runPlanned($: any, path: string): Promise<string> {
-  const lands = landsHere()
-  if (lands !== null) return NOT_STARTED_AS(lands)
-  // Asked for in a turn of that very run, a start would be refused only once the turn is over.
-  const own = held?.plan === path && held.root === (await currentRoot($)) ? await readRun($, held.root) : null
-  if (isLive(own) && isHeld(own, held!.root)) return `The auto run is on: ${sessionWords(own)}.`
-  const facts = await questionFacts($, path)
-  const cannot = (building: readonly number[]): string | null =>
-    facts === null ? `${path} cannot be read.` : !mem.isTerminal ? ONLY_TERMINAL : facts.liveElsewhere !== null ? ON_ELSEWHERE : facts.aside ? cannotBuild({ ...facts, path, blocker: null }) : cannotRun({ ...facts, path, isTerminal: mem.isTerminal, building })
-  let why = cannot([])
-  if (why === null) {
-    const codex = await codexAt($, await currentRoot($), path)
-    // A background session's first prompt: the press that started it has met the line, in the main checkout.
-    why = codex === null || (await isBackground($)) ? cannot(facts!.building) : codex
+  const at = await currentRoot($)
+  const isAlone = await isBackground($)
+  const refusal = await plannedRefusal($, at, path, isAlone).catch(refusedBy)
+  if (refusal !== null) {
+    await recordRefusal($, at, path, typeof refusal === 'string' ? refusal : refusalText(refusal, 'there'))
+    return NOT_STARTED_AS(wordsOf(refusal))
   }
-  if (why !== null) {
-    await recordRefusal($, await currentRoot($), path, why)
-    return NOT_STARTED_AS(why)
-  }
-  if (!(await isBackground($))) {
+  if (!isAlone) {
     // The run of another plan here is asked about first, by the cockpit's own question.
-    const at = await currentRoot($)
     await dropOverAt($, at)
     const run = await readRun($, at)
     if (run === null || run.plan === path || run.state === 'finished') {

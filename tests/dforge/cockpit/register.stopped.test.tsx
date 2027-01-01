@@ -761,9 +761,9 @@ test('start question: sent back for what cannot be carried out: unapproved, clos
     ['unapproved', () => put(w, D1, UNMARKED.replace(/\*\*Approved:\*\* [^\n]*\n/, '')), D1, `${D1} is not approved, or its **Approved:** line does not begin with the date. With the owner's yes`],
     ['half built', () => put(w, D1, UNMARKED.replace('### Phase 3: Streaming writer', '### Phase 3: Streaming writer (building from 1a2b3c4)')), D1, 'No Auto run: Phase 3 is half built'],
     ['a phase that is not read', () => put(w, D1, UNMARKED.replace('### Phase 3: Streaming writer', '### Phase three - Streaming writer')), D1, 'No Auto run: A phase of the plan is not read'],
-    ['a report', () => (put(w, D1, BUILT(PLAN_TEXT)), put(w, REPORT, REPORT_TEXT)), D1, 'No Auto run: It has a report.'],
-    ['closed', () => put(w, D1, CLOSED(UNMARKED, '2026-12-18 — given up')), D1, 'No session can build it here: It is closed, or finished with a clean report.'],
-    ['built elsewhere', () => put(w, PIECE_PLAN, STUDIO(ON('feat/order-search', UNMARKED))), PIECE_PLAN, 'No session can build it here: Built on feat/order-search: start it there.'],
+    ['a report', () => (put(w, D1, BUILT(PLAN_TEXT)), put(w, REPORT, REPORT_TEXT)), D1, 'No Auto run: It has a report: asks 5 and 6 are not done'],
+    ['closed', () => put(w, D1, CLOSED(UNMARKED, '2026-12-18 — given up')), D1, 'No session can build it here: It is closed. Say what you want to build next.'],
+    ['built elsewhere', () => put(w, PIECE_PLAN, STUDIO(ON('feat/order-search', UNMARKED))), PIECE_PLAN, 'No session can build it here: Built on feat/order-search. Switch to that branch, then start it.'],
     ['in the way', () => (put(w, D1, ON(HERE, PLAN_TEXT)), put(w, second, OTHER('Second piece').replace(' (done)', ''))), second, `"${CSV}" is being built in this checkout.`],
     ['live elsewhere', () => (put(w, D1, UNMARKED), put(w, second, OTHER('Second piece').replace(' (done)', '')), setRuns(w, { '/repo': { ...RUN, owner: 'other', stampedAt: w.clock.now() } })), second, `An auto run of "${CSV}" is on in another session in this checkout.`],
   ]

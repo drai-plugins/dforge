@@ -257,7 +257,7 @@ test('worktrees: no background session starts for a plan that has its report, as
   put(w, `${WORKTREE}/${D1}`, WT_MAIN().replace(/\*\*(?:Worktree|Branch):.*\n/g, '').replace(/(\*\*Approved:.*)/, "$1\n**Closed:** 2026-12-22 — landed on the owner's word"), NOW + 5000)
   await w.clock.advance(READ_AGAIN)
   expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])
-  expect([await answered($, `run ${D1}`), w.bgCalls]).toEqual(['Auto run not started: it has a report.', []])
+  expect([await answered($, `run ${D1}`), w.bgCalls]).toEqual(['Auto run not started: It is built and verified. Press Merge or Pull request.', []])
   put(w, `${WORKTREE}/${REPORT}`, '# cut off', NOW + 9000)
   await w.clock.advance(READ_AGAIN)
   // Plans says what to do about such a report, and offers no session that would meet it; the command starts one all the same.
@@ -277,7 +277,7 @@ test('worktrees: a plan committed before its worktree was made stands in another
   await answered($, '')
   const pane = await paneOf($)
   await w.clock.advance(READ_AGAIN)
-  expect([await answered($, `run ${PIECE_PLAN}`), (await buttonsOf(pane)).includes('Auto run')]).toEqual([expect.stringContaining('start it there.'), false])
+  expect([await answered($, `run ${PIECE_PLAN}`), (await buttonsOf(pane)).includes('Auto run')]).toEqual([expect.stringContaining('Start it there.'), false])
   expect([prompts(w), w.clears]).toEqual([[], 0])
 })
 

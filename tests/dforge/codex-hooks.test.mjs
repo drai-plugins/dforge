@@ -81,11 +81,21 @@ test('ownerKey: the plan\'s resolved path, forward slashes, lower-cased on Windo
   assert.match(ownerKey('/a', 'linux'), /^[0-9a-f]{40}$/);
 });
 
+// Each with the next step, for a reader who has no button.
+const slashes = path => path.replace(/\\/g, '/');
+const UNREAD = path => `${path} cannot be read. Look whether it is there and whole, then send the line again.`;
+const NO_PHASES = 'No "## Phases" read. Write them as "### Phase <n>: <name>" under "## Phases", then send the line again.';
+const NOT_APPROVED_AT = path => `Not approved. Read ${path}, say that it is approved, then send the line again.`;
+const NOT_APPROVED = NOT_APPROVED_AT(PLAN_PATH);
+const HAS_REPORT_AT = path => `It has a report. Say: Continue ${path}.`;
+const HAS_REPORT = HAS_REPORT_AT(PLAN_PATH);
+const CLOSED = 'It is closed. Say what you want to build next.';
+
 test('refuseStart says what the cockpit says', () => {
-  assert.equal(refuseStart(null, PLAN_PATH), `${PLAN_PATH} cannot be read.`);
-  assert.equal(refuseStart(planText({ noPhases: true }), PLAN_PATH), 'No "## Phases" read.');
-  assert.equal(refuseStart(planText({ approved: '-' }), PLAN_PATH), 'Not approved.');
-  assert.equal(refuseStart(planText({ closed: '2026-12-19 — done' }), PLAN_PATH), 'It is closed.');
+  assert.equal(refuseStart(null, PLAN_PATH), UNREAD(PLAN_PATH));
+  assert.equal(refuseStart(planText({ noPhases: true }), PLAN_PATH), NO_PHASES);
+  assert.equal(refuseStart(planText({ approved: '-' }), PLAN_PATH), NOT_APPROVED);
+  assert.equal(refuseStart(planText({ closed: '2026-12-19 — done' }), PLAN_PATH), CLOSED);
   assert.equal(refuseStart(planText(), PLAN_PATH), null);
 });
 
@@ -124,7 +134,7 @@ test('a start line for a plan another session held says that session stops at it
 });
 
 test('a refused start binds nothing and says why', () => {
-  for (const [plan, why] of [[null, `${PLAN_PATH} cannot be read.`], [planText({ noPhases: true }), 'No "## Phases" read.'], [planText({ approved: '-' }), 'Not approved.'], [planText({ closed: '2026-12-19 — given up' }), 'It is closed.']]) {
+  for (const [plan, why] of [[null, UNREAD(PLAN_PATH)], [planText({ noPhases: true }), NO_PHASES], [planText({ approved: '-' }), NOT_APPROVED], [planText({ closed: '2026-12-19 — given up' }), CLOSED]]) {
     const out = decidePrompt({ input: input({ prompt: `Auto run ${PLAN_PATH} (dforge:handoff).` }), run: null, owner: null, plan, note: null, reportExists: false, now: NOW, planPath: PLAN_PATH });
     assert.equal(out.run, null);
     assert.equal(out.owner, null);
@@ -489,15 +499,15 @@ test('accepted: an example of the whole ending at the message\'s end, and a clos
 });
 
 test('a start line for a plan with a report is refused', () => {
-  assert.equal(refuseStart(planText(), PLAN_PATH, true), 'It has a report.');
-  assert.equal(refuseStart(planText({ approved: '-' }), PLAN_PATH, true), 'Not approved.');
+  assert.equal(refuseStart(planText(), PLAN_PATH, true), HAS_REPORT);
+  assert.equal(refuseStart(planText({ approved: '-' }), PLAN_PATH, true), NOT_APPROVED);
   assert.equal(refuseStart(planText(), PLAN_PATH, false), null);
   for (const owner of [null, { session: 'S0' }]) {
     const out = decidePrompt({ input: input({ prompt: `Auto run ${PLAN_PATH} (dforge:handoff).` }), run: null, owner, plan: planText({ done: 3 }), note: NOTE, reportExists: true, now: NOW, planPath: PLAN_PATH });
     assert.equal(out.run, null);
     assert.equal(out.owner, null);
-    assert.equal(ctx(out.answer), 'Auto run not started: It has a report.');
-    assert.equal(out.log, 'Auto run not started: It has a report.');
+    assert.equal(ctx(out.answer), `Auto run not started: ${HAS_REPORT}`);
+    assert.equal(out.log, `Auto run not started: ${HAS_REPORT}`);
   }
 });
 
@@ -551,14 +561,14 @@ test('in Codex a refused start of another plan makes the run in hand wait, and d
     const out = decidePrompt({ ...prompt, run: bound({ state }) });
     assert.equal(out.run.state, 'waiting', state);
     assert.equal(out.run.plan, PLAN_PATH);
-    assert.equal(ctx(out.answer), `Auto run not started: Not approved. The auto run of ${PLAN_PATH} waits until the owner writes go on.`);
+    assert.equal(ctx(out.answer), `Auto run not started: ${NOT_APPROVED_AT(other)} The auto run of ${PLAN_PATH} waits until the owner writes go on.`);
     const stop = decideStop({ input: input({ last_assistant_message: 'It is not approved.' }), run: out.run, owner: { session: 'S1' }, plan: planText(), note: NOTE, reportExists: false, now: NOW });
     assert.deepEqual([stop.answer, stop.run.state], [null, 'waiting']);
   }
   for (const run of [null, bound({ state: 'stopped' }), bound({ state: 'finished' }), bound({ state: 'on', transcript: 'C:/codex/sessions/another.jsonl' })]) {
     const out = decidePrompt({ ...prompt, run });
     assert.equal(out.run, run);
-    assert.equal(ctx(out.answer), 'Auto run not started: Not approved.');
+    assert.equal(ctx(out.answer), `Auto run not started: ${NOT_APPROVED_AT(other)}`);
   }
 });
 
@@ -681,7 +691,7 @@ test('hook.mjs: a refused start is a line in runs.log and writes no session file
   t.after(() => fs.rmSync(toyDir.dir, { recursive: true, force: true }));
   fs.writeFileSync(toyDir.plan, planText({ approved: '-' }));
   const out = hook(toyDir, 'UserPromptSubmit', { session_id: 'S1', turn_id: 'T1', transcript_path: 'r.jsonl', cwd: toyDir.dir, hook_event_name: 'UserPromptSubmit', prompt: `Auto run ${toyDir.plan} (dforge:handoff).` });
-  assert.equal(out.hookSpecificOutput.additionalContext, 'Auto run not started: Not approved.');
+  assert.equal(out.hookSpecificOutput.additionalContext, `Auto run not started: ${NOT_APPROVED_AT(slashes(toyDir.plan))}`);
   assert.match(runsLog(toyDir), /Auto run not started: Not approved\./);
   assert.equal(fs.existsSync(sessionFile(toyDir)), false);
 });
@@ -692,7 +702,7 @@ test('hook.mjs: a start line for a plan with a report writes no session file and
   fs.writeFileSync(toyDir.plan, planText({ done: 3 }));
   fs.writeFileSync(path.join(toyDir.folder, 'verify.md'), '# Report\n');
   const out = hook(toyDir, 'UserPromptSubmit', { session_id: 'S1', turn_id: 'T1', transcript_path: 'r.jsonl', cwd: toyDir.dir, hook_event_name: 'UserPromptSubmit', prompt: `Auto run ${toyDir.plan} (dforge:handoff).` });
-  assert.equal(out.hookSpecificOutput.additionalContext, 'Auto run not started: It has a report.');
+  assert.equal(out.hookSpecificOutput.additionalContext, `Auto run not started: ${HAS_REPORT_AT(slashes(toyDir.plan))}`);
   assert.match(runsLog(toyDir), /Auto run not started: It has a report\./);
   assert.equal(fs.existsSync(sessionFile(toyDir)), false);
   assert.equal(fs.existsSync(path.join(toyDir.data, 'plans')), false);
@@ -704,7 +714,7 @@ test('hook.mjs: a refused start before the data folder exists still answers, and
   fs.rmSync(toyDir.data, { recursive: true });
   fs.writeFileSync(toyDir.plan, planText({ approved: '-' }));
   const out = hook(toyDir, 'UserPromptSubmit', { session_id: 'S1', turn_id: 'T1', transcript_path: 'r.jsonl', cwd: toyDir.dir, hook_event_name: 'UserPromptSubmit', prompt: `Auto run ${toyDir.plan} (dforge:handoff).` });
-  assert.equal(out?.hookSpecificOutput?.additionalContext, 'Auto run not started: Not approved.');
+  assert.equal(out?.hookSpecificOutput?.additionalContext, `Auto run not started: ${NOT_APPROVED_AT(slashes(toyDir.plan))}`);
   assert.match(runsLog(toyDir), /Auto run not started: Not approved\./);
 });
 
@@ -725,7 +735,7 @@ test('hook.mjs answers a start line that names a folder, and takes a plan.md in 
   t.after(() => fs.rmSync(toyDir.dir, { recursive: true, force: true }));
   const send = prompt => hook(toyDir, 'UserPromptSubmit', { session_id: 'S1', turn_id: 'T1', cwd: toyDir.dir, hook_event_name: 'UserPromptSubmit', prompt });
   const folder = toyDir.folder.replace(/\\/g, '/');
-  assert.equal(send(`Auto run ${folder} (dforge:handoff).`)?.hookSpecificOutput.additionalContext, `Auto run not started: ${folder} cannot be read.`);
+  assert.equal(send(`Auto run ${folder} (dforge:handoff).`)?.hookSpecificOutput.additionalContext, `Auto run not started: ${UNREAD(folder)}`);
   assert.equal(fs.existsSync(sessionFile(toyDir)), false);
   const plans = path.join(toyDir.dir, 'docs/dforge/plans/2026-12-18-ui');
   fs.mkdirSync(plans, { recursive: true });
@@ -948,7 +958,7 @@ test('a start refused beside a run of Claude Code binds nothing, and makes a run
   assert.deepEqual([start().run, start().owner, ctx(start().answer), start().log], [null, null, `Auto run not started: ${why}`, `Auto run not started: ${why}`]);
   const inHand = start({ run: bound() });
   assert.deepEqual([inHand.run.state, ctx(inHand.answer)], ['waiting', `Auto run not started: ${why} The auto run of ${PLAN_PATH} waits until the owner writes go on.`]);
-  assert.equal(ctx(start({ plan: planText({ approved: '-' }) }).answer), 'Auto run not started: Not approved.');
+  assert.equal(ctx(start({ plan: planText({ approved: '-' }) }).answer), `Auto run not started: ${NOT_APPROVED}`);
 });
 
 /** A path as the disk names it, forward slashes. */

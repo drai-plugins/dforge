@@ -6,8 +6,8 @@ import { copyFile, goneWords, isInUse, isOnlyStamped, joinRuns, lostWords, runsF
 import type { Joined, Origin } from './kept.mjs'
 import { buildingPhases, choicesOf, inTheWay, isOver, pieceName, placeOf, settledPhases } from './model.mjs'
 import type { Plan, Report, Stands } from './model.mjs'
-import { STALE_MS, advance, cutText, holdsPlan, isPathIn, isUnderWay, ownerFilesOf, recordsAt, resetWords, runFrom, statusText, stopRow, withOwnerEdits, placeSays } from './run.mjs'
-import { olderRun, runMayBeOn, runSeen } from './press.mjs'
+import { STALE_MS, advance, cutText, holdsPlan, isPathIn, isUnderWay, ownerFilesOf, recordsAt, resetWords, runFrom, statusText, stopRow, withOwnerEdits } from './run.mjs'
+import { olderRun, refusalText, runMayBeOn, runSeen } from './press.mjs'
 import { Refused, WRITE_TRIES, changeKept, lastKept, lookKept, putKept, readyState } from './storage'
 import type { Values } from './storage'
 import { FOLDER_COUNTED } from './view.mjs'
@@ -202,7 +202,7 @@ export async function readRun($: any, at: string): Promise<CockpitRun | null> {
   return settledRun(await runsAt($, at), at, await $.clock.now()).run
 }
 
-export const IN_OLDER = placeSays('older')
+export const IN_OLDER = refusalText(olderRun())
 
 /**
  * Changes the runs of the checkout at `at` with compare-and-set, since every

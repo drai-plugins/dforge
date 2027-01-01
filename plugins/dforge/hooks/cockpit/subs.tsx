@@ -11,6 +11,7 @@ import { startsFile } from './kept.mjs'
 import { withoutControls } from './meter.mjs'
 import { PLANS_FOLDER, WORK_FOLDER, folderKey, landingState, pieceName, reportSummary, notesIn, parseHandoff, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { Plan, Report } from './model.mjs'
+import { brokenTree, noTree, refusalText } from './press.mjs'
 import { claudeLines, endingWith, planAt as planPathAt } from './run.mjs'
 import { lookKept, slash } from './storage'
 import { didBegin, entriesFrom, jobId, newsOf, subRows, subState } from './subs.mjs'
@@ -248,7 +249,7 @@ const startedWords = (started: Started): string =>
       : `Background session ${started.id} is there, and its run has not begun yet: ${started.isKept ? 'the cockpit says here when it has, or that it has not' : `look in with claude attach ${started.id}`}.${started.lands}`
     : started.isUnknown
       ? `It is not known whether the background session started: ${started.why}. The Plans card shows it if it comes; if not, start it again.`
-      : `Background session not started: ${started.why}.`
+      : `Background session not started: ${started.said}`
 
 /** At the Stop of a turn whose pick left a start: what holds it once, the words the model goes on with; null when the worktree is not made. */
 export async function startAtStop($: any, start: { kind: 'background' | 'move'; plan: string }): Promise<string | null> {
@@ -268,6 +269,7 @@ export async function startAtStop($: any, start: { kind: 'background' | 'move'; 
   }
   if (started.isUnknown) return `dforge: ${startedWords(started)} Tell the owner so in a few lines, with /dforge:cockpit run ${start.plan} as the way to start it again, and give no other line.`
   if (started.id !== null) return `dforge: nothing was started: ${started.why}. Tell the owner so: claude attach ${started.id} shows it.`
+  if (started.isOver) return `dforge: nothing was started: ${started.said} Tell the owner so, and give no line to paste.`
   return backgroundSaid($, start.plan, `dforge: the background session did not start: ${started.why}. Give the owner the line that starts it: end your message with`)
 }
 
@@ -375,14 +377,14 @@ export async function backgroundRun($: any, written: string): Promise<string | n
   if (found.folder !== null && folderKey(found.folder) !== folderKey(place.worktree)) return null
   const started = await startOnce($, found.plan, place.worktree)
   await readWorktree($, true).catch(() => undefined)
-  return started.isStarted || started.isUnknown ? startedWords(started) : `Auto run not started: ${started.why}.`
+  return started.isStarted || started.isUnknown ? startedWords(started) : `Auto run not started: ${started.said}`
 }
 
 /** Why no session can be started for a plan that is built elsewhere. A session that ended while it made the worktree leaves the folder without the plan: the words that finish it. */
 async function noPlace($: any, path: string, plan: Plan | null): Promise<string> {
   const mainRoot = await mainRootOf($, await currentRoot($))
   const isThere = plan !== null && plan.worktree !== null && (await $.fs.exists(`${worktreeFolder({ worktree: plan.worktree }, mainRoot)}/.git`).catch(() => false))
-  return isThere ? `its worktree is there without the plan: its making broke off. Say here: finish the worktree of ${pieceName(path)}, as "Make it" in dforge:planning's worktree.md says from step 2 on` : `${path} has no worktree here`
+  return refusalText(isThere ? brokenTree(path) : noTree(path))
 }
 
 /** Run in background: the same start for the shown plan. The row says that it starts, then the session's stands there, or why it did not start beside the button. */
@@ -394,7 +396,7 @@ export async function pressBackground($: any): Promise<void> {
   const start = place === null ? null : startOnce($, shown.path, place.worktree)
   if (start !== null) await readWorktree($, true).catch(() => undefined)
   const started = await start
-  const said = started === null ? `Background session not started: ${await noPlace($, shown.path, shown.plan)}.` : started.isStarted ? null : startedWords(started)
+  const said = started === null ? `Background session not started: ${await noPlace($, shown.path, shown.plan)}` : started.isStarted ? null : startedWords(started)
   // The session's row has no place for what speaks against its landing.
   if (isFirst && started?.isStarted && started.lands !== '') say($, started.lands.trim())
   const before = await getWorktree($)

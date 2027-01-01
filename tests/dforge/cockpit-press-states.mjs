@@ -198,7 +198,7 @@ export function seenAt({ place, state, report, run, landing, note }, isTerminal 
 // ---- The reasons of the moment ----
 
 /** What a press reads on top of that, with nothing in its way. */
-export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false };
+export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false, isBackground: false, standsThere: null, hasRunThere: false };
 const OTHER_RUN = runFrom({ ...RECORD, plan: 'docs/dforge/work/2026-12-20-1000-other/plan.md' }, NOW);
 /** Each reason that one press can meet. `on`: what it changes of the record that was read, where there is one. */
 export const REASONS = {
@@ -224,6 +224,10 @@ export const REASONS = {
   'it stopped anew': { on: { isSame: false } },
   'its files are listed by nobody': { on: { run: { leftFiles: undefined } } },
   'typed, not pressed': { isTyped: true },
+  'this session is a background one': { isBackground: true },
+  'the sessions cannot be listed': { standsThere: 'unread' },
+  'a session stands in the worktree': { standsThere: { id: 'bbbb2222', worktree: '/repo/.claude/worktrees/x' } },
+  'its run has stopped there': { hasRunThere: true },
 };
 /** What a press goes by: the facts of Plans, `seen` by seenAt, the record of the run as it was read, and the reasons of the moment by their names. */
 export function pressedAt(one, reasons = [], isTerminal = true, { shown, shownRun } = seenAt(one, isTerminal)) {

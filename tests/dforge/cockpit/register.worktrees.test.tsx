@@ -404,18 +404,18 @@ for (const isBusy of [false, true]) {
 
 test('background: Where and run <plan> — the command refuses as the pick does, and plain run is as it was', async ($, on) => {
   const w = await runSession($, on, { files: { [D1]: UNMARKED.replace('**Approved:** 2026-12-10\n', '') }, detect: detect({ mainRoot: '/repo' }) })
-  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: Not approved.')
+  expect(await answered($, `run ${D1}`)).toBe(`Auto run not started: Not approved. Read ${D1}, then say that it is approved.`)
   put(w, D1, CLOSED(UNMARKED, '2026-12-14 — given up'))
-  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: It is closed, or finished with a clean report.')
+  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: It is closed. Say what you want to build next.')
   put(w, D1, UNMARKED)
   makesWorktree(w)
   // A plan a worktree of this main checkout builds starts its background session there.
   expect(undriven(await answered($, `run ${D1}`))).toBe(`Background session 5f3a9c1e started in ${WORKTREE}, in auto mode: its run is on and shows in the cockpit; claude attach 5f3a9c1e shows it, claude stop 5f3a9c1e stops it.`)
   w.agentsList = [{ cwd: WORKTREE, kind: 'background', sessionId: '5f3a9c1e-0000', status: 'busy' }]
-  expect(undriven(await answered($, `run ${D1}`))).toBe(`Auto run not started: session 5f3a9c1e already stands in ${WORKTREE}.`)
+  expect(undriven(await answered($, `run ${D1}`))).toBe(`Auto run not started: session 5f3a9c1e already stands in ${WORKTREE}. Look in with claude attach 5f3a9c1e.`)
   expect(w.bgCalls.length).toBe(1)
   w.agentsList = []
-  expect(await answered($, `run ${FOLDER}/2026-12-11-nothing.md`)).toBe(`Auto run not started: ${FOLDER}/2026-12-11-nothing.md cannot be read.`)
+  expect(await answered($, `run ${FOLDER}/2026-12-11-nothing.md`)).toBe(`Auto run not started: ${FOLDER}/2026-12-11-nothing.md cannot be read. Look whether it is there and whole, then press again.`)
   expect(await answered($, 'run notes.md')).toBe('Auto run not started: no plan here is named "notes.md". /dforge:cockpit run <plan> takes its path or its folder\'s name.')
   expect(await answered($, 'run docs/notes.md')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
   await w.clock.advance(SETTLE)
@@ -566,7 +566,7 @@ test('a plan copied here from another branch gets no run, no due line and no rem
   const w = world(on, { files: { [PIECE_PLAN]: STUDIO(ON('feat/order-search', UNMARKED)), [PIECE_NOTE]: NOTE_TEXT }, status: CLEAN, tokens: 560_000 })
   w.engine = $
   const pane = await opened($)
-  const why = 'Built on feat/order-search: start it there.'
+  const why = 'Built on feat/order-search. Switch to that branch, then start it.'
   // Its note has a Resume, which says where the work is.
   expect([await buttonsOf(pane), await handRow(pane), await handButtons(pane)]).toEqual([['Resume'], [], ['Hand off']])
   expect(await answered($, 'run')).toBe('Auto run not started: Built on feat/order-search. Switch to that branch, then start it.')
@@ -667,7 +667,7 @@ test('with another plan in the way Where is asked alone, and the session opened 
 test('one checkout, two spellings: a live run kept under the other blocks a start, and is stopped and dismissed under its own key', async ($, on) => {
   const w = await runSession($, on, { files: { [D1]: UNMARKED, [SECOND]: OTHER('Other plan') }, sessionRoot: 'D:/repo', detect: SPELLED })
   w.stored.runs = { 'd:/repo': { ...LIVE_THERE, stampedAt: w.clock.now() } }
-  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: A run is on in another session.')
+  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: A run is on in another session. Let it end, or stop it with /dforge:cockpit stop.')
   expect(await answered($, 'stop')).toBe('Auto run stopped.')
   expect(Object.entries(w.stored.runs as Record<string, any>).map(([at, one]) => [at, one.state, one.kind])).toEqual([['d:/repo', 'stopped', 'owner']])
   // Its session says nothing more: three minutes on, it is dead.

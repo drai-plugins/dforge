@@ -177,7 +177,7 @@ test('landing by itself: kept for what its push would take along, a press of Pul
 test('start: the command says at once that a run of another session is on here, and starts nothing (A3.210)', async ($, on) => {
   const w = await runSession($, on, { files: { [D1]: LANDS('merge', UNMARKED), [SECOND]: OTHER('Other plan') }, tokens: 100_000 })
   setRuns(w, { '/repo': { ...RUN, plan: SECOND, owner: 'other', stampedAt: w.clock.now() } })
-  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: A run is on in another session.')
+  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: A run is on in another session. Let it end, or stop it with /dforge:cockpit stop.')
   await w.clock.advance(2 * SETTLE)
   expect([w.clears, w.logs, record(w).owner]).toEqual([0, [], 'other'])
 })

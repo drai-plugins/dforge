@@ -6,7 +6,7 @@ import type { AutoRun, LandingView, NoteEnd, WorktreeView } from './view.mjs'
 
 /** The buttons whose rules say whether they stand in Plans. */
 type Drawn = 'Auto run' | 'Go on' | 'Run in background' | 'Stop' | 'Dismiss' | 'Merge' | 'Pull request' | 'It is merged' | 'Deferred' | 'Resume'
-export type Press = Drawn | 'Start' | 'Fresh session' | 'Go on here' | 'New session'
+export type Press = Drawn | 'Start' | 'Fresh session' | 'Go on here' | 'Take up' | 'This session' | 'New session' | 'Codex'
 export const PRESSES: readonly Drawn[]
 
 /**
@@ -18,7 +18,8 @@ export type OnRecord = { run: CockpitRun; isHere: boolean; isAtWork: boolean; is
  * What only a press reads, each `undefined` until then. `lands`: the landing that this session carries out. `runsUnread`: the file
  * of auto runs that cannot be read. `atWork`: another session in a turn there. `builds`: the run that this session has on in another
  * checkout. `hasLeft`: the folder of the stopped run, where this session stands elsewhere. `stood`: the sum of the plan's text.
- * `isAnswered`: the owner said whose the files are.
+ * `isAnswered`: the owner said whose the files are. Of a start in the background: whether this session `isBackground` itself, the
+ * session that `standsThere` in the worktree, and whether the plan's run has stopped there, `hasRunThere`.
  */
 type Moment = {
   lands?: { title: string; command: string } | null
@@ -35,6 +36,9 @@ type Moment = {
   hasLeft?: string | null
   stood?: string
   isAnswered?: boolean
+  isBackground?: boolean
+  standsThere?: { id: string; worktree: string } | 'unread' | null
+  hasRunThere?: boolean
 }
 export type By = 'press' | 'goOn' | 'follows'
 /** What the rules of a press go by: how the plan stands, and the facts of the moment. `by`: who asks, the owner without it; `isTyped`: by the command; `part`: the rules that are asked. */
@@ -57,12 +61,18 @@ export type Refusal = Words & { again?: 'atWork' | 'codex'; there?: Words; codex
 export function offersOf(facts: PressFacts): Press[]
 export function refusalOf(press: Press, facts: PressFacts): Refusal | { needs: FactName } | null
 export function shownWhy(press: Press, facts: PressFacts): string | null
+/** What the dialog that asks how a plan is built cannot offer, and why: null for what it can. */
+export type NotOffered = { build: string | null; fresh: string | null; run: string | null }
+export function notOffered(facts: PressFacts, isKept?: boolean): NotOffered
 export function promptOf(press: Press, facts: Pick<PressFacts, 'path'>): string | null
 export type Reader = 'here' | 'there' | 'codex' | 'waiting' | 'ended' | 'goOn' | 'follows'
 export function refusalText(refusal: Refusal, reader?: Reader): string
 
 export function isModeInWay(mode: string | null | undefined): boolean
 export function leftOpen(of: { plan: Plan; report: Report | null; worktree?: WorktreeView | null; land?: StatusFacts['land'] }): { words: string; why: string } | null
+export function landsFirst(lands: { title: string; command: string }): Refusal
+export function noTree(path: string): Refusal
+export function brokenTree(path: string): Refusal
 export function runsUnread(file: string): Refusal
 export function runMayBeOn(file: string): Refusal
 export function olderRun(): Refusal

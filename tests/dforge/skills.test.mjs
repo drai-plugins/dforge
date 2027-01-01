@@ -628,7 +628,8 @@ test('no page gives a branch the old name, but the one that says what the old na
 });
 
 test('an answer that starts the plan elsewhere is no second start here', async () => {
-  const { startPick, missedPick, cannotBuild } = await import('../../plugins/dforge/hooks/cockpit/run.mjs');
+  const { startPick, missedPick } = await import('../../plugins/dforge/hooks/cockpit/run.mjs');
+  const { refusalOf, refusalText } = await import('../../plugins/dforge/hooks/cockpit/press.mjs');
   const build = 'How should docs/dforge/work/2026-05-02-0930-export/plan.md be built?';
   const where = 'Where should docs/dforge/work/2026-05-02-0930-export/plan.md be built?';
   const input = { questions: [{ header: 'Build', question: build, options: [{ label: 'Auto run' }, { label: 'This session' }, { label: 'New session' }] }, { header: 'Where', question: where, options: [{ label: 'New worktree' }, { label: 'Not now' }] }] };
@@ -636,7 +637,8 @@ test('an answer that starts the plan elsewhere is no second start here', async (
   assert.deepEqual(startPick(input, answered('New worktree')), { pick: 'auto', plan: 'docs/dforge/work/2026-05-02-0930-export/plan.md', isWorktree: true });
   assert.equal(startPick(input, answered('Not now')), null);
   assert.equal(missedPick(input, answered('Not now')), null);
-  assert.match(cannotBuild({ isClosed: false, stands: 'here', worktree: null, path: 'x', blocker: 'Export' }), /Switch to a branch for this one, build it in a worktree, or finish or close that one first/);
+  const plan = { approved: '2026-05-02', closed: null, landed: null, worktree: null, branch: null, phases: [], phasesUnread: [] };
+  assert.match(refusalText(refusalOf('New session', { path: 'x', plan, lands: null, blocker: 'Export' })), /Switch to a branch for this one, build it in a worktree, or finish or close that one first/);
 });
 
 test('the design file, and its statuses where both skills read them', () => {

@@ -6,8 +6,9 @@ import { YOU_STOPPED, alongWords, answersChanged, baseOf, baseWhy, landingStep, 
 import { withoutControls } from './meter.mjs'
 import { folderKey, isToLand, pieceName, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { GoodReport, Plan } from './model.mjs'
+import { landsFirst, refusalText } from './press.mjs'
 import { committedArgs, committedFrom, unreadArgs } from './repo.mjs'
-import { closeOf, dueThen, endingOf, isEnding, isPathIn, landingAsk, landingFalse, landingPrompt, theirFiles, waitWords, placeSays } from './run.mjs'
+import { closeOf, dueThen, endingOf, isEnding, isPathIn, landingAsk, landingFalse, landingPrompt, theirFiles, waitWords } from './run.mjs'
 import type { LandingView } from './view.mjs'
 import { getClosing, getCarried, putCarried } from './state'
 import { changeLanding, drawLandings, landingAt, landingFile, landingsFolder, liftHalt, mainAt, readLanding, withMain } from './answers'
@@ -47,7 +48,7 @@ export function promptIsOf(own: OwnLanding | null): void {
   if (mem.ownLanding !== null) mem.ownLanding.hasPrompt = mem.ownLanding === own
 }
 /** Why nothing else is begun in this conversation: a landing's prompt is in, and what came of it is not judged yet; null for none. One that only waits ends for whatever begins. */
-export const landsHere = (): string | null => (mem.ownLanding?.isSent === true ? placeSays('lands', mem.ownLanding.title, hasShort ? SHORT : COMMAND) : null)
+export const landsHere = (): string | null => (mem.ownLanding?.isSent === true ? refusalText(landsFirst({ title: mem.ownLanding.title, command: hasShort ? SHORT : COMMAND })) : null)
 export let landTimer: { cancel: () => void } | null = null
 export let landBeat: { cancel: () => void } | null = null
 /** How long a landing waits for another one, or for text not sent yet; how often the prompt goes again after the default branch was merged in. */

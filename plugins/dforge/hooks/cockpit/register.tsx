@@ -58,7 +58,7 @@ import { forgetRepo, readRepo } from './repo'
 import { ONLY_TERMINAL, WORKING, askResume, drawnNote, hiddenHandoff, isNewChat, leaveList, notResumed, pressHandoff, readNext, sayWaiting, shelfOf, thereIn } from './resume'
 import { FAILURE_MS, OWNER_ORIGINS, cancelRetry, followAgain, held, heldBy, isLive, keepKnown, letGo, planFacts, readRun, showLive, takeEdits, workAgain, workWait } from './run'
 import { WHOLE_COLUMNS, actsHere, appJoined, askBudget, band, cameByItself, docks, focus, glanceNow, glanceOrBroken, headNow, heardBand, heardPane, heardReason, isUnseen, moveBudget, openAsked, openDock, openWhole, opensAtStart, pressCard, pressHead, seat, showView, shownAt, sit, standAside, takeSeat, toggleCollapsed, whole } from './seat'
-import { BACKGROUND_CONTEXT, CLOSED, ELSEWHERE_CONTEXT, MISSED, MISSED_CONTEXT, NOT_ASKED, NOT_ASKED_LANDING, NOT_STARTED_AS, OLD_CONTEXT, OPENED, OTHERS_CONTEXT, OWNER_WRITES, PICKED, dropModeWait, heardState, holdsOld, modeChanged, modeContext, otherFolder, permissionMode, planHere, planNamed, runPlanned, say, sendBack, whyNot } from './start'
+import { BACKGROUND_CONTEXT, CLOSED, ELSEWHERE_CONTEXT, MISSED, MISSED_CONTEXT, NOT_ASKED, NOT_ASKED_LANDING, NOT_STARTED_AS, OLD_CONTEXT, OPENED, OTHERS_CONTEXT, OWNER_WRITES, PICKED, dropModeWait, heardState, holdsOld, modeChanged, modeContext, otherFolder, permissionMode, planHere, planNamed, refusedBy, runPlanned, say, sendBack, whyNot, wordsOf } from './start'
 import { backgroundRun, heldBack, moveForPick, pressBackground, startAtStop, subsAgain } from './subs'
 import { AWAY_LINE, ENDED, agentsNow, askInDialog, askOwner, atWork, awayNow, cacheTimer, changeAgents, checkSession, countAgent, forgetWork, heardRun, holdEnd, holdShell, isPlaced, isShown, keepCache, keepQuestion, knownFor, later, letStay, openCalls, otherWork, passEnding, sayEnd, saysMore, setAway, staying, stepped, taskEnded, taskName, tick, watchOf } from './waits'
 import type { Running } from './waits'
@@ -645,7 +645,7 @@ export const register: Register = on => {
     if (inBackground !== null) return { text: inBackground }
     const planned = typeof written === 'string' ? await planHere($, written) : null
     if (planned !== null && planned.folder !== null) return { text: `Auto run not started: ${elsewhereWords(written!, planned.folder)}` }
-    if (planned !== null) return { text: await runPlanned($, planned.plan).catch((error: unknown) => NOT_STARTED_AS(whyNot(error))) }
+    if (planned !== null) return { text: await runPlanned($, planned.plan).catch((error: unknown) => NOT_STARTED_AS(wordsOf(refusedBy(error)))) }
     if (args !== '') return { text: `Usage: /${e.command} ${ARGUMENTS}` }
 
     const isAskedFor = await isUnseen($).catch(() => false)

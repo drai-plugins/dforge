@@ -14,6 +14,7 @@ import { timeWords } from '../cockpit/claims.mjs';
 import { itemsPath, parseItems } from '../cockpit/deferred.mjs';
 import { withoutControls } from '../cockpit/meter.mjs';
 import { currentPhases, parseHandoff, parsePlan, placeOf, settledPhases, stuckOf, stuckWords, withItems } from '../cockpit/model.mjs';
+import { refusalOf, refusalText } from '../cockpit/press.mjs';
 import { STALE_MS, isLimitWait, isTurnElsewhere, isUnderWay, limitWaitWords, runFrom } from '../cockpit/run.mjs';
 
 /**
@@ -56,15 +57,10 @@ export function ownerKey(planPath, platform = process.platform) {
   return createHash('sha1').update(pathKey(planPath, platform)).digest('hex');
 }
 
-/** Why a start is refused, in the cockpit's words; null when the plan can be run. */
+/** Why a start is refused, by the rules of the cockpit's press and in the words for a reader of Codex; null when the plan can be run. Of a report the hook knows no more than that it is there. */
 export function refuseStart(planText, planPath, reportExists = false) {
-  if (planText === null) return `${planPath} cannot be read.`;
-  const plan = parsePlan(planText);
-  if (plan.phases === null || plan.phases.length === 0) return 'No "## Phases" read.';
-  if (plan.closed !== null) return 'It is closed.';
-  if (plan.approved === null) return 'Not approved.';
-  if (reportExists) return 'It has a report.';
-  return null;
+  const refusal = refusalOf('Codex', { path: planPath, plan: planText === null ? null : parsePlan(planText), report: reportExists ? { error: 'not looked into' } : null });
+  return refusal === null ? null : refusalText(refusal, 'codex');
 }
 
 /**

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { PLACED, cannotRun, placeSays, refusedThere, runFrom, standsWords } from '../../plugins/dforge/hooks/cockpit/run.mjs';
+import { landsFirst, oldChanged, oldTurnOn, olderRun, refusalOf, refusalText, runMayBeOn, runsUnread, takenFirst } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import { runFrom } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { didBegin, entriesFrom, hasBegun, jobId, newsOf, subState } from '../../plugins/dforge/hooks/cockpit/subs.mjs';
 
 const PLAN = 'docs/dforge/work/2026-12-10-1000-export/plan.md';
@@ -245,25 +246,36 @@ test('a refusal is kept with its start as one line of text, and anything else th
   for (const none of [undefined, null, '', 7, {}]) assert.equal(kept(none), undefined, String(none));
 });
 
+/** A plan in its worktree, which can be built, and a press on it with nothing in its way. */
+const planThere = { title: 'Export', approved: '2026-12-10', closed: null, landed: null, codexRun: null, worktree: null, branch: null, from: null, phasesUnread: [], phases: [{ n: 1, name: 'One', done: false, building: null }] };
+const START = { path: PLAN, plan: planThere, isTerminal: true, lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, onRecord: null, run: 'offer', waitsFor: [], blocker: null, isCodexTold: true, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } } };
+const there = refusal => refusalText(refusal, 'there');
 test('a refusal in the words of the main session: the plan in the way is named, the branch there is none of its reader\'s; the rest is as it was said', () => {
-  const blocked = cannotRun({ isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [], stands: 'here', worktree: null, blocker: 'Search roadmap' });
-  assert.equal(refusedThere(blocked), WHY);
-  for (const same of ['It has a report.', 'Not approved.', 'Plan mode cannot build.']) assert.equal(refusedThere(same), same);
+  const said = over => there(refusalOf('Auto run', { ...START, ...over }));
+  assert.equal(said({ blocker: 'Search roadmap' }), `${WHY} Let that end, then start this one.`);
+  assert.equal(said({ plan: { ...planThere, closed: { date: '2026-12-14', why: '' } } }), 'It is over: see Plans.');
+  assert.equal(said({ plan: { ...planThere, approved: null } }), `It is not approved. Read ${PLAN} in its worktree, then start it again.`);
   // The worktree is the plan's own: what is wrong there is the branch that is out.
-  assert.equal(refusedThere(cannotRun({ isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [], stands: 'elsewhere', worktree: null, branch: 'feat/export' })), 'Its worktree stands on another branch, not on feat/export.');
+  assert.equal(said({ stands: 'elsewhere', plan: { ...planThere, branch: 'feat/export' } }), 'Its worktree stands on another branch, not on feat/export. Switch it there, then start it again.');
 });
 
 test('no refusal of a start speaks in the main session of "this checkout", "this branch" or "here": each that speaks of the place of its own session has words for a reader elsewhere', () => {
   const isOfAPlace = /\bthis (?:checkout|branch|session)\b|\bhere\b/i;
-  for (const kind of Object.keys(PLACED)) {
-    const own = placeSays(kind, 'one (of) $& two', 'dforge:cockpit');
-    const there = refusedThere(own);
-    assert.notEqual(there, own, kind);
-    assert.doesNotMatch(there, isOfAPlace, kind);
-    assert.equal(there.includes('{}'), false, kind);
+  const name = 'one (of) $& two';
+  const other = { run: { state: 'running', plan: 'p', sessions: [{}], planned: 3 }, isHere: false, isAtWork: false, isTurnOn: false, isAsked: true, isSame: true, title: name };
+  const all = {
+    lands: landsFirst({ title: name, command: 'dforge:cockpit' }), unread: runsUnread(name), mayBeOn: runMayBeOn(name), older: olderRun(), turnOn: oldTurnOn(), changed: oldChanged(), taken: takenFirst(),
+    ...Object.fromEntries(Object.entries({
+      blocked: { blocker: name }, builtOn: { stands: 'elsewhere', plan: { ...planThere, branch: name } }, builtIn: { stands: 'elsewhere', plan: { ...planThere, worktree: name } }, atWork: { atWork: { id: name, isTold: false } }, writing: { isWriting: true },
+      isOn: { onRecord: { ...other, isHere: true } }, onElsewhere: { onRecord: other }, stopped: { onRecord: { ...other, run: { ...other.run, state: 'stopped' } } }, noPhases: { plan: { ...planThere, phases: [] } }, codex: { isCodexTold: false, plan: { ...planThere, codexRun: name } }, mode: { mode: 'plan' }, changes: { changes: { files: null, folders: {}, conflicts: { n: 0, words: '' } } },
+    }).map(([kind, over]) => [kind, refusalOf('Start', { ...START, ...over })])),
+  };
+  for (const [kind, refusal] of Object.entries(all)) {
+    const own = refusalText(refusal);
+    const said = there(refusal);
+    assert.notEqual(said, own, kind);
+    assert.doesNotMatch(said, isOfAPlace, kind);
     // Who or what is in the way is named there too.
-    if (own.includes('one (of)')) assert.ok(there.includes('one (of) $& two'), kind);
+    if (own.includes('one (of)') && kind !== 'isOn') assert.ok(said.includes(name), kind);
   }
-  assert.equal(refusedThere(placeSays('atWork', '8d21c0aa')), 'Session 8d21c0aa is at work in its worktree already, and both would change its files.');
-  assert.doesNotMatch(refusedThere(standsWords({ stands: 'elsewhere', worktree: 'D:/shop/.claude/worktrees/export', path: PLAN })), isOfAPlace);
 });

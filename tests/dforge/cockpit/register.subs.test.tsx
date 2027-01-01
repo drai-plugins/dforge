@@ -270,13 +270,13 @@ test("subs: a background session marks its start's entry as its run begins", asy
 })
 
 const IN_BACKGROUND = { env: { HOME, CLAUDE_CONFIG_DIR: '', CLAUDE_JOB_DIR: `${HOME}/.claude/jobs/5f3a9c1e` } }
-const THERE_NOW = '"Search roadmap" is being built in its worktree already.'
+const THERE_NOW = '"Search roadmap" is being built in its worktree already. Let that end, then start this one.'
 /** Another plan with a build in hand in the worktree. */
 const inTheWay = (w: World) => put(w, `${WORKTREE}/${SECOND}`, ROADMAP_BUILT, w.clock.now())
 for (const [name, before, after, why] of [
   ['another plan is being built there', inTheWay, () => undefined, THERE_NOW],
-  ['its report is there', (w: World) => put(w, `${WORKTREE}/${REPORT}`, REPORT_TEXT, w.clock.now()), () => undefined, 'It has a report.'],
-  ['another plan came in the way once the line was taken', () => undefined, inTheWay, `${THERE_NOW} Let that end, then start this one.`],
+  ['its report is there', (w: World) => put(w, `${WORKTREE}/${REPORT}`, REPORT_TEXT, w.clock.now()), () => undefined, 'It is over: see Plans.'],
+  ['another plan came in the way once the line was taken', () => undefined, inTheWay, THERE_NOW],
 ] as [string, (w: World) => void, (w: World) => void, string][]) {
   test(`subs: a background session whose run does not start, for ${name}, says so in the entry of its start, and in one of its own where that is not written yet (told once)`, async ($, on) => {
     const w = await runSession($, on, IN_BACKGROUND)
@@ -317,7 +317,7 @@ test('subs: a refusal is said in the main session once and at once, with its rea
   await w.clock.advance(6000)
   const line = `${THE_RUN} did not start: ${THERE_NOW} Look in: claude attach 5f3a9c1e · Stop it: claude stop 5f3a9c1e`
   expect([saidOf(w), w.notices]).toEqual([[line], [line]])
-  expect(await cardText(pane, 'subs')).toContain('did not start: "Search roadmap" is being built in its worktree already. claude attach 5f3a9c1e')
+  expect(await cardText(pane, 'subs')).toContain('did not start: "Search roadmap" is being built in its worktree already. Let that end, then start this one. claude attach 5f3a9c1e')
   await w.clock.advance(120_000)
   expect(saidOf(w)).toEqual([line])
   runs(w, { sessions: [{ id: '5f3a9c1e-0000', startedAt: w.clock.now() }] })

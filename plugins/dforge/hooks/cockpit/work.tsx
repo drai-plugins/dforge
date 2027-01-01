@@ -13,6 +13,7 @@ import { handoffLines } from './settings.mjs'
 import { getContext, putContext, putTokens } from './state'
 import { approvedAt, hearAnswers } from './answers'
 import { handoffNow, heardDefer, inRun, setHandoff, tell } from './budget'
+import { isCodexTold, tellCodex } from './facts'
 import { showHand } from './handoff'
 import { plainStop } from './judge'
 import { hasMovedBy } from './land'
@@ -24,7 +25,7 @@ import { skillsOf } from './repo'
 import { claimTyped, copyNow, ownSessions, takerOf } from './resume'
 import { held, isHeld, isLive, isTalkedIn, readRun, within } from './run'
 import { isCompactedFirst } from './seat'
-import { codexRefusal, say } from './start'
+import { say } from './start'
 import { heardWorktree } from './subs'
 import { later } from './waits'
 import { agentsListed } from './worktree'
@@ -259,7 +260,10 @@ async function elseOn($: any, text: string): Promise<string | null> {
   const { text: planned, phases } = await pieceNow($, at, piece)
   // Of Codex the plan's own line alone knows, which nothing stamps: asked once, as at a press.
   const inCodex = planned === null || isPlanning(text) ? null : parsePlan(planned)
-  if (inCodex !== null && codexRefusal(at, planIn(piece), inCodex) !== null) return codexSays(inCodex.codexRun!)
+  if (inCodex !== null && !isCodexTold(at, planIn(piece), inCodex)) {
+    tellCodex(at, planIn(piece), inCodex)
+    return codexSays(inCodex.codexRun!)
+  }
   const n = buildingPhases(phases).at(-1)
   const { plan, phase } = await handoffNow($)
   if (n !== undefined && plan === planIn(piece) && phase?.n === n) return null

@@ -2,9 +2,9 @@
 
 import type { CockpitRun } from '../../types'
 import { sessionsIn } from './agents.mjs'
-import { pieceName } from './model.mjs'
+import { parseReport, pieceName, placeOf } from './model.mjs'
 import type { Plan } from './model.mjs'
-import { isTurnElsewhere } from './run.mjs'
+import { asideRuns, isTurnElsewhere } from './run.mjs'
 import { refusalOf } from './press.mjs'
 import type { FactName, OnRecord, Press, PressFacts, Refusal } from './press.mjs'
 import { hasShort } from './handoff'
@@ -12,21 +12,26 @@ import { stoodOf } from './judge'
 import { firstOf } from './land'
 import { COMMAND, HOOK_LIST_MS, SHORT, mem } from './memory'
 import { foundHere } from './plans'
-import { blockerAt, factsNow, held, inOlder, isBusy, isHeld, isLive, ownerFilesAt, planNow, planSoon, readRun, runsKeptAt, uncommittedAt, within } from './run'
+import { blockerAt, factsNow, held, inOlder, isBusy, isHeld, isLive, ownerFilesAt, planNow, planSoon, readRun, runsAt, runsKeptAt, settledRun, uncommittedAt, within } from './run'
 import type { PlanAt } from './run'
 import { partsAwaited, permissionMode } from './start'
+import { planText } from './subs'
 import { isInTurn } from './work'
-import { agentsListed } from './worktree'
+import { agentsListed, isBackground } from './worktree'
 
 /**
  * What is pressed and who asks. `root`: the checkout; `path`: the plan. `isSetAside`: the run on record there gives way
  * to this start. `of`: whether the record is the run that the press was asked about, and still the stop it was due for.
+ * `isThere`: `root` is the worktree that the plan is built in, and the press was here, in the main checkout.
+ * `plan`: the plan, where the press has read it already, with what it says in `given`.
  * `left`: what the owner said of the files that a stopped session left. `given`: what the press itself has settled.
  */
 export type PressAt = {
   root: string
   path: string
   isSetAside?: boolean
+  isThere?: boolean
+  plan?: PlanAt | null
   of?: { isAsked: (run: CockpitRun) => boolean; isSame: (run: CockpitRun) => boolean }
   left?: readonly string[]
   given?: PressFacts
@@ -68,19 +73,32 @@ export function onRecordOf(run: CockpitRun | null, { root, path, of }: PressAt, 
   }
 }
 
-/** The plan and what stands beside it. What is known of its worktree and of its landing is what Plans last read, where the plan is on show with the same report. */
-async function planFact($: any, at: PressAt): Promise<PressFacts & { at: PlanAt | null }> {
-  const plan = at.given?.by === 'goOn' ? await planSoon($, at.root, at.path) : await planNow($, at.root, at.path)
+/** The run on record in the checkout, and whether the plan has a stopped one of its own there, which a start goes on with: that one, or one set aside. */
+export async function keptRun($: any, at: string, path: string): Promise<{ run: CockpitRun | null; isKept: boolean; now: number }> {
+  const [runs, now] = [await runsAt($, at), await $.clock.now()]
+  const { run } = settledRun(runs, at, now)
+  return { run, now, isKept: (run?.state === 'stopped' && run.plan === path) || Object.hasOwn(asideRuns(runs, at), path) }
+}
+
+/** A plan as its worktree has it. One that is on show and has its report there goes by the copy shown: its landing hangs on that one, and the words are those of its row. */
+async function thereFact($: any, { root, path }: PressAt): Promise<PressFacts> {
+  const [report, drawn] = await Promise.all([$.fs.read(`${root}/${placeOf(path).report}`).then(parseReport).catch(() => null), factsNow($)])
+  if (report === null || drawn?.path !== path || drawn.plan === null) return { plan: await planText($, `${root}/${path}`), report, land: undefined }
+  return { plan: drawn.plan, report, land: undefined, ...(drawn.worktree?.kind === 'report' ? { worktree: drawn.worktree, land: drawn.land ?? null, landing: drawn.landing ?? null } : {}) }
+}
+
+/** What a plan that was read says of itself. What is known of its worktree and of its landing is what Plans last read, where the plan is on show with the same report. */
+export async function saidBy($: any, path: string, plan: PlanAt | null): Promise<PressFacts & { at: PlanAt | null }> {
   const drawn = await factsNow($)
-  const isShown = drawn?.path === at.path
-  const starts = { isTerminal: mem.isTerminal, startsAfter: mem.modeWait?.due.plan === at.path ? 'its mode' : null }
+  const isShown = drawn?.path === path
+  const starts = { path, isTerminal: mem.isTerminal, startsAfter: mem.modeWait?.due.plan === path ? 'its mode' : null }
   if (plan === null || plan.text === '') return { ...starts, plan: null, at: null }
   const hasLooked = isShown && (drawn.report != null) === plan.hasReport
   return { ...starts, plan: plan.plan, report: plan.report, stands: plan.stands, worktree: isShown ? (drawn.worktree ?? null) : null, land: hasLooked ? (drawn.land ?? null) : undefined, landing: hasLooked ? (drawn.landing ?? null) : null, isInSubs: isShown && drawn.isInSubs === true, stood: stoodOf(plan.text), at: plan }
 }
 
 /** One fact, read now, by its name; what was read along with it comes too. */
-async function readFact($: any, name: FactName, at: PressAt, plan: PlanAt | null): Promise<PressFacts & { at?: PlanAt | null }> {
+async function readFact($: any, name: FactName, at: PressAt, plan: PlanAt | null, facts: PressFacts): Promise<PressFacts & { at?: PlanAt | null }> {
   const { root, path } = at
   switch (name) {
     case 'lands': return { lands: mem.ownLanding?.isSent === true ? { title: mem.ownLanding.title, command: hasShort ? SHORT : COMMAND } : null }
@@ -90,7 +108,7 @@ async function readFact($: any, name: FactName, at: PressAt, plan: PlanAt | null
       return { runsUnread: kept.isUnread ? kept.path : null }
     }
     case 'atWork': return { atWork: await atWorkIn($, root, path) }
-    case 'plan': return planFact($, at)
+    case 'plan': return at.isThere ? thereFact($, at) : saidBy($, path, at.given?.by === 'goOn' ? await planSoon($, root, path) : await planNow($, root, path))
     case 'builds': {
       const other = held === null || held.root === root ? null : await readRun($, held.root)
       return { builds: isLive(other) ? other : null }
@@ -98,9 +116,17 @@ async function readFact($: any, name: FactName, at: PressAt, plan: PlanAt | null
     case 'onRecord': return at.isSetAside ? { onRecord: null, run: 'offer' } : onRecordOf(await readRun($, root), at, await $.clock.now())
     case 'waitsFor': return { waitsFor: await partsAwaited($, root, plan!) }
     case 'blocker': return { blocker: await blockerAt($, root, plan!) }
-    case 'isCodexTold': return { isCodexTold: isCodexTold(root, path, plan!.plan) }
+    case 'isCodexTold': return { isCodexTold: isCodexTold(root, path, facts.plan!) }
     case 'mode': return { mode: (await permissionMode($)) ?? null }
     case 'isOlder': return { isOlder: (await inOlder($, root)) !== null }
+    case 'isBackground': return { isBackground: await isBackground($) }
+    case 'standsThere': {
+      const list = await agentsListed($, 0)
+      const one = sessionsIn(list ?? [], root)[0]
+      return { standsThere: list === null ? 'unread' : one === undefined ? null : { id: one.id, worktree: root } }
+    }
+    // A record that cannot be read there ends no start: its session says what is wrong with it.
+    case 'hasRunThere': return { hasRunThere: await keptRun($, root, path).then(({ isKept }) => isKept, () => true) }
     case 'changes': {
       if (at.left !== undefined) return { changes: { files: await ownerFilesAt($, root, path, at.left), folders: {}, conflicts: { n: 0, words: '' } } }
       const open = await uncommittedAt($, root, path)
@@ -117,18 +143,18 @@ async function readFact($: any, name: FactName, at: PressAt, plan: PlanAt | null
  */
 export async function mayPress($: any, press: Press, at: PressAt): Promise<Pressed> {
   // Not read is not the same as none: a rule that goes by it asks.
-  let facts: PressFacts = { path: at.path, plan: undefined, waitsFor: undefined, ...at.given }
-  let plan: PlanAt | null = null
+  let facts: PressFacts = { path: at.path, plan: undefined, isTerminal: mem.isTerminal, waitsFor: undefined, ...at.given }
+  let plan: PlanAt | null = at.plan ?? null
   for (;;) {
     const answer = refusalOf(press, facts)
     if (answer !== null && 'needs' in answer) {
-      const { at: read, ...more } = await readFact($, answer.needs, at, plan)
+      const { at: read, ...more } = await readFact($, answer.needs, at, plan, facts)
       if (read !== undefined) plan = read
       if (more[answer.needs] === undefined) throw new Error(`the cockpit does not know "${answer.needs}"`)
       facts = { ...facts, ...more }
       continue
     }
-    if (answer?.again === 'codex') tellCodex(at.root, at.path, plan!.plan)
+    if (answer?.again === 'codex') tellCodex(at.root, at.path, facts.plan!)
     if (answer?.again === 'atWork') await tellAtWork($, at.root, at.path, facts.atWork!.id)
     else if (facts.atWork?.isTold) forgetAtWork(at.root, at.path, facts.atWork.id)
     return { refusal: answer, facts, plan }

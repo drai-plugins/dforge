@@ -1959,7 +1959,7 @@ export async function withRun($: any, on: any, over: Record<string, unknown> | n
 export const BUILT_IN = '.claude/worktrees/export-csv'
 export const WORKTREE = `/repo/${BUILT_IN}`
 export const IN_WORKTREE = (text: string): string => text.replace('**Approved:** 2026-12-10', `**Approved:** 2026-12-10\n**Worktree:** ${BUILT_IN}`)
-export const START_THERE = `Built in ${BUILT_IN}: start it there.`
+export const START_THERE = `Built in ${BUILT_IN}. Start it there.`
 /** The same as Auto run and Go on say it. */
 export const NOT_HERE = `Auto run not started: Built in ${BUILT_IN}. Start it there.`
 export const GONE = 'Its worktree is gone: say Continue 2026-12-10-export-csv.'
