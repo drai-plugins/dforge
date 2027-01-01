@@ -210,6 +210,8 @@ first press back.
 - **When a file stays,** because a program still uses it, Repo names the folder for you to delete.
 - **When it was cut off,** as by a closed terminal, it is offered again a minute or two later. So is a
   landed worktree whose folder you deleted by hand: `Remove` then has Git forget it.
+- **When dforge was loaded anew in the middle,** as by an update, the row says `removing…` for up to ten
+  minutes more, in case Git is still at it. Then it has `Remove` back, and that press only looks again.
 
 ## When something goes wrong
 

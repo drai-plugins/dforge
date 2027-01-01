@@ -3,7 +3,7 @@ import { landingHereWords, mergeClaimWords } from './claims.mjs';
 import { planItemsPrompt } from './deferred.mjs';
 import { asksLeft, asksLeftWords, gateDoubt, gateWhy, isLandingOn as isUnderWayIn, neverLands, NO_FROM, NO_REMOTE, NOT_KNOWN, offerOf } from './landing.mjs';
 import { buildingPhases, isBehind, phaseWords, pieceName } from './model.mjs';
-import { branchWords, codexSays, cutText, isLimitWait, landingPrompt, newSessionPrompt, sessionWords, stopWords, waitsWords } from './run.mjs';
+import { branchWords, codexSays, cutText, isLimitWait, isUnderWay as isGoing, landingPrompt, newSessionPrompt, sessionWords, stopWords, waitsWords } from './run.mjs';
 import { withoutControls } from './meter.mjs';
 
 // ---- What the pane knows of a run and a note ----
@@ -387,6 +387,54 @@ const LANDS_ITSELF = [
   ...AT_HOME,
 ];
 
+// ---- Stop and Dismiss, asked inside the change of the record that they are about ----
+
+const STOPS_ALL = '/dforge:cockpit stop';
+/** Neither an auto run nor a landing is there to stop. */
+export const nothingOn = () => refuse('No auto run and no landing is on here.', { act: 'There is nothing to stop' });
+/** What says whether the button stands, and no more: of a press the record alone decides, as it is when it is changed. */
+const buttonOnly = rule => ({ ...rule, when: () => false });
+const NO_RECORD = { needs: ['onRecord'], holds: f => f.onRecord === null, says: nothingOn };
+const RUN_OVER = { needs: ['onRecord'], holds: f => !isGoing(f.onRecord.run), says: f => {
+  if (f.onRecord.run.state === 'finished') return refuse('it has finished.', { act: 'There is nothing left to stop' });
+  const offered = offersOf(f);
+  const press = ['Dismiss', 'Go on'].filter(one => offered.includes(one));
+  return refuse('it has stopped already.', press[0] === 'Dismiss' ? { act: `Press Dismiss to take it away${press.length > 1 ? ', or Go on' : ''}`, press } : { act: `Take it away with ${STOPS_ALL}` });
+} };
+const RUN_LIVE = { needs: ['onRecord'], holds: f => isLive(f.onRecord.run), says: f => refuse('the auto run is on.', offersOf(f).includes('Stop') ? { press: ['Stop'], when: 'first' } : { act: `Stop it first with ${STOPS_ALL}` }) };
+/** What that turn still writes would be nobody's. */
+const LAST_TURN = press => ({ needs: ['onRecord'], holds: f => f.onRecord.isTurnOn, says: () => refuse('its last session still finishes its turn.', { act: `${press} it once that ends` }) });
+/** The command given again behind the long turn in which it stopped the run: it may be the same one, held back till then. */
+export const stoppedAgain = () => refuse('The auto run is stopped already.', { act: 'Give the command once more to dismiss it' });
+/** What was pressed a moment ago and has begun nothing yet goes with a Stop or a Dismiss. */
+export const stoppedEarly = (kind, path) => (kind === 'resume' ? refuse('Resume stopped, and nothing was cleared.', { press: ['Resume'], when: 'to start it again' })
+  : kind === 'new' ? refuse('New session stopped before it began.', askHow(path))
+  : refuse('Auto run stopped before it began.', { press: ['Auto run'], when: 'to start it again' }));
+
+// ---- Remove, and the buttons under what it shows ----
+
+/** Whether what goes with a worktree has the owner press Force remove: its untracked and changed files, and a checkout inside it, which git takes along with no word. */
+export const needsForce = ({ status, inner = [] }) => status.length + inner.length > 0;
+/** The buttons of a landed worktree, by the step that its removal is at, in the order that Repo has them. */
+const REMOVES = {
+  Remove: step => step.kind === 'listed' || (step.kind === 'seen' && !needsForce(step.seen)),
+  'Force remove': step => step.kind === 'seen' && needsForce(step.seen),
+  Retry: step => step.kind === 'failed' || (step.kind === 'held' && step.isOwn !== true),
+  'Keep it': step => ['seen', 'held', 'failed'].includes(step.kind),
+  OK: step => step.kind === 'kept',
+};
+/** One goes at a time. */
+const REMOVING = { needs: ['removing'], holds: f => f.removing !== null, says: ({ removing: { piece, isLook } }) => refuse(isLook ? `what goes with ${withoutControls(piece)} is being read.` : `${withoutControls(piece)} is being removed.`, { wait: 'once that is done' }) };
+const ROW_GONE = hides(f => f.removal === null, () => refuse('it is gone already.', { act: 'There is nothing left to remove' }), ['removal']);
+const REMOVAL_RULES = Object.fromEntries(Object.entries(REMOVES).map(([press, isIts]) => [press, [REMOVING, ROW_GONE, hides(f => !isIts(f.removal), () => refuse('its row has moved on.', LOOK_AGAIN))]]));
+export const removalOffers = removal => Object.keys(REMOVES).filter(press => stands(press, { removal }));
+/** Who holds the folder, so that it does not go: this very process, a session, or a program that nobody can name. */
+export const heldOpen = ({ session, isOwn = false }) => (isOwn ? refuse('In use: this session was started there.', { act: 'End it, and remove the folder from a new one' })
+  : session ? refuse(`In use: session ${session} stands in it.`, { act: 'Leave it there, or close it, then Retry' })
+  : refuse('In use: a terminal or a program stands in the folder, or has a file of it open.', { act: 'Close it, then Retry' }));
+/** A fresh load of the plugin cut it off. `branch`: of a worktree that Git has no more, null while it has. */
+export const removalCut = branch => (branch === null ? refuse('its removal broke off.', { press: ['Remove'], when: 'to look again: nothing goes by that press' }) : refuse('its removal broke off, and Git has its worktree no more.', { type: `git branch --list ${withoutControls(branch)}`, lead: 'Look whether its branch is still there:' }));
+
 // ---- And what a look at the stored files finds, for whoever looks there ----
 
 const lookAt = file => `Look at ${withoutControls(file)}`;
@@ -403,13 +451,14 @@ export const usesUnread = () => refuse('the uses of its approved steps cannot be
 export const oldTurnOn = () => refuse('the run this checkout holds still finishes its turn in its own session, so nothing was set aside.', { act: 'Pick Auto run again once that turn ends' }, { there: { why: 'the run that its worktree holds still finishes its turn in its own session, so nothing was set aside.', next: IN_THREE } });
 export const oldChanged = (so = '') => refuse(`the run this checkout held went on or changed meanwhile${so}.`, LOOK_AGAIN, { there: { why: `the run that its worktree held went on or changed meanwhile${so}.`, next: { act: 'Look at how that one stands now', isStill: true } } });
 /** No worktree to start a session in: none was made, or its making broke off. */
-export const noTree = path => refuse(`${withoutControls(path)} has no worktree here.`, { say: `Ask how ${withoutControls(path)} is built (dforge:planning §5)` });
+const askHow = path => ({ say: `Ask how ${withoutControls(path)} is built (dforge:planning §5)` });
+export const noTree = path => refuse(`${withoutControls(path)} has no worktree here.`, askHow(path));
 export const brokenTree = path => refuse('its worktree is there without the plan: its making broke off.', { act: `Say here: finish the worktree of ${pieceName(path)}, as "Make it" in dforge:planning's worktree.md says from step 2 on` });
 /** Another session's claim of the checkout was there first. */
 export const takenFirst = inOther;
 
 const ON_ITS_WAY = hides(f => f.startsAfter !== null, () => refuse('A start is already on its way.', { act: 'Wait for it, or stop it with /dforge:cockpit stop' }));
-const NO_RUN = hides(f => recordOf(f) === null, () => refuse('No auto run and no landing is on here.', { act: 'There is nothing to stop' }), ['onRecord']);
+const NO_RUN = hides(f => recordOf(f) === null, nothingOn, ['onRecord']);
 const TAKEN = hides(f => f.run?.isElsewhere === true, inOther);
 // For what is drawn: a press reads the record itself, and says what it finds.
 const NOT_FREE = hides(f => f.onRecord === undefined && f.run !== 'offer', () => refuse('Another auto run is on or stopped in this checkout.', { act: 'Go on with it or dismiss it first: /dforge:cockpit run asks which' }));
@@ -443,8 +492,8 @@ const RULES = {
   'Auto run': STARTS,
   'Go on': [THIS_LANDS, WRITING, TERMINAL, NO_RUN, TAKEN, TURN_ELSEWHERE, OLDER, FILE, CLOSED, LANDED, ELSEWHERE, REPORTED, IN_CODEX, ON_ITS_WAY, UNLISTED, hides(f => !canGoOn(f), f => refuse('The auto run is on.', orStop(f, 'Let it end')))],
   'Run in background': [saidAtPress(TERMINAL), IS_BACKGROUND, LIST_UNREAD, STANDS_THERE, FILE, CLOSED, LANDED, REPORTED_THERE, ...[NOT_APPROVED, PHASE_UNREAD, NO_PHASES, HALF_BUILT].map(unlessRunThere), IN_CODEX, hides(f => f.stands !== 'elsewhere' || f.worktree?.kind !== 'none' || f.isInSubs === true, f => (f.stands === 'here' ? refuse('It is built in this checkout.', { act: 'Start it here' }) : builtElsewhere(f)))],
-  Stop: [hides(f => !canStop(f), () => refuse('No auto run and no landing is on here.', { act: 'There is nothing to stop' }))],
-  Dismiss: [NO_RUN, TAKEN, ON_ITS_WAY, hides(f => !isAside(f) && recordOf(f).state !== 'stopped', () => refuse('Not dismissed: the auto run is on.', { press: ['Stop'], when: 'first' })), hides(f => !isRunTold(f) && isLandingOn(f), () => refuse('Its branch is landing.', { press: ['Stop'], when: 'first' }))],
+  Stop: [NO_RECORD, RUN_OVER, LAST_TURN('Stop'), buttonOnly(hides(f => !canStop(f), nothingOn))],
+  Dismiss: [NO_RECORD, RUN_LIVE, LAST_TURN('Dismiss'), OLDER, ...[NO_RUN, TAKEN, ON_ITS_WAY, hides(f => !isAside(f) && recordOf(f).state !== 'stopped', RUN_LIVE.says), hides(f => !isRunTold(f) && isLandingOn(f), IS_LANDING.says)].map(buttonOnly)],
   ...Object.fromEntries(Object.keys(LANDING_RULES).map(press => [press, landsBy(press, [FILE, CLOSED, LANDED])])),
   Deferred: [hides(f => isUnread(f) || isClosed(f) || f.startsAfter !== null || isRunTold(f) || !(f.deferred?.own > 0) || !['kept', 'landed', 'left'].includes(landingSeen(f)?.state), () => refuse('Nothing of it is left to you.', SAY_NEXT))],
   // A landing is told once the notes were read anew: what stands beside the refusal is drawn from them.
@@ -474,6 +523,8 @@ const ASKED = {
   Leave: [SENDING, ...LEAVES],
   Plan: [SENDING, NOT_WAITING, ...LEAVES, BUILDING, HAS_PLAN],
   'Plan them': [SENDING, NONE_PICKED, UNFINISHED, ...LEAVES, BUILDING],
+  // In Repo, of a landed worktree.
+  ...REMOVAL_RULES,
   // No button: the landing by itself, and what is said of it before its run.
   Landing: LANDS_ITSELF,
   'Landing to come': [...itself('ends', [NEVER, ...NEVER_ITSELF]), ...AT_HOME],

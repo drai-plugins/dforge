@@ -957,12 +957,12 @@ test('Stop and Dismiss say that nothing was done when the run moved since it was
   const pane = await paneOf($)
   await w.clock.advance(1000)
   const live = record(w)
-  for (const [state, why] of [['stopped', 'it has stopped already'], ['finished', 'it has finished']] as const) {
+  for (const [state, why] of [['stopped', 'it has stopped already. Press Dismiss to take it away, or Go on.'], ['finished', 'it has finished. There is nothing left to stop.']] as const) {
     const over = { ...live, state, ...(state === 'stopped' ? { kind: 'session', reason: 'it needs the key', leftFiles: [] } : {}) }
     setRuns(w, { '/repo': over })
     await pane.press({ key: 'run-stop' })
     await w.clock.advance(0)
-    expect([w.logs.at(-1), record(w)]).toEqual([`Not stopped: ${why}.`, over])
+    expect([w.logs.at(-1), record(w)]).toEqual([`Not stopped: ${why}`, over])
     setRuns(w, { '/repo': live })
     await w.clock.advance(1000)
   }
@@ -971,7 +971,7 @@ test('Stop and Dismiss say that nothing was done when the run moved since it was
   setRuns(w, { '/repo': live })
   await pane.press({ key: 'run-dismiss' })
   await w.clock.advance(0)
-  expect([w.logs.at(-1), record(w).state]).toEqual(['Not dismissed: the auto run is on.', 'running'])
+  expect([w.logs.at(-1), record(w).state]).toEqual(['Not dismissed: the auto run is on. Press Stop first.', 'running'])
 })
 
 test('Stop holds a fresh session that a full context is about to get, and keeps the run', async ($, on) => {

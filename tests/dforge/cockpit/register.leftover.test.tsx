@@ -10,6 +10,7 @@ import {
   heldRunTurn, wokenTurn, STOPPED_LINE, listOf, reports, agentLeaves, edits, BUILDING, DONE_TOO, PIECE_TEXT, sizesOf, onPiece, crossesAgainTo, buildsPhase,
   tooBig, compacts, clearedTo, uncommitted, NAMES_FILE, HAND_SAID, TALK, TALK_NOTE, PRESS, attended, handRow, handButtons, presses, notes, noteTurn, LACKS,
   WHERE_LINE, without, asks, told, setOptions, setRuns, setSizes, cachedBy, buttonsOf, pressKey, pickItem, MAIN_COPY, ROADMAP, HALF_BUILT, ON_CI,
+  OLD_RUN,
 } from './register.fixture'
 
 test('leftover: at a hand-off of the run the command named runs on, the other is stopped and said, and the next session begins within a minute', async ($, on) => {
@@ -856,9 +857,21 @@ test('hand off: the stop command while the note is written ends that press: the 
   await noteTurn($, w)
   expect([w.clears, prompts(w).length, w.logs]).toEqual([0, 1, []])
   // The next one is a press like any other.
-  expect(await answered($, 'stop')).toBe('No auto run and no landing is on here.')
+  expect(await answered($, 'stop')).toBe('No auto run and no landing is on here. There is nothing to stop.')
   await pane.press({ key: 'run-ask' })
   expect(w.logs.filter(line => line.includes('a handoff is being written'))).toEqual([])
+})
+
+test('hand off: a Dismiss in the second after the press takes the stopped run away and leaves the press: the note is asked for, and the conversation is cleared after it', async ($, on) => {
+  const { w, pane } = await attended($, on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT } })
+  setRuns(w, { '/repo': { ...OLD_RUN, plan: D1, stampedAt: w.clock.now() } })
+  await w.clock.advance(SETTLE)
+  await answered($, 'handoff')
+  await pane.press({ key: 'run-dismiss' })
+  await w.clock.advance(SETTLE)
+  expect([w.logs, record(w), w.prompts]).toEqual([['Auto run dismissed.'], null, [{ text: PRESS(D1), asUser: true }]])
+  await noteTurn($, w)
+  expect([w.clears, prompts(w).at(-1)]).toEqual([1, ROW])
 })
 
 test('hand off: while the note is written e and a and the commands start nothing, and say so', async ($, on) => {

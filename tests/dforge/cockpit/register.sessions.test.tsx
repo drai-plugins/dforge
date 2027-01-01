@@ -1204,7 +1204,7 @@ test('/dforge:cockpit run says why it cannot, and plan mode shows no Start', asy
   expect(await answered($, 'run')).toBe(`Auto run not started: It has a report: asks 5 and 6 are not done: see the report. Say: Continue ${D1}.`)
   await sessionStart($, { ...START, surface: 'desktop' })
   expect(await answered($, 'run')).toBe('Auto run not started: Only in the terminal. Open this project there.')
-  expect(await answered($, 'stop')).toBe('No auto run and no landing is on here.')
+  expect(await answered($, 'stop')).toBe('No auto run and no landing is on here. There is nothing to stop.')
   expect(await answered($, 'nonsense')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
 })
 

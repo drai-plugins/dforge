@@ -10,7 +10,7 @@ import { agoText, cellWidth, duration, kTokens, limitForecast, limitLabel, runsC
 import { buildingPhases, currentPhase, currentPhases, folderKey, phaseWords, pieceName, reportSummary, settledPhases, stuckOf, withDrive } from './model.mjs';
 import { CHANGE_STATES, NAMED } from './repo.mjs';
 import { choiceWords, plannedSessions } from './run.mjs';
-import { LANDINGS_OF, offersOf } from './press.mjs';
+import { LANDINGS_OF, heldOpen, offersOf, refusalText, removalOffers } from './press.mjs';
 import { LANDING_ORDER, deferredWords, otherPlan, statusOf } from './status.mjs';
 
 export const TITLES = { account: 'Account', context: 'Context', subs: 'Sub-Sessions', shells: 'Shells', agents: 'Agents', plans: 'Plans', repo: 'Repo' };
@@ -1090,8 +1090,6 @@ export function staysWords({ base, also = [], hasRemote, isAsked }) {
   return `its commits are not in ${[names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' or ')}: not merged, or squashed into one new commit`;
 }
 
-/** Whether what goes with a worktree has the owner press Force remove: its untracked and changed files, and a checkout inside it, which git takes along with no word. */
-export const needsForce = ({ status, inner = [] }) => status.length + inner.length > 0;
 const innerWords = one => `${one.name} is a ${one.kind === 'repository' ? 'Git repository' : 'worktree'} of its own${one.kind === 'repository' || one.isChanged === false ? '' : one.isChanged ? ', with changes' : '; its changes could not be read'}`;
 
 /**
@@ -1101,8 +1099,7 @@ const innerWords = one => `${one.name} is a ${one.kind === 'repository' ? 'Git r
  * it, a row for each; its ignored entries,
  * then those that a build makes again; its background sessions, null when they
  * could not be listed; and its branch. One that stays is no part of the list: it
- * has a row of its own under it, which says why. `button` is Force remove when
- * untracked or changed files would go, or a checkout inside it. `isUnseen`: on Linux and macOS, where a
+ * has a row of its own under it, which says why. `isUnseen`: on Linux and macOS, where a
  * terminal standing in the folder is not seen. `isGone`: somebody has deleted the
  * folder, and only what Git keeps of it is left to go.
  */
@@ -1125,7 +1122,7 @@ export function goesWith({ status, ignored, made = [], more = [], missing = [], 
   if (stays === null && !isBare) add(`${ic('branch')} `, tone('green'), `its branch ${branch}`);
   const unseen = isUnseen ? wrap('A terminal standing in it is not seen here.', width - 2).map(text => [dim(`  ${text}`)]) : [];
   const kept = stays === null ? [] : saidRows('▲ ', loud('yellow'), `Its branch stays: ${stays}`, width);
-  return { rows: [...head, ...rows, ...kept, ...unseen], button: needsForce({ status, inner }) ? 'Force remove' : 'Remove' };
+  return { rows: [...head, ...rows, ...kept, ...unseen] };
 }
 
 const sizesOf = entries => (entries ?? []).map(one => `${one.name} ${one.isOver ? 'over' : one.bytes}`).sort();
@@ -1149,7 +1146,7 @@ export function changedSince(before, now) {
 function removalRows(removals, width, ic) {
   const tree = run(`${ic('tree')} `, tone('green'));
   const listed = removals.filter(one => one.step.kind === 'listed');
-  // One goes at a time: meanwhile a press on another does nothing, and its button says so.
+  // One goes at a time: meanwhile a press on another starts nothing, and its button is words.
   const isAtWork = removals.some(one => one.step.kind === 'reading' || one.step.kind === 'removing');
   const own = (label, piece) => (isAtWork ? dim(label) : button(label, piece));
   const endedBy = (piece, room) => run(endOf(String(withoutControls(piece)), room));
@@ -1162,12 +1159,11 @@ function removalRows(removals, width, ic) {
     if (step.kind === 'reading') rows.push(head, atWork('reading what goes with it…'));
     else if (step.kind === 'removing') rows.push(head, atWork(`removing…${step.size ? ` (${sizeText(step.size)})` : ''}`));
     else if (step.kind === 'seen') {
-      const { rows: list, button: label } = goesWith(step.seen, width, ic);
-      rows.push(head, ...(step.changed ? saidRows('▲ ', loud('yellow'), `Changed since you looked: ${step.changed}`, width) : []), ...list, endKeys([label, 'Keep it'], width));
+      const { rows: list } = goesWith(step.seen, width, ic);
+      rows.push(head, ...(step.changed ? saidRows('▲ ', loud('yellow'), `Changed since you looked: ${step.changed}`, width) : []), ...list, endKeys(removalOffers(step), width));
     } else if (step.kind === 'held') {
-      const words = step.isOwn ? 'In use: this session was started there. End it, and remove the folder from a new one.' : step.session ? `In use: session ${step.session} stands in it. Leave it there, or close it, then Retry.` : 'In use: a terminal or a program stands in the folder, or has a file of it open. Close it, then Retry.';
-      rows.push(head, ...saidRows('▲ ', loud('yellow'), words, width), endKeys(step.isOwn ? ['Keep it'] : ['Retry', 'Keep it'], width));
-    } else if (step.kind === 'failed') rows.push(head, ...saidRows('× ', loud('red'), `Not removed: ${step.words}`, width), endKeys(['Retry', 'Keep it'], width));
+      rows.push(head, ...saidRows('▲ ', loud('yellow'), refusalText(heldOpen(step)), width), endKeys(removalOffers(step), width));
+    } else if (step.kind === 'failed') rows.push(head, ...saidRows('× ', loud('red'), `Not removed: ${step.words}`, width), endKeys(removalOffers(step), width));
     else if (step.kind === 'kept') {
       const gone = step.left ? saidRows('▲ ', loud('yellow'), `${piece} is half removed: ${step.left}`, width) : saidRows('✓ ', loud('green'), `${piece} removed`, width);
       rows.push(...gone);
@@ -1177,7 +1173,7 @@ function removalRows(removals, width, ic) {
         // Of one that may be the owner's, Git itself refuses to lose a commit.
         for (const one of wrapWhole(`git branch ${step.isUnsigned ? '-d' : '-D'} ${branch}`, width - 2)) rows.push([run('  '), run(one, tone('cyan'))]);
       }
-      rows.push(spread([], [own('OK', piece)], width));
+      rows.push(spread([], removalOffers(step).map(label => own(label, piece)), width));
     }
   }
   return rows;

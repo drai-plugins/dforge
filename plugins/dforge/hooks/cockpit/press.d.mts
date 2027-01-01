@@ -1,5 +1,5 @@
 // Types for press.mjs.
-import type { CockpitLandingStep, CockpitRun, CockpitShownRun } from '../../types'
+import type { CockpitLandingStep, CockpitRemoval, CockpitRun, CockpitSeen, CockpitShownRun } from '../../types'
 import type { Group } from './deferred.mjs'
 import type { DesignSeen, Plan, Report, Stands } from './model.mjs'
 import type { StatusFacts } from './status.mjs'
@@ -7,7 +7,9 @@ import type { AutoRun, LandingView, NoteEnd, WorktreeView } from './view.mjs'
 
 /** The buttons whose rules say whether they stand in Plans. */
 type Drawn = 'Auto run' | 'Go on' | 'Run in background' | 'Stop' | 'Dismiss' | 'Merge' | 'Pull request' | 'It is merged' | 'Deferred' | 'Resume'
-export type Press = Drawn | 'Start' | 'Fresh session' | 'Go on here' | 'Take up' | 'This session' | 'New session' | 'Codex' | 'Hand off' | 'Leave' | 'Plan' | 'Plan them' | 'Landing' | 'Landing to come'
+/** The buttons of a landed worktree in Repo. */
+export type RemovePress = 'Remove' | 'Force remove' | 'Retry' | 'Keep it' | 'OK'
+export type Press = Drawn | RemovePress | 'Start' | 'Fresh session' | 'Go on here' | 'Take up' | 'This session' | 'New session' | 'Codex' | 'Hand off' | 'Leave' | 'Plan' | 'Plan them' | 'Landing' | 'Landing to come'
 export const PRESSES: readonly Drawn[]
 
 /**
@@ -65,7 +67,9 @@ export type Changes = { place: string; n: number; names: string }
  * beside the `others` that lie there; and the branch that is out where it was built, `offBranch`, where that is not its own.
  */
 type Itself = { answers?: string | null; outcome?: { kind: string; why: string | null } | null; mayLand?: boolean; base?: string | null; along?: { said: string; isUnknown: boolean } | null; nextOnIt?: string | null; tip?: string | null; uncovered?: string | null; unreviewed?: string | null; swept?: string | 'unread' | null; missing?: string | 'unread' | null; others?: string[]; offBranch?: { now: string | null } | null }
-type Moment = Clearing & Planning & Landing & Itself & {
+/** Of Remove and the buttons under it: where the `removal` stands that it is about, null once its row is gone, and the other worktree that a press is at work on, `removing`, with whether it only looks. */
+type Removing = { removal?: CockpitRemoval['step'] | null; removing?: { piece: string; isLook: boolean } | null }
+type Moment = Clearing & Planning & Landing & Itself & Removing & {
   lands?: { title: string; command: string } | null
   isWriting?: boolean
   runsUnread?: string | null
@@ -128,6 +132,13 @@ export function movedOn(into: string): Refusal
 export function stillRuns(names: string, n: number, why: string): Refusal
 export function waitsOnIt(title: string): string
 
+export function nothingOn(): Refusal
+export function stoppedAgain(): Refusal
+export function stoppedEarly(kind: 'resume' | 'start' | 'new', path: string): Refusal
+export function needsForce(seen: Pick<CockpitSeen, 'status'> & { inner?: CockpitSeen['inner'] }): boolean
+export function removalOffers(removal: CockpitRemoval['step'] | null): RemovePress[]
+export function heldOpen(by: { session: string | null; isOwn?: boolean }): Refusal
+export function removalCut(branch: string | null): Refusal
 export function isModeInWay(mode: string | null | undefined): boolean
 export function leftOpen(of: { plan: Plan; report: Report | null; worktree?: WorktreeView | null; land?: StatusFacts['land'] }): { words: string; why: string } | null
 export function noteBeingWritten(): Refusal

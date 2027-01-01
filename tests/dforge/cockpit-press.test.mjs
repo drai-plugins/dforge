@@ -5,11 +5,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 
-import { LANDINGS_OF, PRESSES, askedAgain, brokenTree, goesByItself, landsFirst, landsNext, movedOn, noRepository, noTree, offersOf, oldChanged, oldTurnOn, olderRun, pickedApart, promptOf, reasonOf, refusalOf, refusalText, runMayBeOn, runsUnread, stands, stillRuns, takenFirst, usesUnread } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import { LANDINGS_OF, PRESSES, askedAgain, brokenTree, goesByItself, heldOpen, landsFirst, landsNext, movedOn, noRepository, noTree, nothingOn, offersOf, oldChanged, oldTurnOn, olderRun, pickedApart, promptOf, reasonOf, refusalOf, refusalText, removalCut, removalOffers, runMayBeOn, runsUnread, stands, stillRuns, stoppedAgain, stoppedEarly, takenFirst, usesUnread } from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { designSeen } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { glanceOf, statusOf } from '../../plugins/dforge/hooks/cockpit/status.mjs';
 import { plansCard } from '../../plugins/dforge/hooks/cockpit/view.mjs';
-import { CALM, LANDINGS, NOTES, PLACES, planIn, pressedAt, REASONS, REPORTS, RUNS, seenAt, STATES } from './cockpit-press-states.mjs';
+import { CALM, LANDINGS, NOTES, PATH, PLACES, planIn, pressedAt, REASONS, REPORTS, RUNS, seenAt, STATES } from './cockpit-press-states.mjs';
 import { CARDS, PLANS } from './cockpit-states.mjs';
 
 // ---- The rules, told from the facts and never from press.mjs ----
@@ -122,7 +122,7 @@ const FREE = { place: 'here', state: 'paused', report: 'none', run: 'none', land
 /** Auto run and Go on with the buttons of their question, the command, the dialog that asks how a plan is built, Run in background, Codex's start line, Resume and Hand off, what is sent from here, and who asks for each. */
 const ASKERS = { 'Auto run': ['press'], Start: ['press', 'follows'], 'Go on': ['press'], 'Fresh session': ['press', 'goOn'], 'Go on here': ['press'], 'New session': ['press'], 'Take up': ['press'], 'This session': ['press'], 'Run in background': ['press'], Codex: ['press'], Resume: ['press'], 'Hand off': ['press'], Leave: ['press'], Plan: ['press'], 'Plan them': ['press'], Merge: ['press'], 'Pull request': ['press'], 'It is merged': ['press'], Landing: ['landing'] };
 /** Nobody elsewhere hears of these: the owner is where they pressed. */
-const HEARD_HERE = ['Go on', 'Fresh session', 'Go on here', 'This session', 'Run in background', 'Codex', 'Resume', 'Hand off', 'Leave', 'Plan', 'Plan them', 'Merge', 'Pull request', 'It is merged'];
+const HEARD_HERE = ['Stop', 'Dismiss', 'Go on', 'Fresh session', 'Go on here', 'This session', 'Run in background', 'Codex', 'Resume', 'Hand off', 'Leave', 'Plan', 'Plan them', 'Merge', 'Pull request', 'It is merged'];
 /** These go by no plan on show. */
 const SENDS = ['Leave', 'Plan', 'Plan them'];
 const LANDS = ['Merge', 'Pull request', 'It is merged'];
@@ -748,6 +748,95 @@ else {
     for (const press of ['Hand off', 'Resume', 'Handoffs']) assert.ok(seen.has(press), press);
     // In the list, and under an answer, where no plan is on show.
     assert.deepEqual(['main', { at: 'x' }, 'used', 'here', null].map(noteEnd => stands('Resume', { noteEnd })), [true, true, false, false, false]);
+  });
+
+  test('Stop and Dismiss: what each record answers, its next step last, and a press that it names stands there', () => {
+    const said = (press, run, { on, ...more } = {}, over = {}) => {
+      const facts = pressedAt({ ...FREE, run, ...over });
+      const now = { ...facts, ...more, onRecord: on === undefined ? facts.onRecord : { ...facts.onRecord, ...on } };
+      const refusal = refusalOf(press, now);
+      if (refusal === null) return null;
+      assert.deepEqual(wrongIn(press, refusal, offersOf(now)), [], `${press}, ${run}`);
+      return refusalText(refusal);
+    };
+    const NONE = 'No auto run and no landing is on here. There is nothing to stop.';
+    const DONE = 'it has finished. There is nothing left to stop.';
+    const OVER = 'it has stopped already. Press Dismiss to take it away, or Go on.';
+    const ON = 'the auto run is on. Press Stop first.';
+    for (const [run, stop, dismiss] of [
+      ['none', NONE, NONE],
+      ['on', null, ON],
+      ['on in another session', null, 'the auto run is on. Stop it first with /dforge:cockpit stop.'],
+      ['waits for you', null, ON],
+      ['waits for a dialog', null, ON],
+      ['stopped by you', OVER, null],
+      ['stopped, needs you', OVER, null],
+      ['waits for a limit', null, null],
+      ['finished', DONE, null],
+      ["another plan's", 'it has stopped already. Take it away with /dforge:cockpit stop.', null],
+    ]) assert.deepEqual([said('Stop', run), said('Dismiss', run)], [stop, dismiss], run);
+    // Go on is named only while it stands.
+    for (const over of [{ state: 'closed' }, { state: 'its file not read' }]) assert.equal(said('Stop', 'stopped by you', {}, over), 'it has stopped already. Press Dismiss to take it away.', JSON.stringify(over));
+    assert.equal(said('Stop', 'stopped by you', {}, { state: 'built', report: 'clean' }), 'it has stopped already. Press Dismiss to take it away.', 'nothing goes on with a plan that is done');
+    // What its last turn still writes would be nobody's.
+    const isTurnOn = { on: { isTurnOn: true } };
+    assert.deepEqual(['Stop', 'Dismiss'].map(press => said(press, 'waits for a limit', isTurnOn)), ['Stop', 'Dismiss'].map(press => `its last session still finishes its turn. ${press} it once that ends.`));
+    assert.equal(said('Dismiss', 'stopped by you', { ...isTurnOn, isOlder: true }), 'its last session still finishes its turn. Dismiss it once that ends.');
+    // A session of an older dforge reads a stop, and would bring back what was taken away.
+    for (const run of ['stopped by you', 'finished', 'waits for a limit']) assert.match(said('Dismiss', run, { isOlder: true }), /^the auto run on record here is in the hands of a session .*: stop it first, or ask again in three minutes\.$/, run);
+    assert.deepEqual(['on', 'waits for a limit'].map(run => said('Stop', run, { isOlder: true })), [null, null]);
+    // The record is asked for first, and nothing else for a Stop.
+    const unread = { path: PATH, run: 'offer' };
+    assert.deepEqual(['Stop', 'Dismiss'].map(press => refusalOf(press, unread)), [{ needs: 'onRecord' }, { needs: 'onRecord' }]);
+    assert.deepEqual(refusalOf('Dismiss', { ...pressedAt({ ...FREE, run: 'stopped by you' }), isOlder: undefined }), { needs: 'isOlder' });
+    assert.deepEqual([nothingOn(), stoppedAgain(), ...['resume', 'start', 'new'].map(kind => stoppedEarly(kind, PATH))].map(one => refusalText(one)), [
+      NONE,
+      'The auto run is stopped already. Give the command once more to dismiss it.',
+      'Resume stopped, and nothing was cleared. Press Resume to start it again.',
+      'Auto run stopped before it began. Press Auto run to start it again.',
+      `New session stopped before it began. Say: Ask how ${PATH} is built (dforge:planning §5).`,
+    ]);
+  });
+
+  test('Remove: the buttons of each of its seven steps, who holds the folder, and another removal at work', () => {
+    const seen = more => ({ kind: 'seen', seen: { status: [], ...more }, changed: null });
+    const HOLDERS = [[{ session: '8d21c0aa' }, 'In use: session 8d21c0aa stands in it. Leave it there, or close it, then Retry.'], [{ session: null }, 'In use: a terminal or a program stands in the folder, or has a file of it open. Close it, then Retry.'], [{ session: null, isOwn: true }, 'In use: this session was started there. End it, and remove the folder from a new one.']];
+    const STEPS = [
+      [{ kind: 'listed' }, ['Remove']],
+      [{ kind: 'reading' }, []],
+      [{ kind: 'removing' }, []],
+      [seen(), ['Remove', 'Keep it']],
+      [seen({ status: [{ path: 'a.txt', state: 'untracked' }] }), ['Force remove', 'Keep it']],
+      [seen({ inner: [{ name: 'nested/', kind: 'repository' }] }), ['Force remove', 'Keep it']],
+      ...HOLDERS.map(([who]) => [{ kind: 'held', ...who }, who.isOwn ? ['Keep it'] : ['Retry', 'Keep it']]),
+      [{ kind: 'failed', words: 'fatal: locked' }, ['Retry', 'Keep it']],
+      [{ kind: 'kept', why: null }, ['OK']],
+    ];
+    const ALL = ['Remove', 'Force remove', 'Retry', 'Keep it', 'OK'];
+    const other = [{ piece: '2026-12-01-other', isLook: false }, { piece: '2026-12-01-other', isLook: true }];
+    for (const [step, buttons] of STEPS) {
+      const name = JSON.stringify(step);
+      assert.deepEqual(removalOffers(step), buttons, name);
+      for (const press of ALL) {
+        const now = refusalOf(press, { removal: step, removing: null });
+        if (buttons.includes(press)) assert.equal(now, null, `${name}: ${press}`);
+        else assert.equal(refusalText(now), 'its row has moved on. Look at how it stands now, and press again if you still want to.', `${name}: ${press}`);
+        assert.deepEqual(other.map(removing => refusalText(refusalOf(press, { removal: step, removing }))), ['2026-12-01-other is being removed. Press again once that is done.', 'what goes with 2026-12-01-other is being read. Press again once that is done.'], `${name}: ${press}`);
+      }
+    }
+    // The folder and the branch are gone.
+    assert.deepEqual(removalOffers(null), []);
+    for (const press of ALL) assert.equal(refusalText(refusalOf(press, { removal: null, removing: null })), 'it is gone already. There is nothing left to remove.');
+    assert.deepEqual(['removing', 'removal'].map(name => refusalOf('Remove', { removing: null, [name]: undefined })), [{ needs: 'removing' }, { needs: 'removal' }]);
+    for (const [who, words] of HOLDERS) {
+      const text = refusalText(heldOpen(who));
+      assert.equal(text, words);
+      // A way on that it names stands beside it.
+      assert.equal(/\bRetry\b/.test(text), removalOffers({ kind: 'held', ...who }).includes('Retry'));
+    }
+    // What a fresh load of the plugin cut off: a row that is there again is a look, and goes by that press no further.
+    assert.equal(refusalText(removalCut(null)), 'its removal broke off. Press Remove to look again: nothing goes by that press.');
+    assert.equal(refusalText(removalCut('dforge/x')), 'its removal broke off, and Git has its worktree no more. Look whether its branch is still there: git branch --list dforge/x.');
   });
 
   test('New session sends the one prompt that names its plan', () => {

@@ -15,6 +15,7 @@ import { closeLookWords, landingStep } from '../../plugins/dforge/hooks/cockpit/
 import { insideOf, isClosed, isOver, landingState, parsePlan, parseReport, ownersLines, toRemove } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { LOOSE_FILES, SEES_ALL, committedArgs, committedFrom, ignoredIn, recordedFolder, statusFrom, trackFrom, unreadArgs } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { BACKGROUND_WHY, backgroundArgv, backgroundWords, closeOf, landingAsk, landingPrompt, pluginFolder } from '../../plugins/dforge/hooks/cockpit/run.mjs';
+import { removalOffers } from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { changedSince, goesWith, sizeText, staysWords } from '../../plugins/dforge/hooks/cockpit/view.mjs';
 
 // No branch on record and none by its plan's words: dforge's are those of the old name (cockpit-branches.test.mjs has the others).
@@ -489,10 +490,11 @@ const text = rows => rows.map(row => row.map(one => one.text).join(''));
 
 test('goesWith: what goes with a worktree, and which button removes it', () => {
   const nothing = goesWith({ status: [], ignored: [], sessions: [], branch: 'dforge/x' }, 52);
-  assert.equal(nothing.button, 'Remove');
+  const first = seen => removalOffers({ kind: 'seen', seen, changed: null })[0];
+  assert.equal(first({ status: [], ignored: [], sessions: [], branch: 'dforge/x' }), 'Remove');
   assert.deepEqual(text(nothing.rows), ['  Goes with it: its branch, nothing else.']);
   const much = goesWith(SEEN, 52);
-  assert.equal(much.button, 'Force remove');
+  assert.equal(first(SEEN), 'Force remove');
   assert.deepEqual(text(much.rows), [
     '  Goes with it:',
     '  ? 4 untracked: notes.txt 2 KB, tmp/run.log 14 KB,',
@@ -503,11 +505,11 @@ test('goesWith: what goes with a worktree, and which button removes it', () => {
     '  ■ background session 5f3a9c1e will be stopped',
     '  🌿 its branch dforge/2026-12-21-0930-export-csv',
   ]);
-  const changed = goesWith({ ...SEEN, status: [{ path: 'src/a.mjs', state: 'changed' }], ignored: [], made: [], sessions: [] }, 52);
-  assert.equal(changed.button, 'Force remove', 'a changed file goes too');
+  const edited = { ...SEEN, status: [{ path: 'src/a.mjs', state: 'changed' }], ignored: [], made: [], sessions: [] };
+  const changed = goesWith(edited, 52);
+  assert.equal(first(edited), 'Force remove', 'a changed file goes too');
   assert.deepEqual(text(changed.rows).slice(1, 2), ['  ● 1 changed: src/a.mjs']);
-  const only = goesWith({ ...SEEN, status: [], sessions: [] }, 52);
-  assert.equal(only.button, 'Remove', 'ignored files alone need no force');
+  assert.equal(first({ ...SEEN, status: [], sessions: [] }), 'Remove', 'ignored files alone need no force');
   assert.deepEqual(text(goesWith({ ...SEEN, isUnseen: true }, 52).rows).at(-1), '  A terminal standing in it is not seen here.');
 });
 
@@ -534,14 +536,14 @@ test("goesWith: the plan's files that the main checkout lacks, sessions that cou
     '  🌿 its branch dforge/2026-12-21-0930-export-csv',
   ]);
   const unlisted = goesWith({ ...seen, sessions: null }, 80);
-  assert.deepEqual([text(unlisted.rows).slice(1, 2), unlisted.button], [['  ▲ who stands in it could not be listed: no session is stopped'], 'Remove']);
+  assert.deepEqual([text(unlisted.rows).slice(1, 2), removalOffers({ kind: 'seen', seen: { ...seen, sessions: null }, changed: null })[0]], [['  ▲ who stands in it could not be listed: no session is stopped'], 'Remove']);
   const stays = staysWords({ base: 'main', hasRemote: true, isAsked: true });
   assert.deepEqual(text(goesWith({ ...seen, stays }, 120).rows), [
     '  Goes with it: nothing but the folder.',
     '▲ Its branch stays: its commits are not in main or origin/main: not merged, or squashed into one new commit',
   ]);
   const kept = goesWith({ ...SEEN, stays }, 120);
-  assert.deepEqual([text(kept.rows).at(-1), kept.button], [`▲ Its branch stays: ${stays}`, 'Force remove'], 'a branch that stays asks for no force: the untracked files do');
+  assert.deepEqual([text(kept.rows).at(-1), removalOffers({ kind: 'seen', seen: { ...SEEN, stays }, changed: null })[0]], [`▲ Its branch stays: ${stays}`, 'Force remove'], 'a branch that stays asks for no force: the untracked files do');
   assert.equal(staysWords({ base: 'main', hasRemote: false, isAsked: true }), 'its commits are not in main: not merged, or squashed into one new commit');
   assert.equal(staysWords({ base: 'feat/x', also: ['main'], hasRemote: true, isAsked: true }), 'its commits are not in feat/x, origin/feat/x, main or origin/main: not merged, or squashed into one new commit');
   assert.equal(staysWords({ base: 'feat/x', also: ['main'], hasRemote: false, isAsked: true }), 'its commits are not in feat/x or main: not merged, or squashed into one new commit');
@@ -551,8 +553,9 @@ test("goesWith: the plan's files that the main checkout lacks, sessions that cou
 
 test('goesWith: a repository or a worktree inside has a row of its own above the ignored entries, and asks for force (F3.344)', () => {
   const inner = [{ name: '.claude/worktrees/o1-p1/', kind: 'worktree', isChanged: true }, { name: '.claude/worktrees/o1-p2/', kind: 'worktree', isChanged: false }, { name: '.claude/worktrees/o1-p3/', kind: 'worktree', isChanged: null }, { name: 'nested/', kind: 'repository' }];
-  const { rows, button } = goesWith({ ...SEEN, status: [], sessions: [], inner }, 120);
-  assert.deepEqual([button, text(rows).slice(1, 6)], ['Force remove', [
+  const seen = { ...SEEN, status: [], sessions: [], inner };
+  const { rows } = goesWith(seen, 120);
+  assert.deepEqual([removalOffers({ kind: 'seen', seen, changed: null })[0], text(rows).slice(1, 6)], ['Force remove', [
     '  ▲ .claude/worktrees/o1-p1/ is a worktree of its own, with changes',
     '  ▲ .claude/worktrees/o1-p2/ is a worktree of its own',
     '  ▲ .claude/worktrees/o1-p3/ is a worktree of its own; its changes could not be read',

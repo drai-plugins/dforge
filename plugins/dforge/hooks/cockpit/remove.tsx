@@ -12,13 +12,17 @@ import { LOOSE_FILES, NAMED, SEES_ALL, ignoredIn, recordedFolder, statusFrom } f
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
 import { lookKept, slash } from './storage'
-import { needsForce, changedSince, staysWords } from './view.mjs'
+import { needsForce, refusalText, removalCut } from './press.mjs'
+import type { RemovePress } from './press.mjs'
+import { changedSince, staysWords } from './view.mjs'
 import { getRemovals, putRemovals, getStrays, putStrays } from './state'
 import { foundAt } from './answers'
 import type { Live } from './answers'
 import { isPieceTree, madeRefs, plansOf, refsHeld, timesOf, unlandedAt } from './deferred'
 import type { Unlanded } from './deferred'
 import { BUTTONS } from './draw'
+import { mayPress } from './facts'
+import { pressOnce, pressing } from './land'
 import { BUSY_WAITS, LIST_MS, MINUTE_MS, mem } from './memory'
 import { madeAt, onConfig } from './plans'
 import type { Found } from './plans'
@@ -28,6 +32,7 @@ import { GIT_LOCALE, commonOf, recordNames } from './repo'
 import { dirOf, ownSessions } from './resume'
 import { recordsFrom } from './run'
 import { focus } from './seat'
+import { say } from './start'
 import { planText, withBase } from './subs'
 import { agentsListed, changeEntry, firstLine, profileOf } from './worktree'
 
@@ -179,6 +184,8 @@ async function readRemovals($: any, at: string): Promise<void> {
   const isThere = await $.fs.exists(base).catch(() => false)
   const folders = isThere ? ((await $.fs.list(base).catch(() => [])) as { name: string; kind: string }[]).filter(one => one.kind === 'dir') : []
   const recorded = await recordsIn($, at, base)
+  const isIn = (names: readonly string[], piece: string): boolean => names.includes(piece) || names.includes(piece + CHECK_SUFFIX)
+  await settleCut($, at, { isListed: piece => isIn([...recorded.keys()], piece), isThere: piece => isIn(folders.map(one => one.name), piece) })
   const landed: string[] = []
   // One of the owner's goes with no plan, a landed one of its name neither; whose a folder was that is gone, nobody can see.
   const trees = await ownersTrees($, at)
@@ -458,33 +465,83 @@ async function seeIn($: any, one: CockpitRemoval): Promise<{ kind: 'held'; sessi
 }
 const seeFailed = (error: unknown): { kind: 'failed'; words: string } => ({ kind: 'failed', words: firstLine((error as Error)?.message ?? error) || 'it stopped.' })
 
+const isAtWork = ({ step }: CockpitRemoval): boolean => step.kind === 'reading' || step.kind === 'removing'
+/** Since when this process knows of a removal at work that none of its presses is behind. */
+const cutSince = new Map<string, number>()
+/**
+ * A removal that a fresh load of the plugin cut off: nobody goes on with it,
+ * and its row would say that it goes for good. It gets its row back with
+ * nothing of what was seen, so that the next press only looks. Git may still
+ * be removing the folder: where that was begun the row stays as long as Git
+ * was given, or until the worktree is neither on Git's list nor on the disk.
+ */
+async function settleCut($: any, at: string, { isListed, isThere }: { isListed: (piece: string) => boolean; isThere: (piece: string) => boolean }): Promise<void> {
+  const [cut, now, common] = [(await getRemovals($)).filter(isAtWork), await $.clock.now(), await commonOf($, at)]
+  for (const piece of cutSince.keys()) if (!cut.some(one => one.piece === piece)) cutSince.delete(piece)
+  for (const { piece, branch, step } of cut) {
+    // A press of this process that is at work has its row in hand, one that began just now too.
+    if (pressing.has('remove') || common === null) return
+    const since = cutSince.get(piece) ?? now
+    cutSince.set(piece, since)
+    const isGone = !isListed(piece)
+    if (step.kind === 'removing' && !(isGone && !isThere(piece)) && now - since < REMOVE_MS) continue
+    cutSince.delete(piece)
+    await setRemoval($, piece, row => (isGone ? null : keptAsItWas(row)))
+    say($, `${piece}: ${refusalText(removalCut(isGone ? branch : null))}`)
+  }
+}
+
 /** Sets the removal of `piece`, whatever it stood at. */
 export function setRemoval($: any, piece: string, change: (one: CockpitRemoval) => CockpitRemoval | null) {
   return putRemovals($, list => list.flatMap(one => (one.piece === piece ? (change(one) ?? []) : [one])))
 }
 
-/** Remove and the buttons of its rows: the first press reads and shows, the second removes; Keep it, Retry, OK. */
-export async function pressRemove($: any, label: string, at?: string): Promise<void> {
+/** The worktree whose row was pressed last: its look has begun before its row says so. */
+let pressedAt: string | null = null
+/** Remove and the buttons of its rows, one press at a time: beside one at work another starts nothing, and says so but of the same worktree, whose row does. */
+export async function pressRemove($: any, label: RemovePress, at?: string): Promise<void> {
+  if (!pressing.has('remove')) {
+    pressedAt = at ?? null
+    return pressOnce('remove', () => removes($, label, at))
+  }
   const list = await getRemovals($)
-  const busy = list.find(one => one.step.kind === 'reading' || one.step.kind === 'removing')
-  if (busy !== undefined) return
+  const busy = list.find(isAtWork) ?? (pressedAt === null ? activeIn(list) : list.find(one => one.piece === pressedAt))
+  if (at !== undefined && busy !== undefined && busy.piece !== at) await isRefused($, label, { kind: 'listed' }, busy)
+}
+
+// The other buttons are of the one that is asked about: one whose branch was kept has its OK alone, and may stand before it.
+const activeIn = (list: readonly CockpitRemoval[]): CockpitRemoval | undefined => list.find(one => one.step.kind !== 'listed' && one.step.kind !== 'kept')
+
+/** Whether the rules hold a press back, which is then told. */
+async function isRefused($: any, label: RemovePress, removal: CockpitRemoval['step'] | null, busy: CockpitRemoval | undefined): Promise<boolean> {
+  const removing = busy === undefined ? null : { piece: busy.piece, isLook: busy.step.kind !== 'removing' }
+  const { refusal } = await mayPress($, label, { root: '', path: '', given: { removal, removing } })
+  if (refusal !== null) say($, refusalText(refusal))
+  return refusal !== null
+}
+
+/** The first press reads and shows, the second removes; Keep it, Retry, OK. */
+async function removes($: any, label: RemovePress, at?: string): Promise<void> {
+  const list = await getRemovals($)
+  const row = at === undefined ? activeIn(list) : list.find(one => one.piece === at)
+  const busy = list.find(isAtWork)
+  // What a button under the list asked about is settled.
+  if (busy === undefined && at === undefined && row === undefined) return
+  // Remove on a row of its own looks anew, wherever the last look ended.
+  if (await isRefused($, label, label === 'Remove' && at !== undefined && row !== undefined ? { kind: 'listed' } : (row?.step ?? null), busy)) return
   if (label === 'OK' && at !== undefined) {
     await setRemoval($, at, () => null)
     return ringOnRepo($, at)
   }
   if (label === 'Remove' && at !== undefined) {
-    const one = list.find(row => row.piece === at)
-    if (one === undefined) return
     // One removal at a time: another one's list goes back to its row.
     await putRemovals($, rows => rows.map(row => (row.piece !== at && row.step.kind !== 'listed' && row.step.kind !== 'kept' ? { ...row, step: { kind: 'listed' }, shown: null } : row)))
     await setRemoval($, at, row => ({ ...row, step: { kind: 'reading' } }))
-    const step = await seeIn($, one).catch(seeFailed)
+    const step = await seeIn($, row!).catch(seeFailed)
     await setRemoval($, at, row => ({ ...row, step, shown: step.kind === 'seen' ? step.seen : null }))
     return ringOnRepo($, at)
   }
-  // The other buttons are of the one that is asked about: one whose branch was kept has its OK alone, and may stand before it.
-  const active = list.find(one => one.step.kind !== 'listed' && one.step.kind !== 'kept')
-  if (active === undefined) return
+  const active = row!
   if (label === 'Keep it') {
     await setRemoval($, active.piece, keptAsItWas)
     return ringOnRepo($, active.piece)

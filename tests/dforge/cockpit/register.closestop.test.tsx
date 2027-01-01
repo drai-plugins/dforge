@@ -17,7 +17,7 @@ import {
 
 const NO_LONGER = ` ${SECOND} no longer follows it.`
 const WAITS_TOO = ` "Other plan" does not start by itself now: /dforge:cockpit run ${SECOND} starts it.`
-const NONE_ON = 'No auto run and no landing is on here.'
+const NONE_ON = 'No auto run and no landing is on here. There is nothing to stop.'
 /** That nothing more of the landing comes, and the other plan has no run. */
 async function isOver(w: World, sent: number, why: string) {
   await passes(w, 3 * 60_000)
@@ -358,7 +358,7 @@ for (const [name, act] of [
 }
 
 for (const [name, at, isDue, said] of [
-  ['before its landing begins', 'onWritten', undefined, 'Not stopped: it has finished.'],
+  ['before its landing begins', 'onWritten', undefined, 'Not stopped: it has finished. There is nothing left to stop.'],
   // The pane has brought the plan's file up to date: what goes in next is the landing's first word.
   ['as its landing begins', 'onWrite', (w: World) => record(w)?.state === 'finished' && w.calls.at(-1) === `write ${landingAt()}`, `The landing of "${CSV}" is stopped, its branch is kept.`],
 ] as [string, 'onWritten' | 'onWrite', ((w: World) => boolean) | undefined, string][]) {

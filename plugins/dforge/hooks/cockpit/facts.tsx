@@ -222,6 +222,13 @@ export async function holdsStill($: any, press: Press, refusal: Refusal, asked: 
   return now !== null && refusalText(now) === refusalText(refusal)
 }
 
+/** Why `press` does not go by `run`, the very record that a change of it is written against: what else it goes by is in `facts`, and nothing is read here. */
+export function refusedOn(press: Press, run: CockpitRun, at: PressAt, now: number, facts: PressFacts): Refusal | null {
+  const answer = refusalOf(press, { ...facts, path: at.path, ...onRecordOf(run, at, now) })
+  if (answer !== null && 'needs' in answer) throw new Error(`the cockpit does not know "${answer.needs}"`)
+  return answer
+}
+
 /** Why `press` does not go after all, its `facts` read a moment ago: a turn, a start or a note that began meanwhile. Asked at once before the press is kept, with nothing in between. */
 export function sinceThen(press: Press, facts: PressFacts): Refusal | null {
   const answer = refusalOf(press, { ...facts, isWriting: mem.writing !== null, begun: begunNow() })

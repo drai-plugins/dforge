@@ -1630,6 +1630,18 @@ test('a press on Start that is refused says so, and has its button back (G3.391)
   expect(await buttonsOf(pane)).toContain('Auto run')
 })
 
+test('a press on Start that the stop command takes along before it began is told, and has its button back', async ($, on) => {
+  const w = await runSession($, on)
+  await answered($, 'run')
+  const pane = await paneOf($)
+  await says($, w, 'busy')
+  await pane.press({ key: 'run-start' })
+  expect(await answered($, 'stop')).toBe('Auto run stopped before it began. Press Auto run to start it again.')
+  await says($, w, 'idle')
+  await w.clock.advance(MINUTE)
+  expect([w.clears, w.prompts, w.logs, record(w), (await buttonsOf(pane)).includes('Auto run'), (await rowText(pane, 'plans')).join(' ').includes('starting…')]).toEqual([0, [], [], null, true, false])
+})
+
 test('a press on Start that was lost as dforge was loaded anew is told once, and has its button back (G3.391)', async ($, on) => {
   // What another process of the plugin left: the press itself was kept there alone.
   let isLeft = true

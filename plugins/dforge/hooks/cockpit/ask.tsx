@@ -5,7 +5,8 @@ import { isLandingOn } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
 import { titleRow } from './pages.mjs'
 import { pieceName } from './model.mjs'
-import { isRunTold, refusalText } from './press.mjs'
+import { isRunTold, nothingOn, refusalText, stoppedAgain, stoppedEarly } from './press.mjs'
+import type { Refusal } from './press.mjs'
 import { advance, asideKeyIn, goOn, isUnderWay, runFrom, stopRow } from './run.mjs'
 import type { Stop } from './run.mjs'
 import { askFocus, askRows } from './view.mjs'
@@ -13,7 +14,7 @@ import { statusOf } from './status.mjs'
 import type { StatusFacts } from './status.mjs'
 import { getView, getSnapshot, getOptions, getAsk, putAsk, getRun, getStarting, putStarting, getAside } from './state'
 import { BUTTONS, drawPage, drawRow, iconsFor, rowsFor } from './draw'
-import { mayPress, onRecordOf } from './facts'
+import { mayPress, onRecordOf, refusedOn } from './facts'
 import { stopWriting } from './handoff'
 import { ownerStop, wake } from './judge'
 import { hideClosing } from './land'
@@ -21,7 +22,7 @@ import { stopLanding } from './landself'
 import { BUSY_WAITS, PATIENT_WAITS, mem } from './memory'
 import { currentRoot, dropOverAt, readFiles, withoutAside } from './plans'
 import { appendStop } from './prompt'
-import { IN_OLDER, cancelRetry, changeRun, changeRuns, changeStored, factsNow, held, inOlder, isBusy, isHeld, isLive, isTalkedIn, keepLeft, letGo, readRun, showRun, showRunRow } from './run'
+import { cancelRetry, changeRun, changeRuns, changeStored, factsNow, held, inOlder, isBusy, isHeld, isLive, isTalkedIn, keepLeft, letGo, readRun, showRun, showRunRow } from './run'
 import type { Wish } from './run'
 import { focus, openAsked, pressHead, showView, stepBack } from './seat'
 import { NOT_STARTED_AS, OPENED, askAbout, dropModeWait, isTurnOnElsewhere, notStarted, refusedBy, say, whyNot, wordsOf } from './start'
@@ -84,27 +85,30 @@ export let stoppedIn: { turn: number; till: number | null } | null = null
  * forgotten. A button does only what it says, `only`: the run may have moved
  * since it was drawn. `landing`: the plan whose landing the Stop stood beside:
  * that landing alone ends, in whichever session it is, and the finished run
- * before it is dismissed with it.
+ * before it is dismissed with it. `drawn`: the plan that the button stood at.
  */
-export async function stopRun($: any, only?: 'stop' | 'dismiss', isLong = false, landing: string | null = null): Promise<string> {
+export async function stopRun($: any, only?: 'stop' | 'dismiss', isLong = false, landing: string | null = null, drawn: StatusFacts | null = null): Promise<string> {
   const last = isLong && !mem.isTurnLive ? stoppedIn : null
   stoppedIn = null
   // No run is on while a note is written for a press on Hand off: that press is all there is to stop.
   const hand = only === undefined ? stopWriting($) : null
   if (hand !== null) return hand
   const isAgain = last !== null && last.turn === mem.turnsBegun && (last.till === null || (await $.clock.now()) < last.till)
-  if (isAgain && held !== null && (await readRun($, held.root).catch(() => null))?.state === 'stopped') return 'The auto run is stopped already. Give the command once more to dismiss it.'
+  if (isAgain && held !== null && (await readRun($, held.root).catch(() => null))?.state === 'stopped') return refusalText(stoppedAgain())
   const doingWhat = { isStop: only !== 'dismiss' || landing !== null }
-  // A Resume that was pressed a moment ago and has cleared nothing yet goes too, and may be all there is.
-  const hadResume = landing === null && mem.wish?.kind === 'resume'
-  if (hadResume) mem.wish = null
-  const said = await stopOrDismiss($, only, doingWhat, landing).catch((error: unknown) => `Not ${doingWhat.isStop ? 'stopped' : 'dismissed'}: ${whyNot(error)}`)
-  return !hadResume ? said : said === NONE_ON ? RESUME_STOPPED : `${said} ${RESUME_STOPPED}`
+  // A Resume or a start that was pressed a moment ago and has begun nothing yet goes too, and may be all there is.
+  const due = landing === null && mem.wish?.kind !== 'handoff' ? mem.wish : null
+  const early = earlyOf(due)
+  if (early !== null) mem.wish = null
+  const said = await stopOrDismiss($, only, doingWhat, landing, drawn).catch((error: unknown) => `${NOT_DONE[doingWhat.isStop ? 'Stop' : 'Dismiss']}: ${whyNot(error)}`)
+  if (due !== null) await dropStarting($).catch(() => undefined)
+  return early === null ? said : said === NONE_ON ? early : `${said} ${early}`
 }
 
-const NONE_ON = 'No auto run and no landing is on here.'
-const RESUME_STOPPED = 'Resume stopped, and nothing was cleared. Press Resume to start it again.'
-const STILL_ON = 'Not dismissed: its last session still finishes its turn. Dismiss it once that ends.'
+const NONE_ON = refusalText(nothingOn())
+const NOT_DONE = { Stop: 'Not stopped', Dismiss: 'Not dismissed' }
+/** What is said of a wish that a Stop takes along: null for a Go on, whose run the Stop itself is about. */
+const earlyOf = (wish: Wish | null): string | null => (wish?.kind === 'resume' ? refusalText(stoppedEarly('resume', '')) : wish?.kind === 'start' || wish?.kind === 'new' ? refusalText(stoppedEarly(wish.kind, wish.plan)) : null)
 
 /** The owner's Stop of a run that a session of an older dforge has in hand, written where that session reads it: nothing else is. */
 async function stopOlder($: any, key: string, change: (run: CockpitRun | null, now: number) => CockpitRun | null | undefined): Promise<CockpitRun | null> {
@@ -124,7 +128,7 @@ async function stopOlder($: any, key: string, change: (run: CockpitRun | null, n
 }
 
 /** `doingWhat` keeps which of the two it was about to do, for the words of a failure. */
-async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doingWhat: { isStop: boolean }, landing: string | null): Promise<string> {
+async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doingWhat: { isStop: boolean }, landing: string | null, drawn: StatusFacts | null): Promise<string> {
   const here = await currentRoot($)
   // The buttons are of the run drawn, this checkout's. The command means the one this session builds, or left behind when there is none here.
   const isHeldMeant = only === undefined && held !== null && held.root !== here && (isLive(await readRun($, held.root)) || (await readRun($, here)) === null)
@@ -136,7 +140,8 @@ async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doing
   if (landing !== null && over === '') return NONE_ON
   const andRun = (said: string): string => (over === '' ? said : `${over} ${said}`)
   if (landing === null) {
-    mem.wish = null
+    // A Hand off is no run's: the command alone ends one, with its note (stopWriting).
+    if (mem.wish?.kind !== 'handoff') mem.wish = null
     await keepPick($, null).catch(() => undefined)
   }
   // A start that waits for the mode is stopped as well; a Dismiss is of the record alone.
@@ -153,7 +158,7 @@ async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doing
   let isTurnOn = false
   let hasStopped = false
   /** Why the run was left as it is, when it moved since it was drawn or may not go yet. */
-  let notDone: string | null = null
+  let notDone = null as { press: 'Stop' | 'Dismiss'; why: Refusal } | null
   // A start or a Go on names this session before it holds the run, and its own clear gives the session another name.
   const session = await $.session.id()
   // A run in the hands of a session of an older dforge can be stopped from here, and no more.
@@ -168,12 +173,10 @@ async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doing
     if (now === null) return undefined
     // Beside a landing only the run that it follows goes, once nobody has it in hand.
     if (landing !== null && (now.state !== 'finished' || pieceName(now.plan) !== landing || older !== null || isTurnOnElsewhere(now, at, time))) return void (hasRun = false)
-    if (only === 'stop' && !isUnderWay(now)) notDone = `Not stopped: it has ${now.state === 'finished' ? 'finished' : 'stopped already'}.`
-    else if (only === 'dismiss' && isLive(now)) notDone = 'Not dismissed: the auto run is on.'
-    // What that turn still writes would be nobody's.
-    else if (isTurnOnElsewhere(now, at, time)) notDone = STILL_ON
-    else if (older !== null && (only === 'dismiss' || !isUnderWay(now))) notDone = `Not dismissed: ${IN_OLDER}`
-    if (notDone !== null) return undefined
+    // The command is a Stop of what is under way, and a Dismiss of what is over.
+    const press = only === 'stop' || (only === undefined && isUnderWay(now)) ? 'Stop' : 'Dismiss'
+    const why = refusedOn(press, now, { root: at, path: now.plan }, time, { ...(drawn?.path === now.plan ? drawn : {}), isOlder: older !== null })
+    if (why !== null) return void (notDone = { press, why })
     // Stopped by you, the wait keeps its sessions, head and files.
     const isWaitStopped = !isLive(now) && isUnderWay(now) && only !== 'dismiss'
     hasStopped = isLive(now) || isWaitStopped
@@ -190,7 +193,7 @@ async function stopOrDismiss($: any, only: 'stop' | 'dismiss' | undefined, doing
   if (notDone !== null) {
     await showRunRow($)
     if (only === 'stop' && over !== '') return over
-    return andRun(hadWait ? 'Auto run stopped.' : notDone)
+    return andRun(hadWait ? 'Auto run stopped.' : `${NOT_DONE[notDone.press]}: ${refusalText(notDone.why)}`)
   }
   // Your Stop and Dismiss drop the plan kept to follow the run.
   const dropped = then === undefined || run?.then !== undefined ? '' : ` ${then} no longer follows it.`
@@ -296,8 +299,9 @@ export async function pressRun($: any, label: string, inWhole = false, piece?: s
   if (last?.notStarted !== undefined) await putAsk($, () => ({ ...last, notStarted: undefined }))
   if (label === 'Dismiss' && (await dismissAside($))) return
   if (label === 'Stop' || label === 'Dismiss') {
-    const landing = label === 'Stop' ? (piece ?? landingDrawn(await factsNow($))) : null
-    const said = await stopRun($, label === 'Stop' && landing === null ? 'stop' : 'dismiss', false, landing)
+    const drawn = label === 'Stop' && piece === undefined ? await factsNow($) : null
+    const landing = label === 'Stop' ? (piece ?? landingDrawn(drawn)) : null
+    const said = await stopRun($, label === 'Stop' && landing === null ? 'stop' : 'dismiss', false, landing, drawn)
     if (label === 'Stop') stopPressedAt = await $.clock.now()
     // One whose turn never began has nothing to stop, and its row goes all the same.
     if (landing !== null && !mem.isTurnLive) await hideClosing($)
