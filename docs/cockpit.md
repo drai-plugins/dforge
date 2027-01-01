@@ -118,6 +118,7 @@ what in the file would keep the branch from landing. Nothing is refused. Plans s
 does not read of a plan's asks, dates, phases and sessions, and while a phase stands there the branch
 does not land. Plans that stand in `docs/plans` are counted, not shown: `git mv` them to
 `docs/dforge/plans`.
+The same note tells a session whose report has a next step that merges its branch while no pull request of it is open.
 
 ## In the desktop app
 

@@ -1018,6 +1018,21 @@ test('check: a report that names no commit, for a plan that lands', () => {
   assert.equal(told(' · **Head:** see below', 'keep').length, 1, 'a kept branch has its Merge button too');
 });
 
+// A real report had "Merge this branch's pull request" as its first step: nothing was pushed, and the cockpit had kept the branch.
+test('check: a next step that lands a branch whose pull request is not open is told to be taken out (G3.505)', () => {
+  const plan = top => parsePlan(planOf({ top: `**Branch:** dforge/x\n**From:** main at b6f29d13\n**Lands by:** pull request\n${top}`, gates: '- Unit tests: `x`\n' }));
+  const report = steps => `# Verification: x\n\n**Head:** b6f29d13\n\n## Asked items\n\n| # | A | R | E |\n|---|---|---|---|\n| 1 | a | done and checked | |\n| 2 | b | done and checked | |\n\n## Gates\n\n| G | C | R | T |\n|---|---|---|---|\n| Unit tests | x | pass | |\n\n## Review\n\n**Reviewed:** b6f29d13 by dforge:judge-opus\n**Confirmed and not fixed:** none\n**Not confirmed by the review:** none\n\n## Next\n\n${steps.map((one, i) => `${i + 1}. ${one}\n`).join('')}`;
+  const told = (steps, top = '') => problemsOf('verify', report(steps), { plan: plan(top), items: [] });
+  const real = '**Recommended:** Merge this branch\'s pull request once its checks are green, then press "It is merged" — it releases the work · `gh pr view dforge/x --web`';
+  const [one, ...others] = told(['Fix F3 before it lands — you read that row every day · `Continue docs/dforge/work/x/plan.md: fix F3`', real]);
+  assert.deepEqual([one.line, others], [report(['a', real]).split('\n').indexOf(`2. ${real}`) + 1, []]);
+  assert.match(one.words, /"Merge this branch's pull request.*no pull request of this branch is open.*how a branch lands is no step/);
+  for (const step of ['Press "It is merged" in Plans — it closes the plan', 'Press Merge — it is ready', 'Open the pull request — it is ready', 'Land the branch — it is ready', 'See the checks — they run · `gh pr checks`', 'Publish it — it is ready · `git push -u origin dforge/x`']) assert.equal(told([step]).length, 1, step);
+  // Once it is open, or has landed, the step can be taken; and a step about something else is none of these.
+  for (const top of ['**Pull request:** https://example.com/pull/7\n', '**Landed:** 2026-12-24 1a2b3c4, from b6f29d13\n']) assert.deepEqual(told([real], top), [], top);
+  for (const step of ['Push `main` once it has landed — CI then checks it · `git push origin main`', 'Merge the two parsers into one — they do the same · `Plan docs/dforge/work/y/design.md with dforge:planning.`', 'Plan the import — part 2 · `Plan docs/dforge/work/y/design.md part 2 with dforge:planning.`', 'Try A3\'s demo, or accept it as not verified — the plan stays open · `Continue docs/dforge/work/x/plan.md: A3\'s demo`']) assert.deepEqual(told([step]), [], step);
+});
+
 test("check: the owner's lines are told only while they are there, and never to be filled in", () => {
   const open = planOf({ approvals: LINES, top: '**Branch:** dforge/x\n**From:** main at b6f29d13\n' });
   const told = said('plan', open, { isOwnerHere: true });
