@@ -491,10 +491,10 @@ export default {
  },
  "X17b": {
   "56": [
-   {"kind":"card","key":"plans","title":"Plans","titleColor":"magenta","icon":"📋","color":"magenta","head":[["6 of 6 to plan","cyan bold"]],"collapsed":false,"rows":[[["📐 ","cyan bold"],["Prices by the day","bold"],["                        ",""],{"button":"Plan","runs":null}],[["not planned, 9d ago","d"]],[["────────────────────────────────────────────────────","magenta-rule"]],[["                            ",""],{"button":"Close list","runs":null},["  ",""],{"button":"More","runs":null}],[["× ","red bold"],["Not planned: its design no longer waits for a",""]],[["  plan.",""]]]}
+   {"kind":"card","key":"plans","title":"Plans","titleColor":"magenta","icon":"📋","color":"magenta","head":[["6 of 6 to plan","cyan bold"]],"collapsed":false,"rows":[[["📐 ","cyan bold"],["Prices by the day","bold"],["                        ",""],{"button":"Plan","runs":null}],[["not planned, 9d ago","d"]],[["────────────────────────────────────────────────────","magenta-rule"]],[["                            ",""],{"button":"Close list","runs":null},["  ",""],{"button":"More","runs":null}],[["× ","red bold"],["Not planned: its design no longer waits for a",""]],[["  plan.",""]],[["  Its plan stands in Plans.",""]]]}
   ],
   "40": [
-   {"kind":"card","key":"plans","title":"Plans","titleColor":"magenta","icon":"📋","color":"magenta","head":[["6 of 6 to plan","cyan bold"]],"collapsed":false,"rows":[[["📐 ","cyan bold"],["Prices by the day","bold"],["        ",""],{"button":"Plan","runs":null}],[["not planned, 9d ago","d"]],[["────────────────────────────────────","magenta-rule"]],[["            ",""],{"button":"Close list","runs":null},["  ",""],{"button":"More","runs":null}],[["× ","red bold"],["Not planned: its design no longer",""]],[["  waits for a plan.",""]]]}
+   {"kind":"card","key":"plans","title":"Plans","titleColor":"magenta","icon":"📋","color":"magenta","head":[["6 of 6 to plan","cyan bold"]],"collapsed":false,"rows":[[["📐 ","cyan bold"],["Prices by the day","bold"],["        ",""],{"button":"Plan","runs":null}],[["not planned, 9d ago","d"]],[["────────────────────────────────────","magenta-rule"]],[["            ",""],{"button":"Close list","runs":null},["  ",""],{"button":"More","runs":null}],[["× ","red bold"],["Not planned: its design no longer",""]],[["  waits for a plan.",""]],[["  Its plan stands in Plans.",""]]]}
   ]
  },
  "X8": {

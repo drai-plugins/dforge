@@ -265,7 +265,7 @@ test("worktrees: a committed plan that says, uncommitted, only where it is built
   w.status = uncommitted(D1, other)
   w.onProc = argv => (argv.includes('diff') ? { exitCode: 0, stdout: `diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -4,0 +5,4 @@\n${lines}${argv.at(-1) === other ? more : ''}`, stderr: '' } : undefined)
   await pressKey(pane, w, 'land-merge')
-  expect([await cardText(pane, 'plans'), prompts(w)]).toEqual([expect.stringContaining(`× Not landed: the main checkout has 1 uncommitted change: ${other}, at "7. Leave out the test orders.". Commit or stash them, then press again.`), []])
+  expect([await cardText(pane, 'plans'), prompts(w)]).toEqual([expect.stringContaining(`× Not landed: the main checkout has 1 uncommitted change: "7. Leave out the test orders." in ${other}. Commit or stash them, then press again.`), []])
   // The link of its pull request is dforge's line too, and stands there until that is merged.
   more = '+**Pull request:** https://github.com/o/r/pull/7\n'
   await pressKey(pane, w, 'land-merge')

@@ -45,6 +45,8 @@ const SENTENCES = [
   /\b[Pp]ress (?:again|Merge|Pull request|Auto run|Go on|Resume|Hand off|Stop|Dismiss|Remove|Retry|Plan|Run in background|"It is merged")/,
   /\b(?:start it|ask|try|press it) (?:again|once more)\b/i,
   /(?:cannot be read|could not be (?:written|cleared)|did not go in|was refused|could not carry it out)\b/,
+  // Thrown words with a second sentence: a step that the pane would take for a part of the reason, and cut.
+  /\bnew Error\(.*\. [A-Z]/,
   /\bSay: (?!\$\{)|`(?:Say )?(?:Continue|Plan|Build|Close) \$\{|`Continue from \$\{/,
 ];
 /** What stands beside it all the same: a part of its row, and why. */

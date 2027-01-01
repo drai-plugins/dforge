@@ -212,6 +212,10 @@ export function gitRefused(words: string, byHand?: string | null): Outcome
 export function holdersUnlisted(byHand: string): Outcome
 export function folderAside(aside: string): Outcome
 export function removalTooLong(folder: string): Outcome
+export function folderUnknown(folder: string, prunes: string): Outcome
+export function stillAside(aside: string): Outcome
+export function removedElsewhere(): Outcome
+export function lockedGone(): Outcome
 export function landingEnded(is: 'stopped' | 'went on' | 'interrupted' | 'cut off' | 'other work' | 'silent' | 'left' | 'closed'): Outcome
 
 export function runSeen(of: { shownRun: CockpitShownRun | null; aside?: CockpitRun | null; path: string; stands: Stands; isRead: boolean; isTerminal: boolean }): AutoRun | null

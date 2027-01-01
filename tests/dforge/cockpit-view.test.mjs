@@ -117,6 +117,9 @@ import {
   WP,
   WT_PATH,
   WT_TEXT,
+  CHANGES_THERE,
+  NOT_LOGGED_IN,
+  REFUSED,
 } from './cockpit-states.mjs';
 
 const text = runs => runs.map(one => one.text).join('');
@@ -906,7 +909,7 @@ test('Plans in every state that has moved, as its picture: the name, how it stan
   const besides = { H1b: { others: 2 }, H1c: { others: 1 }, C10: { others: 1 }, H3: { next: { text: PLAN_NEXT, isAsking: true, canResume: true } }, DF1c: { landings: [landedRow()] }, R3c: { isCollapsed: true }, X16: { designs: DESIGNS_5.slice(0, 2) },
     DF5c: { landings: [other('Prices', { state: 'pull request', isUnopened: true })] }, DF6: { landings: [IMPORT] },
     // What the last press was refused for goes with the next one.
-    DF6d: { landings: [IMPORT] }, DF6e: { landings: [{ ...IMPORT, refusal: 'the main checkout has 2 uncommitted changes.', isSending: true }] } };
+    DF6d: { landings: [IMPORT] }, DF6e: { landings: [{ ...IMPORT, refusal: CHANGES_THERE, isSending: true }] } };
   const keys = Object.keys(PLANS).filter(key => LAYOUT[key]?.[56] !== undefined);
   assert.ok(keys.length >= 65, `${keys.length}`);
   for (const key of keys) {
@@ -993,7 +996,7 @@ for (const [key, ask] of [
   ['R2e', { ...GO_ON, ways: { here: true, fresh: true }, kind: 'session' }],
   ['R2f', GO_ON],
   ['R2g', { ...GO_ON, kind: 'cap', sessions: 6 }],
-  ['R2h', { ...ASK, notStarted: 'the conversation could not be cleared.' }],
+  ['R2h', { ...ASK, notStarted: press.inParts(press.notCleared()) }],
   ['R2j', { ...GO_ON, choices: [], changes: 3, unlisted: ['src/export.ts', 'src/export.test.ts', 'src/notes.ts'] }],
 ]) {
   test(`${key}: the auto run's question`, () => {
@@ -1589,14 +1592,14 @@ test('a plan a background session builds, seen from the main checkout', () => {
   assertState('WT1e', width => ({ cards: [wtPlans(width, { worktree: { kind: 'none' } })] }));
   assertState('WT1g', width => ({ cards: [wtPlans(width, { worktree: { kind: 'unlisted' } })] }));
   assertState('WT1h', width => ({ cards: [wtPlans(width, { worktree: { kind: 'starting' } })] }));
-  assertState('WT1i', width => ({ cards: [wtPlans(width, { worktree: { kind: 'none', said: 'Background session not started: error: not logged in.' } })] }));
+  assertState('WT1i', width => ({ cards: [wtPlans(width, { worktree: { kind: 'none', said: NOT_LOGGED_IN } })] }));
 });
 
 test('the same seen from the main checkout: its report, refusals, a pull request open', () => {
   assertState('WT2b', width => ({ cards: [wtPlans(width, { worktree: CHECKED, land: { kind: 'land' } })] }));
   const refused = refusal => width => ({ cards: [wtPlans(width, { worktree: CHECKED, land: { kind: 'land', refusal } })] });
-  assertState('WT2c', refused('session 7c1d0e2a is landing a plan in this checkout, since 14:02. Press again to land all the same.'));
-  assertState('WT2d', refused('the main checkout has 2 uncommitted changes: src/a.mjs, README.md.'));
+  assertState('WT2c', refused(REFUSED));
+  assertState('WT2d', refused(CHANGES_THERE));
   assertState('WT2f', width => ({ cards: [wtPlans(width, { worktree: CHECKED, land: { kind: 'pull request' } })] }));
 });
 
@@ -1622,8 +1625,8 @@ test('Repo at every width: a worktree beside its Leave, and the changes beside t
 test('Repo in a linked worktree, with Leave and its refusals', () => {
   const inWt = (refusal, width, ic) => repo(width, IN_WT, { worktree: { piece: WP, refusal } }, ic);
   inEverySet('WT3', (width, ic) => ({ cards: [inWt(null, width, ic)] }));
-  assertState('WT3b', width => ({ cards: [inWt('a turn is running.', width)] }));
-  assertState('WT3c', width => ({ cards: [inWt('/cd was refused: the folder is not trusted.', width)] }));
+  assertState('WT3b', width => ({ cards: [inWt(press.inParts(press.stillWorking()), width)] }));
+  assertState('WT3c', width => ({ cards: [inWt(press.inParts(press.notMoved(ROOT, 'the folder is not trusted.')), width)] }));
 });
 
 const SEEN = {
@@ -1915,8 +1918,8 @@ const deferredList = (width, over = {}) => deferredCard({ groups: GROUPS, page: 
 
 test('the Deferred list, its picks, its pages and its messages', () => {
   assertState('DF10', width => ({ cards: [deferredList(width, { picks: [pickKey(EXPORTED, 1)] })] }));
-  assertState('DF11', width => ({ cards: [deferredList(width, { said: 'Not planned: no item is picked. Pick one, then press again.' })] }));
-  assertState('DF11b', width => ({ cards: [deferredList(width, { picks: [pickKey('2026-12-21-import', 1)], said: 'Items of a kept branch are planned by themselves, so your other picks were taken out. Press Plan them, then pick those.' })] }));
+  assertState('DF11', width => ({ cards: [deferredList(width, { said: { why: 'Not planned: no item is picked.', next: 'Pick one, then press again.' } })] }));
+  assertState('DF11b', width => ({ cards: [deferredList(width, { picks: [pickKey('2026-12-21-import', 1)], said: press.inParts(press.pickedApart(true)) })] }));
   assertState('DF11c', width => ({ cards: [deferredList(width, { groups: [] })] }));
   const seven = [
     { ...GROUPS[0], items: [GROUPS[0].items[0]] },
@@ -1962,7 +1965,7 @@ test('the designs without a plan, three at most each with its Plan', () => {
 test('the list of them, five to a page, and the parts that are left by their names', () => {
   assertState('X17', width => ({ header: header(0, 2, width, true), cards: [designsCard({ designs: [GALLERY, PROGRAMME], page: 0, now: NOW }, width)] }));
   const six = [...DESIGNS_5, aDesign('6', 'Prices by the day', 9 * DAY)];
-  assertState('X17b', width => ({ cards: [designsCard({ designs: six, page: 1, now: NOW, said: 'Not planned: its design no longer waits for a plan.' }, width)] }));
+  assertState('X17b', width => ({ cards: [designsCard({ designs: six, page: 1, now: NOW, said: { why: 'Not planned: its design no longer waits for a plan.', next: 'Its plan stands in Plans.' } }, width)] }));
   assert.deepEqual(buttonsOf(designsCard({ designs: six, page: 2, now: NOW }, 52)).slice(-2), [['Close list', 'designs'], ['More', 'designs']]);
   const many = { left: Array.from({ length: 12 }, (_, i) => `${i} x`), all: 12, next: '0' };
   assert.match(cardText(designsCard({ designs: [{ ...GALLERY, open: 'asks 5, 8' }], page: 0, now: NOW }, 52)), /done but for asks 5, 8/);

@@ -435,8 +435,9 @@ const DESIGN_PATH = /^docs\/dforge\/work\/[\w.-]+\/design\.md$/
  * for another is one that they changed since. In a design, anything, for each
  * part that is planned writes into its roadmap: but not when the branch changes
  * that design too, over which Git refuses the merge. Null for what is not in its
- * way, else the path as it is told, a plan's with the first line that is the
- * owner's: nobody sees by the name alone which one dforge did not write.
+ * way, else the path as it is told, a plan's behind the first line that is the
+ * owner's: nobody sees by the name alone which one dforge did not write, and a
+ * long path is what the pane cuts.
  */
 async function inItsWayAs($: any, mainRoot: string, path: string, branch: string | null, live: string | null): Promise<string | null> {
   if (DESIGN_PATH.test(path)) {
@@ -451,7 +452,7 @@ async function inItsWayAs($: any, mainRoot: string, path: string, branch: string
   const [copy, built] = [await textAt(`${mainRoot}/${path}`), live === null ? null : await textAt(live)]
   if (addsPlaceOnly(ran.stdout, copy, built)) return null
   const line = String(withoutControls(ownersLine(ran.stdout, copy, built) ?? '')).trim()
-  return line === '' ? path : `${path}, at "${cutText(line, OWNERS_LINE)}"`
+  return line === '' ? path : `"${cutText(line, OWNERS_LINE)}" in ${path}`
 }
 
 /** The branch that is out in the checkout that the plan lands in, where it is not the plan's base; null while it is. */

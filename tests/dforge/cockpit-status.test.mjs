@@ -37,11 +37,11 @@ function drawnIn({ rows }) {
   };
 }
 
-const saidBy = ({ icon, look, long, why, say, or, did, refused, then, busy, buttons }) => ({
+const saidBy = ({ icon, look, long, why, step, say, or, did, refused, then, busy, buttons }) => ({
   icon,
   look: classOf(look),
   words: bare(long),
-  says: bare([say !== null && why !== null && say.endsWith(why) ? '' : (why ?? ''), refused ?? ''].join('')),
+  says: bare([say !== null && why !== null && say.endsWith(why) ? '' : (why ?? ''), step ?? '', refused ?? ''].join('')),
   copy: bare(say ?? ''),
   dim: bare([or ?? '', did.join(' · '), then === null ? '' : `then: ${then}`].join('')),
   busy: busy ?? '',

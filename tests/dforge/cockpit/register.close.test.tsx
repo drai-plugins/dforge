@@ -277,7 +277,7 @@ test('landing by itself: a plan that was committed before its answers, "Lands by
 test("landing by itself: a plan that was committed before its answers, one of them another in the main checkout's copy than as it is built: it waits (E3.470)", async ($, on) => {
   const w = await reportsThere($, on, committedBefore('keep'))
   expect([closes(w), w.sessionRoot]).toEqual([[], WORKTREE])
-  expect(told(w)).toEqual({ state: 'waiting', why: `the main checkout has 1 uncommitted change: ${D1}, at "**Lands by:** keep"` })
+  expect(told(w)).toEqual({ state: 'waiting', why: `the main checkout has 1 uncommitted change: "**Lands by:** keep" in ${D1}` })
 })
 
 test('landing by itself: a plan that was committed with no "Lands by" line lands with the answer it is built with (E3.346)', async ($, on) => {
@@ -287,7 +287,7 @@ test('landing by itself: a plan that was committed with no "Lands by" line lands
 
 test('landing by itself: of a plan that was committed with no "Lands by" line, one that got another answer in the main checkout waits, and names it (E3.346)', async ($, on) => {
   const w = await reportsThere($, on, committedBefore('keep', null))
-  expect([closes(w), told(w)]).toEqual([[], { state: 'waiting', why: `the main checkout has 1 uncommitted change: ${D1}, at "**Lands by:** keep"` }])
+  expect([closes(w), told(w)]).toEqual([[], { state: 'waiting', why: `the main checkout has 1 uncommitted change: "**Lands by:** keep" in ${D1}` }])
 })
 
 const WAITS_FOR_MAIN = (why: string) => `"${CSV}" waits to land: ${why}. It lands by itself once that has gone. The cockpit looks again each minute, for a day.`

@@ -11,9 +11,9 @@ import type { Plan } from './model.mjs'
 import { LOOSE_FILES, NAMED, SEES_ALL, ignoredIn, recordedFolder, statusFrom } from './repo.mjs'
 import { clearLeft } from './removal.mjs'
 import type { LeftFs } from './removal.mjs'
-import { lookKept, slash } from './storage'
-import { folderAside, gitRefused, holdersUnlisted, inParts, needsForce, refusalText, removalCut, removalTooLong } from './press.mjs'
-import type { Outcome, RemovePress } from './press.mjs'
+import { Refused, lookKept, slash } from './storage'
+import { folderAside, folderUnknown, gitRefused, holdersUnlisted, inParts, lockedGone, needsForce, refusalText, removalCut, removalTooLong, removedElsewhere, stillAside } from './press.mjs'
+import type { RemovePress, Why } from './press.mjs'
 import { changedSince, staysWords } from './view.mjs'
 import { getRemovals, putRemovals, getStrays, putStrays } from './state'
 import { foundAt } from './answers'
@@ -407,12 +407,12 @@ async function branchStays($: any, one: Pick<CockpitRemoval, 'piece' | 'folder' 
 /** What goes with a worktree whose folder somebody has deleted: what Git keeps of it, and its branch. Rejects for one that is only somewhere else, or that Git keeps for another reason. */
 async function seeGone($: any, one: CockpitRemoval, sessions: string[] | null): Promise<CockpitSeen> {
   const { folder, branch } = one
-  if (await $.fs.exists(folder + CHECK_SUFFIX)) throw new Error(`a removal of it broke off, and its folder is at ${folder}${CHECK_SUFFIX}. It gets its name back by itself in a minute or two: Retry then.`)
+  if (await $.fs.exists(folder + CHECK_SUFFIX)) throw new Refused(stillAside(folder + CHECK_SUFFIX))
   const ran = await gitAt($, mainOfTree(folder), ['worktree', 'list', '--porcelain'])
   if (ran.exitCode !== 0) throw unread(gitWords(ran))
   const own = worktreesFrom(ran.stdout).find(other => folderKey(other.folder) === folderKey(folder))
-  if (own === undefined) throw new Error('it is not there any more, and Git does not list it: somebody else has removed it.')
-  if (!own.isPrunable) throw new Error('its folder is not there, and Git still holds it, as one that is locked. See: git worktree list --verbose')
+  if (own === undefined) throw new Refused(removedElsewhere())
+  if (!own.isPrunable) throw new Refused(lockedGone())
   return { status: [], ignored: [], made: [], more: [], missing: [], inner: [], sessions, branch, stays: await branchStays($, one), isGone: true }
 }
 
@@ -437,7 +437,7 @@ async function seeIn($: any, one: CockpitRemoval): Promise<{ kind: 'held'; sessi
   // A worktree without its .git file is a plain folder of the main checkout, and what git has just said is that one's.
   const inside = await gitAt($, folder, ['rev-parse', '--show-prefix'])
   if (inside.exitCode !== 0) throw unread(gitWords(inside))
-  if (String(inside.stdout).trim() !== '') throw new Error(`a removal of it broke off, and Git no longer knows the folder. Delete it by hand: ${folder}. Then: git worktree prune${(await branchStays($, one)) === null ? `, and git branch -d ${branch}` : ''}.`)
+  if (String(inside.stdout).trim() !== '') throw new Refused(folderUnknown(folder, `git worktree prune${(await branchStays($, one)) === null ? `, and git branch -d ${branch}` : ''}`))
   const { status: found, ignored: names } = statusFrom(ran.stdout)
   const { made, named, more } = ignoredIn(names)
   const weigh = (name: string) => sizeOf($, `${folder}/${name.replace(/\/$/, '')}`, name.endsWith('/'))
@@ -463,8 +463,8 @@ async function seeIn($: any, one: CockpitRemoval): Promise<{ kind: 'held'; sessi
   const seen: CockpitSeen = { status, ignored, made: await sized(made), more, missing, ...(folderKey(home) === folderKey(main) ? {} : { home }), inner, sessions: who === null ? null : who.background, branch, stays: await branchStays($, one), ...((await isWindows($)) ? {} : { isUnseen: true }) }
   return { kind: 'seen', seen, changed: null }
 }
-const seeFailed = (error: unknown): { kind: 'failed'; words: Parted } => failed(gitRefused(firstLine((error as Error)?.message ?? error) || 'it stopped'))
-const failed = (why: Outcome): { kind: 'failed'; words: Parted } => ({ kind: 'failed', words: inParts(why) })
+const seeFailed = (error: unknown): { kind: 'failed'; words: Parted } => failed(error instanceof Refused ? error.refusal : gitRefused(firstLine((error as Error)?.message ?? error) || 'it stopped'))
+const failed = (why: Why): { kind: 'failed'; words: Parted } => ({ kind: 'failed', words: inParts(why) })
 
 const isAtWork = ({ step }: CockpitRemoval): boolean => step.kind === 'reading' || step.kind === 'removing'
 /** Since when this process knows of a removal at work that none of its presses is behind. */

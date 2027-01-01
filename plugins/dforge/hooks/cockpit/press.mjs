@@ -521,6 +521,11 @@ export const notBegunThere = (why, id) => refuse(`${withoutControls(why).replace
 export const gitRefused = (words, byHand = null) => refuse(`${withoutControls(words).replace(/\.$/, '')}.`, byHand === null ? { press: ['Retry'], when: 'once that is mended' } : { act: `By hand: ${byHand}` });
 export const holdersUnlisted = byHand => refuse('who stands in it could not be listed.', { act: `Retry, or by hand: ${byHand}` });
 export const folderAside = aside => refuse(`the folder is now at ${withoutControls(aside)}, and nothing else ran.`, { act: 'It gets its name back by itself in a minute or two: Retry then' });
+/** What is left of a removal that broke off, or of one that somebody made by hand; `prunes`: what Git is told once the folder is gone. */
+export const folderUnknown = (folder, prunes) => refuse('a removal of it broke off, and Git no longer knows the folder.', { act: `Delete it by hand: ${withoutControls(folder)}. Then: ${prunes}` });
+export const stillAside = aside => refuse(`a removal of it broke off, and its folder is at ${withoutControls(aside)}.`, { act: 'It gets its name back by itself in a minute or two: Retry then' });
+export const removedElsewhere = () => refuse('it is not there any more, and Git does not list it: somebody else has removed it.', { act: 'There is nothing left to remove' });
+export const lockedGone = () => refuse('its folder is not there, and Git still holds it, as one that is locked.', { act: 'See: git worktree list --verbose' });
 export const removalTooLong = folder => refuse(`it ran past ten minutes: ${withoutControls(folder)} may be half removed.`, { act: 'Look at it, then press Retry', press: ['Retry'] });
 
 /** How a landing ended that no rule ended. */
