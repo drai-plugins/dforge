@@ -952,14 +952,15 @@ export function codeSpans(row) {
 }
 
 // A table row's cells. One with more than its header's `count` is split again with the pipes inside code
-// kept: only that one, since a lone run of backticks in a cell would take the row's own pipes with it.
+// kept: only that one, since a lone run of backticks in a cell would take the row's own pipes with it. One cell
+// past the header's says that there are more, and nobody reads those: a row of a million bars is not split to its end.
 function cellsOf(line, count = Infinity) {
   const row = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
-  const cells = splitAt(row, []);
-  return (cells.length > count ? splitAt(row, codeSpans(row)) : cells).map(cell => cell.trim().replaceAll('\\|', '|'));
+  const cells = splitAt(row, [], count + 1);
+  return (cells.length > count ? splitAt(row, codeSpans(row), count + 1) : cells).map(cell => cell.trim().replaceAll('\\|', '|'));
 }
 
-function splitAt(row, spans) {
+function splitAt(row, spans, most) {
   const cells = [];
   let from = 0;
   let span = 0;
@@ -967,6 +968,7 @@ function splitAt(row, spans) {
     while (span < spans.length && spans[span].to <= at) span += 1;
     if (row[at - 1] === '\\' || (span < spans.length && spans[span].from < at)) continue;
     cells.push(row.slice(from, at));
+    if (cells.length === most) return cells;
     from = at + 1;
   }
   return [...cells, row.slice(from)];
