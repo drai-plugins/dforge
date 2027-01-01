@@ -132,6 +132,12 @@ export async function standsAt($: any, at: string, plan: Plan, branch: string | 
   return standsIn(plan, copy.root, copy.mainRoot, isThere, branch)
 }
 
+/** Whether `at` is the very worktree that the plan names: one that does not stand there has another branch out. Asked behind standsAt, which has looked up the checkout. */
+export function isOwnTree(at: string, plan: Plan): boolean {
+  const copy = copies.get(at)
+  return copy !== undefined && plan.worktree !== null && folderKey(worktreeFolder({ worktree: plan.worktree }, copy.mainRoot)) === folderKey(copy.root)
+}
+
 /** A folder's files, its path from the repository root. */
 export type Listing = { folder: string; files: { name: string; mtimeMs: number }[] }
 

@@ -127,6 +127,8 @@ export type Glance = {
   state: Status | null
   says: { words: string; short: string; look: Look } | null
   press: string | null
+  /** The plan whose landing the Stop is for, where the first line names one and no plan is on show. */
+  piece: string | null
   below: Told | null
   account: { email: string | null; color: string; plan: string | null } | null
   limits: { label: string; percent: number }[]

@@ -47,12 +47,12 @@ async function holdsDraft($: any): Promise<boolean> {
   return ((await $.prompt.read().catch(() => null))?.text ?? '').trim() !== ''
 }
 
-/** The card's one button, which does what the pane's does; what takes more than a press opens the whole view. */
-export async function pressCard($: any, label: string, due: Resumed | undefined): Promise<unknown> {
+/** The card's one button, which does what the pane's does; what takes more than a press opens the whole view. `piece`: the plan whose landing its Stop is for, where the card names one in the place of a plan. */
+export async function pressCard($: any, label: string, due: Resumed | undefined, piece?: string): Promise<unknown> {
   if (label === 'Resume' || label === 'Hand off') return pressButton($, label, { due })
   // With words in the input the host gives no whole window but some rows over it, which would hide the most of what is asked.
   if (label !== 'Stop' && mem.room?.isFullscreen === true && (await holdsDraft($))) return say($, notDone('Cockpit not opened', busyWith({ is: 'text' })))
-  if (label === 'Auto run' || label === 'Go on' || label === 'Stop') return pressRun($, label, true)
+  if (label === 'Auto run' || label === 'Go on' || label === 'Stop') return pressRun($, label, true, label === 'Stop' ? piece : undefined)
   if (label === 'Open') {
     await showView($, 'cards')
     return openWhole($)

@@ -13,7 +13,7 @@ import {
   IN_THE_WAY, put, buttonsOf, OLD_RUN, oldRunSession, settles, runsOf, SPELLED, LIVE_THERE, claims, stopsWith, uncommitted, presses, asks, CLAIMS, PR_OPEN,
   HAS_LANDED, BUILT, CSV_PIECE, FEAT, FROM_FEAT, landingFeat, WT_ARGV, WT_STARTED, bgCall, WT_MAIN, inWorktree, BG_SESSION, wtRows, MAIN_COPY, LAND, cardText,
   claimOf, landing, pressKey, BUILT_OTHER, set_builtNo, signed, DONE_PLAN, FROM_MAIN, STEP_OF, branchIs, GREEN, LATER, AFTER, setRuns, linked, DONE, pickedOf,
-  eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding, shownOf,
+  eachSecond, handRow, handButtons, setOptions, READ_AGAIN, NOT_TOLD, HALF_BUILT, runsBy, landingRecord, putLanding, shownOf, WT_COPY, BUILT_IN,
 } from './register.fixture'
 
 for (const [what, over] of [
@@ -580,6 +580,18 @@ test('a plan copied here from another branch gets no run, no due line and no rem
   await w.clock.advance(60_000)
   await crossesAgain($, w)
   expect(w.said()).toEqual([remindPlain('560k', '500k'), remind('560k', '500k', '"Search roadmap"')])
+})
+
+test('worktrees: in the worktree of a plan with another branch out a start names the branch, not the folder that it stands in; from the main checkout it names the folder (D3.67)', async ($, on) => {
+  const w = await runSession($, on, {})
+  inWorktree(w)
+  linked(w, WORKTREE)
+  w.sessionRoot = WORKTREE
+  w.detect = (path: string) => (norm(path).startsWith(WORKTREE) ? { ...WT_COPY, branch: 'fix/tax' } : MAIN_COPY)
+  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: Built on dforge/export-csv. Switch to that branch, then start it.')
+  expect(isSentBack(await picks($, w, 'New session', {}), 'No session can build it here: Built on dforge/export-csv. Switch to that branch, then start it.')).toBe(true)
+  w.sessionRoot = '/repo'
+  expect(isSentBack(await picks($, w, 'New session', {}), `No session can build it here: Built in ${BUILT_IN}. `)).toBe(true)
 })
 
 test('a stopped run whose checkout is on another branch now is not gone on with', async ($, on) => {

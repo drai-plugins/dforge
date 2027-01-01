@@ -12,7 +12,7 @@ import type { Stop } from './run.mjs'
 import { askFocus, askRows } from './view.mjs'
 import { statusOf } from './status.mjs'
 import type { StatusFacts } from './status.mjs'
-import { getView, getSnapshot, getOptions, getAsk, putAsk, getLandings, getRun, getStarting, putStarting, getAside } from './state'
+import { getView, getSnapshot, getOptions, getAsk, putAsk, getRun, getStarting, putStarting, getAside } from './state'
 import { BUTTONS, drawPage, drawRow, iconsFor, rowsFor } from './draw'
 import { mayPress, onRecordOf, refusedOn } from './facts'
 import { stopWriting } from './handoff'
@@ -286,7 +286,7 @@ function landingDrawn(facts: StatusFacts | null): string | null {
 let stopPressedAt = -Infinity
 const SECOND_PRESS_MS = 1000
 
-/** A press on a button of Plans, or of the run's question. `piece`: the plan beside whose landing Stop stands, in a row of its own. */
+/** A press on a button of Plans, or of the run's question. `piece`: the plan beside whose landing Stop stands, in a row of its own or on the card. */
 export async function pressRun($: any, label: string, inWhole = false, piece?: string): Promise<void> {
   if (label === 'Stop' || label === 'Go on') {
     const now = await $.clock.now()
@@ -301,9 +301,7 @@ export async function pressRun($: any, label: string, inWhole = false, piece?: s
   if (label === 'Dismiss' && (await dismissAside($))) return
   if (label === 'Stop' || label === 'Dismiss') {
     const drawn = label === 'Stop' && piece === undefined ? await factsNow($) : null
-    // With no plan on show the card's Stop stands for the landing in this session's hands.
-    const own = label !== 'Stop' || piece !== undefined || drawn !== null ? null : mem.closing !== null ? pieceName(mem.closing.path) : ((await getLandings($)).find(one => one.canStop)?.piece ?? null)
-    const landing = label === 'Stop' ? (piece ?? landingDrawn(drawn) ?? own) : null
+    const landing = label === 'Stop' ? (piece ?? landingDrawn(drawn)) : null
     const said = await stopRun($, label === 'Stop' && landing === null ? 'stop' : 'dismiss', false, landing, drawn)
     if (label === 'Stop') stopPressedAt = await $.clock.now()
     // One whose turn never began has nothing to stop, and its row goes all the same.

@@ -10,7 +10,7 @@ import * as press from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { designSeen } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { glanceOf, statusOf } from '../../plugins/dforge/hooks/cockpit/status.mjs';
 import { noPlansCard, plansCard } from '../../plugins/dforge/hooks/cockpit/view.mjs';
-import { CALM, LANDINGS, NOTES, PATH, PLACES, planIn, pressedAt, REASONS, REPORTS, RUNS, seenAt, STATES } from './cockpit-press-states.mjs';
+import { CALM, LANDINGS, NOTES, PATH, PLACES, planIn, PRESSED_AT, pressedAt, REASONS, REPORTS, RUNS, seenAt, STATES } from './cockpit-press-states.mjs';
 import { CARDS, PLANS } from './cockpit-states.mjs';
 
 // ---- The rules, told from the facts and never from press.mjs ----
@@ -29,7 +29,8 @@ function doneIn({ place, state, report, run, landing, note }) {
   const isOn = record !== undefined && (['running', 'waiting'].includes(record.state ?? 'running') || record.auto === true);
   const isLanding = LANDINGS[landing].before !== undefined && LANDINGS[landing].before.state !== 'not landed';
   return [
-    ...(isOver || REPORTS[report] !== null ? STARTS : []),
+    // A report that cannot be read ends nothing: a run that has stopped beside it goes on, and nothing begins anew.
+    ...(isOver || REPORTS[report] !== null ? STARTS.filter(one => isOver || report !== 'not read' || one !== 'Go on') : []),
     ...(isOver || landing === 'request open' ? ['Merge', 'Pull request'] : []),
     ...(plan.landed !== null ? ['It is merged'] : []),
     ...(!isOn && !isLanding && own.after === undefined ? ['Stop'] : []),
@@ -105,11 +106,11 @@ function lookAt(place) {
   return { n, left, broken: broken.slice(0, 20), all: broken.length, kinds: [...kinds] };
 }
 
-/** One thread for each place: one alone takes over 10 seconds. Each ends with its place. */
-const THREADS = Object.keys(PLACES).length;
+/** One thread for each place: one alone takes over 10 seconds. Each ends with its place, and one that has none is not begun. */
+const THREADS = Object.keys(PRESSED_AT).length;
 function shared(places, work) {
   const shares = Array.from({ length: THREADS }, (_, i) => places.filter((_, at) => at % THREADS === i));
-  return Promise.all(shares.map(share => new Promise((resolve, reject) => {
+  return Promise.all(shares.filter(share => share.length > 0).map(share => new Promise((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: { places: share, work } });
     worker.once('message', resolve);
     worker.once('error', reject);
@@ -138,6 +139,8 @@ const OF_CLEARS = Object.keys(REASONS).filter(name => Object.keys(REASONS[name])
 const FREE_FOR = press => (press === 'Run in background' ? { ...FREE, place: 'the worktree, from outside' } : LANDS.includes(press) || press === ITSELF ? { ...FREE, state: 'built', report: 'clean', landing: press === 'It is merged' ? 'request open' : 'merge' } : FREE);
 /** Those that a Go on is asked for where the run has stopped; the others take a plan that no run is on. */
 const OF_A_RUN = ['Go on', 'Fresh session', 'Go on here'];
+/** With the command for a plan whose own run has stopped. */
+const GO_ON = [...OF_A_RUN, 'Take up'];
 const READERS = ['here', 'there', 'codex', 'goOn', 'follows'];
 /** What a second press of the owner's lets pass, and nobody else's. */
 const TOLD = { 'a session is at work': { atWork: { ...REASONS['a session is at work'].atWork, isTold: true } } };
@@ -238,13 +241,18 @@ function goesIn(place) {
     const plan = planIn(place, state, landing);
     const isOver = doneIn(one).includes('Auto run') && !STATES[state].isUnread;
     for (const [press, by] of isOver ? STARTED_BY.filter(([press]) => !CLEARS.includes(press)) : []) {
-      // A report that cannot be read may be held by another program for a moment: the cockpit's own Go on alone goes past it.
-      if (by === 'goOn' && report === 'not read' && plan.closed === null && plan.landed === null) continue;
+      // A report that cannot be read ends no run: what goes on with one that has stopped here goes past it.
+      if (GO_ON.includes(press) && report === 'not read' && plan.closed === null && plan.landed === null && seen.shown.stands === 'here') continue;
       // Codex has its own folder alone, and no view of a worktree from outside.
-      if (press === 'Codex' && PLACES[place].stands !== 'here') continue;
+      if (press === 'Codex' && PRESSED_AT[place].stands !== 'here') continue;
       // Its own session takes up what a report leaves open, and one in the background is told what to do about one that is cut off (B3.341).
-      const isLeft = plan.closed === null && plan.landed === null && (press === 'This session' ? report !== 'clean' : press === 'Run in background' && report === 'not read');
+      const isLeft = plan.closed === null && plan.landed === null && (press === 'This session' ? seen.shown.stands === 'here' && report !== 'clean' : press === 'Run in background' && report === 'not read');
       const why = isLeft ? undefined : refusalOf(press, { ...facts, by });
+      // A gate on CI is the landing's to wait for where there is one, and open where there is none: either answer is right.
+      if (isLeft && press === 'This session' && report !== 'a gate on CI') {
+        const not = refusalOf(press, { ...facts, by });
+        if (not !== null && !/is landing|pull request is open/.test(not.why)) wrong.push(`${press} says "${not.why}" of what a report leaves open: ${Object.values(one).join(' · ')}`);
+      }
       if (why === null) wrong.push(`${press}, ${by}, goes on finished work: ${Object.values(one).join(' · ')}`);
       // Nor does the refusal send its owner to another place to start it there. While a session starts in the worktree nobody has seen that the report there is cut off.
       else if (why !== undefined && !(report === 'not read' && facts.worktree?.kind === 'starting') && /\bstart it\b|Run in background/i.test(refusalText(why))) wrong.push(`${press}, ${by}, says "${refusalText(why)}" of finished work: ${Object.values(one).join(' · ')}`);
@@ -326,9 +334,11 @@ else {
       [{ place: 'another branch' }, 'here', 'Built on dforge/2026-12-22-0930-export-csv. Switch to that branch, then start it.'],
       [{ place: 'the worktree, from outside', state: 'built', report: 'clean' }, 'here', 'It is built and verified. Press Merge or Pull request.'],
       [{ place: 'the worktree, from outside', state: 'built', report: 'clean', landing: 'landing' }, 'here', 'It is built, and its branch is landing. Wait for it, or press Stop.'],
-      [{ place: 'the worktree, from outside', state: 'built', report: 'asks open' }, 'here', `It has a report: see the report in its worktree. Say: Continue ${path}.`],
+      [{ place: 'the worktree, from outside', state: 'built', report: 'asks open' }, 'here', `It has a report: see the report in its worktree. Say: Continue .claude/worktrees/2026-12-22-0930-export-csv/${path}.`],
       [{}, 'here', 'No "## Phases" read. Write the phases as "### Phase <n>: <name>" under "## Phases".', { plan: { ...at({}).plan, phases: [] } }],
       [{}, 'codex', 'No "## Phases" read. Write them as "### Phase <n>: <name>" under "## Phases", then send the line again.', { plan: { ...at({}).plan, phases: [] } }],
+      [{ place: 'its own worktree, on another branch' }, 'here', 'Built on dforge/2026-12-22-0930-export-csv. Switch to that branch, then start it.'],
+      [{ place: 'its own worktree, on another branch' }, 'there', 'Its worktree stands on another branch, not on dforge/2026-12-22-0930-export-csv. Switch it there, then start it again.'],
       [{ place: 'another branch' }, 'there', 'Its worktree stands on another branch, not on dforge/2026-12-22-0930-export-csv. Switch it there, then start it again.'],
       [{ state: 'its file not read' }, 'here', `${path} cannot be read. Look whether it is there and whole, then press again.`],
       [{ state: 'its file not read' }, 'codex', `${path} cannot be read. Look whether it is there and whole, then send the line again.`],
@@ -345,8 +355,52 @@ else {
     }
   });
 
+  test('what a report leaves open is said as that by the dialog that asks how a plan is built, wherever it was built, and a session here may take it up', () => {
+    const not = over => press.notOffered(pressedAt({ ...FREE, state: 'built', ...over }));
+    const has = (why, at = '') => `It has a report: ${why}. Say: Continue ${at}${PATH}.`;
+    for (const [report, why] of [['asks open', 'asks 5 and 6 are not done: see the report'], ['a gate failed', 'the gate "Lint" failed: see the report'], ['not read', 'it cannot be read']]) for (const landing of ['nothing to land', 'merge', 'pull request']) {
+      assert.deepEqual(not({ report, landing }), { build: null, fresh: has(why), run: has(why) }, `${report} · ${landing}`);
+    }
+    for (const place of ['the worktree, from outside', 'its own worktree, on another branch']) for (const [report, why] of [['asks open', 'see the report in its worktree'], ['not read', 'it cannot be read']]) {
+      const words = has(why, `${press.builtAt(planIn(place, 'built', 'merge'), '', 'elsewhere')}`);
+      assert.deepEqual(not({ place, report }), { build: words, fresh: words, run: words }, `${place} · ${report}`);
+    }
+    // A landing that is on, or a request, goes first: nobody builds under it.
+    assert.match(not({ report: 'not read', landing: 'landing' }).build, /^It is built, and its branch is landing\./);
+    assert.match(not({ report: 'asks open', landing: 'request open' }).build, /^It is built, and its pull request is open\./);
+  });
+
+  test('a refusal and the state of one plan hand out the same path to go on with', () => {
+    const pathIn = text => /Continue (\S+?)[:.]?(?: |$)/.exec(text)?.[1];
+    for (const place of Object.keys(PLACES)) for (const landing of ['nothing to land', 'merge']) {
+      const one = { ...FREE, place, state: 'built', report: 'asks open', landing };
+      const said = statusOf(seenAt(one).shown).say;
+      if (said === null) continue;
+      assert.equal(pathIn(refusalText(refusalOf('Auto run', pressedAt(one)))), pathIn(said), `${place} · ${landing}`);
+    }
+  });
+
+  test('a run that has stopped beside a report that cannot be read goes on by each of its ways, and nothing begins anew there', () => {
+    const at = (run, more = {}) => ({ ...pressedAt({ ...FREE, state: 'built', report: 'not read', run }), ...more });
+    const seen = run => { const { shown } = seenAt({ ...FREE, state: 'built', report: 'not read', run }); return [statusOf(shown).buttons, glanceOf({ shown }).press]; };
+    assert.deepEqual([seen('stopped by you'), seen('none')], [[['Go on', 'Dismiss'], 'Go on'], [[], null]]);
+    for (const press of ['Go on', 'Fresh session', 'Take up']) assert.equal(refusalOf(press, at('stopped by you')), null, press);
+    for (const press of ['Auto run', 'Start', 'New session']) assert.match(refusalOf(press, at('none')).why, /^It has a report: it cannot be read/, press);
+    for (const press of ['Go on', 'Fresh session', 'Take up']) assert.match(refusalOf(press, pressedAt({ ...FREE, state: 'built', report: 'asks open', run: 'stopped by you' })).why, /^It has a report: /, press);
+  });
+
+  test('the record that a claim is written against is asked for the turn that its last session still has (A3.02)', () => {
+    const at = reasons => ({ ...pressedAt({ ...FREE, run: 'stopped by you' }, reasons), part: 'record' });
+    for (const press of ['Fresh session', 'Go on here']) for (const by of ['press', ...(press === 'Fresh session' ? ['goOn'] : [])]) {
+      assert.equal(refusalOf(press, { ...at(['its last turn goes on']), by }).why, 'Its last session still finishes its turn:', `${press}, ${by}`);
+      assert.equal(refusalOf(press, { ...at(['it is another run']), by }).why, 'the run is no longer the one you were asked about.', `${press}, ${by}`);
+    }
+    // What the files say was asked ahead of it, and is not read again.
+    assert.equal(refusalOf('Fresh session', { ...at([]), plan: undefined, mode: undefined, changes: undefined }), null);
+  });
+
   test('a refusal names its next step, and a press it names stands there', async () => {
-    const found = await shared(Object.keys(PLACES), 'refusedIn');
+    const found = await shared(Object.keys(PRESSED_AT), 'refusedIn');
     const byThemselves = [landsFirst({ title: 'Other plan', command: 'dforge:cockpit' }), runsUnread('/repo/runs.json'), runMayBeOn('/repo/runs.json'), olderRun(), noRepository('/repo'), usesUnread(), oldTurnOn(), oldChanged(), oldChanged(', so nothing was set aside'), takenFirst()];
     const wrong = [...new Set([...found.flatMap(one => one.wrong), ...byThemselves.flatMap(refusal => wrongIn('Start', refusal, [])), ...[noTree('docs/x/plan.md'), brokenTree('docs/x/plan.md')].flatMap(refusal => wrongIn('Run in background', refusal, []))])];
     assert.deepEqual(wrong.slice(0, 20), [], `${wrong.length} are wrong`);
@@ -355,7 +409,7 @@ else {
   });
 
   test('what is done is refused whoever asks, and what stands goes when nothing of the moment is in its way', async () => {
-    const wrong = (await shared(Object.keys(PLACES), 'goesIn')).flat();
+    const wrong = (await shared(Object.keys(PRESSED_AT), 'goesIn')).flat();
     assert.deepEqual(wrong.slice(0, 20), [], `${wrong.length} are wrong`);
   });
 
@@ -522,13 +576,17 @@ else {
     assert.deepEqual(refusalOf('Run in background', { ...unread, isBackground: false }), { needs: 'standsThere' });
     assert.deepEqual(refusalOf('Run in background', { ...unread, isBackground: false, standsThere: null }), { needs: 'plan' });
     assert.equal(refusalOf('Run in background', { ...at({}), hasRunThere: undefined }), null, 'one that can be built needs no more');
+    // That Codex has it goes ahead of a phase in hand: that one is Codex's, and nobody is told to say Continue (F3.322).
+    const inCodex = { ...at({ state: 'building' }), plan: { ...at({ state: 'building' }).plan, codexRun: 'auto run in Codex since 2026-12-14 14:02' } };
+    assert.match(refusalOf('Run in background', inCodex).why, /^The plan's Run line says/);
+    assert.equal(refusalOf('Run in background', { ...inCodex, isCodexTold: true, hasRunThere: true }), null);
     for (const [state, words] of [['not approved', /^Not approved\. Read /], ['building', /half built: finish it, or say Continue /], ['a phase not read', /^A phase of the plan is not read/]]) {
       assert.deepEqual(refusalOf('Run in background', { ...at({ state }), hasRunThere: undefined }), { needs: 'hasRunThere' }, state);
       assert.match(said({ state }), words);
       assert.equal(said({ state }, ['its run has stopped there']), null, `${state}: a stopped run goes on`);
     }
     assert.equal(said({}, ['a session stands in the worktree']), 'session bbbb2222 already stands in /repo/.claude/worktrees/x. Look in with claude attach bbbb2222.');
-    assert.equal(said({ report: 'not read' }), 'It has a report: it cannot be read. Say: Continue docs/dforge/work/2026-12-22-0930-export-csv/plan.md.', 'as Plans shows it');
+    assert.equal(said({ report: 'not read' }), 'It has a report: it cannot be read. Say: Continue .claude/worktrees/2026-12-22-0930-export-csv/docs/dforge/work/2026-12-22-0930-export-csv/plan.md.', 'as Plans shows it');
     assert.equal(refusalOf('Run in background', { ...at({}), report: { error: 'cut off' } }), null, 'its session says what to do about it');
   });
 

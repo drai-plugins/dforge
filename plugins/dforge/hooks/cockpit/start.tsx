@@ -174,7 +174,7 @@ export async function grant($: any, due: Wish, step: Step): Promise<void> {
   if (due.kind === 'here') {
     let wasRefused = null as Refusal | null
     const run = await changeRun($, at, (now, time) => {
-      wasRefused = refused(refusalOf(press, { ...facts, part: 'first', ...onRecordOf(now, asks, time) }))
+      wasRefused = refused(refusalOf(press, { ...facts, part: 'record', ...onRecordOf(now, asks, time) }))
       return wasRefused === null ? advance({ ...now!, ...whose }, { act: 'here' }, time) : undefined
     }, PATIENT_WAITS, true)
     if (!isLive(run) || wasRefused !== null) return refuse(wasRefused ?? takenFirst())
@@ -198,7 +198,7 @@ export async function grant($: any, due: Wish, step: Step): Promise<void> {
     at,
     (now, time) => {
       // Asked again on the very reading that this is written against.
-      wasRefused = refused(refusalOf(press, { ...facts, part: 'first', ...onRecordOf(now, asks, time) }))
+      wasRefused = refused(refusalOf(press, { ...facts, part: 'record', ...onRecordOf(now, asks, time) }))
       hasClaimed = !isOver() && wasRefused === null
       return hasClaimed ? { ...undone, ...whose, state: 'running', owner: current, stampedAt: time } : undefined
     },

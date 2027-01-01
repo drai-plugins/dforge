@@ -109,7 +109,7 @@ export async function saidBy($: any, path: string, plan: PlanAt | null): Promise
   const starts = { path, isTerminal: mem.isTerminal, startsAfter: mem.modeWait?.due.plan === path ? 'its mode' : null }
   if (plan === null || plan.text === '') return { ...starts, plan: null, at: null }
   const hasLooked = isShown && (drawn.report != null) === plan.hasReport
-  return { ...starts, plan: plan.plan, report: plan.report, stands: plan.stands, worktree: isShown ? (drawn.worktree ?? null) : null, land: hasLooked ? (drawn.land ?? null) : undefined, landing: hasLooked ? (drawn.landing ?? null) : null, isInSubs: isShown && drawn.isInSubs === true, stood: stoodOf(plan.text), at: plan }
+  return { ...starts, plan: plan.plan, report: plan.report, stands: plan.stands, isOffBranch: plan.isOffBranch, worktree: isShown ? (drawn.worktree ?? null) : null, land: hasLooked ? (drawn.land ?? null) : undefined, landing: hasLooked ? (drawn.landing ?? null) : null, isInSubs: isShown && drawn.isInSubs === true, stood: stoodOf(plan.text), at: plan }
 }
 
 /** One fact, read now, by its name; what was read along with it comes too. */

@@ -19,7 +19,7 @@ import { NOT_STARTED, carryOn, endRun, passLimit, retryIn, wake } from './judge'
 import { closingRow, pressing } from './land'
 import { landingTurn } from './landself'
 import { BUSY_WAITS, HOOK_LIST_MS, LIST_MS, LONG_WAIT_MS, MINUTE_MS, OTHERS_MS, PATIENT_WAITS, QUIET_MS, SETTLE_MS, STEP_MS, WORK_MS, mem } from './memory'
-import { branchAt, currentRoot, isReadable, listFolder, listPieces, plansIn, readBranch, standsAt } from './plans'
+import { branchAt, currentRoot, isOwnTree, isReadable, listFolder, listPieces, plansIn, readBranch, standsAt } from './plans'
 import { acted, olderValue, same, spotOf, tellOnce, toldOfFiles } from './project'
 import { appendStop } from './prompt'
 import { isStarting } from './resume'
@@ -325,7 +325,7 @@ export async function changeStored($: any, key: string, change: (kept: Record<st
   throw new Error(`the store's ${key} are busy`)
 }
 
-export type PlanAt = { path: string; plan: Plan; text: string; phasesDone: number; hasReport: boolean; isReported: boolean; report: Report | null; isClosed: boolean; stands: Stands; note: string | null; noteMtimeMs: number }
+export type PlanAt = { path: string; plan: Plan; text: string; phasesDone: number; hasReport: boolean; isReported: boolean; report: Report | null; isClosed: boolean; stands: Stands; isOffBranch: boolean; note: string | null; noteMtimeMs: number }
 
 /** A run's plan and what stands beside it; null when it cannot be read. */
 export async function planAt($: any, at: string, path: string, isNow = false): Promise<PlanAt | null> {
@@ -335,6 +335,7 @@ export async function planAt($: any, at: string, path: string, isNow = false): P
   if (one === undefined) return null
   const { plan, text, note, report } = one
   const branch = plan.branch === null ? undefined : await (isNow ? readBranch($, at) : branchAt($, at))
+  const stands = await standsAt($, at, plan, branch)
   return {
     path,
     plan,
@@ -346,7 +347,8 @@ export async function planAt($: any, at: string, path: string, isNow = false): P
     isReported: isReadable(report),
     report,
     isClosed: one.isClosed,
-    stands: await standsAt($, at, plan, branch),
+    stands,
+    isOffBranch: stands === 'elsewhere' && isOwnTree(at, plan),
     note: note?.path ?? null,
     noteMtimeMs: note?.mtimeMs ?? 0,
   }

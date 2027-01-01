@@ -60,6 +60,8 @@ const recordOf = ({ run }) => (run === null || run === 'offer' || run.record.sta
 const isUnread = f => f.error !== null || f.plan === null;
 const isClosed = f => f.plan?.closed != null;
 const isLanded = f => f.plan?.landed != null;
+/** The plan's path where it is built, for a line that a session goes on by. */
+export const builtAt = (plan, path, stands) => (stands === 'elsewhere' && plan.worktree !== null ? `${plan.worktree}/${path}` : path);
 const hasReport = f => f.report !== null || f.worktree?.kind === 'report' || f.worktree?.isReported === true;
 const isLandingOn = ({ landing }) => isUnderWayIn(landing);
 /** Whether the plan's work is over for a run: nothing of it is gone on with. */
@@ -67,8 +69,11 @@ const isDone = f => isClosed(f) || isLanded(f) || hasReport(f);
 const isUnderWay = f => ['running', 'waiting'].includes(recordOf(f)?.state) || recordOf(f)?.auto === true;
 const isAside = f => f.run?.isAside === true;
 
-/** Whether the plan's own run says how it stands: one under way does, one that has stopped only until there is a report or the plan has landed, which then say more. */
-export const isRunTold = f => recordOf(f) !== null && (isUnderWay(f) || f.run.isElsewhere || !(isLanded(f) || hasReport(f)));
+const isUnreadReport = f => f.report !== null && 'error' in f.report;
+/** Whether the report ends the run: one that cannot be read ends none, for Verify is owed, unless the branch is landing by now. */
+const endsRun = f => hasReport(f) && !(isUnreadReport(f) && !isLandingOn(f));
+/** Whether the plan's own run says how it stands: one under way does, one that has stopped only until a report ends it or the plan has landed, which then say more. */
+export const isRunTold = f => recordOf(f) !== null && (isUnderWay(f) || f.run.isElsewhere || !(isLanded(f) || endsRun(f)));
 
 // A run at work whose report is there already has not finished: its last turn goes on, and what comes of it is the cockpit's to begin.
 const atWork = f => (recordOf(f)?.state === 'running' ? { ...f, land: null, landing: null } : f);
@@ -84,7 +89,7 @@ const STOP_IT = 'stop it with /dforge:cockpit stop';
 /** `lead`, or Stop: its button where that stands, else the command that ends what is on from anywhere. */
 const orStop = (f, lead) => (!f.isTyped && offersOf(f).includes('Stop') ? { act: `${lead}, or press Stop`, press: ['Stop'] } : { act: `${lead}, or ${STOP_IT}` });
 
-const sayContinue = f => ({ say: PROMPTS.Continue({ path: f.path }) });
+const sayContinue = f => ({ say: PROMPTS.Continue({ path: f.plan == null ? f.path : builtAt(f.plan, f.path, f.stands) }) });
 const over = { why: 'It is over:', next: { act: 'see Plans' } };
 
 /** What a plan that is built and verified still has to come: its landing, in each of its states. */
@@ -100,7 +105,8 @@ function verified(f) {
 const builtElsewhere = f => {
   const { worktree, branch } = f.plan;
   if (f.stands === 'gone') return refuse('Its worktree is gone:', { act: `say Continue ${pieceName(f.path)}` });
-  if (worktree === null) {
+  // In its own worktree with another branch out it is the branch that is in the way: the session is where it was built.
+  if (worktree === null || f.isOffBranch === true) {
     const on = withoutControls(branch);
     return refuse(`Built on ${on}.`, { act: 'Switch to that branch, then start it' }, { there: { why: `Its worktree stands on another branch, not on ${on}.`, next: { act: 'Switch it there', isAgain: true } } });
   }
@@ -117,7 +123,6 @@ const halfBuilt = f => {
   return refuse(`${words[0].toUpperCase()}${words.slice(1)} ${isOne ? 'is' : 'are'} half built:`, { act: `finish ${isOne ? 'it' : 'them'}, or say Continue ${pieceName(f.path)}` });
 };
 
-const isUnreadReport = f => f.report !== null && 'error' in f.report;
 const reportWhy = f => (isUnreadReport(f) || f.worktree?.isReported === true ? 'it cannot be read' : (leftOpen(f)?.why ?? null));
 
 // ---- The rules ----
@@ -125,7 +130,7 @@ const reportWhy = f => (isUnreadReport(f) || f.worktree?.isReported === true ? '
 // `hides`: it makes no sense in this state, so its button does not stand.
 // `needs`: the facts of the moment that it goes by, each `undefined` until a press has read it.
 // `when`: it is asked only then. `by`: of these askers alone, `press`, `goOn`, `follows` and `landing`; of each without it.
-// `isFirst`: it is asked before the press touches anything. `stays`: what it says stands until the next press.
+// `isFirst`: it is asked before the press touches anything; `isOfRecord`: later, and again inside the change of the record. `stays`: what it says stands until the next press.
 
 const hides = (holds, says, needs) => ({ holds, says, hides: true, needs });
 
@@ -139,8 +144,11 @@ const REPORTED = hides(hasReport, f => {
 });
 /** One that leaves nothing open: no session has anything left to build. */
 const VERIFIED = { ...REPORTED, holds: f => hasReport(f) && reportWhy(f) === null };
+const REPORT_READ = { ...REPORTED, holds: endsRun };
 // A landing, or a request, is told of a plan that is built, also while a merge has its report aside.
 const LANDS = hides(f => landingSeen(f) !== null, verified);
+/** The same for a session that may take up what the report leaves open: a landing that is on, and a request, go first. */
+const LANDS_NOW = { ...LANDS, holds: f => landingSeen(f) !== null && (reportWhy(f) === null || isLandingOn(f) || landingSeen(f).state === 'pull request') };
 const TERMINAL = hides(f => f.isTerminal === false, () => refuse('Only in the terminal.', { act: 'Open this project there' }));
 const NOT_APPROVED = hides(f => f.plan.approved === null, f => refuse('Not approved.', { act: `Read ${withoutControls(f.path)}, then say that it is approved` }, {
   there: { why: 'It is not approved.', next: { act: `Read ${withoutControls(f.path)} in its worktree`, isAgain: true } },
@@ -190,7 +198,7 @@ const CHANGES = { needs: ['changes'], holds: f => f.changes.files === null, says
 const CONFLICTS = { needs: ['changes'], holds: f => f.changes.conflicts.n > 0, says: ({ changes: { conflicts } }) => refuse(`${conflicts.words} ${conflicts.n === 1 ? 'has' : 'have'} conflicts of a merge that is not finished.`, { act: 'Finish it or abort it first' }) };
 
 // Of a run that has stopped. Its files are asked about where its session gave no list of them; one still at work here lists them when it is done.
-const TURN_ELSEWHERE = { needs: ['onRecord'], holds: f => f.onRecord?.isTurnOn === true, says: () => refuse('Its last session still finishes its turn:', { act: 'go on once that ends' }) };
+const TURN_ELSEWHERE = { isOfRecord: true, needs: ['onRecord'], holds: f => f.onRecord?.isTurnOn === true, says: () => refuse('Its last session still finishes its turn:', { act: 'go on once that ends' }) };
 const OLDER = { needs: ['isOlder'], holds: f => f.isOlder, says: () => olderRun() };
 const UNLISTED = { ...CHANGES, when: f => f.onRecord !== null && f.onRecord.run.leftFiles === undefined && !f.onRecord.isAtWork };
 const STILL = { isFirst: true, needs: ['onRecord'] };
@@ -202,16 +210,12 @@ const NOT_HERE = { ...STILL, holds: f => !f.onRecord.isHere, says: () => refuse(
 const HAS_LEFT = { ...STILL, needs: ['hasLeft'], holds: f => f.hasLeft !== null, says: f => refuse(`${stopWords({ ...f.onRecord.run, kind: 'moved' }, 0)}.`, { act: `Go on with it from a session in ${withoutControls(f.hasLeft)}` }) };
 const TEXT_CHANGED = { by: ['goOn'], needs: ['stood'], holds: f => f.onRecord.run.stood !== undefined && f.onRecord.run.stood !== f.stood, says: () => refuse("the plan's text changed while it waited (you, or another session).", { act: 'Go on with /dforge:cockpit run, or press a in the cockpit' }) };
 const NOT_ANSWERED = { needs: ['isAnswered'], holds: f => f.onRecord.run.leftFiles === undefined && !f.isAnswered && !f.onRecord.isHere, says: () => refuse('its files are no longer as you were asked.', { act: 'Ask again' }) };
-// One that another program holds for a moment is no report yet: the cockpit's own Go on, which nobody presses again, goes by what it can read.
-const REPORTED_BY_NOW = { ...REPORTED, holds: f => hasReport(f) && !(f.by === 'goOn' && isUnreadReport(f)) };
 
 // Of a start in the background. Its session goes by the rules of a start itself, in the worktree, and its word is told here: these keep one from standing there with no work.
 const IS_BACKGROUND = { needs: ['isBackground'], holds: f => f.isBackground, says: () => refuse('this session is itself a background session, and claude --bg from it reaches a hidden second service.', { act: 'Start it from a session in a terminal of yours' }) };
 /** `standsThere`: the session that stands in the worktree, null for none, `unread` where nobody can say. */
 const LIST_UNREAD = { needs: ['standsThere'], holds: f => f.standsThere === 'unread', says: () => refuse('claude agents could not be read, and a session may stand there already.', { act: 'Run claude agents in a terminal, mend what it says', isAgain: true }) };
 const STANDS_THERE = { needs: ['standsThere'], holds: f => f.standsThere !== null, says: ({ standsThere: { id, worktree } }) => refuse(`session ${id} already stands in ${withoutControls(worktree)}.`, { type: `claude attach ${id}`, lead: 'Look in with' }) };
-/** One that is cut off ends nothing, and its session says what to do about it (B3.341). */
-const REPORTED_THERE = { ...REPORTED, holds: f => hasReport(f) && !isUnreadReport(f) };
 /** The row of a plan in a worktree does not say these, so the button stands and its press does. */
 const saidAtPress = rule => ({ ...rule, hides: false });
 /** What a first run is refused for and a stopped one is not: looked for there only where it would count. */
@@ -250,7 +254,7 @@ const NO_WAY = {
   unknown: ({ note }) => refuse('the note does not say which worktree it belongs to.', { act: `Open Claude Code in the right one and say: Continue from ${withoutControls(note)}` }),
   'design gone': () => refuse('the design it names is gone.', { act: 'Say what you want to build' }),
   run: ({ run }) => runThere(run),
-  elsewhere: ({ path, plan, stands }) => builtElsewhere({ ...NO_FACTS, path, plan, stands }),
+  elsewhere: ({ path, plan, stands, isOffBranch }) => builtElsewhere({ ...NO_FACTS, path, plan, stands, isOffBranch }),
 };
 /** Whether anything is gone on with of a plan, by a note written at `notedAt` or by a step: not once it is over, nor by a note from before its report. `beside`: undefined where it cannot be read, null where there is none. */
 export function planInWay(beside, path, notedAt = Infinity) {
@@ -573,11 +577,12 @@ const LANDING_RULES = {
 /** What the press of a landing asks, `first` ahead of the rest: the same for the plan on show and for another plan's row. */
 const landsBy = (press, first = []) => [SENDING, ...first, ...LANDING_RULES[press], ...LEAVES, ...LANDS_BY, ...(press === 'Pull request' ? [NO_REMOTE_HERE] : [])];
 const STARTS = [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, FILE, IS_ON, IS_STOPPED, TERMINAL, CLOSED, LANDED, doneThere(REPORTED), ELSEWHERE, NOT_APPROVED, REPORTED, LANDS, PHASE_UNREAD, NO_PHASES, WAITS, BLOCKED, IN_CODEX, HALF_BUILT, NOT_FREE, ON_ITS_WAY];
-const GOES_ON = [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, NOT_STOPPED, TAKEN_BACK, NOT_ASKED_RUN, HAS_LEFT, TURN_ELSEWHERE, FILE, CLOSED, LANDED, doneThere(REPORTED_BY_NOW), ELSEWHERE, REPORTED_BY_NOW, IN_CODEX, TEXT_CHANGED, MODE, CHANGES, NOT_ANSWERED];
+const GOES_ON = [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, NOT_STOPPED, TAKEN_BACK, NOT_ASKED_RUN, HAS_LEFT, TURN_ELSEWHERE, FILE, CLOSED, LANDED, doneThere(REPORTED), ELSEWHERE, REPORT_READ, IN_CODEX, TEXT_CHANGED, MODE, CHANGES, NOT_ANSWERED];
 const RULES = {
   'Auto run': STARTS,
-  'Go on': [THIS_LANDS, WRITING, TERMINAL, NO_RUN, TAKEN, TURN_ELSEWHERE, OLDER, FILE, CLOSED, LANDED, ELSEWHERE, REPORTED, IN_CODEX, ON_ITS_WAY, UNLISTED, hides(f => !canGoOn(f), f => refuse('The auto run is on.', orStop(f, 'Let it end')))],
-  'Run in background': [saidAtPress(TERMINAL), IS_BACKGROUND, LIST_UNREAD, STANDS_THERE, FILE, CLOSED, LANDED, REPORTED_THERE, ...[NOT_APPROVED, PHASE_UNREAD, NO_PHASES, HALF_BUILT].map(unlessRunThere), IN_CODEX, hides(f => f.stands !== 'elsewhere' || f.worktree?.kind !== 'none' || f.isInSubs === true, f => (f.stands === 'here' ? refuse('It is built in this checkout.', { act: 'Start it here' }) : builtElsewhere(f)))],
+  'Go on': [THIS_LANDS, WRITING, TERMINAL, NO_RUN, TAKEN, TURN_ELSEWHERE, OLDER, FILE, CLOSED, LANDED, ELSEWHERE, REPORT_READ, IN_CODEX, ON_ITS_WAY, UNLISTED, hides(f => !canGoOn(f), f => refuse('The auto run is on.', orStop(f, 'Let it end')))],
+  // One that is cut off ends nothing, and its session says what to do about it (B3.341). Codex's line goes ahead of a phase in hand, which is Codex's (F3.322).
+  'Run in background': [saidAtPress(TERMINAL), IS_BACKGROUND, LIST_UNREAD, STANDS_THERE, FILE, CLOSED, LANDED, REPORT_READ, ...[NOT_APPROVED, PHASE_UNREAD, NO_PHASES].map(unlessRunThere), IN_CODEX, unlessRunThere(HALF_BUILT), hides(f => f.stands !== 'elsewhere' || f.worktree?.kind !== 'none' || f.isInSubs === true, f => (f.stands === 'here' ? refuse('It is built in this checkout.', { act: 'Start it here' }) : builtElsewhere(f)))],
   Stop: [NO_RECORD, RUN_OVER, LAST_TURN('Stop'), buttonOnly(hides(f => !canStop(f), nothingOn))],
   Dismiss: [NO_RECORD, RUN_LIVE, LAST_TURN('Dismiss'), OLDER, ...[NO_RUN, TAKEN, ON_ITS_WAY, hides(f => !isAside(f) && recordOf(f).state !== 'stopped', RUN_LIVE.says), hides(f => !isRunTold(f) && isLandingOn(f), IS_LANDING.says)].map(buttonOnly)],
   ...Object.fromEntries(Object.keys(LANDING_RULES).map(press => [press, landsBy(press, [FILE, CLOSED, LANDED])])),
@@ -599,8 +604,8 @@ const ASKED = {
   Start: [...STARTS.slice(0, 3), RUNS_UNREAD, AT_WORK, ...STARTS.slice(3), MODE, CHANGES, CONFLICTS],
   'Fresh session': GOES_ON,
   'Go on here': [...GOES_ON, NOT_HERE],
-  'Take up': [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, FILE, IS_ON, TERMINAL, CLOSED, LANDED, doneThere(REPORTED), ELSEWHERE, REPORTED, LANDS, IN_CODEX],
-  'This session': [FILE, CLOSED, LANDED, doneThere(VERIFIED), ELSEWHERE, VERIFIED, LANDS],
+  'Take up': [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, FILE, IS_ON, TERMINAL, CLOSED, LANDED, doneThere(REPORTED), ELSEWHERE, REPORT_READ, LANDS, IN_CODEX],
+  'This session': [FILE, CLOSED, LANDED, doneThere(REPORTED), ELSEWHERE, VERIFIED, LANDS_NOW],
   'New session': [THIS_LANDS, FILE, CLOSED, LANDED, doneThere(REPORTED), ELSEWHERE, REPORTED, LANDS, BLOCKED],
   Codex: [FILE, NO_PHASES, CLOSED, LANDED, NOT_APPROVED, REPORTED],
   // Its button stands in Context, beside the words that one is due.
@@ -656,14 +661,16 @@ export const stands = (press, facts) => standsIn(press, given({ plan: undefined,
  * Why `press` does not go in this state: the first of its rules that holds;
  * null when it goes, and `{ needs }` for a fact of the moment that the next
  * rule goes by and nobody has read yet. `facts.part`: `first` for the rules that
- * are asked before the press touches anything, `rest` for the others; of a
- * landing by itself `soon`, `ends` or `home`.
+ * are asked before the press touches anything, `rest` for the others, and
+ * `record` for the first and those that go by the run on record, asked of the
+ * very reading that a change of it is written against; of a landing by itself
+ * `soon`, `ends` or `home`.
  */
 export function refusalOf(press, facts) {
   const f = given(facts);
   const { by = 'press', part } = f;
   for (const rule of rulesOf(press, f)) {
-    if (part !== undefined && (rule.itself ?? (rule.isFirst === true ? 'first' : 'rest')) !== part) continue;
+    if (part === 'record' ? rule.isFirst !== true && rule.isOfRecord !== true : part !== undefined && (rule.itself ?? (rule.isFirst === true ? 'first' : 'rest')) !== part) continue;
     if (rule.by?.includes(by) === false) continue;
     const answer = answerOf(rule, f);
     if (answer !== null) return answer;

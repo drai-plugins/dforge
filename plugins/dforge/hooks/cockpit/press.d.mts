@@ -41,7 +41,7 @@ export type NoWay =
   | { is: 'branch'; branch: string | null; now: string | null }
   | { is: 'unknown'; note: string }
   | { is: 'run'; run: RunThere }
-  | { is: 'elsewhere'; path: string; plan: Plan; stands: Stands }
+  | { is: 'elsewhere'; path: string; plan: Plan; stands: Stands; isOffBranch: boolean }
 /**
  * Of a Resume and a Hand off: what the session is `busy` with, the run that is on in the checkout, `way`, what the note and its plan
  * have in the way, whether it goes `isInto` another worktree where somebody can be at work, whether anything was said here, what has
@@ -93,8 +93,8 @@ type Moment = Clearing & Planning & Landing & Itself & Removing & {
   hasRunThere?: boolean
 }
 export type By = 'press' | 'goOn' | 'follows' | 'landing'
-/** What the rules of a press go by: how the plan stands, and the facts of the moment. `by`: who asks, the owner without it; `isTyped`: by the command; `part`: the rules that are asked, of a landing by itself by what they do to it; `isRow`: in the row of another plan, whose landing this session `canStop`. */
-export type PressFacts = Omit<Partial<StatusFacts>, 'plan' | 'land'> & Moment & { plan?: Plan | null; land?: StatusFacts['land']; noteEnd?: NoteEnd; by?: By; isTyped?: boolean; part?: 'first' | 'rest' | 'soon' | 'ends' | 'home'; isRow?: boolean; canStop?: boolean }
+/** What the rules of a press go by: how the plan stands, and the facts of the moment. `by`: who asks, the owner without it; `isTyped`: by the command; `part`: the rules that are asked, of a landing by itself by what they do to it; `isRow`: in the row of another plan, whose landing this session `canStop`; `isOffBranch`: this is the plan's own worktree, and another branch is out in it. */
+export type PressFacts = Omit<Partial<StatusFacts>, 'plan' | 'land'> & Moment & { plan?: Plan | null; land?: StatusFacts['land']; noteEnd?: NoteEnd; by?: By; isTyped?: boolean; isOffBranch?: boolean; part?: 'first' | 'rest' | 'record' | 'soon' | 'ends' | 'home'; isRow?: boolean; canStop?: boolean }
 export type FactName = keyof Moment | 'plan' | 'waitsFor'
 
 /** The one step that leads on: a button, `when` in the words behind it; a line to say, to type, `lead` ahead of it, or to paste; until when to wait; or what else to do, `isAgain` with the same press after it, `isStill` where that is the owner's to want. */
@@ -116,6 +116,7 @@ export type Refusal = Words & Readers & { again?: 'atWork' | 'codex' | 'claim' |
 export type Outcome = Words & Readers & { again?: undefined; readonly [came]: true }
 export type Why = Refusal | Outcome
 
+export function builtAt(plan: Pick<Plan, 'worktree'>, path: string, stands: Stands): string
 export function offersOf(facts: PressFacts): Press[]
 export function stands(press: Press, facts: PressFacts): boolean
 export function lostOffers(lost: { isOn: boolean }): Press[]

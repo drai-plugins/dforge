@@ -28,6 +28,8 @@ export const PLACES = {
   'in Codex': { stands: 'here', line: '**Run:** auto run in Codex since 2026-12-14 14:02' },
   'outside Git': { stands: 'here', isNoGit: true },
 };
+/** With the one that a press alone tells from `the worktree, from outside`: Plans draws the two alike. */
+export const PRESSED_AT = { ...PLACES, 'its own worktree, on another branch': { stands: 'elsewhere', tree: true, isOffBranch: true } };
 
 const STUCK = phased(D1, ['Order row type (done)', 'Column mapping (done)', 'Write the file (done)', 'Delete the old exports (deferred 1)', 'Tidy the store', 'Report the size']);
 /** The plan's own text; `isLeft`: its marked phase is from before this session. */
@@ -119,7 +121,7 @@ const linesOf = ({ tree, isNoGit, line }) => [...(isNoGit ? [] : [`**Branch:** $
 /** The plan as its file says it. */
 export const planIn = memo((place, state, landing) => {
   const { text, items = [] } = STATES[state];
-  const lines = [...linesOf(PLACES[place]), ...LANDINGS[landing].lines];
+  const lines = [...linesOf(PRESSED_AT[place]), ...LANDINGS[landing].lines];
   const plan = parsePlan(text.replace(/^(\*\*Approved:\*\*[^\n]*)$/m, `$1${lines.map(line => `\n${line}`).join('')}`));
   return withItems(plan, items);
 });
@@ -127,7 +129,7 @@ const recordOf = memo(run => (RUNS[run].record === undefined ? null : runFrom({ 
 
 // Where the plan's branch lands from here, as subs.tsx has it: nothing outside Git or with its worktree gone, and from a worktree only with a report that is read.
 const landingIn = memo((place, state, report, landing) => {
-  const { stands, tree, isInside, isNoGit } = PLACES[place];
+  const { stands, tree, isInside, isNoGit } = PRESSED_AT[place];
   const plan = planIn(place, state, landing);
   const read = PARSED[report];
   const isRead = SUMMARY[report] !== null;
@@ -157,7 +159,7 @@ function viewOf({ tree, stands }, report, run) {
 
 /** What Plans and the card are given of one combination. `isTerminal`: a mod can clear the conversation there alone. */
 export function seenAt({ place, state, report, run, landing, note }, isTerminal = true) {
-  const { stands: drawn, tree, isNoGit } = PLACES[place];
+  const { stands: drawn, tree, isNoGit } = PRESSED_AT[place];
   const own = RUNS[run];
   const record = recordOf(run);
   const isLive = record !== null && ['running', 'waiting'].includes(record.state);
@@ -287,5 +289,5 @@ export function pressedAt(one, reasons = [], isTerminal = true, { shown, shownRu
   const record = shownRun?.run ?? null;
   const isHere = shownRun !== null && !shownRun.isElsewhere && record.state !== 'stopped';
   const onRecord = record === null ? null : { run: { leftFiles: [], stood: 'a1', ...record, ...changed }, isHere, isAtWork: false, isTurnOn: false, isAsked: true, isSame: true, title: RUNS[one.run].of ? 'Other plan' : 'Export orders to CSV', ...on };
-  return { ...shown, isTerminal, ...CALM, way, onRecord, ...more };
+  return { ...shown, isOffBranch: PRESSED_AT[one.place].isOffBranch === true, isTerminal, ...CALM, way, onRecord, ...more };
 }

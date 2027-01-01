@@ -599,8 +599,9 @@ test('the parts that can start now are said each with the line that starts it', 
 });
 
 /** A plan as it is read, by what differs from one that can be built. */
-const planFacts = ({ approved = '2026-12-10', isClosed = false, hasReport = false, building = [], stands = 'here', worktree = null, branch = null, phasesUnread = [], waitsFor = [], path = PLAN } = {}) => ({
+const planFacts = ({ approved = '2026-12-10', isClosed = false, hasReport = false, building = [], stands = 'here', worktree = null, branch = null, phasesUnread = [], waitsFor = [], path = PLAN, isOffBranch = false } = {}) => ({
   path,
+  isOffBranch,
   plan: { title: 'Export CSV', approved, closed: isClosed ? { date: '2026-12-14', why: '' } : null, landed: null, codexRun: null, worktree, branch, from: null, phasesUnread, phases: [{ n: 1, name: 'One', done: true, building: null }, ...(building.length ? building : [2]).map(n => ({ n, name: 'Two', done: false, building: building.length ? '1a2b3c4' : null }))] },
   report: hasReport ? { error: 'cut off' } : null,
   stands,
@@ -653,7 +654,7 @@ test('a plan of another branch starts nowhere here, nor does a second one in a c
   const path = 'docs/dforge/work/2026-12-17-1905-search-roadmap/plan.md';
   const at = { path, stands: 'elsewhere', branch: 'feat/order-search' };
   const on = 'Built on feat/order-search. Switch to that branch, then start it.';
-  assert.deepEqual(offeredNot(at), { build: on, fresh: on, run: on });
+  for (const worktree of [null, '.claude/worktrees/x']) assert.deepEqual(offeredNot({ ...at, worktree, isOffBranch: worktree !== null }), { build: on, fresh: on, run: on });
   assert.equal(offeredNot({ ...at, worktree: '.claude/worktrees/x', stands: 'gone' }).run, 'Its worktree is gone: say Continue 2026-12-17-1905-search-roadmap.');
   const second = { ...planFacts({ path }), isTerminal: true, lands: null, isWriting: false, builds: null, onRecord: null, run: 'offer', isCodexTold: true, blocker: 'Export\u001b[2J CSV' };
   const words = '"Export CSV" is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.';

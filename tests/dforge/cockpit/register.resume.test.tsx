@@ -781,6 +781,31 @@ test("an answer to Go on is for the run that was asked about, not for another on
   }
 })
 
+test('Go on: a turn that the last session began after the press had looked keeps the run its own: nothing is claimed or cleared (A3.02)', async ($, on) => {
+  const w = await runSession($, on, { files: { [D1]: UNMARKED } })
+  const stopped = { ...DEAD, state: 'stopped', kind: 'owner', leftFiles: [] }
+  setRuns(w, { '/repo': stopped })
+  const pane = await asked($, w)
+  const before = w.status
+  // Git is asked once nothing has kept the press from going.
+  w.status = (() => {
+    setRuns(w, { '/repo': { ...stopped, isTurnOn: true, stampedAt: w.clock.now() } })
+    return before
+  }) as any
+  await pane.press({ key: 'run-fresh' })
+  await w.clock.advance(SETTLE)
+  expect([w.logs.at(-1), w.clears, record(w).state, record(w).owner]).toEqual(['Auto run not started: Its last session still finishes its turn: go on once that ends.', 0, 'stopped', 'gone'])
+})
+
+test('Go on: a run that stopped as it wrote its report goes on beside what it left of it', async ($, on) => {
+  const w = await runSession($, on, { files: { [D1]: BUILT(PLAN_TEXT), [REPORT]: '# cut off' } })
+  setRuns(w, { '/repo': { ...DEAD, state: 'stopped', kind: 'owner', leftFiles: [] } })
+  const pane = await asked($, w)
+  await pane.press({ key: 'run-fresh' })
+  await w.clock.advance(SETTLE)
+  expect([w.clears, record(w).state, record(w).owner === 'gone']).toEqual([1, 'running', false])
+})
+
 for (const [why, ends] of [
   ['its plan is closed', w => put(w, D1, CLOSED(PLAN_TEXT, '2026-12-15 — given up'))],
   ['it has its report', w => put(w, REPORT, REPORT_TEXT)],

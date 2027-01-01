@@ -3,7 +3,7 @@
 import { billingLabel, modelName } from './account.mjs';
 import { agoText, kTokens, limitLabel, withoutControls } from './meter.mjs';
 import { buildingPhases, currentPhase, phaseWords, pieceName, stuckOf, stuckWords } from './model.mjs';
-import { isRunTold, landingSeen, leftOpen, lostOffers, offersOf, promptOf, shownWhy } from './press.mjs';
+import { builtAt, isRunTold, landingSeen, leftOpen, lostOffers, offersOf, promptOf, shownWhy } from './press.mjs';
 import { choiceWords, clockWords, cutText, isLimitWait, limitWaitWords, retryWords, sessionWords, stopWords, waitWords } from './run.mjs';
 
 const DIM = { dim: true };
@@ -144,9 +144,6 @@ function landingOf({ plan, path, stands, deferred, land, landing }) {
   const prompt = promptOf('Continue', { path: builtAt(plan, path, stands), landing: view });
   return { ...said, say: prompt === null ? null : `Say: ${prompt}` };
 }
-
-/** The plan's path where it is built, for a line that a session goes on by. */
-const builtAt = (plan, path, stands) => (stands !== 'here' && plan.worktree !== null ? `${plan.worktree}/${path}` : path);
 
 // ---- Its report ----
 
@@ -452,6 +449,7 @@ export function glanceOf(facts) {
     state: first.state ?? null,
     says: first.says ?? null,
     press: first.press,
+    piece: first.own?.piece ?? null,
     below: lastRow(first, said),
     account: isAccount ? accountOf(account) : null,
     limits: isAccount && account?.isRead && showLimits && hasReply ? limitsOf(limits, now) : [],
