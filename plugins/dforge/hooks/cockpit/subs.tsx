@@ -419,8 +419,8 @@ async function noteThere($: any, at: string, folder: string, path: string, { tit
   const said = parseHandoff(await textOf($, `${folder}/${newest.path}`, newest.mtimeMs).catch(() => ''))
   const note = { ...newest, name: title || newest.name, n: said?.n ?? null, date: said?.date ?? null, step: said?.step ?? null }
   const { target, drawnAt } = resumedNote(folder, note)
-  const { why, home } = await noteWay($, at, target, drawnAt, false)
-  return why === null && folderKey(home) !== folderKey(at) ? note : null
+  const { way, home } = await noteWay($, at, target, drawnAt, false)
+  return way === null && folderKey(home) !== folderKey(at) ? note : null
 }
 
 /**

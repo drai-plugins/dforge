@@ -1,7 +1,7 @@
 import type { CockpitAwaited, CockpitLandingStep as LandingStep, CockpitRun, CockpitRunStop } from '../../types'
 import type { Approval } from './landing.mjs'
 import type { Effort } from './account.mjs'
-import type { LandsBy, NoteStands, Plan, Stands } from './model.mjs'
+import type { LandsBy, Plan } from './model.mjs'
 import type { NotOffered } from './press.mjs'
 
 export type Run = CockpitRun
@@ -76,7 +76,7 @@ export function claudeLines(folder: string, args: (quote: (text: string) => stri
 export function endingWith(lines: readonly string[]): string
 export function profileWords(profile: string): string
 export function pasteLine(folder: string, note: string, step: string | null, profile?: string | null): string
-export function standsRefusal(stands: NoteStands, note: string, step: string | null, profile?: string | null): string | null
+export function branchWords(branch: string | null): string
 export function hasPrompt(answer: string, path: string): boolean
 export function isEnding(answer: string): boolean
 /** The answer that counts of a held turn's two, or of an ending and the turn it woke. */
@@ -121,11 +121,7 @@ export function runPlanOf(args: string | undefined): string | null | undefined
 export function planAt(path: string, root: string): { plan: string; folder: string | null } | null
 export function elsewhereWords(path: string, folder: string): string
 export function askedFolder(input: unknown): string | null
-/** A plan's path, and where it is built as its Branch and Worktree lines say. */
-type Place = { path: string; stands: Stands; worktree: string | null; branch: string | null }
-export function standsWords(plan: Place): string | null
 export function codexSays(line: string): string
-export function codexWords(line: string, isResume?: boolean): string
 export function waitsWords(parts: readonly CockpitAwaited[]): string
 export function canStartWords(parts: readonly { label: string; path: string }[]): string
 export function holdsPlan(path: string, plan: string): boolean

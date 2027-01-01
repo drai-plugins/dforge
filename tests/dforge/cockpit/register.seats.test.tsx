@@ -336,7 +336,7 @@ test("card: the row of a stop names for Dismiss what works beside the card: the 
   expect([named, await types($, w, named), record(w)]).toEqual(['stop', 'Auto run dismissed.', null])
 })
 
-const REFUSED = 'not resumed: the input holds text you have not sent.'
+const REFUSED = 'not resumed: the input holds text you have not sent. Send or clear it, then press again.'
 const DEFERS = { [`docs/dforge/deferred.md`]: '# Deferred\n\n## 1. A second format\n\nKind: idea\nWhy: later\nAffects: nothing\nClosing it takes: a word\n' }
 /** Each button that the card can have: what the session holds, and what a press comes to, the same from the card and from the pane. */
 const PRESSES: [string, string, Given, (w: World) => unknown, (w: World, rows: string) => unknown, unknown][] = [
@@ -443,7 +443,8 @@ test('whole view: a refused press leaves it open with the words under its header
   w.draft = 'and then'
   await pane.press({ key: 'resume' })
   await w.clock.advance(SETTLE)
-  expect([await said(), w.logs, await seatOf(w)]).toEqual([['▲ ' + REFUSED], [REFUSED], 'whole'])
+  // Whole, over two rows.
+  expect([(await said()).map(row => row.trim()).join(' '), w.logs, await seatOf(w)]).toEqual(['▲ ' + REFUSED, [REFUSED], 'whole'])
   await pane.press({ key: 'pane-settings' })
   await w.clock.advance(SETTLE)
   expect(await said()).toEqual([])

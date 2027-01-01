@@ -2,7 +2,7 @@
 
 import type { CockpitRun } from '../../types'
 import { sessionsIn } from './agents.mjs'
-import { parseReport, pieceName, placeOf } from './model.mjs'
+import { folderKey, parseReport, pieceName, placeOf } from './model.mjs'
 import type { Plan } from './model.mjs'
 import { asideRuns, isTurnElsewhere } from './run.mjs'
 import { refusalOf } from './press.mjs'
@@ -18,12 +18,15 @@ import { partsAwaited, permissionMode } from './start'
 import { planText } from './subs'
 import { isInTurn } from './work'
 import { agentsListed, isBackground } from './worktree'
+import { begunNow, busyNow, hasTalked, runInWay, resumeWay } from './resume'
+import type { Resumed } from './resume'
 
 /**
  * What is pressed and who asks. `root`: the checkout; `path`: the plan. `isSetAside`: the run on record there gives way
  * to this start. `of`: whether the record is the run that the press was asked about, and still the stop it was due for.
  * `isThere`: `root` is the worktree that the plan is built in, and the press was here, in the main checkout.
  * `plan`: the plan, where the press has read it already, with what it says in `given`.
+ * `due`: what a Resume sends, `isHanding` for the note that was just written for a Hand off.
  * `left`: what the owner said of the files that a stopped session left. `given`: what the press itself has settled.
  */
 export type PressAt = {
@@ -33,11 +36,14 @@ export type PressAt = {
   isThere?: boolean
   plan?: PlanAt | null
   of?: { isAsked: (run: CockpitRun) => boolean; isSame: (run: CockpitRun) => boolean }
+  due?: Resumed
+  isHanding?: boolean
   left?: readonly string[]
   given?: PressFacts
 }
-/** `plan`: the plan as this press read it, where a rule asked for it. */
-export type Pressed = { refusal: Refusal | null; facts: PressFacts; plan: PlanAt | null }
+/** `plan`: the plan as this press read it, where a rule asked for it. `home`: the checkout where a Resume goes on, with the path of its plan there, null for none. */
+export type Pressed = { refusal: Refusal | null; facts: PressFacts; plan: PlanAt | null; home: Home }
+type Home = { root: string; path: string | null }
 
 /** How long a session that was named as being at work in a checkout lets the owner's second press go by. */
 const BESIDE_MS = 10 * 60_000
@@ -98,7 +104,7 @@ export async function saidBy($: any, path: string, plan: PlanAt | null): Promise
 }
 
 /** One fact, read now, by its name; what was read along with it comes too. */
-async function readFact($: any, name: FactName, at: PressAt, plan: PlanAt | null, facts: PressFacts): Promise<PressFacts & { at?: PlanAt | null }> {
+async function readFact($: any, press: Press, name: FactName, at: PressAt, plan: PlanAt | null, facts: PressFacts): Promise<PressFacts & { at?: PlanAt | null; home?: Home }> {
   const { root, path } = at
   switch (name) {
     case 'lands': return { lands: mem.ownLanding?.isSent === true ? { title: mem.ownLanding.title, command: hasShort ? SHORT : COMMAND } : null }
@@ -125,6 +131,14 @@ async function readFact($: any, name: FactName, at: PressAt, plan: PlanAt | null
       const one = sessionsIn(list ?? [], root)[0]
       return { standsThere: list === null ? 'unread' : one === undefined ? null : { id: one.id, worktree: root } }
     }
+    case 'busy': return { busy: await busyNow($, press === 'Hand off') }
+    case 'runInWay': return { runInWay: await runInWay($, root) }
+    case 'hasTalked': return { hasTalked: await hasTalked($) }
+    case 'begun': return { begun: begunNow() }
+    case 'way': {
+      const { way, home, path: there, plan: beside } = await resumeWay($, root, at.due!, at.isHanding === true)
+      return { way, plan: beside, isInto: at.due!.target.kind !== 'plan' && folderKey(home) !== folderKey(root), home: { root: home, path: there } }
+    }
     // A record that cannot be read there ends no start: its session says what is wrong with it.
     case 'hasRunThere': return { hasRunThere: await keptRun($, root, path).then(({ isKept }) => isKept, () => true) }
     case 'changes': {
@@ -141,22 +155,36 @@ async function readFact($: any, name: FactName, at: PressAt, plan: PlanAt | null
  * of them asks for it, and no more. What lets a second press of the owner's go
  * is told from here on.
  */
-export async function mayPress($: any, press: Press, at: PressAt): Promise<Pressed> {
+export async function mayPress($: any, press: Press, asked: PressAt): Promise<Pressed> {
+  let at = asked
+  let home: Home = { root: at.root, path: null }
   // Not read is not the same as none: a rule that goes by it asks.
   let facts: PressFacts = { path: at.path, plan: undefined, isTerminal: mem.isTerminal, waitsFor: undefined, ...at.given }
   let plan: PlanAt | null = at.plan ?? null
   for (;;) {
     const answer = refusalOf(press, facts)
     if (answer !== null && 'needs' in answer) {
-      const { at: read, ...more } = await readFact($, answer.needs, at, plan, facts)
+      const { at: read, home: found, ...more } = await readFact($, press, answer.needs, at, plan, facts)
       if (read !== undefined) plan = read
+      // What is asked from here on is asked of the place that it goes on in.
+      if (found !== undefined) {
+        home = found
+        at = { ...at, root: found.root, path: found.path ?? at.path }
+      }
       if (more[answer.needs] === undefined) throw new Error(`the cockpit does not know "${answer.needs}"`)
       facts = { ...facts, ...more }
       continue
     }
     if (answer?.again === 'codex') tellCodex(at.root, at.path, facts.plan!)
     if (answer?.again === 'atWork') await tellAtWork($, at.root, at.path, facts.atWork!.id)
-    else if (facts.atWork?.isTold) forgetAtWork(at.root, at.path, facts.atWork.id)
-    return { refusal: answer, facts, plan }
+    // A Resume may be held back once more, by its note's claim: that press is not to name this session anew.
+    else if (facts.atWork?.isTold && press !== 'Resume') forgetAtWork(at.root, at.path, facts.atWork.id)
+    return { refusal: answer, facts, plan, home }
   }
+}
+
+/** Why `press` does not go after all, its `facts` read a moment ago: a turn, a start or a note that began meanwhile. Asked at once before the press is kept, with nothing in between. */
+export function sinceThen(press: Press, facts: PressFacts): Refusal | null {
+  const answer = refusalOf(press, { ...facts, isWriting: mem.writing !== null, begun: begunNow() })
+  return answer === null || 'needs' in answer ? null : answer
 }

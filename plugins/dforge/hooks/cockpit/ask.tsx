@@ -95,10 +95,15 @@ export async function stopRun($: any, only?: 'stop' | 'dismiss', isLong = false,
   const isAgain = last !== null && last.turn === mem.turnsBegun && (last.till === null || (await $.clock.now()) < last.till)
   if (isAgain && held !== null && (await readRun($, held.root).catch(() => null))?.state === 'stopped') return 'The auto run is stopped already. Give the command once more to dismiss it.'
   const doingWhat = { isStop: only !== 'dismiss' || landing !== null }
-  return stopOrDismiss($, only, doingWhat, landing).catch((error: unknown) => `Not ${doingWhat.isStop ? 'stopped' : 'dismissed'}: ${whyNot(error)}`)
+  // A Resume that was pressed a moment ago and has cleared nothing yet goes too, and may be all there is.
+  const hadResume = landing === null && mem.wish?.kind === 'resume'
+  if (hadResume) mem.wish = null
+  const said = await stopOrDismiss($, only, doingWhat, landing).catch((error: unknown) => `Not ${doingWhat.isStop ? 'stopped' : 'dismissed'}: ${whyNot(error)}`)
+  return !hadResume ? said : said === NONE_ON ? RESUME_STOPPED : `${said} ${RESUME_STOPPED}`
 }
 
 const NONE_ON = 'No auto run and no landing is on here.'
+const RESUME_STOPPED = 'Resume stopped, and nothing was cleared. Press Resume to start it again.'
 const STILL_ON = 'Not dismissed: its last session still finishes its turn. Dismiss it once that ends.'
 
 /** The owner's Stop of a run that a session of an older dforge has in hand, written where that session reads it: nothing else is. */

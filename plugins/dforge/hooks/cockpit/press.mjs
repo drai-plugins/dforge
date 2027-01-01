@@ -1,7 +1,7 @@
 // What a press may do: the one function from the facts to the buttons that stand, and to why a press does not go.
 import { asksLeft, asksLeftWords, gateDoubt, gateWhy } from './landing.mjs';
-import { buildingPhases, phaseWords, pieceName } from './model.mjs';
-import { codexSays, cutText, isLimitWait, newSessionPrompt, sessionWords, stopWords, waitsWords } from './run.mjs';
+import { buildingPhases, isBehind, phaseWords, pieceName } from './model.mjs';
+import { branchWords, codexSays, cutText, isLimitWait, newSessionPrompt, sessionWords, stopWords, waitsWords } from './run.mjs';
 import { withoutControls } from './meter.mjs';
 
 // ---- What the pane knows of a run and a note ----
@@ -126,7 +126,8 @@ const reportWhy = f => (isUnreadReport(f) || f.worktree?.isReported === true ? '
 
 const hides = (holds, says, needs) => ({ holds, says, hides: true, needs });
 
-const FILE = hides(isUnread, f => refuse(`${withoutControls(f.path)} cannot be read.`, { act: 'Look whether it is there and whole', isAgain: true }), ['plan']);
+const LOOK_WHOLE = { act: 'Look whether it is there and whole', isAgain: true };
+const FILE = hides(isUnread, f => refuse(`${withoutControls(f.path)} cannot be read.`, LOOK_WHOLE), ['plan']);
 const CLOSED = hides(isClosed, () => refuse('It is closed.', SAY_NEXT, { there: over }));
 const LANDED = hides(isLanded, () => refuse('It has landed.', SAY_NEXT, { there: over }));
 const REPORTED = hides(hasReport, f => {
@@ -159,8 +160,10 @@ const inOther = () => refuse('A run is on in another session.', { act: `Let it e
 
 /** This session carries out a landing, which everything else in it waits for. */
 export const landsFirst = ({ title, command }) => refuse(`this session lands "${withoutControls(title)}":`, { act: `let it end, or end it with /${command} stop` }, { there: { why: `Its session lands "${withoutControls(title)}" first.`, next: { wait: 'once that is over' } } });
+/** The session writes the note of a Hand off. */
+export const noteBeingWritten = () => refuse('a handoff is being written.', { act: `Wait for it, or ${STOP_IT}` }, { there: { why: 'Its session writes a handoff.', next: { wait: 'once that is over' } } });
 const THIS_LANDS = { isFirst: true, needs: ['lands'], holds: f => f.lands !== null, says: f => landsFirst(f.lands) };
-const WRITING = { isFirst: true, needs: ['isWriting'], holds: f => f.isWriting, says: () => refuse('a handoff is being written.', { act: `Wait for it, or ${STOP_IT}` }, { there: { why: 'Its session writes a handoff.', next: { wait: 'once that is over' } } }) };
+const WRITING = { isFirst: true, needs: ['isWriting'], holds: f => f.isWriting, says: () => noteBeingWritten() };
 const RUNS_UNREAD = { isFirst: true, by: ['follows'], needs: ['runsUnread'], holds: f => f.runsUnread !== null, says: f => runsUnread(f.runsUnread) };
 /** Another session of this profile in the middle of a turn in the checkout. Once it is told its second press goes, and of nobody else's. */
 const AT_WORK = { isFirst: true, by: ['press'], needs: ['atWork'], holds: f => f.atWork !== null && !f.atWork.isTold, says: ({ atWork: { id } }) => refuse(`session ${id} is at work in this checkout, and both would change its files.`, { act: 'Start it again to run beside it' }, { again: 'atWork', there: { why: `Session ${id} is at work in its worktree already, and both would change its files.`, next: { wait: 'once that has ended' } } }) };
@@ -208,6 +211,62 @@ const REPORTED_THERE = { ...REPORTED, holds: f => hasReport(f) && !isUnreadRepor
 const saidAtPress = rule => ({ ...rule, hides: false });
 /** What a first run is refused for and a stopped one is not: looked for there only where it would count. */
 const unlessRunThere = rule => ({ ...saidAtPress(rule), needs: ['hasRunThere'], when: rule.holds, holds: f => rule.holds(f) && f.hasRunThere !== true });
+
+// ---- Resume and Hand off, which clear the conversation ----
+
+/** A turn runs here, or is about to. */
+export const stillWorking = () => refuse('this session is still working.', { wait: 'once its turn is over' });
+/** A start or another press is on its way. */
+export const startDue = () => refuse('a start is already on its way.', { act: `Wait for it, or ${STOP_IT}` });
+const BUSY_WITH = {
+  dialog: () => refuse('a dialog is open:', { act: 'answer it first' }),
+  turn: stillWorking,
+  agent: ({ name }) => refuse(`${name} still runs.`, { wait: 'once it has ended' }),
+  command: ({ name }) => refuse(`a background command still runs (${name}).`, { act: 'Press again once it has ended, or stop it: ↓, Enter, x' }),
+  text: () => refuse('the input holds text you have not sent.', { act: 'Send or clear it', isAgain: true }),
+};
+/** What this session is in the middle of, so that nothing may be cleared in it. */
+export const busyWith = busy => BUSY_WITH[busy.is](busy);
+/** An auto run is on in the checkout, or, with no `title`, the last turn of one that has stopped still goes on elsewhere. */
+export const runThere = ({ title }) => (title === null ? refuse('its last session still finishes its turn elsewhere.', { wait: 'once that turn is over' }) : refuse(`the auto run of "${title}" is on.`, { act: 'Stop it first' }));
+
+const goOnWith = plan => (plan === null ? { act: 'Say what to go on with' } : sayContinue({ path: plan }));
+/** What a look at the note or the step that a Resume goes on from finds in its way, by its name. */
+const NO_WAY = {
+  'note gone': ({ plan }) => refuse('the note is gone.', goOnWith(plan)),
+  'note unread': ({ plan }) => refuse('the note cannot be read.', goOnWith(plan)),
+  'note changed': () => refuse('the note has changed:', { act: 'look again' }),
+  'plan unread': () => refuse('its plan cannot be read.', LOOK_WHOLE),
+  'plan closed': () => refuse('its plan is closed.', SAY_NEXT),
+  'plan reported': ({ path }) => refuse('its plan has a report.', sayContinue({ path })),
+  'branch unread': () => refuse('the branch of this checkout cannot be read.', { act: 'Run git status here, mend what it says', isAgain: true }),
+  folder: ({ line }) => refuse('it belongs to another folder.', { paste: line }),
+  branch: ({ branch, now }) => refuse(`it belongs to ${branch === null ? '' : 'branch '}${branchWords(branch)}; this is ${branchWords(now)}.`, { act: `Switch to ${branch === null ? 'the commit that its Where line names' : branchWords(branch)}`, isAgain: true }),
+  unknown: ({ note }) => refuse('the note does not say which worktree it belongs to.', { act: `Open Claude Code in the right one and say: Continue from ${withoutControls(note)}` }),
+  'design gone': () => refuse('the design it names is gone.', { act: 'Say what you want to build' }),
+  run: ({ run }) => runThere(run),
+  elsewhere: ({ path, plan, stands }) => builtElsewhere({ ...NO_FACTS, path, plan, stands }),
+};
+/** Whether anything is gone on with of a plan, by a note written at `notedAt` or by a step: not once it is over, nor by a note from before its report. `beside`: undefined where it cannot be read, null where there is none. */
+export function planInWay(beside, path, notedAt = Infinity) {
+  if (beside === undefined) return { is: 'plan unread' };
+  if (beside === null || !isBehind(beside, notedAt)) return null;
+  return beside.plan.closed !== null ? { is: 'plan closed' } : { is: 'plan reported', path };
+}
+
+const BUSY = { needs: ['busy'], holds: f => f.busy !== null, says: f => busyWith(f.busy) };
+const RUN_THERE = { hides: true, needs: ['runInWay'], holds: f => f.runInWay != null, says: f => runThere(f.runInWay) };
+const WAY = { needs: ['way'], holds: f => f.way !== null, says: f => NO_WAY[f.way.is](f.way) };
+const RESUMED_IN_CODEX = { ...IN_CODEX, when: f => f.plan?.codexRun != null, says: f => refuse(`${codexSays(f.plan.codexRun)}.`, { act: 'If that run is over, press again to resume all the same' }, { again: 'codex' }) };
+/** It goes into another worktree, where a session is in the middle of a turn. */
+const BESIDE = { needs: ['atWork'], when: f => f.isInto === true, holds: f => f.atWork !== null && !f.atWork.isTold, says: ({ atWork: { id } }) => refuse(`session ${id} is at work in the worktree this goes into, and both would change its files.`, { act: 'Press Resume again to go in beside it', press: ['Resume'] }, { again: 'atWork' }) };
+/** What began while all that was read. */
+const BEGUN = { needs: ['begun'], holds: f => f.begun !== null, says: f => (f.begun === 'turn' ? stillWorking() : startDue()) };
+const NOTHING_SAID = { needs: ['hasTalked'], holds: f => !f.hasTalked, says: () => refuse('nothing has been said here yet.', { act: 'There is nothing to hand off: say what to do' }) };
+/** For its button alone: who asks for a hand-off that nobody is told of gets one. */
+const NOT_DUE = hides(f => f.isDue === false, () => refuse('no hand-off is due.', { act: 'Go on: Context says when one is' }));
+/** For what is drawn: a press reads the note and its plan themselves. */
+const asDrawn = (holds, says) => hides(f => f.way === undefined && holds(f), says);
 
 // ---- And what a look at the stored files finds, for whoever looks there ----
 
@@ -265,10 +324,13 @@ const RULES = {
   'Pull request': LANDING_RULES('land'),
   'It is merged': LANDING_RULES('pull request'),
   Deferred: [hides(f => isUnread(f) || isClosed(f) || f.startsAfter !== null || isRunTold(f) || !(f.deferred?.own > 0) || !['kept', 'landed', 'left'].includes(landingSeen(f)?.state), () => refuse('Nothing of it is left to you.', SAY_NEXT))],
-  Resume: [FILE, hides(f => f.worktree?.kind === 'report' || f.worktree?.isReported === true, f => refuse('its plan has a report.', sayContinue(f))),
-    hides(f => landingSeen(f)?.state === 'landed', () => refuse('its plan has landed.', SAY_NEXT)),
-    hides(f => f.worktree?.kind === 'session' || f.worktree?.kind === 'starting' || (f.worktree?.kind === 'run' && ['running', 'waiting'].includes(f.worktree.record.state)), builtElsewhere),
-    hides(f => f.noteEnd === null || f.noteEnd === 'used' || f.noteEnd === 'here', f => refuse(f.noteEnd === null ? 'the note is gone.' : 'the note is in use.', sayContinue(f)))],
+  // A landing is told once the notes were read anew: what stands beside the refusal is drawn from them.
+  Resume: [{ ...saidAtPress(TERMINAL), isFirst: true }, WRITING, { ...THIS_LANDS, isFirst: false }, BUSY, { ...RUN_THERE, hides: false }, WAY, RESUMED_IN_CODEX, BESIDE, BEGUN,
+    asDrawn(isUnread, FILE.says),
+    asDrawn(f => f.worktree?.kind === 'report' || f.worktree?.isReported === true, NO_WAY['plan reported']),
+    asDrawn(f => landingSeen(f)?.state === 'landed', () => refuse('its plan has landed.', SAY_NEXT)),
+    asDrawn(f => f.worktree?.kind === 'session' || f.worktree?.kind === 'starting' || (f.worktree?.kind === 'run' && ['running', 'waiting'].includes(f.worktree.record.state)), builtElsewhere),
+    asDrawn(f => f.noteEnd === null || f.noteEnd === 'used' || f.noteEnd === 'here', f => refuse(f.noteEnd === null ? 'the note is gone.' : 'the note is in use.', sayContinue(f)))],
 };
 export const PRESSES = Object.keys(RULES);
 /**
@@ -283,25 +345,31 @@ const ASKED = {
   'This session': [FILE, CLOSED, LANDED, ELSEWHERE, VERIFIED, LANDS],
   'New session': [THIS_LANDS, FILE, CLOSED, LANDED, ELSEWHERE, REPORTED, LANDS, BLOCKED],
   Codex: [FILE, NO_PHASES, CLOSED, LANDED, NOT_APPROVED, REPORTED],
+  // Its button stands in Context, beside the words that one is due.
+  'Hand off': [TERMINAL, { ...WRITING, hides: true }, NOTHING_SAID, THIS_LANDS, BUSY, RUN_THERE, BEGUN, NOT_DUE],
 };
 const rulesOf = press => RULES[press] ?? ASKED[press];
 
 /** How the plan's landing stands: what is told of it, else what the plan's own line says where nobody reads more. */
 export function landingSeen({ plan, landing, land }) {
   if (landing !== null) return landing;
-  if (plan !== null && plan.landed !== null) return { state: 'landed', by: plan.pullRequest === null ? 'merge' : 'pull request', into: plan.from?.branch ?? 'the default branch' };
+  if (plan != null && plan.landed !== null) return { state: 'landed', by: plan.pullRequest === null ? 'merge' : 'pull request', into: plan.from?.branch ?? 'the default branch' };
   return land?.kind === 'pull request' ? { state: 'pull request', ...(land.isUnopened ? { isUnopened: true } : {}) } : null;
 }
 
 const NO_FACTS = { plan: null, error: null, report: null, run: null, stands: 'here', worktree: null, land: null, landing: null, deferred: null, startsAfter: null, waitsFor: [], noteEnd: null };
-const given = facts => atWork({ ...NO_FACTS, ...facts });
+const KNOWN = Object.keys(NO_FACTS);
+// A press asks again after each fact that it read: what is whole already is not copied.
+const given = facts => atWork(KNOWN.every(name => name in facts) ? facts : { ...NO_FACTS, ...facts });
 
 /** The presses whose buttons stand in this state, in the order that the pane has them. */
 export function offersOf(facts) {
-  const f = given(facts);
-  f.plan ??= null;
-  return PRESSES.filter(press => !RULES[press].some(rule => rule.hides === true && rule.holds(f)));
+  const f = given(facts.plan === undefined ? { ...facts, plan: null } : facts);
+  return PRESSES.filter(press => standsIn(press, f));
 }
+const standsIn = (press, f) => !rulesOf(press).some(rule => rule.hides === true && rule.holds(f));
+/** Whether the button of `press` stands where no plan is on show beside it: Resume in the list of handoffs and under an answer, Hand off in Context. */
+export const stands = (press, facts) => standsIn(press, given({ plan: undefined, ...facts }));
 
 /**
  * Why `press` does not go in this state: the first of its rules that holds;
@@ -358,7 +426,9 @@ function nextWords(next, reader) {
   if (next.act !== undefined) return `${capital(next.act)}${next.isAgain ? `, then ${ENDS[reader]}` : next.isStill ? `, and ${ENDS[reader]} if you still want to` : ''}.`;
   if (next.wait !== undefined) return `${capital(ENDS[reader])} ${next.wait}.`;
   if (next.press !== undefined) return `Press ${next.press.join(' or ')}${next.when === undefined ? '' : `${next.when.startsWith(',') ? '' : ' '}${next.when}`}.`;
-  return next.say !== undefined ? `Say: ${next.say}.` : `${next.lead ?? 'Type'} ${next.type ?? next.paste}.`;
+  // A line to paste is one for the shell: nothing stands behind it.
+  if (next.paste !== undefined) return next.paste;
+  return next.say !== undefined ? `Say: ${next.say}.` : `${next.lead ?? 'Type'} ${next.type}.`;
 }
 
 /**

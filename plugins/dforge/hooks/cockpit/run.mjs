@@ -173,14 +173,8 @@ export function pasteLine(folder, note, step, profile = null) {
   return ps === undefined ? `Paste this: ${bash}` : `Paste this in bash: ${bash} · in PowerShell: ${ps}`;
 }
 
-const branchWords = branch => (branch === null ? 'a detached head' : withoutControls(branch));
-
-/** Why a note is not for this checkout, `stands` being noteStands' answer; null when it is. `profile`: this session's own, which the line to paste starts. */
-export function standsRefusal(stands, note, step, profile = null) {
-  if (stands.kind === 'folder') return `it belongs to another folder. ${pasteLine(stands.folder, note, step, profile)}`;
-  if (stands.kind === 'branch') return `it belongs to ${stands.branch === null ? '' : 'branch '}${branchWords(stands.branch)}; this is ${branchWords(stands.now)}.`;
-  return stands.kind === 'unknown' ? 'the note does not say which worktree it belongs to.' : null;
-}
+/** A branch in a sentence; null on a detached head. */
+export const branchWords = branch => (branch === null ? 'a detached head' : withoutControls(branch));
 
 /** Whether an answer's last line is the prompt for the note at `path`. */
 export function hasPrompt(answer, path) {
@@ -895,22 +889,8 @@ export function missedPick(input, result) {
   return null;
 }
 
-/** What a plan built elsewhere answers to a start from this checkout; null for one built here. */
-export function standsWords({ stands, worktree, branch = null, path }) {
-  if (stands === 'gone') return `Its worktree is gone: say Continue ${pieceName(path)}.`;
-  if (stands !== 'elsewhere') return null;
-  return branch === null ? `Built in ${worktree}: start it there.` : `Built on ${withoutControls(branch)}: start it there.`;
-}
-
 /** That the plan is on in Codex, by its Run line. */
 export const codexSays = line => `the plan's Run line says "${withoutControls(line)}"`;
-
-/**
- * What a press beside an auto run of the plan in Codex is refused with: `line`, the plan's own Run line. Nothing stamps
- * it, so one that a dead session left stands for good, and the next press goes all the same. `isResume`: in the words of
- * a Resume.
- */
-export const codexWords = (line, isResume = false) => `${isResume ? 't' : 'T'}${codexSays(line).slice(1)}. If that run is over, press again to ${isResume ? 'resume' : 'start'} all the same.`;
 
 /** That a part waits for others of its design, by their names, or one that has landed in another branch, by that one's too: for the refusal of a start, and beside the button of one. */
 export const waitsWords = parts => {

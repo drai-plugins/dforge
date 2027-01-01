@@ -6,17 +6,19 @@ import { CLAIMS_FOLDER, claimFrom, claimName, claimText, claimWords, staleClaims
 import type { Claim } from './claims.mjs'
 import { lineUnder, promptNote } from './handoff.mjs'
 import { withoutControls } from './meter.mjs'
-import { buildingPhases, folderKey, hasForm, isBehind, isOver, pieceName, nextPrompt, noteStands, notesIn, notesOf, parseHandoff, parsePlan, phaseWords, placeOf, promptForm, whereOf, worktreeFolder } from './model.mjs'
+import { buildingPhases, folderKey, hasForm, isOver, pieceName, nextPrompt, noteStands, notesIn, notesOf, parseHandoff, parsePlan, phaseWords, placeOf, promptForm, whereOf, worktreeFolder } from './model.mjs'
 import type { Plan } from './model.mjs'
-import { noteEndOf } from './press.mjs'
-import { handoffPrompt, isUnderWay, standsRefusal, standsWords, stoppedWords } from './run.mjs'
+import { busyWith, noteEndOf, offersOf, planInWay, refusalText, runThere, stands as standsAlone, startDue, stillWorking } from './press.mjs'
+import type { Busy, NoWay, Refusal, RunThere } from './press.mjs'
+import { handoffPrompt, isUnderWay, pasteLine, stoppedWords } from './run.mjs'
 import { homeOf, slash } from './storage'
 import { escapeList, DESIGNS_LIST, HANDOFFS_LIST, handoffPages } from './view.mjs'
 import type { NextStep, NoteEnd } from './view.mjs'
-import { getView, putNotResumed, getPlan, getSnapshot, getOptions, getTokens, getHandoff, getRun, getWorker, getNext, putNext, getList, putList, putPage, getWorktree, getPicking, putPicking, getDesigning, putDesigning, NO_DESIGNING } from './state'
+import { getView, putNotResumed, getPlan, getSnapshot, getOptions, getContext, getTokens, getHandoff, getRun, getWorker, getNext, putNext, getList, putList, putPage, getWorktree, getPicking, putPicking, getDesigning, putDesigning, NO_DESIGNING } from './state'
 import { areDesignsOpen, mainOf, planHome } from './deferred'
 import { BUTTONS } from './draw'
-import { NOT_HANDED, WRITING, hasShort } from './handoff'
+import { mayPress, sinceThen } from './facts'
+import { NOT_HANDED, hasShort } from './handoff'
 import { clearConversation, leaveRun, sendOrKeep, wake } from './judge'
 import { goHome } from './land'
 import { landsHere } from './landself'
@@ -26,61 +28,78 @@ import { acted, same } from './project'
 import { written, writtenAs } from './prompt'
 import { linkedTrees } from './remove'
 import { readRepo } from './repo'
-import { held, isBusy, isLive, placed, readRun, thenTitle } from './run'
+import { factsNow, held, isBusy, isLive, readRun, thenTitle } from './run'
 import type { Step } from './run'
 import { focus, openAsked, pickPlan, seat, showView, unfoldPlans } from './seat'
-import { NOT_CLEARED, OPENED, besideRefusal, codexAt, isAskingOld, isTurnOnElsewhere, say, titleOf, whyNot } from './start'
+import { NOT_CLEARED, OPENED, isAskingOld, isTurnOnElsewhere, say, titleOf, whyNot, wordsOf } from './start'
 import { readWorktree } from './subs'
 import { agentsNow, dropEnded, isPlaced, later, otherWork } from './waits'
 import { heardPrompt, tokensFrom } from './work'
 import { profileOf } from './worktree'
 
-/** What a press sends, as it was drawn: the prompt of the note at `path`, or a step that names the design or the plan there, in the checkout at `root`. */
-type ResumeTarget = { kind: 'note' | 'plan' | 'build'; root: string; path: string; text: string }
+/** What a press sends, as it was drawn: the prompt of the note at `path`, or a step that names the design or the plan there, in the checkout at `root`. `plan`: the one beside that note, where the list knew it. */
+type ResumeTarget = { kind: 'note' | 'plan' | 'build'; root: string; path: string; text: string; plan?: string | null }
 /** `drawnAt`: when the note was written that was drawn; null for a step of an answer. */
 export type Resumed = { target: ResumeTarget; drawnAt: number | null }
 
-export const WORKING = 'this session is still working.'
 const NOT_RESUMED = 'not resumed'
-export function notResumed($: any, why: string): void {
-  say($, `${NOT_RESUMED}: ${why}`)
-  void putNotResumed($, () => String(withoutControls(why))).catch(() => undefined)
+export function notResumed($: any, why: string | Refusal): void {
+  const words = wordsOf(why)
+  say($, `${NOT_RESUMED}: ${words}`)
+  void putNotResumed($, () => String(withoutControls(words))).catch(() => undefined)
 }
-export const ONLY_TERMINAL = 'Only in the terminal.'
 
-/** Why nothing may be cleared in this session now; null when it may. A watch is no work; with `isBeforeNote` a command is none either: the session that writes its note stops or names it. */
-export async function busyRefusal($: any, isBeforeNote = false): Promise<string | null> {
-  const lands = landsHere()
-  if (lands !== null) return lands
+/** What this session is in the middle of, so that nothing may be cleared in it; null for nothing. A watch is no work; with `isBeforeNote` a command is none either: the session that writes its note stops or names it. */
+export async function busyNow($: any, isBeforeNote = false): Promise<Busy | null> {
   const { state } = await $.session.info().catch(() => ({ state: undefined }))
-  if ((state ?? mem.doing).status === 'waiting') return 'a dialog is open: answer it first.'
-  if (mem.isTurnLive) return WORKING
+  if ((state ?? mem.doing).status === 'waiting') return { is: 'dialog' }
+  if (mem.isTurnLive) return { is: 'turn' }
   await dropEnded($).catch(() => undefined)
   const [agent] = agentTotals(await agentsNow($)).running
-  if (agent !== undefined) return `${agentName(agent)} still runs.`
+  if (agent !== undefined) return { is: 'agent', name: agentName(agent) }
   const [task] = isBeforeNote ? [] : otherWork()
-  if (task !== undefined) return `a background command still runs (${nameOf(task.name)}).`
+  if (task !== undefined) return { is: 'command', name: nameOf(task.name) }
   // The command that asks may still stand in the box.
   const typed = (await $.prompt.read().catch(() => null))?.text.trim() ?? ''
   const isAsking = (hasShort ? [COMMAND, SHORT] : [COMMAND]).some(name => ['resume', 'handoff'].some(one => typed === `/${name} ${one}`))
-  return typed === '' || isAsking ? null : 'the input holds text you have not sent.'
+  return typed === '' || isAsking ? null : { is: 'text' }
+}
+
+/** Whether anything was said in this conversation that a note could hold. */
+export async function hasTalked($: any): Promise<boolean> {
+  const [context, { input, cached, output }] = await Promise.all([getContext($), getTokens($)])
+  return typeof context?.tokens === 'number' || input + cached + output !== 0
+}
+
+/** The reasons of a Resume as a Leave, a Plan and a landing say them, which add their own next step: they do not ask press.mjs for theirs yet. */
+const bare = (refusal: Refusal): string => (refusal.why.endsWith(':') ? refusalText(refusal) : refusal.why)
+export async function busyRefusal($: any): Promise<string | null> {
+  const lands = landsHere()
+  if (lands !== null) return lands
+  const busy = await busyNow($)
+  return busy === null ? null : bare(busyWith(busy))
+}
+export async function runRefusal($: any, at: string): Promise<string | null> {
+  const run = await runInWay($, at)
+  return run === null ? null : run.title === null ? bare(runThere(run)) : refusalText(runThere(run))
 }
 
 /** The auto run in the way of a Resume, in this checkout or held by this session; null for none. */
-export async function runRefusal($: any, at: string): Promise<string | null> {
+export async function runInWay($: any, at: string): Promise<RunThere | null> {
   const now = await $.clock.now()
   for (const one of new Set([at, ...(held === null ? [] : [held.root])])) {
     const run = await readRun($, one)
     // A stop the cockpit carries on by itself waits for a limit, or is about to go on.
-    if (run !== null && (isLive(run) || run.auto === true)) return `the auto run of "${await thenTitle($, one, run.plan)}" is on. Stop it first.`
-    if (run !== null && isTurnOnElsewhere(run, one, now)) return 'its last session still finishes its turn elsewhere.'
+    if (run !== null && (isLive(run) || run.auto === true)) return { title: await thenTitle($, one, run.plan) }
+    if (run !== null && isTurnOnElsewhere(run, one, now)) return { title: null }
   }
   return null
 }
 
 /** Whether a start, or another press, is on its way beside the step `own`. */
 export const isStarting = (own: Step | null = null): boolean => mem.wish !== null || mem.modeWait !== null || isAskingOld || (mem.acting !== own && mem.acting?.isStart === true)
-export const START_DUE = 'a start is already on its way.'
+/** What has begun here that a press does not go beside. */
+export const begunNow = (): 'turn' | 'start' | null => (mem.isTurnLive ? 'turn' : isStarting() ? 'start' : null)
 
 export const dirOf = (path: string): string => path.replace(/\/[^/]*$/, '')
 
@@ -104,13 +123,6 @@ async function planAlone($: any, at: string, path: string): Promise<PlanAlone | 
   return { plan, isOver: isOver(plan, one.report), reportedAt: reportedAt([listing], one) }
 }
 
-/** Why nothing goes on with a plan, by its step or by the note written at `notedAt`: it is over, or its report was written since the note. */
-function planRefusal(beside: PlanAlone | null | undefined, notedAt = Infinity): string | null {
-  if (beside === undefined) return 'its plan cannot be read.'
-  if (beside === null || !isBehind(beside, notedAt)) return null
-  return beside.plan.closed !== null ? 'its plan is closed.' : 'its plan has a report.'
-}
-
 /** How many worktrees the repository has, read from its .git, with no process. One that cannot be read counts as a second. */
 async function worktreesAt($: any, mainRoot: string): Promise<number> {
   const folder = `${mainRoot}/.git/worktrees`
@@ -124,10 +136,9 @@ export async function copyNow($: any, at: string): Promise<{ root?: string; main
   const copy = await $.vcs.detect({ path: at }).catch(() => undefined)
   return isUnread(copy) ? undefined : copy
 }
-const NO_BRANCH = 'the branch of this checkout cannot be read.'
 
-/** What a press finds: why it does nothing, or null; and where the work goes on, the checkout and the plan's path in it, null for none. */
-type Way = { why: string | null; home: string; plan: string | null }
+/** What a press finds: what is in its way, or null; and where the work goes on, the checkout, the plan's path in it, null for none, and the plan as it was read there. */
+type Way = { way: NoWay | null; home: string; path: string | null; plan: Plan | null }
 
 /**
  * The worktree that a press at `at` goes into: `folder`, where that is a linked
@@ -141,25 +152,25 @@ async function entersAt($: any, at: string, { folder, branch }: { folder: string
   const home = trees.find(one => folderKey(one) === key)
   if (home === undefined || key === folderKey(at)) return null
   const copy = await copyNow($, home)
-  return copy?.branch === branch && folderKey(await realOf($, slash(copy.root ?? ''))) === key && (await runRefusal($, home)) === null ? home : null
+  return copy?.branch === branch && folderKey(await realOf($, slash(copy.root ?? ''))) === key && (await runInWay($, home)) === null ? home : null
 }
 
 /** Whether the note `target` draws can be gone on from now, and where: here, or in the worktree that it names, unless `isHanding`, for a note that was just written is checked against this checkout alone. */
-export async function noteWay($: any, at: string, { root: drawnIn, path, text }: ResumeTarget, drawnAt: number | null, isHanding: boolean): Promise<Way> {
-  const refused = (why: string): Way => ({ why, home: at, plan: null })
+export async function noteWay($: any, at: string, { root: drawnIn, path, text, plan: drawnPlan = null }: ResumeTarget, drawnAt: number | null, isHanding: boolean): Promise<Way> {
+  const refused = (way: NoWay): Way => ({ way, home: at, path: null, plan: null })
   const file = `${drawnIn}/${path}`
   const stat = await $.fs.stat(file).catch(() => null)
-  if (stat === null && !(await $.fs.exists(file).catch(() => true))) return refused('the note is gone.')
+  if (stat === null && !(await $.fs.exists(file).catch(() => true))) return refused({ is: 'note gone', plan: drawnPlan })
   const content = stat === null ? null : await $.fs.read(file).catch(() => null)
-  if (content === null) return refused('the note cannot be read.')
+  if (content === null) return refused({ is: 'note unread', plan: drawnPlan })
   const step = parseHandoff(content)?.step ?? null
   // What was drawn is what is sent.
-  if (stat.mtimeMs !== drawnAt || handoffPrompt(file, step) !== text) return refused('the note has changed: look again.')
+  if (stat.mtimeMs !== drawnAt || handoffPrompt(file, step) !== text) return refused({ is: 'note changed' })
   const beside = await pathBeside($, drawnIn, path)
   const own = typeof beside === 'string' ? await planAlone($, drawnIn, beside) : beside
-  const over = planRefusal(own, stat.mtimeMs)
-  if (over !== null) return refused(over)
   const planPath = beside ?? null
+  const over = planInWay(own, planPath ?? '', stat.mtimeMs)
+  if (over !== null) return refused(over)
   const said = whereOf(content)
   const where = { ...said, folder: said.folder === null ? null : await realOf($, said.folder) }
   const plan = own?.plan ?? null
@@ -168,7 +179,7 @@ export async function noteWay($: any, at: string, { root: drawnIn, path, text }:
   if (drawnIn !== at) stands = { kind: 'folder', folder: drawnIn }
   else {
     const copy = await copyNow($, at)
-    if (copy === undefined) return refused(NO_BRANCH)
+    if (copy === undefined) return refused({ is: 'branch unread' })
     const mainRoot = slash(copy?.mainRoot ?? copy?.root ?? at)
     stands = noteStands({
       where,
@@ -183,40 +194,46 @@ export async function noteWay($: any, at: string, { root: drawnIn, path, text }:
     // A newer note of the same plan there is the live one, by either of its names.
     const times = await Promise.all([...new Set([path, ...(planPath === null ? [] : notesOf(planPath))])].map(async one => Number((await $.fs.stat(`${stands.folder}/${one}`).catch(() => null))?.mtimeMs ?? 0)))
     const home = there === undefined || times.some(one => one > stat.mtimeMs) ? null : await entersAt($, at, { folder: stands.folder, branch: there?.plan.branch ?? plan?.branch ?? where.branch })
-    if (home !== null) return { why: planRefusal(there, stat.mtimeMs), home, plan: planPath }
+    if (home !== null) return { way: planInWay(there, planPath ?? '', stat.mtimeMs), home, path: planPath, plan: there?.plan ?? null }
   }
-  return { why: standsRefusal(stands, file, step, await profileOf($)), home: at, plan: planPath }
+  return { way: await placeInWay($, stands, file, step), home: at, path: planPath, plan }
+}
+
+/** That a note is not for this checkout, where it is not; `file`: its whole path. */
+async function placeInWay($: any, stands: ReturnType<typeof noteStands>, file: string, step: string | null): Promise<NoWay | null> {
+  if (stands.kind === 'folder') return { is: 'folder', line: pasteLine(stands.folder, file, step, await profileOf($)) }
+  if (stands.kind === 'branch') return { is: 'branch', branch: stands.branch, now: stands.now }
+  return stands.kind === 'unknown' ? { is: 'unknown', note: file } : null
 }
 
 /** Whether a step that an answer ended with can be sent now, and where: here, or in the worktree that its plan is built in. */
 async function stepWay($: any, at: string, kind: 'plan' | 'build', path: string): Promise<Way> {
   const copy = await copyNow($, at)
-  if (copy === undefined) return { why: NO_BRANCH, home: at, plan: null }
+  if (copy === undefined) return { way: { is: 'branch unread' }, home: at, path: null, plan: null }
   const own = slash(copy?.root ?? at)
   const mainRoot = slash(copy?.mainRoot ?? own)
   if (kind === 'plan') {
     const home = await planHome($, own, mainRoot)
     const isThere = await $.fs.exists(`${home}/${path}`).catch(() => false)
-    return { why: !isThere ? 'the design it names is gone.' : folderKey(home) === folderKey(own) ? null : await runRefusal($, home), home, plan: null }
+    const run = isThere && folderKey(home) !== folderKey(own) ? await runInWay($, home) : null
+    return { way: !isThere ? { is: 'design gone' } : run === null ? null : { is: 'run', run }, home, path: null, plan: null }
   }
   const found = await planAlone($, at, path)
-  const over = planRefusal(found)
-  if (over !== null) return { why: over, home: at, plan: path }
+  const over = planInWay(found, path)
+  if (over !== null) return { way: over, home: at, path, plan: null }
   const { plan } = found!
   const stands = await standsAt($, at, plan, copy?.branch)
   if (stands === 'elsewhere' && plan.worktree !== null) {
     const folder = worktreeFolder({ worktree: plan.worktree }, mainRoot)
     const there = await planAlone($, folder, path)
     const home = there === undefined ? null : await entersAt($, at, { folder, branch: there.plan.branch ?? plan.branch })
-    if (home !== null) return { why: planRefusal(there), home, plan: path }
+    if (home !== null) return { way: planInWay(there, path), home, path, plan: there!.plan }
   }
-  return { why: standsWords(placed({ path, plan, stands })), home: at, plan: path }
+  return { way: stands === 'here' ? null : { is: 'elsewhere', path, plan, stands }, home: at, path, plan }
 }
 
-/** What a press finds, all of it read now. */
-async function resumeWay($: any, at: string, { target, drawnAt }: Resumed, isHanding = false): Promise<Way> {
-  const why = (await busyRefusal($)) ?? (await runRefusal($, at))
-  if (why !== null) return { why, home: at, plan: null }
+/** What a press finds in what it goes on from, all of it read now. */
+export async function resumeWay($: any, at: string, { target, drawnAt }: Resumed, isHanding = false): Promise<Way> {
   return target.kind === 'note' ? noteWay($, at, target, drawnAt, isHanding) : stepWay($, at, target.kind, target.path)
 }
 
@@ -226,7 +243,7 @@ export async function readNext($: any, answer: string): Promise<void> {
   const prompt = nextPrompt(answer)
   const at = prompt !== null && hasForm(prompt) ? await currentRoot($) : null
   const form = at === null ? null : promptForm(prompt!, at)
-  const isOffered = form !== null && (form.kind === 'copy' || (await stepWay($, at!, form.kind, form.path)).why === null)
+  const isOffered = form !== null && (form.kind === 'copy' || (await stepWay($, at!, form.kind, form.path)).way === null)
   const value: CockpitNext | null = isOffered ? { kind: form.kind, text: prompt!.text, path: form.kind === 'copy' ? null : form.path, isAsking: asksOwner(answer) } : null
   if (!same(await getNext($), value)) await putNext($, () => value)
 }
@@ -315,23 +332,26 @@ export async function resume($: any, due: Resumed, step: Step, lead = NOT_RESUME
     return (isTaken = (state ?? mem.doing).status === 'busy')
   }
   const isOver = async () => step.isOver || isTurnBegun() || (await isBusyNow()) || isTurnBegun()
-  const refuse = async (why: string): Promise<false> => {
+  const refuse = async (why: string | Refusal): Promise<false> => {
     if (step.isOver) return false
-    say($, `${lead}: ${why}`)
+    say($, `${lead}: ${wordsOf(why)}`)
     await readRefused($)
     return false
   }
-  if (isStarting(step)) return refuse(START_DUE)
+  if (isStarting(step)) return refuse(startDue())
   const here = await currentRoot($)
-  const { why, home, plan } = await resumeWay($, here, due, lead === NOT_HANDED)
-  if (why !== null || (await isBusyNow())) return refuse(why ?? WORKING)
   const { target } = due
+  // The press was told of Codex and of a session at work, and its own step is the start that is on its way.
+  const given = { isCodexTold: true, atWork: null, begun: null }
+  const { refusal, home: { root: home, path: plan } } = await mayPress($, 'Resume', { root: here, path: target.path, due, isHanding: lead === NOT_HANDED, given })
+  if (refusal !== null || (await isBusyNow())) return refuse(refusal ?? stillWorking())
   const mainRoot = await mainOf($, here)
   const taken = target.kind === 'note' ? await takeNote($, target) : null
   if (taken !== null && 'why' in taken) return refuse(taken.why)
   const isAway = folderKey(home) !== folderKey(here)
   // Nothing is left behind of a press that did not go through; where the session could not go back, or a turn has it, the words say where it is.
-  const undo = async (said: string): Promise<false> => {
+  const undo = async (why: string | Refusal): Promise<false> => {
+    const said = wordsOf(why)
     if (taken !== null) await giveBack($, taken)
     const now = await currentRoot($)
     if (isAway) void readRepo($, true).catch(() => undefined)
@@ -342,13 +362,13 @@ export async function resume($: any, due: Resumed, step: Step, lead = NOT_RESUME
     return false
   }
   if (isAway) {
-    const left = (await isOver()) ? WORKING : await goHome($, home, mainRoot)
+    const left = (await isOver()) ? stillWorking() : await goHome($, home, mainRoot)
     if (left !== null) return undo(left)
     void readRepo($, true).catch(() => undefined)
   }
   const session = await clearConversation($, isOver)
   if (session === null) {
-    const said = isTaken || isTurnBegun() ? WORKING : NOT_CLEARED
+    const said = isTaken || isTurnBegun() ? stillWorking() : NOT_CLEARED
     // A turn's folder is never changed under it.
     if (isAway && !isTurnBegun() && !(await isBusyNow()) && !isTurnBegun()) await goHome($, here, mainRoot)
     return undo(said)
@@ -374,25 +394,16 @@ async function showResumed($: any, { kind, root: at, path }: Pick<ResumeTarget, 
 }
 
 /** A press on a Resume, by a button, its key or the command: the wish, or why there is none. */
-async function pressResume($: any, due: Resumed): Promise<string | null> {
-  if (mem.writing !== null) return WRITING
-  const at = await currentRoot($)
-  const { why, home, plan } = await resumeWay($, at, due)
+async function pressResume($: any, due: Resumed): Promise<Refusal | null> {
+  const { refusal, facts } = await mayPress($, 'Resume', { root: await currentRoot($), path: due.target.path, due })
+  const why = refusal ?? sinceThen('Resume', facts)
   if (why !== null) return why
-  const codex = plan === null ? null : await codexAt($, home, plan, true)
-  if (codex !== null) return codex
-  // Named at the press alone: a step is offered all the same.
-  const beside = due.target.kind === 'plan' || folderKey(home) === folderKey(at) ? null : await besideRefusal($, home, plan ?? due.target.path)
-  if (beside !== null) return beside
-  // A turn or a start that began while all that was read.
-  if (mem.isTurnLive) return WORKING
-  if (isStarting()) return START_DUE
   mem.wish = { kind: 'resume', ...due }
   wake($)
   return null
 }
 
-export const resumedNote = (at: string, note: CockpitNote): Resumed => ({ target: { kind: 'note', root: at, path: note.path, text: handoffPrompt(`${at}/${note.path}`, note.step) }, drawnAt: note.mtimeMs })
+export const resumedNote = (at: string, note: CockpitNote): Resumed => ({ target: { kind: 'note', root: at, path: note.path, text: handoffPrompt(`${at}/${note.path}`, note.step), plan: note.plan }, drawnAt: note.mtimeMs })
 
 /** The step of an answer as a press sends it; null for a line that is only to copy. */
 const resumedStep = (at: string, next: CockpitNext): Resumed | null => (next.kind === 'copy' || next.path === null ? null : { target: { kind: next.kind, root: at, path: next.path, text: next.text }, drawnAt: null })
@@ -425,9 +436,10 @@ async function endedWith($: any, at: string, notes: readonly CockpitNote[]): Pro
 
 /** `/dforge:cockpit resume`: what this conversation ended with, else the only note there is; of several the list. */
 export async function askResume($: any): Promise<string> {
-  if (!mem.isTerminal) return ONLY_TERMINAL
-  if (mem.writing !== null) return `Not resumed: ${WRITING}`
   const at = await currentRoot($)
+  // What no note changes is said before one is looked for.
+  const { refusal } = await mayPress($, 'Resume', { root: at, path: '', given: { part: 'first' } })
+  if (refusal !== null) return mem.isTerminal ? `Not resumed: ${refusalText(refusal)}` : refusalText(refusal)
   await readFiles($, true)
   const worktree = await readWorktree($, true, true).catch(() => null)
   const snapshot = await getSnapshot($)
@@ -438,7 +450,7 @@ export async function askResume($: any): Promise<string> {
   const due = (isOlder ? null : ended) ?? (own !== null && isOlder ? resumedNote(own.root, own.note) : notes.length === 1 ? resumedNote(own?.root ?? at, notes[0]!) : null)
   if (due === null) return notes.length === 0 ? 'No handoff note here.' : openList($)
   const why = await pressResume($, due)
-  return why === null ? `Clearing, then: ${due.target.text}` : `Not resumed: ${why}`
+  return why === null ? `Clearing, then: ${due.target.text}` : `Not resumed: ${refusalText(why)}`
 }
 
 /**
@@ -571,7 +583,7 @@ export function shelfOf({ snapshot, shownRun, step: said, list, isNew, canResume
   // A run whose plan file is gone has its row, and the button that ends it, before any note.
   const isDue = shown === null ? due === null && lostRunOf(shownRun, snapshot) === null : isNew && run === null && due === null && (snapshot?.notes.length ?? 0) > 1
   if (notes.length > 0 && (list ?? isDue)) {
-    for (const note of notes) if (canResume && (note.plan === null || note.plan !== usedPlan)) resumes.set(notes.length === 1 ? '' : note.path, resumeOf(note))
+    for (const note of notes) if (standsAlone('Resume', { noteEnd: noteEndOf({ isUsed: note.plan !== null && note.plan === usedPlan, isTaken: false, isReady: canResume }) })) resumes.set(notes.length === 1 ? '' : note.path, resumeOf(note))
     return { isList: true, notes, there: null, usedPlan, noteEnd: null, others: 0, next: null, resumes }
   }
 
@@ -587,7 +599,7 @@ export function shelfOf({ snapshot, shownRun, step: said, list, isNew, canResume
   if (sent !== null) resumes.set('', sent)
   // Beside a session at work on the marked phase nobody goes on from its note.
   const noteEnd = noteEndOf({ isUsed: shown !== null && shown.path === usedPlan, isTaken, isReady: isSent, at: sent === null ? null : (own?.path ?? null) })
-  if (isSent && noteEnd !== 'used') resumes.set(sent === null ? '' : own.path, resumeOf(own))
+  if (own !== undefined && standsAlone('Resume', { noteEnd })) resumes.set(sent === null ? '' : own.path, resumeOf(own))
   return { isList: false, notes, there: there?.note ?? null, usedPlan, noteEnd, others: notes.filter(one => one.path !== path).length, next: step === null ? null : { text: step.text, isAsking: step.isAsking, canResume: sent !== null }, resumes }
 }
 
@@ -646,8 +658,10 @@ export async function hiddenHandoff($: any, hotkey: string): Promise<{ label: st
   const [view, options, snapshot] = await Promise.all([getView($), getOptions($), getSnapshot($)])
   if (view !== 'cards' || options.hidden.includes('plans') || snapshot === null) return undefined
   const isFolded = options.collapsed.includes('plans')
-  const { isList, notes, others, resumes } = await shelfNow($)
+  const [{ isList, notes, others, resumes, next, noteEnd }, facts] = await Promise.all([shelfNow($), factsNow($)])
   if (hotkey === 'l') return notes.length > 0 && (isFolded || isList || others === 0 || (await isListUnder($))) ? { label: 'Handoffs' } : undefined
-  const due = isFolded ? resumes.get('') : undefined
+  // Folded, the key is the button's that would stand there: beside a plan on show the one that its state offers.
+  const isOffered = isList || next?.canResume === true || facts === null || offersOf({ ...facts, noteEnd }).includes('Resume')
+  const due = isFolded && isOffered ? resumes.get('') : undefined
   return due === undefined ? undefined : { label: 'Resume', due }
 }

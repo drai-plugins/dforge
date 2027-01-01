@@ -6,7 +6,7 @@ import type { AutoRun, LandingView, NoteEnd, WorktreeView } from './view.mjs'
 
 /** The buttons whose rules say whether they stand in Plans. */
 type Drawn = 'Auto run' | 'Go on' | 'Run in background' | 'Stop' | 'Dismiss' | 'Merge' | 'Pull request' | 'It is merged' | 'Deferred' | 'Resume'
-export type Press = Drawn | 'Start' | 'Fresh session' | 'Go on here' | 'Take up' | 'This session' | 'New session' | 'Codex'
+export type Press = Drawn | 'Start' | 'Fresh session' | 'Go on here' | 'Take up' | 'This session' | 'New session' | 'Codex' | 'Hand off'
 export const PRESSES: readonly Drawn[]
 
 /**
@@ -21,7 +21,27 @@ export type OnRecord = { run: CockpitRun; isHere: boolean; isAtWork: boolean; is
  * `isAnswered`: the owner said whose the files are. Of a start in the background: whether this session `isBackground` itself, the
  * session that `standsThere` in the worktree, and whether the plan's run has stopped there, `hasRunThere`.
  */
-type Moment = {
+/** What this session is in the middle of. */
+export type Busy = { is: 'dialog' | 'turn' | 'text' } | { is: 'agent' | 'command'; name: string }
+/** The auto run that is on in a checkout, by its plan's title; without one the last turn of a stopped run, in another session. */
+export type RunThere = { title: string | null }
+/** What is in the way of a Resume in its note, its step or its plan, and in the place where it goes on. `line`: the whole line to paste. */
+export type NoWay =
+  | { is: 'note gone' | 'note unread'; plan: string | null }
+  | { is: 'note changed' | 'plan unread' | 'plan closed' | 'branch unread' | 'design gone' }
+  | { is: 'plan reported'; path: string }
+  | { is: 'folder'; line: string }
+  | { is: 'branch'; branch: string | null; now: string | null }
+  | { is: 'unknown'; note: string }
+  | { is: 'run'; run: RunThere }
+  | { is: 'elsewhere'; path: string; plan: Plan; stands: Stands }
+/**
+ * Of a Resume and a Hand off: what the session is `busy` with, the run that is on in the checkout, `way`, what the note and its plan
+ * have in the way, whether it goes `isInto` another worktree where somebody can be at work, whether anything was said here, what has
+ * `begun` while that was read, and for the button of Hand off whether one `isDue`.
+ */
+type Clearing = { busy?: Busy | null; runInWay?: RunThere | null; way?: NoWay | null; isInto?: boolean; hasTalked?: boolean; begun?: 'turn' | 'start' | null; isDue?: boolean }
+type Moment = Clearing & {
   lands?: { title: string; command: string } | null
   isWriting?: boolean
   runsUnread?: string | null
@@ -51,6 +71,7 @@ export type Next =
   | { press: readonly Press[]; when?: string }
   | { say: string }
   | { type: string; lead?: string }
+  /** Whole, with the words ahead of it. */
   | { paste: string }
   | { wait: string }
 declare const made: unique symbol
@@ -59,6 +80,7 @@ type Words = { why: string; next: Next }
 export type Refusal = Words & { again?: 'atWork' | 'codex'; there?: Words; codex?: Words; ended?: Words; readonly [made]: true }
 
 export function offersOf(facts: PressFacts): Press[]
+export function stands(press: Press, facts: PressFacts): boolean
 export function refusalOf(press: Press, facts: PressFacts): Refusal | { needs: FactName } | null
 export function shownWhy(press: Press, facts: PressFacts): string | null
 /** What the dialog that asks how a plan is built cannot offer, and why: null for what it can. */
@@ -70,6 +92,12 @@ export function refusalText(refusal: Refusal, reader?: Reader): string
 
 export function isModeInWay(mode: string | null | undefined): boolean
 export function leftOpen(of: { plan: Plan; report: Report | null; worktree?: WorktreeView | null; land?: StatusFacts['land'] }): { words: string; why: string } | null
+export function noteBeingWritten(): Refusal
+export function stillWorking(): Refusal
+export function startDue(): Refusal
+export function busyWith(busy: Busy): Refusal
+export function runThere(run: RunThere): Refusal
+export function planInWay(beside: { plan: Plan; isOver: boolean; reportedAt: number | null } | null | undefined, path: string, notedAt?: number): NoWay | null
 export function landsFirst(lands: { title: string; command: string }): Refusal
 export function noTree(path: string): Refusal
 export function brokenTree(path: string): Refusal

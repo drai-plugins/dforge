@@ -6,14 +6,14 @@ import { YOU_STOPPED, alongWords, answersChanged, baseOf, baseWhy, landingStep, 
 import { withoutControls } from './meter.mjs'
 import { folderKey, isToLand, pieceName, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { GoodReport, Plan } from './model.mjs'
-import { landsFirst, refusalText } from './press.mjs'
+import { landsFirst, noteBeingWritten, refusalText, startDue } from './press.mjs'
 import { committedArgs, committedFrom, unreadArgs } from './repo.mjs'
 import { closeOf, dueThen, endingOf, isEnding, isPathIn, landingAsk, landingFalse, landingPrompt, theirFiles, waitWords } from './run.mjs'
 import type { LandingView } from './view.mjs'
 import { getClosing, getCarried, putCarried } from './state'
 import { changeLanding, drawLandings, landingAt, landingFile, landingsFolder, liftHalt, mainAt, readLanding, withMain } from './answers'
 import type { Live } from './answers'
-import { WRITING, hasShort } from './handoff'
+import { hasShort } from './handoff'
 import { submit, wake } from './judge'
 import { buildRefusal, claimInWay, closeRefusal, firstOf, giveMerge, goHome, hasLanded, isTheirs, mergeFile, ownPlace, requestDue, sendClose, takeMerge, tellLanded, tellMore } from './land'
 import { COMMAND, MINUTE_MS, SETTLE_MS, SHORT, STEP_MS, WORK_MS, mem } from './memory'
@@ -22,7 +22,7 @@ import { acted, isSwitchOn, same } from './project'
 import { changedIn } from './prompt'
 import { gitAt } from './remove'
 import { readRepo, rulesOf } from './repo'
-import { START_DUE, busyRefusal, isStarting, runRefusal } from './resume'
+import { busyRefusal, isStarting, runRefusal } from './resume'
 import { FAILURE_MS, askDoing, changeRun, held, keepKnown, leftWait, ownerFilesAt, readRun, tellOwner, waitsToo } from './run'
 import { landsIn, noLongerFollows, requestTo, say, sayFreed, titleOf } from './start'
 import { itemsAt, landingHome, placeWords, planText, withBase, withFreed } from './subs'
@@ -373,8 +373,8 @@ export async function looseAt($: any, own: Pick<OwnLanding, 'at' | 'path' | 'kno
 
 /** What only time takes away: the session is not free, or another one lands in `home`, null for a landing that changes no checkout. A claim is only read: taking one over is a second press of the owner's. */
 async function landWait($: any, home: string | null): Promise<string | null> {
-  if (mem.writing !== null) return WRITING
-  if (isStarting()) return START_DUE
+  if (mem.writing !== null) return noteBeingWritten().why
+  if (isStarting()) return startDue().why
   const busy = (await busyRefusal($)) ?? (await requestDue($))
   if (busy !== null) return busy
   const claim = home === null ? null : await claimInWay($, await mergeFile($, home))
@@ -518,7 +518,7 @@ async function sendLanding($: any, own: OwnLanding): Promise<void> {
   await showLanding($, own, { state: isBehind ? 'moved' : 'landing', by: own.by, into: own.into })
   if (mem.ownLanding !== own || mem.isTurnLive) return
   // What the owner asked for meanwhile goes first.
-  if (mem.writing !== null || isStarting()) return waitToLand($, own, mem.writing !== null ? WRITING : START_DUE)
+  if (mem.writing !== null || isStarting()) return waitToLand($, own, (mem.writing !== null ? noteBeingWritten() : startDue()).why)
   if (own.loose.some(path => !told.includes(path))) say($, `"${own.title}" lands without what lies uncommitted where it was built: ${firstOf(own.loose)}.`)
   // From here on what the session does is the landing's: its turn may begin before the submit comes back.
   Object.assign(own, { isSent: true, hasPrompt: true, isAsked: false, isBeaten: false, ended: null, quiet: 0, step, moves: own.moves + (isAgain ? 1 : 0) })

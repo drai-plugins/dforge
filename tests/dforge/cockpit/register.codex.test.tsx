@@ -146,7 +146,7 @@ test('codex: Resume is refused once, by its button and by the command, and its c
 
 test('codex: what else is in the way of a Resume is said first, and does not spend the press', async ($, on) => {
   const w = await runSession($, on, { files: { ...MIDWAY, [D1]: inCodex(PLAN_TEXT) }, draft: 'and then' })
-  expect(await resumes($, w)).toBe('Not resumed: the input holds text you have not sent.')
+  expect(await resumes($, w)).toBe('Not resumed: the input holds text you have not sent. Send or clear it, then press again.')
   w.draft = ''
   expect(await resumes($, w)).toBe(`Not resumed: ${NOT_RESUMED()}`)
   expect(await resumes($, w)).toBe(`Clearing, then: ${ROW}`)

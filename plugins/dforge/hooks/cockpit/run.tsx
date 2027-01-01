@@ -377,9 +377,6 @@ export async function blockerAt($: any, at: string, plan: PlanAt): Promise<strin
   return inTheWay(found, plan, await readBranch($, at))?.plan.title ?? null
 }
 
-/** Where a plan is built, in the words of a refusal. */
-export const placed = ({ path, stands, plan }: { path: string; stands: Stands; plan: Plan }) => ({ path, stands, worktree: plan.worktree, branch: plan.branch })
-
 /** Whether a checkout stands on its repository's default branch. The engine names none with no remote, nor for one that was added by hand: the names that git gives a first branch are taken for it then. */
 export const isOnDefault = (copy: any): boolean => typeof copy?.branch === 'string' && (copy.defaultBranch ? [copy.defaultBranch] : ['main', 'master']).includes(copy.branch)
 

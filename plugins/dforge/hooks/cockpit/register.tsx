@@ -31,7 +31,7 @@ import { lineElsewhere } from './handoff.mjs'
 import { iconsOf } from './icons.mjs'
 import { APP, paletteFor } from './palette.mjs'
 import { pieceName } from './model.mjs'
-import { isModeInWay } from './press.mjs'
+import { isModeInWay, stillWorking } from './press.mjs'
 import { PLACED_LINE, PLANNING_LINE, backgroundPick, worktreePick, placedPick, mendedWords, failureIn, elsewhereWords, isEnding, missedPick, runNameOf, runPlanOf, startPick } from './run.mjs'
 import { CARDS, ESCAPE_FOCUS, escapeStep, handoffLines, optionsFrom } from './settings.mjs'
 import type { CardKey } from './settings.mjs'
@@ -44,7 +44,7 @@ import { askRun, drawAsk, hiddenButton, pressRun, stopRun, stoppedIn, tellLost }
 import { handoffNow, setHandoff } from './budget'
 import { areDesignsOpen, askDeferred, openPicks, pressDeferred, pressDesign, turnDeferred } from './deferred'
 import { DEFERRED_BUTTONS, HANDOFF_BUTTONS, drawCard, drawPage, drawRow, drawSettings, iconsFor } from './draw'
-import { WRITING, dropPress, hasHandButton, hasShort, heardPress, lookAgain, notHanded, onHand, pressHand, showHand, takeShort } from './handoff'
+import { dropPress, hasHandButton, hasShort, heardPress, lookAgain, notHanded, onHand, onHandBusy, pressHand, showHand, takeShort } from './handoff'
 import { carryOn, isNearlyFull, isPastLimit, leaveRun, leaveWait, passLimit, wake } from './judge'
 import { LANDINGS_OF, answersSoon, closePassed, giveMerge, heardClose, hideClosing, landingsDrawn, pressCopy, pressHanded, pressLanding, pressLeave, pressOnce, pressing, stampMerge, takeMerge } from './land'
 import { endFound, goneOn, heardAtPrompt, heardLanding, keepEnd, keepLanding, landAgain, landBeat, landTimer, landingTurn, leaveLanding } from './landself'
@@ -55,7 +55,7 @@ import type { Card } from './project'
 import { changeFile, checkWritten, forgetNotes, forgetWritten, handOff, heardNote, showDue, toldProblems } from './prompt'
 import { REMOVE_LABELS, keptAsItWas, pressRemove, ringOnRepo, setRemoval } from './remove'
 import { forgetRepo, readRepo } from './repo'
-import { ONLY_TERMINAL, WORKING, askResume, drawnNote, hiddenHandoff, isNewChat, leaveList, notResumed, pressHandoff, readNext, sayWaiting, shelfOf, thereIn } from './resume'
+import { askResume, drawnNote, hiddenHandoff, isNewChat, leaveList, notResumed, pressHandoff, readNext, sayWaiting, shelfOf, thereIn } from './resume'
 import { FAILURE_MS, OWNER_ORIGINS, cancelRetry, followAgain, held, heldBy, isLive, keepKnown, letGo, planFacts, readRun, showLive, takeEdits, workAgain, workWait } from './run'
 import { WHOLE_COLUMNS, actsHere, appJoined, askBudget, band, cameByItself, docks, focus, glanceNow, glanceOrBroken, headNow, heardBand, heardPane, heardReason, isUnseen, moveBudget, openAsked, openDock, openWhole, opensAtStart, pressCard, pressHead, seat, showView, shownAt, sit, standAside, takeSeat, toggleCollapsed, whole } from './seat'
 import { BACKGROUND_CONTEXT, CLOSED, ELSEWHERE_CONTEXT, MISSED, MISSED_CONTEXT, NOT_ASKED, NOT_ASKED_LANDING, NOT_STARTED_AS, OLD_CONTEXT, OPENED, OTHERS_CONTEXT, OWNER_WRITES, PICKED, dropModeWait, heardState, holdsOld, modeChanged, modeContext, otherFolder, permissionMode, planHere, planNamed, refusedBy, runPlanned, say, sendBack, whyNot, wordsOf } from './start'
@@ -226,10 +226,10 @@ export const register: Register = on => {
       if (!mem.isTurnLive) {
         if (mem.wish?.kind === 'resume') {
           mem.wish = null
-          notResumed($, WORKING)
+          notResumed($, stillWorking())
         } else if (mem.wish?.kind === 'handoff') {
           mem.wish = null
-          dropPress($, WORKING)
+          dropPress($, stillWorking())
         }
         taking = workAgain($)
           .catch(() => undefined)
@@ -626,10 +626,8 @@ export const register: Register = on => {
     }
     if (/^budget\b/.test(args)) return { text: await askBudget($, args.slice('budget'.length).trim()) }
     if (args === 'handoff') {
-      if (!mem.isTerminal) return { text: ONLY_TERMINAL }
-      const why = await pressHand($).catch(whyNot)
-      if (why === WRITING) return { text: 'A handoff is being written.' }
-      return { text: why === null ? 'The session writes its note, then goes on from it in a cleared conversation.' : `Not handed off: ${why}` }
+      const said = await pressHand($).catch((error: unknown) => notHanded(whyNot(error)))
+      return { text: said === null ? 'The session writes its note, then goes on from it in a cleared conversation.' : `${said[0]!.toUpperCase()}${said.slice(1)}` }
     }
     if (/^run\b/.test(args) && mem.writing !== null) return { text: await askRun($, { isTyped: true }) }
     if (args === 'run') return { text: await askRun($, { isTyped: true }) }
@@ -742,7 +740,7 @@ export const register: Register = on => {
     const [view, { hidden, collapsed }, hand, shownRun] = await Promise.all([getView($), getOptions($), getHand($), getRun($)])
     const does = handKey({ view, hidden, collapsed, isWriting: mem.writing !== null, hasButton: hasHandButton(hand, shownRun) })
     if (does === null) return next(e)
-    if (does === 'busy') notHanded($, WRITING)
+    if (does === 'busy') onHandBusy($)
     else later($, () => onHand($))
     return {}
   })

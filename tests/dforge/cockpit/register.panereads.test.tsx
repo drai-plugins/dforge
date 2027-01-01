@@ -289,7 +289,7 @@ test('/cockpit is the short form of the command, which the engine runs in the mi
   expect(w.commands).toEqual({ cockpit: { name: 'cockpit', description: expect.any(String), argumentHint: words, immediate: true } })
   await says($, w, 'busy')
   await mainStep($)
-  const read = { nonsense: `Usage: /cockpit ${words}`, resume: 'Not resumed: this session is still working.', handoff: 'Not handed off: this session is still working.' }
+  const read = { nonsense: `Usage: /cockpit ${words}`, resume: 'Not resumed: this session is still working. Press again once its turn is over.', handoff: 'Not handed off: this session is still working. Press again once its turn is over.' }
   const seen = { settings: 'Cockpit opened.', deferred: 'Cockpit opened.', run: 'Cockpit opened.', '': 'Cockpit closed.' }
   for (const [args, said] of Object.entries({ ...read, ...seen })) expect([args, await answered($, args, true)]).toEqual([args, said])
   expect(w.logs).toEqual(Object.values(read))

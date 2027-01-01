@@ -83,8 +83,8 @@ for (const [name, act, why = PASTE()] of [
   ['the folder is none of this repository by its records', w => delete w.files[RECORD]],
   ['the plan cannot be read there', w => delete w.files[`${WORKTREE}/${D1}`]],
   ['an auto run is on there', w => setRuns(w, { [WORKTREE]: { ...LIVE_THERE, plan: D1, stampedAt: w.clock.now() } })],
-  ['the plan has a report there since', w => put(w, `${WORKTREE}/${REPORT}`, FINISHED_REPORT, NOW + 90), 'its plan has a report.'],
-  ['the plan is closed there', w => put(w, `${WORKTREE}/${D1}`, CLOSED(w.files[`${WORKTREE}/${D1}`]!.text, '2026-12-15 — done')), 'its plan is closed.'],
+  ['the plan has a report there since', w => put(w, `${WORKTREE}/${REPORT}`, FINISHED_REPORT, NOW + 90), `its plan has a report. Say: Continue ${D1}.`],
+  ['the plan is closed there', w => put(w, `${WORKTREE}/${D1}`, CLOSED(w.files[`${WORKTREE}/${D1}`]!.text, '2026-12-15 — done')), 'its plan is closed. Say what you want to build next.'],
 ] as [string, (w: World) => unknown, string?][])
   test(`enters: refused, nothing moved, ${name} (B3.491)`, async ($, on) => {
     const w = await noteHere($, on)
@@ -193,7 +193,7 @@ test('enters: a turn that begins during the move keeps its folder: nothing is cl
   await w.clock.advance(SETTLE)
   await begun
   await w.clock.advance(5000)
-  expect([w.exits, w.logs, w.clears, claims(w), w.sessionRoot]).toEqual([[], [`not resumed: this session is still working. This session stands in ${WORKTREE} now.`], 0, [], WORKTREE])
+  expect([w.exits, w.logs, w.clears, claims(w), w.sessionRoot]).toEqual([[], [`not resumed: this session is still working. Press again once its turn is over. This session stands in ${WORKTREE} now.`], 0, [], WORKTREE])
 })
 
 test('enters: from one worktree to another, an entry that failed: the words say where the session stands (B3.491)', async ($, on) => {

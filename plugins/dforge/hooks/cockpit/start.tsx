@@ -6,7 +6,7 @@ import { approvalsOf, baseOf, requestInto } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
 import { buildingPhases, choicesOf, folderKey, pieceName, parsePlan, partOf, partsAfter, partsBefore, placeOf, settledPhases, worktreeFolder } from './model.mjs'
 import type { LandsBy, Plan } from './model.mjs'
-import { NUDGE, advance, askedFolder, asideKeyIn, asideRuns, canStartWords, checkQuestion, mendQuestion, codexWords, countDenials, herePrompt, isCleanStop, isTurnElsewhere, newRun, oldRunAsk, planAt as planPathAt, plannedSessions, questionPlan, runFrom, sessionWords, setAside, startWords, takeBack, unknownFiles, withOwnerEdits, withThen } from './run.mjs'
+import { NUDGE, advance, askedFolder, asideKeyIn, asideRuns, canStartWords, checkQuestion, mendQuestion, countDenials, herePrompt, isCleanStop, isTurnElsewhere, newRun, oldRunAsk, planAt as planPathAt, plannedSessions, questionPlan, runFrom, sessionWords, setAside, startWords, takeBack, unknownFiles, withOwnerEdits, withThen } from './run.mjs'
 import type { Bases, QuestionFacts } from './run.mjs'
 import { isModeInWay, notOffered, oldChanged, oldTurnOn, promptOf, refusalOf, refusalText, shownWhy, takenFirst } from './press.mjs'
 import type { By, Reader, Refusal } from './press.mjs'
@@ -263,28 +263,6 @@ export async function permissionMode($: any): Promise<string | undefined> {
 
 /** The refusal in an answer whose facts were all read before. */
 const refused = (answer: ReturnType<typeof refusalOf>): Refusal | null => (answer === null || 'needs' in answer ? null : answer)
-
-/** Why the owner's Resume that goes into the worktree `at` waits for a second press: a session of this profile is in the middle of a turn in there. Null for nobody, for one named within ten minutes, and where the list cannot be read. */
-export async function besideRefusal($: any, at: string, path: string): Promise<string | null> {
-  const other = await atWorkIn($, at, path)
-  if (other === null || other.isTold) return null
-  await tellAtWork($, at, path, other.id)
-  // It may be held back once more, by the note's claim: that press is not to name this session anew.
-  return `session ${other.id} is at work in the worktree this goes into, and both would change its files. Press Resume again to go in beside it.`
-}
-
-/** Why a press on a plan does nothing beside an auto run of it in Codex, the first time that its Run line is met; null after that, and with no such line. */
-export function codexRefusal(at: string, path: string, plan: Plan, isResume = false): string | null {
-  if (isCodexTold(at, path, plan)) return null
-  tellCodex(at, path, plan)
-  return codexWords(plan.codexRun!, isResume)
-}
-
-/** The same for the plan at `path` in the checkout at `at`, read now. */
-export async function codexAt($: any, at: string, path: string, isResume = false): Promise<string | null> {
-  const plan = await planText($, `${at}/${path}`)
-  return plan === null ? null : codexRefusal(at, path, plan, isResume)
-}
 
 /**
  * The parts of its design that a plan nobody has begun depends on and that have

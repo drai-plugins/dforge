@@ -6,6 +6,7 @@ import { CLAIMS_FOLDER, claimFrom, claimText, isMergeStale, MERGE_STALE_MS, merg
 import { NO_REMOTE, addsPlaceOnly, ownersLine, answersTaken, baseOf, baseWhy, closeLookWords, landingStep, landingNow, toldIn, withLanding } from './landing.mjs'
 import type { CloseLooks } from './landing.mjs'
 import { withoutControls } from './meter.mjs'
+import { noteBeingWritten, startDue, stillWorking } from './press.mjs'
 import { folderKey, ownersLines, pieceName, parsePlan, parseReport, placeOf, worktreeFolder } from './model.mjs'
 import type { GoodReport, Plan } from './model.mjs'
 import { closeOf, cutText, landingPrompt } from './run.mjs'
@@ -17,7 +18,6 @@ import { getSnapshot, getContext, getRepo, getClosing, putClosing, getWorktree, 
 import { changeLanding, landingAt, landingFile, mainAt, readLanding, readLandings } from './answers'
 import type { Live } from './answers'
 import { PLAN_PATH, budgetNow, tell } from './budget'
-import { WRITING } from './handoff'
 import { clearConversation, leaveRun, sendOrKeep, submit } from './judge'
 import { WENT_ON, alongWhy, builtNext, hasMoved, homeNow, keepLanding, landingPlan, landingTurn, landsApart, landsHere, looseAt, missingWords, standsFor, sweptUp, sweptWords, tipOf, uncovered, unreviewed, waitsWords } from './landself'
 import type { OwnLanding } from './landself'
@@ -26,7 +26,7 @@ import { branchAt, currentRoot, isReadable, listPieces, madeAt, plansIn, readBra
 import { acted } from './project'
 import { gitAt } from './remove'
 import { readRepo, rulesOf, skillsOf } from './repo'
-import { START_DUE, WORKING, busyRefusal, isStarting, ownSessions, runRefusal } from './resume'
+import { busyRefusal, isStarting, ownSessions, runRefusal } from './resume'
 import { isLive, isOnDefault, readRun, thenTitle, within } from './run'
 import { focus, reopenRepo } from './seat'
 import { NOT_CLEARED, landsIn, say, sayFreed, whyNot } from './start'
@@ -159,15 +159,15 @@ export async function pressHanded($: any, label: string, at: string, line: strin
 
 /** What refuses Resume refuses a Leave and a landing: a turn, an agent or a command, unsent text, a start or a note on its way, an auto run of this session or checkout. */
 export async function leaveRefusal($: any, here: string): Promise<string | null> {
-  if (mem.writing !== null) return WRITING
-  if (isStarting()) return START_DUE
+  if (mem.writing !== null) return noteBeingWritten().why
+  if (isStarting()) return startDue().why
   return (await busyRefusal($)) ?? (await requestDue($)) ?? runRefusal($, here)
 }
 
 /** A turn that has made no request yet, for a prompt that has just gone in; null for none. */
 export async function requestDue($: any): Promise<string | null> {
   const { state } = await $.session.info().catch(() => ({ state: undefined }))
-  return (state ?? mem.doing).status === 'busy' ? WORKING : null
+  return (state ?? mem.doing).status === 'busy' ? stillWorking().why : null
 }
 
 export const LANDINGS_OF: Record<string, 'merge' | 'pr' | 'pr-merged'> = { Merge: 'merge', 'Pull request': 'pr', 'It is merged': 'pr-merged' }

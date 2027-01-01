@@ -287,7 +287,7 @@ test('leftover: a turn that failed or was cut short is not held, and what it lef
   await starts($, w, GATE)
   for (const reason of ['aborted', 'error']) {
     await turnSays($, '', { reason, isAborted: reason === 'aborted' })
-    expect(await answered($, 'resume')).toBe('Not resumed: a background command still runs (b1).')
+    expect(await answered($, 'resume')).toBe('Not resumed: a background command still runs (b1). Press again once it has ended, or stop it: ↓, Enter, x.')
     await mainStep($)
   }
   expect(w.killed).toEqual([])
@@ -302,7 +302,7 @@ test('leftover: a held turn that is then cut short, or fails, does not forget wh
   for (const reason of ['aborted', 'error']) {
     const [list] = await heldTurn($, w, [GATE], READY, '', { reason })
     expect([list === undefined, w.killed]).toEqual([false, []])
-    expect(await answered($, 'resume')).toBe('Not resumed: a background command still runs (Run the gate).')
+    expect(await answered($, 'resume')).toBe('Not resumed: a background command still runs (Run the gate). Press again once it has ended, or stop it: ↓, Enter, x.')
     await ownerTypes($)
     await w.clock.advance(MINUTE)
     await mainStep($)
@@ -740,7 +740,7 @@ test('hand off: with Context hidden the command works; on the desktop there is n
   expect(await presses($, w)).toBe(HAND_SAID)
   await sessionStart($, { ...START, surface: 'desktop' })
   await w.clock.advance(1000)
-  expect(await answered($, 'handoff')).toBe('Only in the terminal.')
+  expect(await answered($, 'handoff')).toBe('Only in the terminal. Open this project there.')
   const desktop = await $.ui.mount({ ...PANE(), surface: 'desktop' })
   expect(await handButtons(desktop)).toEqual([])
   await pane.unmount()
@@ -864,10 +864,10 @@ test('hand off: the stop command while the note is written ends that press: the 
 test('hand off: while the note is written e and a and the commands start nothing, and say so', async ($, on) => {
   const { w, pane } = await attended($, on, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT } })
   await presses($, w)
-  const WRITING = 'a handoff is being written.'
-  expect(await answered($, 'handoff')).toBe('A handoff is being written.')
+  const WRITING = 'a handoff is being written. Wait for it, or stop it with /dforge:cockpit stop.'
+  expect(await answered($, 'handoff')).toBe('A handoff is being written. Wait for it, or stop it with /dforge:cockpit stop.')
   expect(await answered($, 'resume')).toBe(`Not resumed: ${WRITING}`)
-  const NO_RUN = `Auto run not started: ${WRITING} Wait for it, or stop it with /dforge:cockpit stop.`
+  const NO_RUN = `Auto run not started: ${WRITING}`
   for (const args of ['run', `run ${D1}`]) expect(await answered($, args)).toBe(NO_RUN)
   await pane.press({ key: 'resume' })
   await pane.press({ key: 'run-ask' })
@@ -878,8 +878,8 @@ test('hand off: while the note is written e and a and the commands start nothing
 })
 
 for (const [name, why, act] of [
-  ['text typed meanwhile', 'the input holds text you have not sent.', (_: any, w: World) => void (w.draft = 'and then')],
-  ['an agent still running', 'Map the code still runs.', async ($: any, w: World) => {
+  ['text typed meanwhile', 'the input holds text you have not sent. Send or clear it, then press again.', (_: any, w: World) => void (w.draft = 'and then')],
+  ['an agent still running', 'Map the code still runs. Press again once it has ended.', async ($: any, w: World) => {
     w.agents = [{ id: 'a1', status: 'running' }]
     await spawns($, w, 'a1', 'Map the code')
   }],
@@ -903,7 +903,7 @@ for (const [name, why, act] of [
 test('hand off: refused at the press, a conversation in which nothing was said, and none once something was (B3.420)', async ($, on) => {
   const w = world(on, { files: {}, tokens: undefined, limits: [] })
   await opened($)
-  expect(await presses($, w)).toBe('Not handed off: nothing has been said here yet.')
+  expect(await presses($, w)).toBe('Not handed off: nothing has been said here yet. There is nothing to hand off: say what to do.')
   expect([w.prompts, w.clears]).toEqual([[], 0])
   w.tokens = 40_000
   await turnEnd($, TURN)
@@ -946,7 +946,7 @@ test('hand off: refused, what comes between the press and the prompt: your words
   await answered($, 'handoff')
   await mainStep($)
   await w.clock.advance(SETTLE)
-  expect([w.prompts, w.logs]).toEqual([[], ['not handed off: the input holds text you have not sent.', 'not handed off: this session is still working.']])
+  expect([w.prompts, w.logs]).toEqual([[], ['not handed off: the input holds text you have not sent. Send or clear it, then press again.', 'not handed off: this session is still working. Press again once its turn is over.']])
 })
 
 test('hand off: waits for what is stopped: a command is stopped or kept, and the conversation cleared after that', async ($, on) => {

@@ -27,7 +27,6 @@ import {
   checkQuestion as checked,
   mendQuestion as mends,
   mendedWords,
-  codexWords,
   countDenials,
   canStartWords,
   decide,
@@ -65,8 +64,6 @@ import {
   rulesAgain,
   startWords,
   setAside,
-  standsRefusal,
-  standsWords,
   startPick,
   statusText,
   stopRow,
@@ -1527,7 +1524,7 @@ test('a line to paste starts the session\'s own profile, once for each shell', (
   const ps = "cd '/srv/it''s'; $env:CLAUDE_CONFIG_DIR='C:/Users/me/.claude-work'; claude.exe 'Continue from /srv/it''s/handoff.md: phase 3, write the writer''s test.'";
   assert.deepEqual(claudeLines("/srv/it's", quote => quote(handoffPrompt("/srv/it's/handoff.md", step)), profile), [bash, ps]);
   const shown = [bash.replace(`writer'"'"'s`, 'writer\u02bcs'), ps.replace("writer''s", 'writer\u02bcs')];
-  assert.equal(standsRefusal({ kind: 'folder', folder: "/srv/it's" }, "/srv/it's/handoff.md", step, profile), `it belongs to another folder. Paste this in bash: ${shown[0]} · in PowerShell: ${shown[1]}`, 'one row: the transcript draws no line break');
+  assert.equal(pasteLine("/srv/it's", "/srv/it's/handoff.md", step, profile), `Paste this in bash: ${shown[0]} · in PowerShell: ${shown[1]}`, 'one row: the transcript draws no line break');
   assert.deepEqual(claudeLines('/srv/app', quote => quote('Ask how it is built.'), null), ["cd '/srv/app'; claude 'Ask how it is built.'"], 'the same in both shells where nothing needs a quote of its own');
   // PowerShell's cd reads brackets as a pattern, finds no such folder, and claude would start where the shell stood.
   assert.deepEqual(claudeLines('D:/[work]/app', quote => quote('Ask.'), null), ["cd 'D:/[work]/app' && claude 'Ask.'", "Set-Location -LiteralPath 'D:/[work]/app'; claude 'Ask.'"]);
@@ -1545,12 +1542,7 @@ test('pasteLine: one line for both shells, whatever quotes the step holds', () =
     pasteLine("/srv/it's", "/srv/it's/handoff.md", 'say "$HOME"'),
     `Paste this in bash: cd '/srv/it'"'"'s' && claude 'Continue from /srv/it'"'"'s/handoff.md: say \u02ba$HOME\u02ba.' · in PowerShell: cd '/srv/it''s'; claude 'Continue from /srv/it''s/handoff.md: say \u02ba$HOME\u02ba.'`,
   );
-  assert.equal(standsRefusal({ kind: 'here' }, 'x', null), null);
-  assert.equal(standsRefusal({ kind: 'folder', folder: '/a' }, '/a/handoff.md', null), "it belongs to another folder. Paste this: cd '/a'; claude 'Continue from /a/handoff.md'");
-  assert.equal(standsRefusal({ kind: 'branch', branch: 'dforge/x', now: 'main' }, 'x', null), 'it belongs to branch dforge/x; this is main.');
-  assert.equal(standsRefusal({ kind: 'branch', branch: 'dforge/x', now: null }, 'x', null), 'it belongs to branch dforge/x; this is a detached head.');
-  assert.equal(standsRefusal({ kind: 'branch', branch: null, now: 'main' }, 'x', null), 'it belongs to a detached head; this is main.');
-  assert.equal(standsRefusal({ kind: 'unknown' }, 'x', null), 'the note does not say which worktree it belongs to.');
+  assert.equal(pasteLine('/a', '/a/handoff.md', null), "Paste this: cd '/a'; claude 'Continue from /a/handoff.md'");
 });
 
 // What PowerShell takes for a single quote, and for a double one.
@@ -1595,7 +1587,7 @@ for (const [name, args, program] of SHELLS) {
     const steps = ["mend the owner's settings page", "x\u2019; 'RAN' | Out-File ran.txt; \u2018y \u201az\u201b", 'name the "Export orders" button, and the \u201cother\u201d one'];
     const cases = steps.flatMap(step => folders.map((folder, i) => ({ step, folder: slash(folder), profile: i === 0 ? null : slash(path.join(dir, "me's")) })));
     const lines = cases.map(({ step, folder, profile }) => {
-      const said = standsRefusal({ kind: 'folder', folder }, `${folder}/handoff.md`, step, profile);
+      const said = pasteLine(folder, `${folder}/handoff.md`, step, profile);
       const [, both, bash, ps] = /Paste this(?:: (.*)| in bash: (.*) · in PowerShell: (.*))$/.exec(said);
       return both ?? (isBash ? bash : ps);
     });
@@ -1737,12 +1729,6 @@ test("path: a start dialog for another checkout's plan goes back with that folde
   const folder = '/work/other';
   const sent = checkQuestion(dialog({ question: `How should ${folder}/${PLAN} be built?`, where: null }), { ...FACTS, folder });
   assert.ok(sent.deny.includes(`Auto run cannot start: ${folder}/${PLAN} belongs to ${folder}: start it there.`), sent.deny);
-});
-
-test('a press beside a Codex run is refused with the line of its plan, and told how the next one goes', () => {
-  const line = 'auto run in Codex since 2026-12-19 22:00';
-  assert.equal(codexWords(line), `The plan's Run line says "${line}". If that run is over, press again to start all the same.`);
-  assert.equal(codexWords(`${line}\u0007`, true), `the plan's Run line says "${line}". If that run is over, press again to resume all the same.`);
 });
 
 // ---- How a run is judged ----

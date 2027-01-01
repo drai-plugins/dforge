@@ -2141,41 +2141,41 @@ export const REFUSED = (why: string) => `Not resumed: ${why}`
 /** What stands in the way of each press, said at the press; `late` comes after it, and is said as the clearing is due. */
 export const REFUSALS: [string, string, Given, (($: any, w: World) => unknown)?][] = [
   ['a dialog', 'a dialog is open: answer it first.', {}, (_, w) => void (w.doing = { status: 'waiting', waitingFor: 'dialog' })],
-  ['a turn', 'this session is still working.', {}, $ => mainStep($)],
-  ['an agent', 'Map the code still runs.', {}, ($, w) => {
+  ['a turn', 'this session is still working. Press again once its turn is over.', {}, $ => mainStep($)],
+  ['an agent', 'Map the code still runs. Press again once it has ended.', {}, ($, w) => {
     w.agents = [{ id: 'a1', status: 'running' }]
     return spawns($, w, 'a1', 'Map the code')
   }],
-  ["an agent of dforge's without a description", 'judge-opus still runs.', {}, ($, w) => spawns($, w, 'a1', '', 'dforge:judge-opus')],
-  ['a background command', 'a background command still runs (npm test).', {}, ($, w) => leaves($, w, [SHELL])],
-  ['unsent text', 'the input holds text you have not sent.', {}, (_, w) => void (w.draft = 'and then')],
+  ["an agent of dforge's without a description", 'judge-opus still runs. Press again once it has ended.', {}, ($, w) => spawns($, w, 'a1', '', 'dforge:judge-opus')],
+  ['a background command', 'a background command still runs (npm test). Press again once it has ended, or stop it: ↓, Enter, x.', {}, ($, w) => leaves($, w, [SHELL])],
+  ['unsent text', 'the input holds text you have not sent. Send or clear it, then press again.', {}, (_, w) => void (w.draft = 'and then')],
   ['a run that is on elsewhere', `the auto run of "${CSV}" is on. Stop it first.`, {}, (_, w) => setRuns(w, { '/repo': { ...LIVE_THERE, plan: D1, stampedAt: w.clock.now() } })],
   ['a run that waits for you', 'the auto run of "Other plan" is on. Stop it first.', {}, (_, w) => {
     put(w, SECOND, OTHER('Other plan'))
     setRuns(w, { '/repo': { ...LIVE_THERE, state: 'waiting', waitingFor: 'you', stampedAt: w.clock.now() } })
   }],
   ['a run that waits for a limit', `the auto run of "${CSV}" is on. Stop it first.`, {}, (_, w) => setRuns(w, { '/repo': { ...OLD_RUN, plan: D1, kind: 'limit', auto: true, resetsAt: NOW + HOUR, stampedAt: w.clock.now() } })],
-  ['a stopped run whose turn goes on', 'its last session still finishes its turn elsewhere.', {}, (_, w) => setRuns(w, { '/repo': { ...OLD_RUN, plan: D1, isTurnOn: true, stampedAt: w.clock.now() } })],
-  ['an unread plan', 'its plan cannot be read.', { failRead: new Set([`/repo/${D1}`]) }],
+  ['a stopped run whose turn goes on', 'its last session still finishes its turn elsewhere. Press again once that turn is over.', {}, (_, w) => setRuns(w, { '/repo': { ...OLD_RUN, plan: D1, isTurnOn: true, stampedAt: w.clock.now() } })],
+  ['an unread plan', 'its plan cannot be read. Look whether it is there and whole, then press again.', { failRead: new Set([`/repo/${D1}`]) }],
   ['another folder', `it belongs to another folder. Paste this: cd 'D:/work/shop'; claude '${ROW}'`, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_AT('D:/work/shop', 'feat/export-csv') } }],
-  ['another branch', 'it belongs to branch feat/other; this is feat/export-csv.', { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_AT('/repo', 'feat/other') } }],
-  ['the plan\'s branch before the note\'s', 'it belongs to branch feat/plan; this is feat/export-csv.', { files: { [D1]: PLAN_TEXT.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Branch:** feat/plan'), [NOTE]: NOTE_AT('/repo', 'feat/export-csv') } }],
-  ['a branch alone', 'it belongs to branch feat/other; this is feat/export-csv.', { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_AT(null, 'feat/other', null) } }],
-  ['a commit alone, with more than one worktree', 'the note does not say which worktree it belongs to.', { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_AT(null, null), '/repo/.git/worktrees/one/gitdir': 'D:/x/.git' } }],
-  ['a branch that cannot be read', 'the branch of this checkout cannot be read.', { failVcs: true }],
+  ['another branch', 'it belongs to branch feat/other; this is feat/export-csv. Switch to feat/other, then press again.', { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_AT('/repo', 'feat/other') } }],
+  ['the plan\'s branch before the note\'s', 'it belongs to branch feat/plan; this is feat/export-csv. Switch to feat/plan, then press again.', { files: { [D1]: PLAN_TEXT.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Branch:** feat/plan'), [NOTE]: NOTE_AT('/repo', 'feat/export-csv') } }],
+  ['a branch alone', 'it belongs to branch feat/other; this is feat/export-csv. Switch to feat/other, then press again.', { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_AT(null, 'feat/other', null) } }],
+  ['a commit alone, with more than one worktree', `the note does not say which worktree it belongs to. Open Claude Code in the right one and say: Continue from /repo/${NOTE}.`, { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_AT(null, null), '/repo/.git/worktrees/one/gitdir': 'D:/x/.git' } }],
+  ['a branch that cannot be read', 'the branch of this checkout cannot be read. Run git status here, mend what it says, then press again.', { failVcs: true }],
   // The engine names neither a branch nor a commit then.
-  ['a HEAD that another program holds', 'the branch of this checkout cannot be read.', { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_AT('/repo', 'feat/export-csv') }, detect: detect({ branch: null, revision: null }) }],
+  ['a HEAD that another program holds', 'the branch of this checkout cannot be read. Run git status here, mend what it says, then press again.', { files: { [D1]: PLAN_TEXT, [NOTE]: NOTE_AT('/repo', 'feat/export-csv') }, detect: detect({ branch: null, revision: null }) }],
 ]
 
 // What comes after the press: the row in the transcript says it, and the claim is of nobody.
 export const LATE: [string, string, ($: any, w: World) => unknown, Given?][] = [
-  ['the note is gone', 'the note is gone.', (_, w) => delete w.files[`/repo/${NOTE}`]],
+  ['the note is gone', `the note is gone. Say: Continue ${D1}.`, (_, w) => delete w.files[`/repo/${NOTE}`]],
   ['the note is written anew', 'the note has changed: look again.', (_, w) => put(w, NOTE, NOTE_TEXT.replace('streaming', 'other'))],
-  ['the note cannot be looked at', 'the note cannot be read.', (_, w) => w.failStat.add(`/repo/${NOTE}`)],
-  ['the plan is closed', 'its plan is closed.', (_, w) => put(w, D1, CLOSED(PLAN_TEXT, '2026-12-15 — done'))],
-  ['the plan has a report', 'its plan has a report.', (_, w) => put(w, REPORT, REPORT_TEXT)],
-  ['a turn that begins first', 'this session is still working.', $ => mainStep($)],
-  ['text typed first', 'the input holds text you have not sent.', (_, w) => void (w.draft = 'and then')],
+  ['the note cannot be looked at', `the note cannot be read. Say: Continue ${D1}.`, (_, w) => w.failStat.add(`/repo/${NOTE}`)],
+  ['the plan is closed', 'its plan is closed. Say what you want to build next.', (_, w) => put(w, D1, CLOSED(PLAN_TEXT, '2026-12-15 — done'))],
+  ['the plan has a report', `its plan has a report. Say: Continue ${D1}.`, (_, w) => put(w, REPORT, REPORT_TEXT)],
+  ['a turn that begins first', 'this session is still working. Press again once its turn is over.', $ => mainStep($)],
+  ['text typed first', 'the input holds text you have not sent. Send or clear it, then press again.', (_, w) => void (w.draft = 'and then')],
   ['a dialog that opens first', 'a dialog is open: answer it first.', ($, w) => says($, w, 'waiting')],
   ['the conversation will not clear', 'the conversation could not be cleared.', (_, w) => void (w.failClears = 2)],
   ['the session moves to another checkout', `it belongs to another folder. Paste this: cd '/repo'; claude '${ROW}'`, (_, w) => moved(w, '/other')],
@@ -2185,8 +2185,8 @@ export const LATE: [string, string, ($: any, w: World) => unknown, Given?][] = [
 export const ODD_NOTE = `${WORK}/${PIECE}/phase-2.handoff.md`
 export const ODD_ROW = ROW.replace(NOTE, ODD_NOTE)
 export const UNLISTED: [string, string, Record<string, string>, string, string[]][] = [
-  ['its plan has a clean report', NOTE, { [REPORT]: FINISHED_REPORT }, REFUSED('its plan has a report.'), []],
-  ['its plan is closed', NOTE, { [D1]: CLOSED(PLAN_TEXT, '2026-12-15 — done') }, REFUSED('its plan is closed.'), []],
+  ['its plan has a clean report', NOTE, { [REPORT]: FINISHED_REPORT }, REFUSED(`its plan has a report. Say: Continue ${D1}.`), []],
+  ['its plan is closed', NOTE, { [D1]: CLOSED(PLAN_TEXT, '2026-12-15 — done') }, REFUSED('its plan is closed. Say what you want to build next.'), []],
   ['its name is another', ODD_NOTE, {}, `Clearing, then: ${ODD_ROW}`, [ODD_ROW]],
 ]
 

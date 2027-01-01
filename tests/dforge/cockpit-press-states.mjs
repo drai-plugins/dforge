@@ -3,7 +3,7 @@
 // readers; how they come together is the cockpit's too, so what the code cannot produce is never made.
 import { landingNow, landingOffer } from '../../plugins/dforge/hooks/cockpit/landing.mjs';
 import { buildingPhases, isBehind, isOver, landingState, parseHandoff, parsePlan, parseReport, reportSummary, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
-import { noteEndOf, runSeen } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import { noteEndOf, planInWay, runSeen } from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { runFrom } from '../../plugins/dforge/hooks/cockpit/run.mjs';
 import { closedAs, D1, D1u, D3a, HALF, ITEMS, NOW, phased, REPORT_TEXT } from './cockpit-states.mjs';
 
@@ -176,12 +176,15 @@ export function seenAt({ place, state, report, run, landing, note }, isTerminal 
   const phases = buildingPhases(plan.phases);
   return {
     shownRun,
+    // Whether anything goes on from the plan's note, as a Resume reads it.
+    way: given === null || isUnread ? null : planInWay({ plan, isOver: isOver(plan, read), reportedAt: read === null ? null : 1 }, PATH, given.isOld ? 1 : 2),
     shown: {
       plan: isUnread ? null : plan,
       path: PATH,
       note: given === null ? null : NOTE,
       error: isUnread ? 'unreadable' : null,
       last: isUnread ? plan : null,
+      deferred: null,
       report: read,
       run: runSeen({ shownRun, aside, path: PATH, stands, isRead: !isUnread, isTerminal }),
       now: NOW,
@@ -198,7 +201,7 @@ export function seenAt({ place, state, report, run, landing, note }, isTerminal 
 // ---- The reasons of the moment ----
 
 /** What a press reads on top of that, with nothing in its way. */
-export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false, isBackground: false, standsThere: null, hasRunThere: false };
+export const CALM = { lands: null, isWriting: false, runsUnread: null, atWork: null, builds: null, waitsFor: [], blocker: null, isCodexTold: false, mode: 'auto', changes: { files: [], folders: {}, conflicts: { n: 0, words: '' } }, isOlder: false, hasLeft: null, stood: 'a1', isAnswered: false, isBackground: false, standsThere: null, hasRunThere: false, busy: null, runInWay: null, way: null, isInto: true, hasTalked: true, begun: null };
 const OTHER_RUN = runFrom({ ...RECORD, plan: 'docs/dforge/work/2026-12-20-1000-other/plan.md' }, NOW);
 /** Each reason that one press can meet. `on`: what it changes of the record that was read, where there is one. */
 export const REASONS = {
@@ -228,12 +231,27 @@ export const REASONS = {
   'the sessions cannot be listed': { standsThere: 'unread' },
   'a session stands in the worktree': { standsThere: { id: 'bbbb2222', worktree: '/repo/.claude/worktrees/x' } },
   'its run has stopped there': { hasRunThere: true },
+  'a dialog is open': { busy: { is: 'dialog' } },
+  'its turn runs': { busy: { is: 'turn' } },
+  'an agent runs': { busy: { is: 'agent', name: 'Map the code' } },
+  'a command runs': { busy: { is: 'command', name: 'npm test' } },
+  'text is not sent': { busy: { is: 'text' } },
+  'a run is on there': { runInWay: { title: 'Other plan' } },
+  'a last turn goes on there': { runInWay: { title: null } },
+  'nothing was said': { hasTalked: false },
+  'a turn began meanwhile': { begun: 'turn' },
+  'a start is on its way': { begun: 'start' },
+  ...Object.fromEntries([
+    { is: 'note gone', plan: PATH }, { is: 'note gone', plan: null }, { is: 'note unread', plan: PATH }, { is: 'note unread', plan: null }, { is: 'note changed' }, { is: 'plan unread' }, { is: 'plan closed' }, { is: 'plan reported', path: PATH }, { is: 'branch unread' },
+    { is: 'folder', line: "Paste this: cd '/other'; claude 'Continue from /other/handoff.md'" }, { is: 'branch', branch: 'feat/other', now: 'main' }, { is: 'branch', branch: null, now: 'main' }, { is: 'branch', branch: 'feat/other', now: null }, { is: 'unknown', note: '/repo/handoff.md' },
+    { is: 'design gone' }, { is: 'run', run: { title: 'Other plan' } }, { is: 'elsewhere', path: PATH, stands: 'gone', plan: { worktree: TREE, branch: BRANCH } }, { is: 'elsewhere', path: PATH, stands: 'elsewhere', plan: { worktree: TREE, branch: BRANCH } }, { is: 'elsewhere', path: PATH, stands: 'elsewhere', plan: { worktree: null, branch: BRANCH } },
+  ].map(way => [`way: ${JSON.stringify(way)}`, { way }])),
 };
 /** What a press goes by: the facts of Plans, `seen` by seenAt, the record of the run as it was read, and the reasons of the moment by their names. */
-export function pressedAt(one, reasons = [], isTerminal = true, { shown, shownRun } = seenAt(one, isTerminal)) {
+export function pressedAt(one, reasons = [], isTerminal = true, { shown, shownRun, way = null } = seenAt(one, isTerminal)) {
   const { on: { run: changed = {}, ...on } = {}, ...more } = Object.assign({}, ...reasons.map(name => REASONS[name]));
   const record = shownRun?.run ?? null;
   const isHere = shownRun !== null && !shownRun.isElsewhere && record.state !== 'stopped';
   const onRecord = record === null ? null : { run: { leftFiles: [], stood: 'a1', ...record, ...changed }, isHere, isAtWork: false, isTurnOn: false, isAsked: true, isSame: true, title: RUNS[one.run].of ? 'Other plan' : 'Export orders to CSV', ...on };
-  return { ...shown, isTerminal, ...CALM, onRecord, ...more };
+  return { ...shown, isTerminal, ...CALM, way, onRecord, ...more };
 }

@@ -47,16 +47,30 @@ for (const [name, why, act, given] of LATE) {
   })
 }
 
+test('resume: a Stop in the second after the press takes it along, and says so', async ($, on) => {
+  const STOPPED = 'Resume stopped, and nothing was cleared. Press Resume to start it again.'
+  const w = await resumable($, on)
+  await answered($, 'resume')
+  expect(await answered($, 'stop')).toBe(STOPPED)
+  await w.clock.advance(SETTLE + 5000)
+  expect([w.clears, w.prompts, claims(w)]).toEqual([0, [], []])
+  // What was stopped beside it is said first.
+  setRuns(w, { '/repo': { ...OLD_RUN, plan: D1, stampedAt: w.clock.now() } })
+  await answered($, 'resume')
+  expect(await answered($, 'stop')).toBe(`Auto run dismissed. ${STOPPED}`)
+  expect(await resumes($, w)).toBe(`Clearing, then: ${ROW}`)
+})
+
 test('resume: refused, a start is on its way: a second press while the first is, and one while a pick waits for the mode', async ($, on) => {
   const w = await resumable($, on, { files: { [D1]: UNMARKED, [NOTE]: NOTE_TEXT } })
   await answered($, 'resume')
-  expect(await answered($, 'resume')).toBe(REFUSED('a start is already on its way.'))
+  expect(await answered($, 'resume')).toBe(REFUSED('a start is already on its way. Wait for it, or stop it with /dforge:cockpit stop.'))
   await w.clock.advance(SETTLE)
   expect(w.clears).toBe(1)
   w.mode = 'plan'
   await picks($, w, 'Auto run')
   await turn($, w, 'It waits for the mode.')
-  expect(await resumes($, w)).toBe(REFUSED('a start is already on its way.'))
+  expect(await resumes($, w)).toBe(REFUSED('a start is already on its way. Wait for it, or stop it with /dforge:cockpit stop.'))
   expect(w.clears).toBe(1)
 })
 
@@ -66,7 +80,7 @@ test('resume: refused, nothing of a turn that ran between the two tries of a cle
   await w.clock.advance(SETTLE)
   await turn($, w, 'A short answer.')
   await w.clock.advance(5000)
-  expect([w.clears, w.logs, claims(w)]).toEqual([0, ['not resumed: this session is still working.'], []])
+  expect([w.clears, w.logs, claims(w)]).toEqual([0, ['not resumed: this session is still working. Press again once its turn is over.'], []])
 })
 
 // The engine runs a /clear it is asked for in a turn once that turn is over: none may be asked for then.
@@ -76,7 +90,7 @@ test('resume: refused, a prompt that is on its way to its turn: its first reques
   w.doing = { status: 'busy' }
   await ownerTypes($)
   await w.clock.advance(SETTLE + 5000)
-  expect([w.clearCalls, w.logs, w.prompts, claims(w)]).toEqual([0, ['not resumed: this session is still working.'], [], []])
+  expect([w.clearCalls, w.logs, w.prompts, claims(w)]).toEqual([0, ['not resumed: this session is still working. Press again once its turn is over.'], [], []])
 })
 
 test('resume: refused, a prompt on its way between the two tries of a clear', async ($, on) => {
@@ -87,7 +101,7 @@ test('resume: refused, a prompt on its way between the two tries of a clear', as
   w.doing = { status: 'busy' }
   await ownerTypes($)
   await w.clock.advance(5000)
-  expect([w.clearCalls, w.logs, w.prompts, claims(w)]).toEqual([1, ['not resumed: this session is still working.'], [], []])
+  expect([w.clearCalls, w.logs, w.prompts, claims(w)]).toEqual([1, ['not resumed: this session is still working. Press again once its turn is over.'], [], []])
 })
 
 test('resume: goes on from a note of a checkout in another spelling, of one worktree with no Where line, of a stopped run and beside a comment watch', async ($, on) => {
@@ -202,7 +216,7 @@ test('resume: the command: the only note there is, with the pane closed; several
   expect(await answered($, 'resume')).toBe('Cockpit opened.')
   expect([w.isPaneUp, w.clears, optionsSet(w).collapsed]).toEqual([true, 0, []])
   await sessionStart($, { ...START, surface: 'desktop' })
-  expect(await answered($, 'resume')).toBe('Only in the terminal.')
+  expect(await answered($, 'resume')).toBe('Only in the terminal. Open this project there.')
 })
 
 test('resume: the command: the note this conversation wrote before the only other, and after the owner\'s next prompt too', async ($, on) => {
@@ -234,7 +248,7 @@ test("resume: a note in a folder of plans/ goes on, and not once the plan beside
   expect(await answered($, 'resume')).toBe(`Clearing, then: ${row}`)
   put(w, `${SUB}/plan.md`, CLOSED(PLAN_TEXT, '2026-12-15 — done'))
   await w.clock.advance(SETTLE)
-  expect([w.clears, w.logs]).toEqual([0, ['not resumed: its plan is closed.']])
+  expect([w.clears, w.logs]).toEqual([0, ['not resumed: its plan is closed. Say what you want to build next.']])
   put(w, `${SUB}/plan.md`, PLAN_TEXT)
   await resumes($, w)
   expect(prompts(w)).toEqual([row])
@@ -246,7 +260,7 @@ test('resume: a note written after a report that is not clean goes on, and not o
   await turnSays($, READY)
   w.doing = { status: 'idle' }
   put(w, PIECE_REPORT, REPORT_TEXT, w.files[`/repo/${PIECE_NOTE}`]!.mtimeMs + 1)
-  expect([await resumes($, w), listedNotes(w)]).toEqual([REFUSED('its plan has a report.'), []])
+  expect([await resumes($, w), listedNotes(w)]).toEqual([REFUSED(`its plan has a report. Say: Continue ${PIECE_PLAN}.`), []])
   put(w, PIECE_REPORT, REPORT_TEXT, NOW - MINUTE)
   expect(await resumes($, w)).toBe(`Clearing, then: ${PIECE_ROW}`)
   expect([w.clears, prompts(w), listedNotes(w).map(([path]: any) => path)]).toEqual([1, [PIECE_ROW], [PIECE_NOTE]])
@@ -261,7 +275,7 @@ test('resume: after a finish: the press clears and sends exactly the text in the
   await answered($, 'resume')
   delete w.files[`/repo/${DESIGN}`]
   await w.clock.advance(SETTLE)
-  expect([w.clears, w.logs]).toEqual([1, ['not resumed: the design it names is gone.']])
+  expect([w.clears, w.logs]).toEqual([1, ['not resumed: the design it names is gone. Say what you want to build.']])
 })
 
 test('resume: only two forms: a line to copy, a file that is not there, more words, a closed plan and another branch give none', async ($, on) => {
@@ -321,7 +335,7 @@ test('resume: after a finish: a step on the plan itself goes in with its reason 
   // The report was brought up to date in the moment after the press.
   put(w, PIECE_REPORT, FINISHED_REPORT, NOW + 2)
   await w.clock.advance(SETTLE)
-  expect([w.clears, w.logs]).toEqual([0, ['not resumed: its plan has a report.']])
+  expect([w.clears, w.logs]).toEqual([0, [`not resumed: its plan has a report. Say: Continue ${PIECE_PLAN}.`]])
   put(w, PIECE_REPORT, REPORT_TEXT, NOW + 3)
   expect(await next($, w, VERIFIED(FIX))).toBe(`Clearing, then: ${FIX}`)
   expect([w.clears, prompts(w)]).toEqual([1, [FIX]])
@@ -338,7 +352,7 @@ test('resume: clears and sends from the pane: the note on show, with its whole n
   w.draft = 'and then'
   put(w, NOTE, NOTE_TEXT)
   await pane.press({ key: 'resume' })
-  expect([w.clears, w.logs, (await rowText(pane, 'plans')).includes('Phase 3: write the streaming writer test')]).toEqual([0, ['not resumed: the input holds text you have not sent.'], true])
+  expect([w.clears, w.logs, (await rowText(pane, 'plans')).includes('Phase 3: write the streaming writer test')]).toEqual([0, ['not resumed: the input holds text you have not sent. Send or clear it, then press again.'], true])
   w.draft = ''
   await pane.press({ key: 'resume' })
   await w.clock.advance(SETTLE)
