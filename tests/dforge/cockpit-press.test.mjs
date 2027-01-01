@@ -244,7 +244,10 @@ function goesIn(place) {
       if (press === 'Codex' && PLACES[place].stands !== 'here') continue;
       // Its own session takes up what a report leaves open, and one in the background is told what to do about one that is cut off (B3.341).
       const isLeft = plan.closed === null && plan.landed === null && (press === 'This session' ? report !== 'clean' : press === 'Run in background' && report === 'not read');
-      if (!isLeft && refusalOf(press, { ...facts, by }) === null) wrong.push(`${press}, ${by}, goes on finished work: ${Object.values(one).join(' · ')}`);
+      const why = isLeft ? undefined : refusalOf(press, { ...facts, by });
+      if (why === null) wrong.push(`${press}, ${by}, goes on finished work: ${Object.values(one).join(' · ')}`);
+      // Nor does the refusal send its owner to another place to start it there. While a session starts in the worktree nobody has seen that the report there is cut off.
+      else if (why !== undefined && !(report === 'not read' && facts.worktree?.kind === 'starting') && /\bstart it\b|Run in background/i.test(refusalText(why))) wrong.push(`${press}, ${by}, says "${refusalText(why)}" of finished work: ${Object.values(one).join(' · ')}`);
     }
     const offers = offersOf(seen.shown);
     for (const press of ['Auto run', 'Go on']) {
@@ -321,6 +324,9 @@ else {
       [{ report: 'asks open' }, 'codex', `It has a report. Say: Continue ${path}.`],
       [{ place: 'the worktree, from outside' }, 'here', 'Built in .claude/worktrees/2026-12-22-0930-export-csv. Press Run in background, or start it there.'],
       [{ place: 'another branch' }, 'here', 'Built on dforge/2026-12-22-0930-export-csv. Switch to that branch, then start it.'],
+      [{ place: 'the worktree, from outside', state: 'built', report: 'clean' }, 'here', 'It is built and verified. Press Merge or Pull request.'],
+      [{ place: 'the worktree, from outside', state: 'built', report: 'clean', landing: 'landing' }, 'here', 'It is built, and its branch is landing. Wait for it, or press Stop.'],
+      [{ place: 'the worktree, from outside', state: 'built', report: 'asks open' }, 'here', `It has a report: see the report in its worktree. Say: Continue ${path}.`],
       [{}, 'here', 'No "## Phases" read. Write the phases as "### Phase <n>: <name>" under "## Phases".', { plan: { ...at({}).plan, phases: [] } }],
       [{}, 'codex', 'No "## Phases" read. Write them as "### Phase <n>: <name>" under "## Phases", then send the line again.', { plan: { ...at({}).plan, phases: [] } }],
       [{ place: 'another branch' }, 'there', 'Its worktree stands on another branch, not on dforge/2026-12-22-0930-export-csv. Switch it there, then start it again.'],
@@ -329,6 +335,14 @@ else {
       [{ state: 'its file not read' }, 'ended', `${path} cannot be read. Look whether it is there and whole, then press Merge or Pull request.`],
       [{ state: 'its file not read' }, 'waiting', `${path} cannot be read. It lands by itself once that has gone.`],
     ]) assert.equal(said('Auto run', over, reader, more), words);
+  });
+
+  test('what is built in a worktree and verified, or landing, is said as that from outside, by each start', () => {
+    const said = (press, over) => refusalOf(press, { ...pressedAt({ ...FREE, place: 'the worktree, from outside', state: 'built', ...over }), by: 'press' })?.why;
+    for (const press of ['Auto run', 'Start', 'Take up', 'New session', 'This session']) {
+      assert.equal(said(press, { report: 'clean' }), 'It is built and verified.', press);
+      assert.equal(said(press, { report: 'clean', landing: 'landing' }), 'It is built, and its branch is landing.', press);
+    }
   });
 
   test('a refusal names its next step, and a press it names stands there', async () => {

@@ -287,6 +287,8 @@ test('worktrees: an uncommitted design keeps no plan from landing, whatever plan
 
 test('worktrees: no background session starts for a plan that has its report, as one landed by half: the words say so; one whose report is cut off gets its session (B3.341)', async ($, on) => {
   const { w, pane } = await landing($, on)
+  // Seen from the main checkout it is as done as from inside: nobody is sent there to start it again.
+  for (const typed of ['run', `run ${D1}`]) expect([typed, await answered($, typed), w.bgCalls]).toEqual([typed, 'Auto run not started: It is built and verified. Press Merge or Pull request.', []])
   put(w, `${WORKTREE}/${D1}`, WT_MAIN().replace(/\*\*(?:Worktree|Branch):.*\n/g, '').replace(/(\*\*Approved:.*)/, "$1\n**Closed:** 2026-12-22 — landed on the owner's word"), NOW + 5000)
   await w.clock.advance(READ_AGAIN)
   expect(await buttonsOf(pane)).toEqual(['Merge', 'Pull request'])

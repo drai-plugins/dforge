@@ -147,6 +147,8 @@ const NOT_APPROVED = hides(f => f.plan.approved === null, f => refuse('Not appro
   codex: { why: 'Not approved.', next: { act: `Read ${withoutControls(f.path)}, say that it is approved`, isAgain: true } },
 }));
 const ELSEWHERE = hides(f => f.stands !== 'here', builtElsewhere);
+/** What has its report is said ahead of where it was built: "start it there" would offer it again. */
+const doneThere = rule => ({ ...rule, holds: f => f.stands !== 'here' && rule.holds(f) });
 const PHASE_UNREAD = hides(f => (f.plan.phasesUnread ?? []).length > 0, f => refuse(`A phase of the plan is not read, so a run would leave it out: "${cutText(withoutControls(f.plan.phasesUnread[0]), 60)}".`, { act: 'Write "### Phase <n>: <name>" there' }));
 const PHASES_ARE = 'Write the phases as "### Phase <n>: <name>" under "## Phases"';
 const NO_PHASES = hides(f => (f.plan.phases ?? []).length === 0, () => refuse('No "## Phases" read.', { act: PHASES_ARE }, { there: { why: 'No "## Phases" read.', next: { act: `${PHASES_ARE} in its worktree`, isAgain: true } }, codex: { why: 'No "## Phases" read.', next: { act: PHASES_ARE.replace('the phases', 'them'), isAgain: true } } }));
@@ -570,8 +572,8 @@ const LANDING_RULES = {
 };
 /** What the press of a landing asks, `first` ahead of the rest: the same for the plan on show and for another plan's row. */
 const landsBy = (press, first = []) => [SENDING, ...first, ...LANDING_RULES[press], ...LEAVES, ...LANDS_BY, ...(press === 'Pull request' ? [NO_REMOTE_HERE] : [])];
-const STARTS = [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, FILE, IS_ON, IS_STOPPED, TERMINAL, CLOSED, LANDED, ELSEWHERE, NOT_APPROVED, REPORTED, LANDS, PHASE_UNREAD, NO_PHASES, WAITS, BLOCKED, IN_CODEX, HALF_BUILT, NOT_FREE, ON_ITS_WAY];
-const GOES_ON = [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, NOT_STOPPED, TAKEN_BACK, NOT_ASKED_RUN, HAS_LEFT, TURN_ELSEWHERE, FILE, CLOSED, LANDED, ELSEWHERE, REPORTED_BY_NOW, IN_CODEX, TEXT_CHANGED, MODE, CHANGES, NOT_ANSWERED];
+const STARTS = [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, FILE, IS_ON, IS_STOPPED, TERMINAL, CLOSED, LANDED, doneThere(REPORTED), ELSEWHERE, NOT_APPROVED, REPORTED, LANDS, PHASE_UNREAD, NO_PHASES, WAITS, BLOCKED, IN_CODEX, HALF_BUILT, NOT_FREE, ON_ITS_WAY];
+const GOES_ON = [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, NOT_STOPPED, TAKEN_BACK, NOT_ASKED_RUN, HAS_LEFT, TURN_ELSEWHERE, FILE, CLOSED, LANDED, doneThere(REPORTED_BY_NOW), ELSEWHERE, REPORTED_BY_NOW, IN_CODEX, TEXT_CHANGED, MODE, CHANGES, NOT_ANSWERED];
 const RULES = {
   'Auto run': STARTS,
   'Go on': [THIS_LANDS, WRITING, TERMINAL, NO_RUN, TAKEN, TURN_ELSEWHERE, OLDER, FILE, CLOSED, LANDED, ELSEWHERE, REPORTED, IN_CODEX, ON_ITS_WAY, UNLISTED, hides(f => !canGoOn(f), f => refuse('The auto run is on.', orStop(f, 'Let it end')))],
@@ -597,9 +599,9 @@ const ASKED = {
   Start: [...STARTS.slice(0, 3), RUNS_UNREAD, AT_WORK, ...STARTS.slice(3), MODE, CHANGES, CONFLICTS],
   'Fresh session': GOES_ON,
   'Go on here': [...GOES_ON, NOT_HERE],
-  'Take up': [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, FILE, IS_ON, TERMINAL, CLOSED, LANDED, ELSEWHERE, REPORTED, LANDS, IN_CODEX],
-  'This session': [FILE, CLOSED, LANDED, ELSEWHERE, VERIFIED, LANDS],
-  'New session': [THIS_LANDS, FILE, CLOSED, LANDED, ELSEWHERE, REPORTED, LANDS, BLOCKED],
+  'Take up': [THIS_LANDS, WRITING, BUILDS_ELSEWHERE, FILE, IS_ON, TERMINAL, CLOSED, LANDED, doneThere(REPORTED), ELSEWHERE, REPORTED, LANDS, IN_CODEX],
+  'This session': [FILE, CLOSED, LANDED, doneThere(VERIFIED), ELSEWHERE, VERIFIED, LANDS],
+  'New session': [THIS_LANDS, FILE, CLOSED, LANDED, doneThere(REPORTED), ELSEWHERE, REPORTED, LANDS, BLOCKED],
   Codex: [FILE, NO_PHASES, CLOSED, LANDED, NOT_APPROVED, REPORTED],
   // Its button stands in Context, beside the words that one is due.
   'Hand off': [TERMINAL, { ...WRITING, hides: true }, NOTHING_SAID, THIS_LANDS, BUSY, RUN_THERE, BEGUN, NOT_DUE],
