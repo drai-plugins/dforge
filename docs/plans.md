@@ -188,7 +188,7 @@ and its folder.
 
 - The reviewers and the judge read the whole design once, before its first part is planned.
 - A part is planned where you ask for it, see [below](#where-a-plan-stays). It starts once every part it
-  depends on has its report, and one that landed in another branch than yours does not count: before that the cockpit starts no auto run of it, and names the part that is missing under the
+  depends on has its report, and one that landed in another branch than yours does not count: before that the cockpit starts no auto run of it, and names the part that is missing, and says when it can start, under the
   plan's `Auto run`, before you press it.
 - A part that starts before its parent has landed is made from the parent's branch, and lands after
   it.

@@ -36,7 +36,7 @@ import { PLACED_LINE, PLANNING_LINE, backgroundPick, worktreePick, placedPick, m
 import { CARDS, ESCAPE_FOCUS, escapeStep, handoffLines, optionsFrom } from './settings.mjs'
 import type { CardKey } from './settings.mjs'
 import { homeOf } from './storage'
-import { accountCard, agentsCard, builtCard, contextCard, SUBS_SHOWN, subsCard, deferredCard, deferredKey, SAID, designsCard, escapeKeeps, handKey, handoffsCard, headKey, headerRow, noPlansCard, plansCard, promptRows, repoCard, resumeRows, shellsCard, stopRows, saidRows, wholeHeaderRows } from './view.mjs'
+import { accountCard, agentsCard, builtCard, contextCard, SUBS_SHOWN, subsCard, deferredCard, deferredKey, SAID, designsCard, escapeKeeps, handKey, handoffsCard, headKey, headerRow, noPlansCard, plansCard, promptRows, repoCard, resumeRows, shellsCard, stopRows, coveredRows, wholeHeaderRows } from './view.mjs'
 import { stripRows } from './strip.mjs'
 import { pressButton, pressCard, pressTyped } from './way'
 import { getView, getSeat, getCovered, putCovered, getNotResumed, putNotResumed, getPlan, getSnapshot, getOptions, getContext, getUsage, putUsage, getTokens, getWaiting, getSubs, getShells, getAccount, getEngine, putEngine, getRemote, getTheme, getVersion, getRepo, getMinute, getBeat, getHandoff, getHand, getRun, getClosing, getStarts, getWorker, getAwaited, getStarting, getPicked, putPlaced, getNext, getList, getPage, getWorktree, getLeave, getCopied, getHanded, getRemovals, getStrays, getLandings, getSending, getDeferred, getPicking, getDesigning, getAside } from './state'
@@ -848,7 +848,7 @@ export const register: Register = on => {
     const answers = (press: () => unknown) => soon(isWhole || notSent !== null ? () => unsay(press) : press)
     const table: any = { ...elements, handed: null as CockpitHanded | null, width, isDesktop: e.surface === 'desktop', isWhole, columns, palette: e.surface === 'desktop' ? APP : paletteFor(theme), answers }
     // Said in the conversation, which this view covers: under its first row.
-    table.covered = isWhole && covered !== null ? saidRows('▲ ', { color: 'yellow', bold: true }, covered, columns).map((row, index) => drawRow(table, `covered-${index}`, row, () => undefined)) : null
+    table.covered = isWhole && covered !== null ? coveredRows(covered, columns).map((row, index) => drawRow(table, `covered-${index}`, row, () => undefined)) : null
     const { Box, Button, Text } = table
     if (e.props.placement === 'widget') {
       const { facts } = await glanceNow($)

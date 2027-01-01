@@ -663,6 +663,10 @@ export const saidRows = (mark, look, text, width) => markedRows(mark, look, wrap
 const partedRows = (lead, said, width) => (typeof said === 'string' ? wrapWhole(`${lead}${said}`, width) : [...threeOf(wrapWhole(`${lead}${said.why}`, width), width), ...wrapWhole(said.next, width)]);
 const refusedRows = (lead, said, width, mark = '× ', look = loud('red')) => markedRows(mark, look, partedRows(lead, said, width - cellWidth(mark)));
 
+/** What was said in the conversation, in its place while the whole view covers it: all of it, a next step from a row of its own. */
+export const coveredRows = (said, width) =>
+  typeof said === 'string' ? saidRows('▲ ', loud('yellow'), said, width) : markedRows('▲ ', loud('yellow'), [said.why, said.next].flatMap(one => wrapWhole(one, width - cellWidth('▲ '))));
+
 // In place of a landing's buttons while a press on one of them is at work.
 const SENDING = dim('sending…');
 

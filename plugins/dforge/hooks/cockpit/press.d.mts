@@ -123,7 +123,8 @@ export function lostOffers(lost: { isOn: boolean }): Press[]
 export function refusalOf(press: Press, facts: PressFacts): Refusal | { needs: FactName } | null
 export function goesByItself(refusal: Why): boolean
 export function askedAgain(refusal: Why, facts: PressFacts): Refusal | { needs: FactName } | null
-export function shownWhy(press: Press, facts: PressFacts): string | null
+export function shownWhy(press: 'Start', facts: PressFacts): string | null
+export function shownWhy(press: Exclude<Press, 'Start'>, facts: PressFacts): Parted | null
 /** What the dialog that asks how a plan is built cannot offer, and why: null for what it can. */
 export type NotOffered = { build: string | null; fresh: string | null; run: string | null }
 export function notOffered(facts: PressFacts, isKept?: boolean): NotOffered
@@ -140,6 +141,7 @@ export function promptOf(press: 'Continue', facts: PromptFacts & { landing?: und
 export function promptOf(press: Press | 'Continue' | 'Settle', facts: PromptFacts): string | null
 export type Reader = 'here' | 'there' | 'codex' | 'waiting' | 'ended' | 'goOn' | 'follows'
 export function refusalText(refusal: Why, reader?: Reader): Worded
+export function inTwo(text: string): Parted | string
 export function inParts(refusal: Why, of?: { lead?: string; reader?: Exclude<Reader, 'waiting'> }): Parted
 export function notDone(lead: string, refusal: Why, reader?: Reader): Worded
 export function reasonOf(refusal: Why): string

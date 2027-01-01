@@ -735,11 +735,11 @@ const PROMPTS = {
 /** The prompt that a press sends, or that a sentence hands out: one for each that has any, and made nowhere else. */
 export const promptOf = (press, facts) => PROMPTS[press]?.(facts) ?? null;
 
-/** Why `press` would not go, said beside its button before anybody presses it; null for nothing. */
+/** Why `press` would not go, said beside its button before anybody presses it: in the two parts that the pane draws, a Start's as one sentence for its question; null for nothing. */
 export function shownWhy(press, facts) {
   const f = given(facts);
   const said = rulesOf(press, f).find(rule => rule.shown === true && rule.holds(f))?.says(f);
-  return said === undefined ? null : press === 'Start' ? refusalText(said) : said.why;
+  return said === undefined ? null : press === 'Start' ? refusalText(said) : inParts(said);
 }
 
 // ---- A refusal, and an outcome, in words ----
@@ -767,6 +767,9 @@ function nextWords(next, reader) {
 export function refusalText(refusal, reader = 'here') {
   if (reader === 'waiting') return `${reasonOf(refusal)}. It lands by itself once that has gone.`;
   const { why, next } = inParts(refusal, { reader });
+  LATELY.delete(next);
+  LATELY.add(next);
+  if (LATELY.size > 20) LATELY.delete(LATELY.values().next().value);
   return `${why} ${next}`;
 }
 /** The same in its two parts, for the pane: there the step begins a row of its own, and no row of it is cut. `lead`: what did not go. */
@@ -775,6 +778,13 @@ export function inParts(refusal, { lead = null, reader = 'here' } = {}) {
   const step = nextWords(next, reader);
   // A reason that ends in a colon has its step in the same sentence.
   return { why: lead === null ? why : `${lead}: ${why}`, next: why.endsWith(':') ? step[0].toLowerCase() + step.slice(1) : step };
+}
+/** The next steps that were worded last, each once: nothing is decided by them, `inTwo` alone reads them. */
+const LATELY = new Set();
+/** A line that the whole view draws in the conversation's place: in two parts where it ends with a next step, whatever a press put ahead of its refusal; else as it is. */
+export function inTwo(text) {
+  const next = [...LATELY].filter(one => text.endsWith(` ${one}`)).sort((a, b) => b.length - a.length)[0];
+  return next === undefined ? text : { why: text.slice(0, -next.length - 1), next };
 }
 /** The same behind what did not go, as `lead` names it. */
 export const notDone = (lead, refusal, reader) => `${lead}: ${refusalText(refusal, reader)}`;

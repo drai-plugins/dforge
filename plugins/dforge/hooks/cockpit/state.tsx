@@ -15,7 +15,7 @@ const actedAtom = atom({ plugin: 'dforge', key: 'acted' } as const, {} as Record
 // The number of the last change of the seat, for the drawing alone: where the cockpit stands is `seat`, which a clear does not empty.
 const seatAtom = atom({ plugin: 'dforge', key: 'seat' } as const, 0)
 // What was said in the conversation while the whole view stands over it, until the next press there.
-const coveredAtom = atom({ plugin: 'dforge', key: 'covered' } as const, null as string | null)
+const coveredAtom = atom({ plugin: 'dforge', key: 'covered' } as const, null as Parted | string | null)
 /** Why the last press on a Resume sent nothing, until the next press or the end of a turn. */
 const notResumedAtom = atom({ plugin: 'dforge', key: 'notResumed' } as const, null as Parted | null)
 const planAtom = atom({ plugin: 'dforge', key: 'plan' } as const, null as string | null)
@@ -123,10 +123,10 @@ export function getSeat($: any): Promise<number> {
 export function putSeat($: any, change: Change<number>): Promise<number> {
   return update($, seatAtom, change)
 }
-export function getCovered($: any): Promise<string | null> {
+export function getCovered($: any): Promise<Parted | string | null> {
   return read($, coveredAtom)
 }
-export function putCovered($: any, change: Change<string | null>): Promise<string | null> {
+export function putCovered($: any, change: Change<Parted | string | null>): Promise<Parted | string | null> {
   return update($, coveredAtom, change)
 }
 export function getNotResumed($: any): Promise<Parted | null> {

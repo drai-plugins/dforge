@@ -483,7 +483,8 @@ test('whole view: a refused press leaves it open with the words under its header
   w.draft = 'and then'
   await pane.press({ key: 'resume' })
   await w.clock.advance(SETTLE)
-  // Whole, over two rows.
+  // Whole, its next step from a row of its own.
+  expect((await said()).some(row => row.trim().startsWith('Send or clear it,'))).toBe(true)
   expect([(await said()).map(row => row.trim()).join(' '), w.logs, await seatOf(w)]).toEqual(['▲ ' + REFUSED, [REFUSED], 'whole'])
   await pane.press({ key: 'pane-settings' })
   await w.clock.advance(SETTLE)

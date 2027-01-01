@@ -275,9 +275,10 @@ export function statusOf(facts) {
   const buttons = ON_ROW.filter(one => offers.includes(one));
   if (given.isStarting && buttons.some(one => STARTS.includes(one))) return withoutControls(whole({ ...said, busy: 'starting…', tiny: 'starting…', card: null }));
   const card = said.card !== undefined ? said.card : ON_CARD.includes(buttons[0]) ? buttons[0] : WAYS_ON.some(one => offers.includes(one)) ? 'Open' : null;
-  // Why a press on it would be refused, ahead of the press.
-  const why = (buttons.includes('Auto run') ? shownWhy('Auto run', given) : null) ?? said.why;
-  return withoutControls(whole({ ...said, buttons, card, why }));
+  // Why a press on it would be refused, ahead of the press. The card has one row for it, which would cut the next step: it has the reason alone.
+  const shown = buttons.includes('Auto run') ? shownWhy('Auto run', given) : null;
+  const ahead = shown === null ? {} : { why: shown.why, step: shown.next, below: toldBy(whole({ ...said, why: shown.why })) };
+  return withoutControls(whole({ ...said, buttons, card, ...ahead }));
 }
 
 // ---- The card above the input ----

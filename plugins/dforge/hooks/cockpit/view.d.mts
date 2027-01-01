@@ -51,6 +51,7 @@ export function shortPath(path: string, width: number): string
 type HeaderInput = { version: string | null; index: number; count: number; isList: boolean }
 export function headerRow(input: HeaderInput, width: number): Run[]
 export function wholeHeaderRows(input: HeaderInput, width: number): Run[][]
+export function coveredRows(said: Parted | string, width: number): Run[][]
 export function saidRows(mark: string, look: { color?: string; bold?: boolean; dim?: boolean }, text: string, width: number): Run[][]
 export function headKey(of: { key: string; view: string; count: number; isList: boolean }): string | null
 export function phaseWindow(phases: Phase[], current: Current): { shown: Phase[]; before: number; after: number }

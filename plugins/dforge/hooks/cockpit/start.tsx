@@ -8,7 +8,7 @@ import { buildingPhases, choicesOf, folderKey, pieceName, parsePlan, partOf, par
 import type { LandsBy, Plan } from './model.mjs'
 import { NUDGE, advance, askedFolder, asideKeyIn, asideRuns, canStartWords, checkQuestion, mendQuestion, countDenials, herePrompt, isCleanStop, isTurnElsewhere, newRun, oldRunAsk, planAt as planPathAt, plannedSessions, questionPlan, runFrom, setAside, startWords, takeBack, unknownFiles, withOwnerEdits, withThen } from './run.mjs'
 import type { Bases, QuestionFacts } from './run.mjs'
-import { inParts, isModeInWay, notCarriedOut, notCleared, notDone, notOffered, oldChanged, oldTurnOn, pickUnread, planUnread, promptOf, refusalOf, refusalText, shownWhy, takenFirst } from './press.mjs'
+import { inParts, inTwo, isModeInWay, notCarriedOut, notCleared, notDone, notOffered, oldChanged, oldTurnOn, pickUnread, planUnread, promptOf, refusalOf, refusalText, shownWhy, takenFirst } from './press.mjs'
 import type { By, Reader, Refusal, Why } from './press.mjs'
 import { Refused } from './storage'
 import { leftWords } from './view.mjs'
@@ -39,7 +39,7 @@ export const NOT_STARTED_AS = (why: Worded): string => `Auto run not started: ${
 export function say($: any, text: string): void {
   $.ui.log(text)
   // The whole view stands over the transcript: whoever pressed there reads it there.
-  if (whole !== null) void putCovered($, () => String(withoutControls(text))).catch(() => undefined)
+  if (whole !== null) void putCovered($, () => inTwo(String(withoutControls(text)))).catch(() => undefined)
 }
 
 /** What the owner is told once the step in hand is over: a clear takes along what is said before it. */

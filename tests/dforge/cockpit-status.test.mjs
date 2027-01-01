@@ -147,6 +147,8 @@ test('a part that waits for others says for which where its Auto run stands, and
   for (const [waitsFor, why] of waits) {
     const said = offer({ waitsFor });
     assert.deepEqual([said.words, said.why, said.buttons, said.card], ['not started', why, ['Auto run'], 'Auto run']);
+    // Its next step stands in the pane; the card has one row, and would cut it.
+    assert.deepEqual([said.step, said.below?.words ?? null], why === null ? [null, null] : [`It can start once ${waitsFor.length > 1 ? 'those are' : 'that one is'} verified.`, why]);
   }
   const waitsFor = ['1 Kernels'];
   for (const over of [{ run: null }, { run: running() }, { isStarting: true }, { plan: { ...parsePlan(D1u), approved: null }, run: null }]) assert.doesNotMatch(offer({ waitsFor, ...over }).why ?? '', /Kernels/);

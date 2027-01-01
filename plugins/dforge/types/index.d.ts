@@ -685,7 +685,7 @@ declare module 'claude-code' {
       /** How often the cockpit has changed its seat, for the drawing alone. */
       seat: number
       /** What was said in the conversation under the whole view. */
-      covered: string | null
+      covered: Parted | string | null
       /** Why the last press on a Resume sent nothing, until the next press or the end of a turn. */
       notResumed: Parted | null
       plan: string | null

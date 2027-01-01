@@ -54,6 +54,7 @@ import {
   staysWords,
   wrap,
   wrapParts,
+  coveredRows,
   saidRows,
 } from '../../plugins/dforge/hooks/cockpit/view.mjs';
 import {
@@ -1178,7 +1179,7 @@ test('with no open plan the head says that a landing is on or waits, and a landi
   assert.deepEqual(['Kept 1', 'Kept 2', 'Kept 3', 'Export orders to CSV', 'Stop', '+2 more'].map(one => many.includes(one)), [true, true, false, true, true, true]);
 });
 
-test('what a part waits for stands under its Auto run in three rows at most, in a wide pane and a narrow one (C3.455)', () => {
+test('what a part waits for stands under its Auto run in three rows at most, in a wide pane and a narrow one, the next step whole under it (C3.455)', () => {
   const drawn = (width, waitsFor) => {
     const rows = rowTexts(plans(D1u, width, { run: 'offer', waitsFor })).map(row => row.trimEnd());
     return rows.slice(1, rows.findIndex(row => row.startsWith('─'))).map(row => row.replace(/ {2,}\[/, ' ['));
@@ -1186,10 +1187,10 @@ test('what a part waits for stands under its Auto run in three rows at most, in 
   const first = '⏳ not started [ Auto run ]';
   const long = 'Rework the importer so that large uploads stream to the queue in batches';
   const three = [`1 ${long}`, `2 ${long} again`, `3 ${long} once more`];
-  assert.deepEqual(drawn(52, ['1 Kernels']), [first, '   Part "1 Kernels" has no report yet, and this one', '   depends on it.']);
-  assert.deepEqual(drawn(36, ['1 Kernels']), [first, '   Part "1 Kernels" has no report', '   yet, and this one depends on it.']);
-  assert.deepEqual(drawn(52, three), [first, '   Parts "1 Rework the importer so that large', '   uploads stream to the queue in batches", "2', '   Rework the importer so that large uploads stream…']);
-  assert.deepEqual(drawn(36, three), [first, '   Parts "1 Rework the importer so', '   that large uploads stream to the', '   queue in batches", "2 Rework the…']);
+  assert.deepEqual(drawn(52, ['1 Kernels']), [first, '   Part "1 Kernels" has no report yet, and this one', '   depends on it.', '   It can start once that one is verified.']);
+  assert.deepEqual(drawn(36, ['1 Kernels']), [first, '   Part "1 Kernels" has no report', '   yet, and this one depends on it.', '   It can start once that one is', '   verified.']);
+  assert.deepEqual(drawn(52, three), [first, '   Parts "1 Rework the importer so that large', '   uploads stream to the queue in batches", "2', '   Rework the importer so that large uploads stream…', '   It can start once those are verified.']);
+  assert.deepEqual(drawn(36, three), [first, '   Parts "1 Rework the importer so', '   that large uploads stream to the', '   queue in batches", "2 Rework the…', '   It can start once those are', '   verified.']);
   assert.deepEqual(drawn(36, []), [first]);
   // The longest name that a part goes by leaves room for the reason.
   assert.match(drawn(36, [`10. ${'Browse and find '.repeat(3)}`.slice(0, 39) + '…']).join(' ').replace(/\s+/g, ' '), /has no report yet, and this one/);
@@ -1860,6 +1861,19 @@ test('a refusal in each place of the pane that has one: its next step from a row
     const to = rows.findIndex((row, at) => at > from && row.trim().startsWith('Commit or stash them,'));
     assert.ok(from >= 0 && to > from && to - from <= 3, `${place}@${width}: ${rows.join(' / ')}`);
     assert.ok(rows.slice(to, to + 3).map(row => row.trim()).join(' ').startsWith(step), `${place}@${width}: ${rows.slice(to).join(' / ')}`);
+  }
+  // Over the whole view, in the place of the conversation that it covers: all of it, whatever stands ahead of the refusal.
+  const short = press.changesThere({ place: 'the main checkout', n: 2, names: 'README.md, package.json' });
+  for (const said of [press.notDone('Auto run not started', short), `The landing was stopped. ${press.notDone('Not stopped', short)}`]) for (const width of [80, 56, 40]) {
+    const rows = coveredRows(press.inTwo(said), width).map(text);
+    const to = rows.findIndex(row => row.startsWith('  Commit or stash them,'));
+    assert.ok(to > 0 && rows[0].startsWith('▲ '), rows.join(' / '));
+    assert.equal(rows.map(row => row.slice(2)).join(' '), said);
+  }
+  // What is no refusal, and what a session kept as one sentence before an update, is drawn as it stands.
+  for (const said of ['The auto run goes on.', 'Commit or stash them, then press again.']) {
+    assert.equal(press.inTwo(said), said);
+    assert.equal(coveredRows(said, 80).map(text).join(''), `▲ ${said}`);
   }
 });
 
