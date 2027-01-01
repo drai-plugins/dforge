@@ -3,8 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import type { Given, World } from './register.fixture'
 import {
   ACCOUNT_FILE, attended, BAND, D1, DEFERRED, GREEN, ITEM_FILE, LANDING_VIEW, LANDS, MIDWAY, NOTE_TEXT, NOT_LANDED, ON, OTHER, OTHER_PIECE, PANE, PIECE_NOTE, PLAN_TEXT, READY, READ_AGAIN, REPORT, RUN,
-  SECOND, SETTINGS, SETTLE, START, TURN, UNMARKED, clock, detect, eachSecond, endsRun, hasKey, itemRowsOf, mainStep, mergedItems, noteTurn, paneOf, picks, presses as pressesHandOff, putLanding, real, record, rowText,
-  run, runsIn, setOptions, setRuns, stopRowsOf, told, turn, turnEnd, uncommitted, without, world,
+  SECOND, SETTINGS, SETTLE, START, TURN, UNMARKED, clock, detect, eachSecond, endsRun, hasKey, itemRowsOf, mainStep, mergedItems, noteTurn, paneOf, picks, presses as pressesHandOff, prompts, put, putLanding, real, record, rowText,
+  run, runsIn, says, setOptions, setRuns, stopRowsOf, told, turn, turnEnd, uncommitted, without, WORK, world,
 } from './register.fixture'
 import { ICONS } from './icons.mjs'
 import LAYOUT from './mockups.fixture.mjs'
@@ -326,6 +326,46 @@ test('card: its Stop beside a landing ends that landing, and the card says so at
   expect([told(w), textOf(await cardOf()).join(' ').includes('not landed')]).toEqual([NOT_LANDED('you stopped it'), true])
 })
 
+test('card: with no plan open it names the landing that this session carries out, and its Stop ends that one', async ($, on) => {
+  const prices = `${WORK}/prices/plan.md`
+  const w = await sits($, on, { given: { files: { [prices]: LANDS('keep').replace('Export orders to CSV', 'Prices'), [`${WORK}/prices/verify.md`]: GREEN }, detect: detect({ mainRoot: '/repo' }) } })
+  putLanding(w, { piece: 'prices', path: prices, title: 'Prices', landsBy: 'keep', landing: { state: 'left', at: w.clock.now() } })
+  await eachSecond(w, READ_AGAIN)
+  await types($, w, 'full')
+  const whole = await $.ui.mount(WHOLE())
+  await settles(w, whole.press({ key: 'land-merge-prices' }))
+  await whole.unmount()
+  await w.clock.advance(SETTLE)
+  const said = () => cardOf().then(rows => textOf(rows).join(' '))
+  expect([prompts(w), await said()]).toEqual([[`Close /repo/${prices}: merge.`], expect.stringMatching(/This session lands a plan\. +\[Stop\]/)])
+  await says($, w, 'busy')
+  await mainStep($)
+  await presses(w, 'run-stop')
+  expect([w.logs.at(-1), await said()]).toEqual(['The landing of "Prices" is stopped, its branch is kept. This session still finishes its turn.', expect.stringContaining('No open plan. Say what you want to build.')])
+})
+
+test('card: with the list of handoffs in the place of a plan its Stop ends the landing that it names, and no run', async ($, on) => {
+  const prices = `${WORK}/prices/plan.md`
+  const files = { [D1]: UNMARKED, [prices]: LANDS('keep').replace('Export orders to CSV', 'Prices'), [`${WORK}/prices/verify.md`]: GREEN, [PIECE_NOTE]: NOTE_TEXT }
+  const w = await sits($, on, { given: { files, detect: detect({ mainRoot: '/repo' }) } })
+  putLanding(w, { piece: 'prices', path: prices, title: 'Prices', landsBy: 'keep', landing: { state: 'left', at: w.clock.now() } })
+  await eachSecond(w, READ_AGAIN)
+  await types($, w, 'full')
+  const whole = await $.ui.mount(WHOLE())
+  await settles(w, whole.press({ key: 'land-merge-prices' }))
+  await whole.unmount()
+  await w.clock.advance(SETTLE)
+  // A second note, in a conversation that has had no turn yet: the list stands in the plan's place by itself.
+  put(w, OTHER_PIECE, NOTE_TEXT, w.clock.now())
+  await says($, w, 'busy')
+  await mainStep($)
+  await eachSecond(w, READ_AGAIN)
+  const said = () => cardOf().then(rows => textOf(rows).join(' '))
+  expect(await said()).toMatch(/This session lands a plan\. +\[Stop\]/)
+  await presses(w, 'run-stop')
+  expect(w.logs.at(-1)).toBe('The landing of "Prices" is stopped, its branch is kept. This session still finishes its turn.')
+})
+
 test("card: the row of a stop names for Dismiss what works beside the card: the command forgets the run", async ($, on) => {
   const w = await sits($, on, { given: { files: { [D1]: UNMARKED } } })
   await picks($, w, 'Auto run')
@@ -336,7 +376,7 @@ test("card: the row of a stop names for Dismiss what works beside the card: the 
   expect([named, await types($, w, named), record(w)]).toEqual(['stop', 'Auto run dismissed.', null])
 })
 
-const REFUSED = 'not resumed: the input holds text you have not sent.'
+const REFUSED = 'not resumed: the input holds text you have not sent. Send or clear it, then press again.'
 const DEFERS = { [`docs/dforge/deferred.md`]: '# Deferred\n\n## 1. A second format\n\nKind: idea\nWhy: later\nAffects: nothing\nClosing it takes: a word\n' }
 /** Each button that the card can have: what the session holds, and what a press comes to, the same from the card and from the pane. */
 const PRESSES: [string, string, Given, (w: World) => unknown, (w: World, rows: string) => unknown, unknown][] = [
@@ -407,7 +447,7 @@ test('whole view: with words in the input the card opens nothing and says so, fo
   w.draft = 'and then'
   const [label] = await buttonsIn()
   await presses(w, label === 'Open' ? 'open' : 'run-ask')
-  expect([await seatOf(w), w.logs]).toEqual(['card', ['Cockpit not opened: the input holds text you have not sent. Send or clear it first.']])
+  expect([await seatOf(w), w.logs]).toEqual(['card', ['Cockpit not opened: the input holds text you have not sent. Send or clear it, then press again.']])
   w.draft = ''
   await presses(w, label === 'Open' ? 'open' : 'run-ask')
   expect(await seatOf(w)).toBe('whole')
@@ -443,7 +483,9 @@ test('whole view: a refused press leaves it open with the words under its header
   w.draft = 'and then'
   await pane.press({ key: 'resume' })
   await w.clock.advance(SETTLE)
-  expect([await said(), w.logs, await seatOf(w)]).toEqual([['▲ ' + REFUSED], [REFUSED], 'whole'])
+  // Whole, its next step from a row of its own.
+  expect((await said()).some(row => row.trim().startsWith('Send or clear it,'))).toBe(true)
+  expect([(await said()).map(row => row.trim()).join(' '), w.logs, await seatOf(w)]).toEqual(['▲ ' + REFUSED, [REFUSED], 'whole'])
   await pane.press({ key: 'pane-settings' })
   await w.clock.advance(SETTLE)
   expect(await said()).toEqual([])

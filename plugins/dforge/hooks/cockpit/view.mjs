@@ -10,6 +10,7 @@ import { agoText, cellWidth, duration, kTokens, limitForecast, limitLabel, runsC
 import { buildingPhases, currentPhase, currentPhases, folderKey, phaseWords, pieceName, reportSummary, settledPhases, stuckOf, withDrive } from './model.mjs';
 import { CHANGE_STATES, NAMED } from './repo.mjs';
 import { choiceWords, plannedSessions } from './run.mjs';
+import { LANDINGS_OF, heldOpen, inParts, lostOffers, offersOf, promptOf, removalOffers } from './press.mjs';
 import { LANDING_ORDER, deferredWords, otherPlan, statusOf } from './status.mjs';
 
 export const TITLES = { account: 'Account', context: 'Context', subs: 'Sub-Sessions', shells: 'Shells', agents: 'Agents', plans: 'Plans', repo: 'Repo' };
@@ -572,12 +573,12 @@ function pageOf(all, page, words, color) {
   return { shown, isPaged: all.length > LISTED, headline: [run(`${place}${words}`, loud(color))] };
 }
 // A list's last rows: what stands at the left of its buttons, a rule above them; why a press did nothing below.
-function listEnd(buttons, { color, left = null, said = null }, width) {
+function listEnd(buttons, { color, left = null, lead = '', said = null }, width) {
   const keys = wrapParts(buttons.map(one => [one]), width);
   const [first] = keys;
   const isBeside = left === null || (keys.length === 1 && cellWidth(left) + 1 + runsWidth(first) <= width);
   const words = left === null ? [] : [dim(left)];
-  return [rule(color, width), ...(isBeside ? [] : [words]), ...keys.map((row, index) => spread(isBeside && index === 0 ? words : [], row, width)), ...(said === null ? [] : saidRows('× ', loud('red'), said, width))];
+  return [rule(color, width), ...(isBeside ? [] : [words]), ...keys.map((row, index) => spread(isBeside && index === 0 ? words : [], row, width)), ...(said === null ? [] : refusedRows(lead, said, width))];
 }
 const listCard = ({ headline }, rows, width, ic) => card('plans', headline, rows, width, COLORS.plans, ic('plans'));
 // The rows of each entry, a rule between two.
@@ -598,7 +599,7 @@ export function handoffsCard({ notes, page, usedPlan, canResume, now, notResumed
     return [end.length === 0 ? head : spread(head, end, width), ...(step === null ? [] : wrapWhole(step, width)).map(text => [run(text)]), [dim(when)]];
   });
   const buttons = [button('Close list', HANDOFFS_LIST), ...(at.isPaged ? [button('More')] : [])];
-  return listCard(at, [...ruled(blocks, 'blue', width), ...listEnd(buttons, { color: 'blue', said: notResumed === null ? null : `Not resumed: ${notResumed}` }, width)], width, ic);
+  return listCard(at, [...ruled(blocks, 'blue', width), ...listEnd(buttons, { color: 'blue', lead: 'Not resumed: ', said: notResumed }, width)], width, ic);
 }
 
 // ---- Designs without a plan ----
@@ -629,7 +630,7 @@ function designRows({ designs, isBeside = false, said = null }, width, ic = icon
   });
   const more = designs.length - DESIGNS_SHOWN;
   if (more > 0) rows.push(spread([dim(`  +${more} more`)], [show], width));
-  return said === null ? rows : [...rows, ...saidRows('× ', loud('red'), said, width)];
+  return said === null ? rows : [...rows, ...refusedRows('', said, width)];
 }
 
 /** The list of them in the plan's place, five to a page: of a design in parts it names those that are left. */
@@ -647,30 +648,30 @@ export function designsCard({ designs, page, now, said = null }, width, ic = ico
 
 const counted = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-// Text in three rows at most, the last one cut.
-function inThree(text, width) {
-  const rows = wrap(text, width);
-  return rows.length <= 3 ? rows : [...rows.slice(0, 2), cutText(`${rows[2]} …`, width)];
-}
+// Rows of text, three at most, the last one cut.
+const threeOf = (rows, width) => (rows.length <= 3 ? rows : [...rows.slice(0, 2), cutText(`${rows[2]} …`, width)]);
+const inThree = (text, width) => threeOf(wrap(text, width), width);
 
 // ---- A plan in a worktree, its landing and its removal ----
 
 // A mark or an icon, then words wrapped under it, indented by what it takes.
-export const saidRows = (mark, look, text, width) => wrapWhole(text, width - cellWidth(mark)).map((one, index) => [index === 0 ? run(mark, look) : run(' '.repeat(cellWidth(mark))), run(one)]);
+const markedRows = (mark, look, rows) => rows.map((one, index) => [index === 0 ? run(mark, look) : run(' '.repeat(cellWidth(mark))), run(one)]);
+export const saidRows = (mark, look, text, width) => markedRows(mark, look, wrapWhole(text, width - cellWidth(mark)));
+
+// A refusal, `lead` ahead of it: its reason in three rows at most, then the next step from a row of its own, whole.
+// A session that was open while dforge was updated may still hold one as one sentence.
+const partedRows = (lead, said, width) => (typeof said === 'string' ? wrapWhole(`${lead}${said}`, width) : [...threeOf(wrapWhole(`${lead}${said.why}`, width), width), ...wrapWhole(said.next, width)]);
+const refusedRows = (lead, said, width, mark = '× ', look = loud('red')) => markedRows(mark, look, partedRows(lead, said, width - cellWidth(mark)));
+
+/** What was said in the conversation, in its place while the whole view covers it: all of it, a next step from a row of its own. */
+export const coveredRows = (said, width) =>
+  typeof said === 'string' ? saidRows('▲ ', loud('yellow'), said, width) : markedRows('▲ ', loud('yellow'), [said.why, said.next].flatMap(one => wrapWhole(one, width - cellWidth('▲ '))));
 
 // In place of a landing's buttons while a press on one of them is at work.
 const SENDING = dim('sending…');
 
 // ---- Runs to the end: a landing by itself, and what was left to the owner ----
 
-const LANDING_KEYS = {
-  'not landed': ['Merge', 'Pull request', 'Dismiss'],
-  kept: ['Merge', 'Pull request', 'Dismiss'],
-  open: ['Dismiss'],
-  'pull request': ['It is merged', 'Dismiss'],
-  landed: ['Dismiss'],
-  left: ['Merge', 'Pull request', 'Dismiss'],
-};
 /** Of how many other plans the landing is shown. */
 const LANDINGS_SHOWN = 3;
 const plainText = text => String(withoutControls(text ?? ''));
@@ -706,7 +707,7 @@ function sayRows(say, pad, room) {
 }
 
 /** How the plan stands, from statusOf: its words with their buttons, else those at the end of a row below; between them why, what to say, and what a run did by itself. */
-function statusRows({ icon, words, long, look, why, say, or, did, refused, then, buttons, busy, isWhole }, width, ic) {
+function statusRows({ icon, words, long, look, why, step, say, or, did, refused, then, buttons, busy, isWhole }, width, ic) {
   const lead = `${icon === '▸' ? icon : ic(icon)} `;
   const pad = run(' '.repeat(cellWidth(lead)));
   const room = width - cellWidth(lead);
@@ -714,6 +715,7 @@ function statusRows({ icon, words, long, look, why, say, or, did, refused, then,
   const below = [
     // A line to say that ends with the why stands in its place.
     ...(why === null || say?.endsWith(why) ? [] : under(isWhole ? wrapWhole(why, room) : inThree(why, room))),
+    ...(step === null ? [] : under(wrapWhole(step, room))),
     ...(say === null ? [] : sayRows(say, pad, room)),
     ...(or === null ? [] : under(wrapWhole(or, room), { dim: true })),
     ...(refused === null ? [] : under(inThree(refused, room))),
@@ -730,12 +732,11 @@ function statusRows({ icon, words, long, look, why, say, or, did, refused, then,
 }
 
 // Right under how the plan stands: Land it with its two ways, or, with its branch on the remote, It is merged; a press at work in the buttons' place, else why the last one was refused.
-function landItRows({ kind, refusal = null, isSending = false }, width) {
-  const isRemote = kind === 'pull request';
-  const keys = isSending ? [SENDING] : (isRemote ? ['It is merged'] : ['Merge', 'Pull request']).map(label => button(label));
-  const head = [run(isRemote ? 'Merged on the remote?' : 'Land it')];
+function landItRows({ refusal = null, isSending = false }, offered, width) {
+  const keys = isSending ? [SENDING] : offered.map(label => button(label));
+  const head = [run(offered.includes('It is merged') ? 'Merged on the remote?' : 'Land it')];
   const rows = isBeside(head, inOneRow(keys), width) ? [spread(head, inOneRow(keys), width)] : [head, ...keyRows(keys, width)];
-  return refusal === null || isSending ? rows : [...rows, ...saidRows('× ', loud('red'), `Not landed: ${refusal}`, width)];
+  return refusal === null || isSending ? rows : [...rows, ...refusedRows('Not landed: ', refusal, width)];
 }
 
 /** Whether the phases say how far the plan is: with no mark of a phase but a note, only the note does. */
@@ -794,7 +795,7 @@ function nextRows({ text, isAsking, canResume }, width, ic) {
 }
 
 // Why the last press on a Resume sent nothing.
-const notResumedRows = (why, width) => (why === null ? [] : saidRows('× ', loud('red'), `Not resumed: ${why}`, width));
+const notResumedRows = (why, width) => (why === null ? [] : refusedRows('Not resumed: ', why, width));
 
 const othersRows = (n, width, ic) => besideRows('note', tone('blue'), `+${counted(n, 'other handoff')}`, [button('Handoffs')], width, ic);
 
@@ -862,8 +863,8 @@ function otherLandingRows(landings, width, ic, shown = null) {
   if (own >= LANDINGS_SHOWN) sorted.splice(LANDINGS_SHOWN - 1, 0, ...sorted.splice(own, 1));
   const rows = sorted.slice(0, LANDINGS_SHOWN).flatMap(one => {
     const { icon, words, look } = withoutControls(otherPlan(one.title === shown || hasTwin(landings, one) ? { ...one, title: `${one.title} (${one.piece})` } : one));
-    const keys = one.isSending ? [SENDING] : (one.canStop ? ['Stop'] : (LANDING_KEYS[one.landing.state] ?? [])).map(label => button(label, one.piece));
-    return [...besideRows(icon, look, words, keys, width, ic), ...(one.refusal == null || one.isSending ? [] : saidRows('× ', loud('red'), `Not landed: ${one.refusal}`, width))];
+    const keys = one.isSending ? [SENDING] : offersOf({ isRow: true, landing: one.landing, canStop: one.canStop === true }).map(label => button(label, one.piece));
+    return [...besideRows(icon, look, words, keys, width, ic), ...(one.refusal == null || one.isSending ? [] : refusedRows('Not landed: ', one.refusal, width))];
   });
   return sorted.length > LANDINGS_SHOWN ? [...rows, [dim(`  +${sorted.length - LANDINGS_SHOWN} more`)]] : rows;
 }
@@ -923,6 +924,7 @@ export function plansCard(input, width, ic = iconsOf()) {
 
   const { path, note, error, last, report, choices, stands, noteEnd, others, next, land, landings, deferred, designs } = facts;
   const status = statusOf(facts);
+  const offers = offersOf(facts);
   const shown = error ? last : facts.plan;
   const isThere = shown !== null && stands !== 'here';
   const name = shown?.title || endOf(pieceName(path), width);
@@ -931,12 +933,13 @@ export function plansCard(input, width, ic = iconsOf()) {
   // Built in a worktree, and no more is known of it: its folder, which the status has below it, says so.
   if (status.icon !== 'tree' || status.below === null) rows.push(...statusRows(status, width, ic));
   if (isThere && shown.worktree !== null) rows.push(treeRow(shown, width, ic));
-  if (land !== null) rows.push(...landItRows(land, width));
+  const ways = offers.filter(one => Object.hasOwn(LANDINGS_OF, one));
+  if (ways.length > 0) rows.push(...landItRows(land, ways, width));
   if (report !== null && choices.length > 0) rows.push(...saidRows('▲ ', loud('yellow'), `${choiceWords(choices.length)} made for you, in the report`, width).map(([mark, words]) => [mark, run(words.text, tone('yellow'))]));
   if (shown !== null) rows.push(...problemRows(shown.problems, width));
   // Those of a plan that is built elsewhere are a copy's.
   if (shown !== null && !isThere) rows.push(...phaseRows(shown, note, isRead(report), width, ic, facts.isWhole === true));
-  if (note) rows.push(rule('blue', width), ...noteRows(note, noteEnd, width, ic));
+  if (note) rows.push(rule('blue', width), ...noteRows(note, END_WORDS[noteEnd] !== undefined || offers.includes('Resume') ? noteEnd : null, width, ic));
   if (next !== null) rows.push(...nextRows(next, width, ic));
   rows.push(...notResumedRows(facts.notResumed ?? null, width));
   rows.push(...reportedRows(countsOf(facts, shown), width, ic));
@@ -948,7 +951,7 @@ export function plansCard(input, width, ic = iconsOf()) {
 
 /** The run of a plan whose file is gone, which no row of a plan stands for: its name, and the button that ends it. */
 const lostRunRows = (lost, width) =>
-  lost === null ? [] : [...saidRows('▲ ', loud('yellow'), `The auto run of "${lost.name}" ${lost.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, width), ...keyRows([button(lost.isOn ? 'Stop' : 'Dismiss')], width)];
+  lost === null ? [] : [...saidRows('▲ ', loud('yellow'), `The auto run of "${lost.name}" ${lost.isOn ? 'goes on' : 'has stopped'}, and its plan file is gone.`, width), ...keyRows(lostOffers(lost).map(one => button(one)), width)];
 
 // The head with no open plan: that a landing is on, for its plan's files are aside meanwhile, else that one waits.
 function noPlanHead(landings) {
@@ -993,14 +996,14 @@ function pickRows(piece, { n, what, kind }, isPicked, width) {
 }
 
 // What an item says of itself, and the line that settles one with nothing left to plan.
-const SETTLES = { 'your check': 'I looked, it is fine', approval: 'approved, do it' };
 function settleRows(piece, { n, kind, why = null, closing = null }, width) {
   const indent = ' '.repeat(cellWidth(`[ ] ${n} `));
+  const say = promptOf('Settle', { path: piece, n, kind });
   const under = (text, look) => wrapWhole(plainText(text), width - indent.length).map(row => [run(`${indent}${row}`, look)]);
   return [
     ...(why === null ? [] : under(`Why: ${why}`, { dim: true })),
     ...(closing === null ? [] : under(`Closing it takes: ${closing}`, { dim: true })),
-    ...(SETTLES[kind] === undefined ? [] : sayRows(`Say: Deferred item ${n} of ${piece}: ${SETTLES[kind]}.`, run(indent), width - indent.length)),
+    ...(say === null ? [] : sayRows(`Say: ${say}`, run(indent), width - indent.length)),
   ];
 }
 
@@ -1041,7 +1044,7 @@ function inWorktreeRows({ piece, refusal = null }, width, ic) {
   const indent = runsWidth(lead.slice(0, 1));
   const isOne = runsWidth([...lead, run(name), ...leave]) < width;
   const rows = isOne ? [spread([...lead, run(name)], leave, width)] : [spread(lead, leave, width), [run(' '.repeat(indent)), run(endOf(name, width - indent))]];
-  return refusal === null ? rows : [...rows, ...saidRows('× ', loud('red'), `Not left: ${refusal}`, width)];
+  return refusal === null ? rows : [...rows, ...refusedRows('Not left: ', refusal, width)];
 }
 
 // The checkout's folder with Copy, and why it was not copied, the folder whole then, as it is copied. Copied is that button in other words, so that the ring stays on it.
@@ -1096,8 +1099,6 @@ export function staysWords({ base, also = [], hasRemote, isAsked }) {
   return `its commits are not in ${[names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' or ')}: not merged, or squashed into one new commit`;
 }
 
-/** Whether what goes with a worktree has the owner press Force remove: its untracked and changed files, and a checkout inside it, which git takes along with no word. */
-export const needsForce = ({ status, inner = [] }) => status.length + inner.length > 0;
 const innerWords = one => `${one.name} is a ${one.kind === 'repository' ? 'Git repository' : 'worktree'} of its own${one.kind === 'repository' || one.isChanged === false ? '' : one.isChanged ? ', with changes' : '; its changes could not be read'}`;
 
 /**
@@ -1107,8 +1108,7 @@ const innerWords = one => `${one.name} is a ${one.kind === 'repository' ? 'Git r
  * it, a row for each; its ignored entries,
  * then those that a build makes again; its background sessions, null when they
  * could not be listed; and its branch. One that stays is no part of the list: it
- * has a row of its own under it, which says why. `button` is Force remove when
- * untracked or changed files would go, or a checkout inside it. `isUnseen`: on Linux and macOS, where a
+ * has a row of its own under it, which says why. `isUnseen`: on Linux and macOS, where a
  * terminal standing in the folder is not seen. `isGone`: somebody has deleted the
  * folder, and only what Git keeps of it is left to go.
  */
@@ -1131,7 +1131,7 @@ export function goesWith({ status, ignored, made = [], more = [], missing = [], 
   if (stays === null && !isBare) add(`${ic('branch')} `, tone('green'), `its branch ${branch}`);
   const unseen = isUnseen ? wrap('A terminal standing in it is not seen here.', width - 2).map(text => [dim(`  ${text}`)]) : [];
   const kept = stays === null ? [] : saidRows('▲ ', loud('yellow'), `Its branch stays: ${stays}`, width);
-  return { rows: [...head, ...rows, ...kept, ...unseen], button: needsForce({ status, inner }) ? 'Force remove' : 'Remove' };
+  return { rows: [...head, ...rows, ...kept, ...unseen] };
 }
 
 const sizesOf = entries => (entries ?? []).map(one => `${one.name} ${one.isOver ? 'over' : one.bytes}`).sort();
@@ -1155,7 +1155,7 @@ export function changedSince(before, now) {
 function removalRows(removals, width, ic) {
   const tree = run(`${ic('tree')} `, tone('green'));
   const listed = removals.filter(one => one.step.kind === 'listed');
-  // One goes at a time: meanwhile a press on another does nothing, and its button says so.
+  // One goes at a time: meanwhile a press on another starts nothing, and its button is words.
   const isAtWork = removals.some(one => one.step.kind === 'reading' || one.step.kind === 'removing');
   const own = (label, piece) => (isAtWork ? dim(label) : button(label, piece));
   const endedBy = (piece, room) => run(endOf(String(withoutControls(piece)), room));
@@ -1168,12 +1168,11 @@ function removalRows(removals, width, ic) {
     if (step.kind === 'reading') rows.push(head, atWork('reading what goes with it…'));
     else if (step.kind === 'removing') rows.push(head, atWork(`removing…${step.size ? ` (${sizeText(step.size)})` : ''}`));
     else if (step.kind === 'seen') {
-      const { rows: list, button: label } = goesWith(step.seen, width, ic);
-      rows.push(head, ...(step.changed ? saidRows('▲ ', loud('yellow'), `Changed since you looked: ${step.changed}`, width) : []), ...list, endKeys([label, 'Keep it'], width));
+      const { rows: list } = goesWith(step.seen, width, ic);
+      rows.push(head, ...(step.changed ? saidRows('▲ ', loud('yellow'), `Changed since you looked: ${step.changed}`, width) : []), ...list, endKeys(removalOffers(step), width));
     } else if (step.kind === 'held') {
-      const words = step.isOwn ? 'In use: this session was started there. End it, and remove the folder from a new one.' : step.session ? `In use: session ${step.session} stands in it. Leave it there, or close it, then Retry.` : 'In use: a terminal or a program stands in the folder, or has a file of it open. Close it, then Retry.';
-      rows.push(head, ...saidRows('▲ ', loud('yellow'), words, width), endKeys(step.isOwn ? ['Keep it'] : ['Retry', 'Keep it'], width));
-    } else if (step.kind === 'failed') rows.push(head, ...saidRows('× ', loud('red'), `Not removed: ${step.words}`, width), endKeys(['Retry', 'Keep it'], width));
+      rows.push(head, ...refusedRows('', inParts(heldOpen(step)), width, '▲ ', loud('yellow')), endKeys(removalOffers(step), width));
+    } else if (step.kind === 'failed') rows.push(head, ...refusedRows('Not removed: ', step.words, width), endKeys(removalOffers(step), width));
     else if (step.kind === 'kept') {
       const gone = step.left ? saidRows('▲ ', loud('yellow'), `${piece} is half removed: ${step.left}`, width) : saidRows('✓ ', loud('green'), `${piece} removed`, width);
       rows.push(...gone);
@@ -1183,7 +1182,7 @@ function removalRows(removals, width, ic) {
         // Of one that may be the owner's, Git itself refuses to lose a commit.
         for (const one of wrapWhole(`git branch ${step.isUnsigned ? '-d' : '-D'} ${branch}`, width - 2)) rows.push([run('  '), run(one, tone('cyan'))]);
       }
-      rows.push(spread([], [own('OK', piece)], width));
+      rows.push(spread([], removalOffers(step).map(label => own(label, piece)), width));
     }
   }
   return rows;
@@ -1417,7 +1416,7 @@ export function askRows(ask, width, ic = iconsOf()) {
   const buttons = isFirst ? ['Start'] : isWhose(ask) ? ["The run's work", 'Mine'] : [...(ask.ways.here ? ['Go on here'] : []), 'Fresh session'];
   rows.push([], ...buttonRows([...buttons, 'Cancel'], width).map(row => spread([], row, width)));
   // A press that started nothing says why, until the next press.
-  if (ask.notStarted) add(`Not started: ${ask.notStarted}`, tone('yellow'));
+  if (ask.notStarted) rows.push(...partedRows('Not started: ', ask.notStarted, width).map(one => [run(one, tone('yellow'))]));
   return done();
 }
 

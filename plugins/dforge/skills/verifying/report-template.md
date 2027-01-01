@@ -25,7 +25,7 @@
 
 ## Gates
 
-<one row for each gate of the plan, by its name there: without it the branch does not land. The result is one of the forms below and nothing more. All else stands beside the command, and so does the file in `evidence/` with the output of a gate that did not simply pass>
+<one row for each gate of the plan, by its name there: without it the branch does not land. The result is one of the forms below and nothing more. All else stands beside the command, and so does the file in `evidence/` with the output of a gate that did not simply pass. After a run `pass on retry` keeps the branch: say so>
 
 <`git status` first: what the work needs is committed before a gate runs. A gate passes by its own exit code, never by a pipe's; a run of no tests has failed; one that was cut off is `not run`>
 
@@ -65,7 +65,7 @@
 
 ## Next
 
-<at most three steps, the recommended one first: what only the owner can settle to close the plan, a fix worth making before it lands, the next piece; one line when there is none. How the branch lands is no step. A `Continue` line says which step it is. No question mark outside backticks. Verify starts none of them; the message ends with this section too>
+<at most three steps, the recommended one first: what only the owner can settle to close the plan, a fix worth making before it lands, the next piece; one line when there is none. How the branch lands is no step, nor its merge. A `Continue` line says which step it is. No question mark outside backticks. Verify starts none of them; the message ends with this section too>
 
 1. **Recommended:** Try A3's demo, or accept it as not verified — the plan stays open until you settle it · `Continue docs/dforge/work/2026-05-02-0930-export/plan.md: A3's demo`
 2. Fix F3 before it lands, the label that is cut — you read that row every day · `Continue docs/dforge/work/2026-05-02-0930-export/plan.md: fix F3`

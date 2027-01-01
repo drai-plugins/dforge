@@ -952,14 +952,15 @@ export function codeSpans(row) {
 }
 
 // A table row's cells. One with more than its header's `count` is split again with the pipes inside code
-// kept: only that one, since a lone run of backticks in a cell would take the row's own pipes with it.
+// kept: only that one, since a lone run of backticks in a cell would take the row's own pipes with it. One cell
+// past the header's says that there are more, and nobody reads those: a row of a million bars is not split to its end.
 function cellsOf(line, count = Infinity) {
   const row = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
-  const cells = splitAt(row, []);
-  return (cells.length > count ? splitAt(row, codeSpans(row)) : cells).map(cell => cell.trim().replaceAll('\\|', '|'));
+  const cells = splitAt(row, [], count + 1);
+  return (cells.length > count ? splitAt(row, codeSpans(row), count + 1) : cells).map(cell => cell.trim().replaceAll('\\|', '|'));
 }
 
-function splitAt(row, spans) {
+function splitAt(row, spans, most) {
   const cells = [];
   let from = 0;
   let span = 0;
@@ -967,6 +968,7 @@ function splitAt(row, spans) {
     while (span < spans.length && spans[span].to <= at) span += 1;
     if (row[at - 1] === '\\' || (span < spans.length && spans[span].from < at)) continue;
     cells.push(row.slice(from, at));
+    if (cells.length === most) return cells;
     from = at + 1;
   }
   return [...cells, row.slice(from)];
@@ -1294,6 +1296,24 @@ export function designOf(text, taken = []) {
   const ids = new Set(left.map(one => one.id));
   const next = left.find(one => !one.needs.some(id => id !== one.id && ids.has(id))) ?? left[0];
   return { name, isPlanned: isPlanned || (all.length > 0 && left.length === 0), parts: left.length === 0 ? null : { left: left.map(one => one.label), all: all.length, next: next.id } };
+}
+
+/** Stands among the parts that are taken for a design with no roadmap, whose plan stands in another checkout. */
+export const WHOLE = '';
+/**
+ * The same with whether a plan of it is still to be made, `is`: it `waits`, is
+ * `planned`, its plan stands `elsewhere`, or it is `over`, done or dropped;
+ * `unread` with no text. `hasPlan`: one stands beside it, though its line was
+ * not written anew.
+ */
+export function designSeen(text, taken = [], hasPlan = false) {
+  if (text === null) return { is: 'unread', name: '', parts: null };
+  const { name, isPlanned, parts, open } = designOf(text, taken);
+  const isWhole = parts === null && open === undefined;
+  const isOwn = designOf(text).isPlanned || (isWhole && hasPlan);
+  const isSaid = /\bplanned\b/i.test(field(topOf(linesOf(text)), 'Status') ?? '');
+  const is = isOwn ? (isSaid ? 'planned' : 'over') : isPlanned || (isWhole && taken.includes(WHOLE)) ? 'elsewhere' : 'waits';
+  return { is, name, parts, ...(open === undefined ? {} : { open }) };
 }
 
 // The commit a report was written for, on a line above its first section; null when none stands there. `at`: that line, else the first.

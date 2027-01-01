@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { accountFrom } from '../../plugins/dforge/hooks/cockpit/account.mjs';
 import { choicesOf, parseHandoff, parsePlan, parseReport, placeOf, stuckOf, stuckWords, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
+import { changesThere, inParts, notInBackground } from '../../plugins/dforge/hooks/cockpit/press.mjs';
 
 /** A run's look as the pictures name it: its colour or "d" for dim, "bold". */
 export const classOf = run => [run.dim ? 'd' : (run.color ?? ''), run.bold ? 'bold' : ''].filter(Boolean).join(' ');
@@ -142,7 +143,10 @@ const elsewhere = over => onShow(WT_TEXT, { path: WT_PATH, stands: 'elsewhere', 
 const inBackground = record => elsewhere({ worktree: { kind: 'run', record: { sessions: [{}, {}], planned: 3, ...record }, id: BG, now: local(13, 0) } });
 const landed = over => onShow(DF_TEXT, { path: DF_PATH, run: DONE_4, report: DF_CLEAN, reportPath: placeOf(DF_PATH).report, ...over });
 const CONFLICT = { state: 'not landed', why: 'main has a conflict in src/export.ts', isMendable: true };
-const REFUSED = 'session 7c1d0e2a is landing a plan in this checkout, since 14:02. Press again to land all the same.';
+/** What kept a press from going, each in its two parts as the pane gets it. */
+export const REFUSED = { why: 'session 7c1d0e2a is landing a plan in this checkout, since 14:02.', next: 'Press again to land all the same.' };
+export const CHANGES_THERE = inParts(changesThere({ place: 'the main checkout', n: 2, names: 'src/a.mjs, README.md' }));
+export const NOT_LOGGED_IN = inParts(notInBackground('error: not logged in'), { lead: 'Background session not started' });
 const noteOf = (n, step) => ({ n, date: '2026-12-22', next: step, step, done: 1, notVerified: 0, gaps: 0 });
 
 const EXPORT = ['Read the settings', 'Map the columns', 'Parse the order query', 'Write the CSV writer', 'Upload to the test account', 'Settings screen', 'Export button'];
@@ -227,11 +231,11 @@ export const PLANS = {
   WT1f: inBackground({ state: 'stopped', kind: 'session', reason: 'a request failed twice' }),
   WT1g: elsewhere({ worktree: { kind: 'unlisted' } }),
   WT1h: elsewhere({ worktree: { kind: 'starting' } }),
-  WT1i: elsewhere({ worktree: { kind: 'none', said: 'Background session not started: error: not logged in.' } }),
+  WT1i: elsewhere({ worktree: { kind: 'none', said: NOT_LOGGED_IN } }),
   WT2: onShow(WT_TEXT, { path: WT_PATH, report: CLEAN_REPORT, reportPath: placeOf(WT_PATH).report, land: LAND }),
   WT2b: elsewhere({ worktree: CHECKED, land: LAND }),
   WT2c: elsewhere({ worktree: CHECKED, land: { ...LAND, refusal: REFUSED } }),
-  WT2d: elsewhere({ worktree: CHECKED, land: { ...LAND, refusal: 'the main checkout has 2 uncommitted changes: src/a.mjs, README.md.' } }),
+  WT2d: elsewhere({ worktree: CHECKED, land: { ...LAND, refusal: CHANGES_THERE } }),
   WT2e: onShow(WT_TEXT, { path: WT_PATH, report: FAILED_GATE, reportPath: placeOf(WT_PATH).report, land: LAND }),
   WT2f: elsewhere({ worktree: CHECKED, land: { kind: 'pull request' } }),
   DF1c: onShow(titled(D1, 'Import'), { ...RESUME, ...OFFER, path: DF_PATH }),
@@ -248,7 +252,7 @@ export const PLANS = {
   DF6: landed({ landing: CONFLICT, land: LAND }),
   DF6b: landed({ landing: CONFLICT, land: { ...LAND, refusal: REFUSED } }),
   DF6c: landed({ landing: { state: 'not landed', why: 'you stopped it' }, land: LAND }),
-  DF6d: landed({ landing: CONFLICT, land: { ...LAND, refusal: 'the main checkout has 2 uncommitted changes.', isSending: true } }),
+  DF6d: landed({ landing: CONFLICT, land: { ...LAND, refusal: CHANGES_THERE, isSending: true } }),
   DF6e: landed({ landing: CONFLICT, land: LAND }),
   DF7: landed({ report: DF_RED, landing: { state: 'open', why: 'the gate "Unit" failed' } }),
   DF9: onShow(D1, { plan: STUCK, path: DF_PATH, run: stopped({ kind: 'stuck', reason: stuckWords(stuckOf(STUCK.phases)) }), deferred: { own: 1, items: 1, plans: 1 } }),

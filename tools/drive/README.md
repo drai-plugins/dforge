@@ -32,6 +32,11 @@ It ends with 0 when each step went through and no program is left. `--help` has 
 | `run` | an auto run ends phase 2, starts a new session and builds phase 3, with a long check in the background |
 | `report` | an auto run writes its report; one of five asks is left to the owner |
 | `landed` | an open plan, beside one that has landed and whose worktree is still there |
+| `no-run` | a part of a design that waits for another part: its `Auto run` is refused by the card, the command and the pane |
+| `no-resume` | a handoff note that belongs to another folder: its `Resume` is refused by the same three |
+| `no-merge` | a plan built in a worktree, and two changed files where it lands: its `Merge` is refused in the pane |
+
+The last three draw the pane at 56 columns, then the whole view in a terminal of 40.
 
 The cases stand in `cases.py`, each with the last Claude Code that it ran on. After a run on
 a newer one, write that version there.

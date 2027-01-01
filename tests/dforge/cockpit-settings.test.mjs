@@ -39,6 +39,7 @@ test('Escape and Back lead from a page to the settings, from those to the cards,
   assert.deepEqual(['reset', 'icons', 'automatic', 'settings', 'run'].map(view => ESCAPE_FOCUS[view]), ['options-reset', 'settings-icons', 'settings-automatic', 'pane-settings', 'run-ask']);
   const drawn = settingsRows({ options: optionsFrom({}), figures: null, radios: RADIOS, hasHome: true }, { width: 56 }).flat().map(one => one.name);
   for (const view of ['reset', 'icons', 'automatic']) assert.ok(drawn.includes(ESCAPE_FOCUS[view]), view);
-  const pane = fs.readFileSync(new URL('../../plugins/dforge/hooks/cockpit/register.tsx', import.meta.url), 'utf8');
+  const COCKPIT = new URL('../../plugins/dforge/hooks/cockpit/', import.meta.url);
+  const pane = fs.readdirSync(COCKPIT).filter(name => name.endsWith('.tsx')).map(name => fs.readFileSync(new URL(name, COCKPIT), 'utf8')).join('\n');
   for (const view of ['settings', 'run']) assert.ok(pane.includes(`key: '${ESCAPE_FOCUS[view]}'`), view);
 });

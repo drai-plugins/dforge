@@ -110,7 +110,7 @@ test('close: a plan whose files stand on its branch alone, another one being out
 test('close: Pull request without a remote is refused under the buttons, and Merge goes in (A3.210)', async ($, on) => {
   const { w, pane } = await landsHere($, on, { [D1]: LANDS('merge'), [REPORT]: GREEN }, { detect: detect({ mainRoot: '/repo', remote: null, defaultBranch: null }), tokens: 400_000 })
   await pressKey(pane, w, 'land-pr')
-  expect([await cardText(pane, 'plans'), prompts(w), w.clears]).toEqual([expect.stringContaining('× Not landed: there is no remote to push its branch to.'), [], 0])
+  expect([await cardText(pane, 'plans'), prompts(w), w.clears]).toEqual([expect.stringContaining('× Not landed: there is no remote to push its branch to. Press Merge, or add a remote.'), [], 0])
   await pressKey(pane, w, 'land-merge')
   expect(prompts(w)).toEqual([CLOSE_HERE('merge')])
 })
@@ -277,7 +277,7 @@ test('landing by itself: a plan that was committed before its answers, "Lands by
 test("landing by itself: a plan that was committed before its answers, one of them another in the main checkout's copy than as it is built: it waits (E3.470)", async ($, on) => {
   const w = await reportsThere($, on, committedBefore('keep'))
   expect([closes(w), w.sessionRoot]).toEqual([[], WORKTREE])
-  expect(told(w)).toEqual({ state: 'waiting', why: `the main checkout has 1 uncommitted change: ${D1}, at "**Lands by:** keep"` })
+  expect(told(w)).toEqual({ state: 'waiting', why: `the main checkout has 1 uncommitted change: "**Lands by:** keep" in ${D1}` })
 })
 
 test('landing by itself: a plan that was committed with no "Lands by" line lands with the answer it is built with (E3.346)', async ($, on) => {
@@ -287,10 +287,10 @@ test('landing by itself: a plan that was committed with no "Lands by" line lands
 
 test('landing by itself: of a plan that was committed with no "Lands by" line, one that got another answer in the main checkout waits, and names it (E3.346)', async ($, on) => {
   const w = await reportsThere($, on, committedBefore('keep', null))
-  expect([closes(w), told(w)]).toEqual([[], { state: 'waiting', why: `the main checkout has 1 uncommitted change: ${D1}, at "**Lands by:** keep"` }])
+  expect([closes(w), told(w)]).toEqual([[], { state: 'waiting', why: `the main checkout has 1 uncommitted change: "**Lands by:** keep" in ${D1}` }])
 })
 
-const WAITS_FOR_MAIN = (why: string) => `"${CSV}" waits to land: ${why}. It lands by itself once that is over, within a day.`
+const WAITS_FOR_MAIN = (why: string) => `"${CSV}" waits to land: ${why}. It lands by itself once that has gone. The cockpit looks again each minute, for a day.`
 for (const [name, act, why] of [
   ['stands on another branch', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax' })), 'the main checkout is on fix/tax, not main'],
   ['stands on another branch and no remote names the default one', (w: World) => placedAt(w, WORKTREE, detect({ mainRoot: '/repo', branch: 'fix/tax', remote: null, defaultBranch: null })), 'the main checkout is on fix/tax, not main'],
@@ -518,7 +518,7 @@ test("landing by itself: words of the owner's in the main checkout's copy keep e
 test("landing by itself: it waits for another session's landing, looks each minute, never takes it over, and lands once that is over", async ($, on) => {
   const w = await endsRun($, on, { act: w => claimsIt(w) })
   expect([closes(w), told(w)]).toEqual([[], { state: 'waiting', why: 'session 7c1d0e2a is landing here' }])
-  expect(w.logs.at(-1)).toBe(`"${CSV}" waits to land: session 7c1d0e2a is landing here. The cockpit looks again each minute, for 45 minutes.`)
+  expect(w.logs.at(-1)).toBe(`"${CSV}" waits to land: session 7c1d0e2a is landing here. It lands by itself once that has gone. The cockpit looks again each minute, for 45 minutes.`)
   for (let n = 0; n < 3; n += 1) {
     claimsIt(w)
     await w.clock.advance(60_000)
@@ -771,7 +771,7 @@ for (const [name, report, view] of [
 test("landing by itself: with no answer of the owner's kept nothing is sent, and the notice of the run's end says why", async ($, on) => {
   const w = await endsRun($, on, { act: w => delete w.files[landingAt()] })
   expect([closes(w), landingRecord(w)]).toEqual([[], null])
-  expect(w.notices).toEqual([`dforge auto run finished. ${KEPT_SAID('your answer on how it lands is not kept here', false)}`])
+  expect(w.notices).toEqual([`dforge auto run finished. ${KEPT_SAID('your answer on how it lands is not kept here', false, D1, 'Read it in the plan, then press Merge or Pull request.')}`])
 })
 
 test('landing by itself: a command that Verify named as staying does not hold it, an agent that still works does', async ($, on) => {

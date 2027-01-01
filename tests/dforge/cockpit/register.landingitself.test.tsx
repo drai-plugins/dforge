@@ -6,7 +6,7 @@ import {
   uncommitted, WT_MAIN, placedAt, claimOf, pressKey, BUILT_OTHER, LANDS, GAP_REPORT, RED_REPORT, putLanding, CLOSE_HERE, READ_AGAIN, ASKED_FOR, ITEMS,
   ITEM_FILE, HEADED, GREEN, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, LANDING_VIEW, branchIs, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE, TO_MEND,
   KEPT_SAID, MERGED_SAID, PHONE, reportsThere, UP, setRuns, DEAD, runsBy, OWNERS_COMMITS, ALONG, AFTER, SWEPT,
-  CAN_START, NEXT_PIECE, NEXT_PLAN, NEXT_TEXT, PARTS_DESIGN, PR_OPEN, landingRecord, landsPart, putParts,
+  CAN_START, NEXT_PIECE, NEXT_PLAN, NEXT_TEXT, PARTS_DESIGN, PR_OPEN, landingAt, landingRecord, landsPart, putParts,
 } from './register.fixture'
 
 test('landing by itself: after a clean report the cockpit sends the Close with its second line, holds the claim until it has landed, and says so', async ($, on) => {
@@ -66,10 +66,10 @@ for (const [name, by, report, sent, after, extra] of [
 }
 
 const NOT_TOLD = 'git does not know main of the remote here, so what else would be pushed with it cannot be told'
-for (const [name, given, why, isMendable = false] of [
-  ['the landing line was changed in the run', { act: (w: World) => put(w, D1, LANDS('pull request'), NOW + 1001) }, 'its landing line is not as you answered it'],
-  ['an answer was changed in the run', { act: (w: World) => put(w, D1, ASKED_FOR(LANDS('merge'), '## Approvals\n\n1. `npm run purge`: the cache; at most 1 GB — approved\n'), NOW + 1001) }, 'line 1 of its Approvals is not as you answered it'],
-  ['an ask was made smaller in the run', { act: (w: World) => put(w, D1, LANDS('merge').replace('Keep the column order of the table', 'Keep the columns'), NOW + 1001) }, 'its asks are not as you approved them'],
+for (const [name, given, why, isMendable = false, next] of [
+  ['the landing line was changed in the run', { act: (w: World) => put(w, D1, LANDS('pull request'), NOW + 1001) }, 'its landing line is not as you answered it', false, 'Read it in the plan, then press Merge or Pull request.'],
+  ['an answer was changed in the run', { act: (w: World) => put(w, D1, ASKED_FOR(LANDS('merge'), '## Approvals\n\n1. `npm run purge`: the cache; at most 1 GB — approved\n'), NOW + 1001) }, 'line 1 of its Approvals is not as you answered it', false, 'Read it in the plan, then press Merge or Pull request.'],
+  ['an ask was made smaller in the run', { act: (w: World) => put(w, D1, LANDS('merge').replace('Keep the column order of the table', 'Keep the columns'), NOW + 1001) }, 'its asks are not as you approved them', false, 'Read them in the plan, then press Merge or Pull request.'],
   ['the report names no commit', { report: FINISHED_REPORT }, 'its report names no commit', true],
   ['the report has words in its place', { report: HEADED(FINISHED_REPORT, 'see the last commit of the branch') }, 'its report names no commit', true],
   ['code was committed after the report', { refs: { tip: 'cccc0000', changed: [`${FOLDER}/x.md`, 'src/export.ts'], unread: ['bbbb000', 'aaaa000'] } }, AFTER, true],
@@ -78,17 +78,17 @@ for (const [name, given, why, isMendable = false] of [
   ['code was committed after its review', { refs: { unread: ['cccc000', 'dddd000'] } }, 'its review did not read cccc000, dddd000', true],
   ['much code was committed after its review', { refs: { unread: ['a1', 'b2', 'c3', 'd4', 'e5'] } }, 'its review did not read a1, b2, c3, and 2 more', true],
   ['git does not know the commit its review names', { refs: { unread: null } }, 'git cannot say what came after b0b1b2b3, which its review names', true],
-  ["the branch was made from another plan's", { act: (w: World) => put(w, D1, LANDS('merge').replace('**From:** main', '**From:** dforge/base'), NOW + 1001) }, 'its branch was made from dforge/base, not from main'],
-  ['the checkout is on another branch', { act: (w: World) => (w.detect = detect({ branch: 'main' })) }, `this checkout is on main, not on ${HERE}`],
-  ['another plan that is approved is still to be built on its branch', { act: (w: World) => put(w, SECOND, ON(HERE, PLAN_TEXT.replace('# Export orders to CSV', '# Other plan').replace(/ \(done\)/g, '')), NOW + 5) }, '"Other plan" is approved and still to be built on its branch'],
-  ['another build is in hand here', { act: (w: World) => put(w, SECOND, ON(HERE, BUILT_OTHER), NOW + 5) }, 'this checkout has a build in hand: "Other plan"'],
-  ["its push would take commits of the owner's along that the remote lacks (F3.302)", { by: 'pull request', refs: { along: OWNERS_COMMITS } }, ALONG],
-  ['git cannot say what its push would take along (F3.302)', { by: 'pull request', refs: { along: null } }, NOT_TOLD],
-] as [string, Record<string, unknown>, string, boolean?][]) {
+  ["the branch was made from another plan's", { act: (w: World) => put(w, D1, LANDS('merge').replace('**From:** main', '**From:** dforge/base'), NOW + 1001) }, 'its branch was made from dforge/base, not from main', false, 'Press Merge or Pull request to land it all the same.'],
+  ['the checkout is on another branch', { act: (w: World) => (w.detect = detect({ branch: 'main' })) }, `this checkout is on main, not on ${HERE}`, false, 'Press Merge or Pull request: that goes to the branch first.'],
+  ['another plan that is approved is still to be built on its branch', { act: (w: World) => put(w, SECOND, ON(HERE, PLAN_TEXT.replace('# Export orders to CSV', '# Other plan').replace(/ \(done\)/g, '')), NOW + 5) }, '"Other plan" is approved and still to be built on its branch', false, 'Press Merge or Pull request to land it all the same, or build or close that one first.'],
+  ['another build is in hand here', { act: (w: World) => put(w, SECOND, ON(HERE, BUILT_OTHER), NOW + 5) }, 'this checkout has a build in hand: "Other plan"', false, 'Finish or close it first, then press Merge or Pull request.'],
+  ["its push would take commits of the owner's along that the remote lacks (F3.302)", { by: 'pull request', refs: { along: OWNERS_COMMITS } }, ALONG, false, 'Push that branch yourself, then press Merge or Pull request.'],
+  ['git cannot say what its push would take along (F3.302)', { by: 'pull request', refs: { along: null } }, NOT_TOLD, false, 'Run git fetch, then press Merge or Pull request.'],
+] as [string, Record<string, unknown>, string, boolean?, string?][]) {
   test(`landing by itself: ${name}: nothing is sent, and the row says why with the buttons`, async ($, on) => {
     const w = await endsRun($, on, given)
     expect([closes(w), told(w), w.clears]).toEqual([[], isMendable ? TO_MEND(why) : NOT_LANDED(why), 1])
-    expect(w.notices.at(-1)).toBe(KEPT_SAID(why, isMendable))
+    expect(w.notices.at(-1)).toBe(KEPT_SAID(why, isMendable, D1, next))
     // Nothing looks again: it is the owner's now.
     await w.clock.advance(3 * 60_000)
     expect(closes(w)).toEqual([])
@@ -177,7 +177,7 @@ test('landing by itself: kept for what its push would take along, a press of Pul
 test('start: the command says at once that a run of another session is on here, and starts nothing (A3.210)', async ($, on) => {
   const w = await runSession($, on, { files: { [D1]: LANDS('merge', UNMARKED), [SECOND]: OTHER('Other plan') }, tokens: 100_000 })
   setRuns(w, { '/repo': { ...RUN, plan: SECOND, owner: 'other', stampedAt: w.clock.now() } })
-  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: A run is on in another session.')
+  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: A run is on in another session. Let it end, or stop it with /dforge:cockpit stop.')
   await w.clock.advance(2 * SETTLE)
   expect([w.clears, w.logs, record(w).owner]).toEqual([0, [], 'other'])
 })
@@ -481,3 +481,18 @@ test('landing by itself: a background session, whose lines nobody reads, leaves 
   await lands($, w, LANDED_ANSWER, () => (putParts(w), landsPart(w)))
   expect([w.notices.at(-1), told(w).state, landingRecord(w).freed]).toEqual([MERGED_SAID, 'landed', undefined])
 })
+
+/** The plan's file is taken away in the moment between the run's end and its landing. */
+const goesOnceFinished = (w: World) => {
+  w.onWritten = () => void (record(w)?.state === 'finished' ? delete w.files[`/repo/${D1}`] : goesOnceFinished(w))
+}
+for (const [name, act, after, why, next] of [
+  ['its plan is not there to read', goesOnceFinished, NOT_LANDED('its plan cannot be read'), 'its plan cannot be read', 'Look whether it is there and whole, then press Merge or Pull request.'],
+  ['the disk refuses the file of its landing', (w: World) => (w.failWrite = landingAt()), {}, 'the cockpit could not carry it out', undefined],
+] as [string, (w: World) => void, unknown, string, string?][]) {
+  test(`landing by itself: one that cannot begin, for ${name}: the notice of the run's end says why, and what to do`, async ($, on) => {
+    const w = await endsRun($, on, { act })
+    expect([closes(w), told(w)]).toEqual([[], after])
+    expect(w.notices).toEqual([`dforge auto run finished. ${KEPT_SAID(why, false, D1, next)}`])
+  })
+}

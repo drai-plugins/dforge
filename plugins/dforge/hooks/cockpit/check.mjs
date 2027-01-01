@@ -263,6 +263,24 @@ function itemWhy({ n, label, result, items = [] }, left, isOwnerHere) {
   return [...items.filter(k => !left.some(one => one.n === k)).map(k => `row ${label} names item ${k}, and deferred.md has no item of that number: write it there, "## ${k}. <what>"`), ...own.map(one => unjudged(one.n))];
 }
 
+const STEP_LINE = /^\s*(?:\d+[.)]|[-*])\s+(.+)$/;
+// A step that lands this branch, by its words or by its command. A push of it is one only where a pull request is to come, which the cockpit pushes for: else it may be what gives a gate its run of CI.
+const LANDS = [/^(?:merge|land|open)\b.*\b(?:branch|pull request)\b/i, /^press\W+(?:merge|pull request|it is merged)\b/i];
+const LANDS_BY = /`(?:gh pr|git merge)\b/;
+const PUSHES = /`git push\b[^`]*`/;
+
+// A next step that lands a branch which nothing has sent out: the owner would find no pull request there.
+function nextProblems(text, plan) {
+  if (plan.landed !== null || plan.pullRequest !== null) return [];
+  const rows = linesOf(text);
+  const from = headingAt(rows, 'Next') + 1;
+  const isLanding = step => LANDS_BY.test(step) || LANDS.some(one => one.test(step.split(' — ')[0])) || (plan.landsBy === 'pull request' && plan.branch !== null && PUSHES.exec(step)?.[0].includes(plan.branch) === true);
+  return (section(rows, 'Next') ?? []).flatMap((line, i) => {
+    const step = STEP_LINE.exec(line)?.[1].replace(/^\**Recommended:\**\s*/i, '');
+    return step === undefined || !isLanding(step) ? [] : [{ at: from + i, words: `"${cutTo(step, SAID)}" lands the branch, and no pull request of this branch is open: how a branch lands is no step. Take it out, and say above "## Next" whether the cockpit lands the branch or keeps it, and why` }];
+  });
+}
+
 function verifyProblems(text, plan, left, isOwnerHere) {
   const { report, at, items, gatesAt, headAt, reviewAt, reviewLines, uiAt, ui } = readReport(text);
   // A branch that is kept can land by a press later on, and this session is the last that knows what it meant.
@@ -276,7 +294,7 @@ function verifyProblems(text, plan, left, isOwnerHere) {
     ...(plan === null ? [] : uiProblems(plan, report, ui, uiAt)),
     ...gateProblems(plan, report, isLanding).map(words => ({ at: gatesAt, words })),
     // Only a plan whose branch can land is held to these.
-    ...(isLanding ? reviewProblems(report, reviewLines, reviewAt) : []),
+    ...(isLanding ? [...reviewProblems(report, reviewLines, reviewAt), ...nextProblems(text, plan)] : []),
     ...(isLanding && report.head === null ? [{ at: headAt, words: '"**Head:**" names no commit, and without one the branch does not land: write "**Head:** <sha7>", the commit the gates\' results hold for' }] : []),
     ...items.filter(one => one.unread !== null).map(one => ({ at: one.at, words: ROW_WORDS[one.unread](one) })),
   ];

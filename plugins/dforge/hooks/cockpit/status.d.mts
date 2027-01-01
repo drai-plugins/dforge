@@ -30,6 +30,8 @@ export type StatusFacts = {
   now?: number
   isLeft?: boolean
   stands?: Stands
+  /** This is the plan's own worktree, and another branch is out in it. */
+  isOffBranch?: boolean
   worktree?: WorktreeView | null
   /** Sub-Sessions draws a row for this very plan. */
   isInSubs?: boolean
@@ -42,6 +44,8 @@ export type StatusFacts = {
   waits?: { what: string; by: number } | null
   then?: string | null
   worker?: string | null
+  /** A mod can clear the conversation there alone. */
+  isTerminal?: boolean
 }
 
 /** How a plan stands. `isAtRest`: nothing goes on, rules 9 to 11, so that the card says first what the session itself has to do. `isWhole`: its why holds a line to say or to paste, and no row of it is left out. */
@@ -54,6 +58,8 @@ export type Status = {
   tiny: string
   look: Look
   why: string | null
+  /** The next step behind a refusal, on rows of its own. */
+  step: string | null
   say: string | null
   /** What else the owner may say, under it. */
   or: string | null
@@ -123,6 +129,8 @@ export type Glance = {
   state: Status | null
   says: { words: string; short: string; look: Look } | null
   press: string | null
+  /** The plan whose landing the Stop is for, where the first line names one and no plan is on show. */
+  piece: string | null
   below: Told | null
   account: { email: string | null; color: string; plan: string | null } | null
   limits: { label: string; percent: number }[]

@@ -147,7 +147,7 @@ the transcript names each other part that can start now, with what to type for i
 Before it lands anything the session looks at the branch, and asks you about what Plans has not told you,
 such as code committed after the report.
 
-A press is refused, with the reason under the buttons,
+A press is refused, with the reason and the next step under the buttons,
 
 - while this session works, holds text you have not sent, or runs an auto run;
 - while no checkout has the base branch out, or the one that has it has a build in hand (finish or close it
@@ -210,6 +210,8 @@ first press back.
 - **When a file stays,** because a program still uses it, Repo names the folder for you to delete.
 - **When it was cut off,** as by a closed terminal, it is offered again a minute or two later. So is a
   landed worktree whose folder you deleted by hand: `Remove` then has Git forget it.
+- **When dforge was loaded anew in the middle,** as by an update, the row says `removing…` for up to ten
+  minutes more, in case Git is still at it. Then it has `Remove` back, and that press only looks again.
 
 ## When something goes wrong
 

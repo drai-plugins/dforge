@@ -1,4 +1,4 @@
-"""The toys: a small web shop with a plan of dforge in one of five states, and what the stand-in for the model does in each.
+"""The toys: a small web shop with a plan of dforge in one of eight states, and what the stand-in for the model does in each.
 
 Each case says on which Claude Code it last ran: a host that has changed since may show something else.
 """
@@ -163,6 +163,37 @@ class Shop:
             self.commit(phase.subject)
         self.put({f'{FOLDER}/handoff.md': self.note(done)})
 
+    def waiting(self):
+        """The export is a part of a design and depends on another part, which has no report: no run of it can start."""
+        row = lambda n, name, needs, folder: f'| {n}. {name} | {n} | src/ | {needs} | {folder} |'
+        rows = '\n'.join([row(10, 'Browse and find', '-', ''), row(11, TITLE, '10', PIECE)])
+        self.put({DESIGN: f'# Orders, whole\n\n**Status:** partly planned — 1 of 2 parts\n\n## Asked\n\n10. Browse and find the orders.\n11. {ASKED[0]}\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n{rows}\n'})
+        self.export()
+        written = (self.at / PLAN).read_text(encoding='utf-8')
+        self.put({PLAN: written.replace('**Closed:** -', f'**Design:** {DESIGN} · part 11 of 11\n**Closed:** -')})
+        self.commit('docs: the export is a part of the orders')
+
+    def misplaced(self):
+        """Half built, and the note for the next session belongs to another folder, as one does that was copied."""
+        self.export(2)
+        here = self.at.as_posix()
+        self.put({f'{FOLDER}/handoff.md': self.note(2).replace(f'{here} ·', f'{here}-2 ·')})
+
+    def unlanded(self):
+        """The export is built and verified in a worktree, and two files of the owner's are changed in the checkout where it lands."""
+        rows = [(one.name, delivers, one.needs, next(iter(one.files))) for one, delivers in zip(PHASES, DELIVERS)]
+        made_from, tree = self.head, self.at / '.claude/worktrees' / PIECE
+        whose = [f'**Branch:** {BRANCH}', f'**Worktree:** .claude/worktrees/{PIECE}', f'**From:** main at {made_from}']
+        self.put({PLAN: plan(TITLE, ASKED, rows, 0, whose), '.claude/worktrees/.gitignore': '*\n'})
+        self.commit('docs: plan the export')
+        self.git('worktree', 'add', '-q', str(tree), '-b', BRANCH)
+        self.put({PLAN: plan(TITLE, ASKED, rows, len(rows), whose), **{path: text for one in PHASES for path, text in one.files.items()}}, tree)
+        self.commit('feat(orders): export them to CSV', tree)
+        asked = '\n'.join(f'| {n} | {words.rstrip(".")} | done and checked | `npm test` → 6 tests, 0 fail |' for n, words in enumerate(ASKED, 1))
+        self.put({f'{FOLDER}/verify.md': REPORT.format(title=TITLE, folder=FOLDER, branch=BRANCH, head=self.git('rev-parse', '--short=7', BRANCH), asked=asked, tests=6, review='nobody, the toy has no reviewer', after='1. Nothing is left to do.')}, tree)
+        self.commit('docs: report on the export', tree)
+        self.put({'README.md': BASE['README.md'] + '\nAsk Jo about the new logo.\n', 'package.json': BASE['package.json'].replace('1.0.0', '1.1.0')})
+
     def note(self, done):
         following = f'Phase {done + 1}: {PHASES[done].name.lower()}, its test first.' if done < len(PHASES) else 'Verify the whole plan with dforge:verifying.'
         return (f'# {TITLE} handoff {done} — 2026-12-11\n**Where:** {self.at.as_posix()} · {BRANCH} · {self.head}\n'
@@ -313,12 +344,24 @@ class Case:
         return self.answers_(Shop(at))
 
 
+DESIGN = 'docs/dforge/work/2026-12-08-0900-orders/design.md'
 READY = [{'until': '❯', 'limit': 40}, {'quiet': 1.5, 'limit': 20}]
 PLAN = f'{FOLDER}/plan.md'
 DOCK = {'type': '/dforge:cockpit', 'enter': True}
 WHOLE = [{'type': '/dforge:cockpit full', 'enter': True}, {'quiet': 1.5}, {'snap': 'whole'}]
 # A run that is named asks first, as every other does.
 RUN = [{'type': f'/dforge:cockpit run {PLAN}', 'enter': True}, {'until': '[ Start ]', 'limit': 20}, {'click': 'Start'}]
+
+
+def refused(label, command=None):
+    """Presses `label` on the card, by its command and, in a wider terminal, in the pane: each says why not, and what to do next.
+
+    No terminal gives the pane 40 columns beside the chat: there it is the whole view of a terminal as narrow as that."""
+    quiet = {'quiet': 1.5, 'limit': 20}
+    by_hand = [] if command is None else [{'click': f'{label} ]'}, quiet, {'snap': 'card'}, {'type': f'/dforge:cockpit {command}', 'enter': True}, quiet, {'snap': 'command'}]
+    return [*READY, *by_hand, {'resize': [160, 50]}, quiet, {'click': f'{label} ]'}, quiet, {'snap': 'pane-56'},
+            {'resize': [40, 60]}, quiet, {'type': '/dforge:cockpit full', 'enter': True}, quiet, {'click': f'{label} ]'}, quiet, {'snap': 'pane-40'}]
+
 
 CASES = {
     'open': Case('an approved plan of four phases, none built (2.1.357)', lambda shop: shop.export(), nothing,
@@ -329,4 +372,7 @@ CASES = {
     'report': Case('an auto run that writes its report, with one ask left to the owner (2.1.358)', lambda shop: shop.export(4), reports,
                    [*READY, *RUN, {'until': 'press Download CSV on the orders page', 'limit': 60}, {'quiet': 3}, {'click': '❯', 'soft': True}, {'wait': 1}, {'snap': 'report'}]),
     'landed': Case('a plan that has landed, whose worktree is still there, beside an open one (2.1.357)', lambda shop: (shop.landed(), shop.export()), nothing, [*READY, DOCK, {'quiet': 1.5}, {'snap': 'pane'}, *WHOLE]),
+    'no-run': Case('an auto run that is refused, for the plan waits for another part of its design (2.1.358)', lambda shop: shop.waiting(), nothing, refused('Auto run', f'run {PLAN}'), '100x40'),
+    'no-resume': Case('a Resume that is refused, for its note belongs to another folder (2.1.358)', lambda shop: shop.misplaced(), nothing, refused('Resume', 'resume'), '100x40'),
+    'no-merge': Case('a merge that is refused, for the checkout it lands in has changes (2.1.358)', lambda shop: shop.unlanded(), nothing, refused('Merge'), '100x40'),
 }

@@ -99,6 +99,9 @@ They work with their section folded too. On the card only the key of its own but
   and red from 90%, with ▲ before the figure. Every state has its own sign or word as well.
 - **The header** names the version of dforge that is loaded. After an update the new one shows once
   the plugins are reloaded.
+- **A button that stands can be pressed.** When something of the moment is in its way, as a turn that runs or
+  text in the input, the press says what, and on a row of its own what to do next. The card and the command say
+  the same in the conversation. What makes no sense for the plan any more has no button.
 - **A section that cannot be drawn** says so with the reason, and the others stay.
 
 **Which plan is shown.** The one this session works on: its auto run's, also once that has ended, the
@@ -115,6 +118,7 @@ what in the file would keep the branch from landing. Nothing is refused. Plans s
 does not read of a plan's asks, dates, phases and sessions, and while a phase stands there the branch
 does not land. Plans that stand in `docs/plans` are counted, not shown: `git mv` them to
 `docs/dforge/plans`.
+The same note tells a session whose report has a next step that merges its branch while no pull request of it is open.
 
 ## In the desktop app
 

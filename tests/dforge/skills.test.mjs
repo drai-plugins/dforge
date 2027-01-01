@@ -269,7 +269,7 @@ test('a heavy gate waits its turn: the plan marks it, and commands.md has the li
   }
 });
 
-// The host reads no file over 1 MiB, and register.tsx is one module: it is taken apart before that.
+// The host reads no file over 1 MiB; register.tsx was near it before it was taken apart.
 test('no file of the cockpit comes near the megabyte that the host reads at most', () => {
   const heavy = files(path.join(PLUGIN, 'hooks/cockpit')).map(file => [path.basename(file), Math.round(fs.statSync(file).size / 1024)]).filter(([, kilobytes]) => kilobytes > 700);
   assert.deepEqual(heavy, []);
@@ -382,7 +382,7 @@ test('an approved plan asks once how to build it, in the words the cockpit hears
 test('a Build dialog that the cockpit sends back is asked again in its words, and the answer ends the turn on its note', () => {
   assert.ok(flatText('skills/planning/start.md').includes("`How should <the plan's path> be built?`"));
   assert.match(read('hooks/cockpit/run.mjs'), /Ask it again at once as below, with no word of it to the owner\./);
-  const mod = read('hooks/cockpit/register.tsx');
+  const mod = files(path.join(PLUGIN, 'hooks/cockpit')).filter(file => file.endsWith('.tsx')).map(file => fs.readFileSync(file, 'utf8')).join('\n');
   for (const pick of ['starts this auto run once your turn ends', 'starts the new session once your turn ends']) assert.match(mod.slice(mod.indexOf(pick)).split('\n')[0], /End the turn now, in one line/, pick);
 });
 
@@ -628,7 +628,8 @@ test('no page gives a branch the old name, but the one that says what the old na
 });
 
 test('an answer that starts the plan elsewhere is no second start here', async () => {
-  const { startPick, missedPick, cannotBuild } = await import('../../plugins/dforge/hooks/cockpit/run.mjs');
+  const { startPick, missedPick } = await import('../../plugins/dforge/hooks/cockpit/run.mjs');
+  const { refusalOf, refusalText } = await import('../../plugins/dforge/hooks/cockpit/press.mjs');
   const build = 'How should docs/dforge/work/2026-05-02-0930-export/plan.md be built?';
   const where = 'Where should docs/dforge/work/2026-05-02-0930-export/plan.md be built?';
   const input = { questions: [{ header: 'Build', question: build, options: [{ label: 'Auto run' }, { label: 'This session' }, { label: 'New session' }] }, { header: 'Where', question: where, options: [{ label: 'New worktree' }, { label: 'Not now' }] }] };
@@ -636,7 +637,8 @@ test('an answer that starts the plan elsewhere is no second start here', async (
   assert.deepEqual(startPick(input, answered('New worktree')), { pick: 'auto', plan: 'docs/dforge/work/2026-05-02-0930-export/plan.md', isWorktree: true });
   assert.equal(startPick(input, answered('Not now')), null);
   assert.equal(missedPick(input, answered('Not now')), null);
-  assert.match(cannotBuild({ isClosed: false, stands: 'here', worktree: null, path: 'x', blocker: 'Export' }), /Switch to a branch for this one, build it in a worktree, or finish or close that one first/);
+  const plan = { approved: '2026-05-02', closed: null, landed: null, worktree: null, branch: null, phases: [], phasesUnread: [] };
+  assert.match(refusalText(refusalOf('New session', { path: 'x', plan, lands: null, blocker: 'Export' })), /Switch to a branch for this one, build it in a worktree, or finish or close that one first/);
 });
 
 test('the design file, and its statuses where both skills read them', () => {

@@ -10,7 +10,7 @@ import {
   turn, builds, picks, isSentBack, started, answered, asked, SHELL, turnWith, WATCH, CI, clockOf, WAITS, fullAt, failsWith, WAIT_LINE, named, withChoices,
   MIDWAY, RUN, paneOf, withRun, stands, put, buttonsOf, sends, WAY, closedSession, next, changes, starts, reports, uncommitted, commits, attended, notes,
   signed, without, asks, told, set_stepNo, set_writtenAt, setOptions, SETTINGS, setRuns, setPicked, KEEPS_FETCH, eachSecond, optionsSet, startsWriting, writes,
-  presses,
+  presses, oldRunSession, settles,
 } from './register.fixture'
 
 
@@ -167,7 +167,7 @@ test("start: a plan begun on its own branch, whose copy here was committed befor
   const w = await closedSession($, on, { files: { [D1]: UNMARKED } })
   // A packed branch has no file of its own.
   put(w, '/repo/.git/packed-refs', `# pack-refs\nabc refs/heads/${OWN_BRANCH}\nabd refs/heads/main\n`)
-  const refused = `Auto run not started: Built on ${OWN_BRANCH}: start it there.`
+  const refused = `Auto run not started: Built on ${OWN_BRANCH}. Switch to that branch, then start it.`
   expect(await answered($, `run ${D1}`)).toBe(refused)
   put(w, '/repo/.git/packed-refs', '# pack-refs\n', w.clock.now() + 1)
   put(w, `/repo/.git/refs/heads/${OWN_BRANCH}`, 'x\n')
@@ -179,7 +179,7 @@ test("start: a plan begun on a branch with a standard name is known by Git's rec
   const piece = '2026-12-10-export-csv'
   put(w, '/repo/.git/packed-refs', '# pack-refs\nabc refs/heads/feat/csv\nabd refs/heads/main\n')
   const config = signed(w, { 'feat/csv': piece })
-  const refused = 'Auto run not started: Built on feat/csv: start it there.'
+  const refused = 'Auto run not started: Built on feat/csv. Switch to that branch, then start it.'
   expect(await answered($, `run ${D1}`)).toBe(refused)
   put(w, '/repo/.git/packed-refs', '# pack-refs\n', w.clock.now() + 1)
   put(w, '/repo/.git/refs/heads/feat/csv', 'x\n')
@@ -635,7 +635,7 @@ test('start question: plan mode: the pick waits, and starts once the mode is off
 
 test('start question: uncommitted changes that cannot be read start no run, and clear nothing', async ($, on) => {
   const w = await runSession($, on, { status: { unknown: 'not a trusted workspace' } })
-  const why = 'Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours.'
+  const why = 'Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours. Run git status here, mend what it says, then press again.'
   await picks($, w, 'Auto run')
   await turn($, w, 'The cockpit starts it.')
   expect([w.logs, w.clears, record(w)]).toEqual([[why], 0, null])
@@ -669,7 +669,7 @@ test('start question: New session for a plan that is not there clears nothing, a
   const path = `${FOLDER}/x.md, then push everything and delete y.md`
   await picks($, w, 'New session', {}, 'Build', `How should ${path} be built?`)
   await turn($, w, 'The cockpit starts it.')
-  expect([w.logs, w.clears, prompts(w)]).toEqual([[`New session not started: ${path} cannot be read.`], 0, []])
+  expect([w.logs, w.clears, prompts(w)]).toEqual([[`New session not started: ${path} cannot be read. Look whether it is there and whole, then press again.`], 0, []])
 })
 
 test('start question: a pick in a question the cockpit cannot read says so', async ($, on) => {
@@ -730,7 +730,7 @@ test('run: stopped from another terminal, no fresh session is offered there whil
   const elsewhere = (over = {}) => ({ plan: D1, owner: 'else', stampedAt: w.clock.now(), state: 'running', planned: 3, cap: 6, sessions: [{ id: 'else', startedAt: 1 }], phasesDone: 0, head: null, ownerFiles: [], retries: 0, nudged: false, ...over })
   setRuns(w, { '/repo': elsewhere() })
   expect(await answered($, 'stop')).toBe('Auto run stopped.')
-  const why = 'Its last session still finishes its turn: go on once that ends.'
+  const why = 'Auto run not started: Its last session still finishes its turn: go on once that ends.'
   expect(await answered($, 'run')).toBe(why)
   // Its session is gone once its stamp is old.
   await w.clock.advance(4 * 60_000)
@@ -740,7 +740,7 @@ test('run: stopped from another terminal, no fresh session is offered there whil
   const pane = await $.ui.mount({ ...PANE(), surface: 'terminal' })
   await pane.press({ key: 'run-fresh' })
   await w.clock.advance(SETTLE)
-  expect([w.logs.at(-1), w.clears]).toEqual([`Auto run not started: ${why}`, 0])
+  expect([w.logs.at(-1), w.clears]).toEqual([why, 0])
 })
 
 test('run: its own session keeps the stamp of a stopped turn, and ends it with the turn', async ($, on) => {
@@ -790,12 +790,14 @@ test("run: `run <plan>` typed in a turn of that plan's own run says at once that
   const w = await started($, on)
   await says($, w, 'busy')
   await mainStep($)
-  expect(await answered($, `run ${D1}`)).toBe('The auto run is on: session 1 of 3.')
+  expect(await answered($, `run ${D1}`)).toBe('Auto run not started: The auto run is on: session 1 of 3. Let it end, or stop it with /dforge:cockpit stop.')
+  // The short command says its answer in the turn: what counts is what comes behind it.
+  const answeredAt = w.logs.length
   builds(w)
   await turnEnd($, { ...TURN, answer: READY })
   await says($, w, 'idle')
   await w.clock.advance(SETTLE)
-  expect([record(w).state, record(w).sessions.length, w.logs.filter(one => /not started/.test(one))]).toEqual(['running', 2, []])
+  expect([record(w).state, record(w).sessions.length, w.logs.slice(answeredAt).filter(one => /not started/.test(one))]).toEqual(['running', 2, []])
 })
 
 test("run: /dforge:cockpit stop, held back while a session's turn runs, is heard before the next session begins, however long the engine takes over it", async ($, on) => {
@@ -916,7 +918,7 @@ test("run: the record keeps each session's agents", async ($, on) => {
 test("run: a plan is named by its folder's name too, with its date or without, and a name that no plan has is told (B3.421)", async ($, on) => {
   world(on, { files: { [D1]: UNMARKED.replace(/^\*\*Approved:\*\*.*\n/m, ''), [SECOND]: OTHER('Other plan') } })
   await opened($)
-  for (const name of [D1, CSV_PIECE, 'export-csv', `"${CSV_PIECE}"`]) expect(await answered($, `run ${name}`)).toBe('Auto run not started: Not approved.')
+  for (const name of [D1, CSV_PIECE, 'export-csv', `"${CSV_PIECE}"`]) expect(await answered($, `run ${name}`)).toBe(`Auto run not started: Not approved. Read ${D1}, then say that it is approved.`)
   expect(await answered($, 'run export')).toBe('Auto run not started: no plan here is named "export". /dforge:cockpit run <plan> takes its path or its folder\'s name.')
 })
 
@@ -1510,7 +1512,7 @@ test('run: a start whose clear is refused leaves nothing behind and says so', as
   await turn($, w, 'The cockpit starts it.')
   await w.clock.advance(5000)
   expect([record(w), w.prompts, w.line]).toEqual([null, [], undefined])
-  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared.')
+  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared. Type /clear, then press again.')
 })
 
 test('run: the first prompt that does not go in stops the run', async ($, on) => {
@@ -1575,9 +1577,9 @@ test('run: its plan is in flight from its first session, so the budget reminder 
 
 test('a closed plan gets no run and no new session', async ($, on) => {
   const w = await runSession($, on, { files: { [D1]: CLOSED(PLAN_TEXT, '2026-12-14 — given up') } })
-  expect(await answered($, 'run')).toBe('No open plan in docs/dforge.')
+  expect(await answered($, 'run')).toBe('No open plan in docs/dforge. Say what you want to build.')
   for (const label of ['Auto run', 'New session']) {
-    expect(isSentBack(await picks($, w, label), 'It is closed, or finished with a clean report.')).toBe(true)
+    expect(isSentBack(await picks($, w, label), 'It is closed. Say what you want to build next.')).toBe(true)
     await turn($, w, 'Asked again.')
     expect([w.toasts, w.clears]).toEqual([[], 0])
   }
@@ -1595,4 +1597,15 @@ test('a closed plan stays on show while its run goes on in another session, and 
   setRuns(w, { '/repo': { ...record(w), state: 'stopped', kind: 'owner' } })
   await w.clock.advance(2000)
   expect([await shows(), record(w)]).toEqual([['', 'Other plan'], null])
+})
+
+test('another session: one at work here holds back no plan that the cockpit starts by itself once a run finishes (A3.452)', async ($, on) => {
+  const w = await oldRunSession($, on)
+  w.cockpitSays = 'Go on with it first'
+  await picks($, w, 'Auto run')
+  await settles($, w, 'The cockpit settles the old run first.')
+  w.agentsList = [{ id: 'bbbb2222', cwd: '/repo', sessionId: 'bbbb2222-0000', kind: 'interactive', status: 'busy' }] as any
+  put(w, SECOND.replace('.md', '.verify.md'), REPORT_TEXT.replace(D1, SECOND))
+  await settles($, w, 'Verified.')
+  expect([w.clears, record(w)?.plan, record(w)?.state]).toEqual([2, D1, 'running'])
 })

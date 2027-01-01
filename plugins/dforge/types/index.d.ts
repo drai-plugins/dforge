@@ -1,6 +1,11 @@
 // The cockpit mod's $.state contract. Plan, Handoff and Report are the
 // shapes hooks/cockpit/model.mjs returns (its .d.mts says the same).
 
+/** Why a press came to nothing, as press.mjs words it with its next step: no string that another file wrote stands in its place. */
+export type Worded = string & { readonly isWorded: true }
+/** The same in two parts, as the pane draws it: the reason may be cut, the next step has rows of its own and is whole. */
+export type Parted = { readonly why: string; readonly next: string; readonly isWorded: true }
+
 export type Plan = {
   title: string
   asks: number
@@ -147,7 +152,7 @@ export type CockpitAsk = {
   /** The branch it lands in, null for one that is not known. */
   into?: string | null
   /** Why the last press in it started nothing, shown as its last row until the next press; absent when none. */
-  notStarted?: string
+  notStarted?: Parted
 }
 
 /** A choice an auto run took for the owner, as the plan's Log names it. */
@@ -598,7 +603,7 @@ export type CockpitRemoval = {
     | { kind: 'seen'; seen: CockpitSeen; changed: string | null }
     // `isOwn`: this very process was started in the folder, and holds it to its end.
     | { kind: 'held'; session: string | null; isOwn?: true }
-    | { kind: 'failed'; words: string }
+    | { kind: 'failed'; words: Parted }
     /** The worktree is gone: `why` its branch is not, null once it is; `isUnsigned`: Git has it on record for no plan, or not for this one alone; `left`: git's words where half of the folder stayed, and what to do. */
     | { kind: 'kept'; why: string | null; isUnsigned?: true; left?: string }
   shown: CockpitSeen | null
@@ -625,7 +630,7 @@ export type CockpitLandingView =
   | { state: 'left' }
 
 /** Another plan's landing, a row of its own; `refusal`: why the last press on it landed nothing. */
-export type CockpitLanding = { piece: string; title: string; landing: CockpitLandingView; items?: number; refusal?: string | null; canStop?: boolean }
+export type CockpitLanding = { piece: string; title: string; landing: CockpitLandingView; items?: number; refusal?: Parted | null; canStop?: boolean }
 
 /** What the main checkout's Plans shows of a plan a worktree builds: its run, its session, one that starts, none, a list of sessions that could not be read, or its report; `said`, why the last start came to nothing. For any plan on a branch of dforge's: what it offers for its landing. */
 export type CockpitWorktree = {
@@ -635,16 +640,16 @@ export type CockpitWorktree = {
   view:
     | { kind: 'run'; record: CockpitRun; id: string; now: number }
     | { kind: 'session'; id: string; isLate?: boolean }
-    | { kind: 'none'; said?: string | null }
+    | { kind: 'none'; said?: Parted | null }
     | { kind: 'unlisted' }
     | { kind: 'starting' }
     | { kind: 'report'; summary: { done: number; total: number; gatesPass: number; gatesTotal: number; finished: boolean } }
     | null
-  said: string | null
+  said: Parted | null
   /** The newest handoff note of the plan there, while nobody builds it and a press on it would go in. */
   note: CockpitNote | null
   /** Land it (Merge, Pull request) or a pull request open (It is merged), and why the last press landed nothing. */
-  land?: { kind: 'land' | 'pull request'; isUnopened?: boolean; refusal: string | null } | null
+  land?: { kind: 'land' | 'pull request'; isUnopened?: boolean; refusal: Parted | null } | null
   /** Where that landing stands. */
   landing?: CockpitLandingView | null
 }
@@ -661,9 +666,9 @@ export type CockpitDeferred = {
   items: { n: number; what: string; kind: 'your check' | 'approval' | 'only yours' | 'push or release' | 'your file' | 'not done' | 'later' | null; why: string | null; closing: string | null }[]
 }
 /** The Deferred list while it stands in Plans: the page, the picks by plan and number, and why the last press did nothing. */
-export type CockpitPicking = { page: number; picks: string[]; said: string | null }
+export type CockpitPicking = { page: number; picks: string[]; said: Parted | null }
 /** The designs without a plan: whether their list stands in Plans, its page, and why the last press of Plan sent nothing. */
-export type CockpitDesigning = { isOpen: boolean; page: number; said: string | null }
+export type CockpitDesigning = { isOpen: boolean; page: number; said: Parted | null }
 
 declare module 'claude-code' {
   interface PluginComponents {
@@ -680,9 +685,9 @@ declare module 'claude-code' {
       /** How often the cockpit has changed its seat, for the drawing alone. */
       seat: number
       /** What was said in the conversation under the whole view. */
-      covered: string | null
+      covered: Parted | string | null
       /** Why the last press on a Resume sent nothing, until the next press or the end of a turn. */
-      notResumed: string | null
+      notResumed: Parted | null
       plan: string | null
       snapshot: Shaped<CockpitSnapshot | null>
       options: Shaped<CockpitOptions>
@@ -733,7 +738,7 @@ declare module 'claude-code' {
       picking: CockpitPicking | null
       designing: CockpitDesigning
       /** Repo in a linked worktree: its name, and why the last Leave did not leave. */
-      leave: { piece: string; refusal: string | null } | null
+      leave: { piece: string; refusal: Parted | null } | null
       /** The folder that Copy was pressed for: null as its refusal for the two seconds that it reads Copied, else why it is not on the clipboard. */
       copied: { path: string; refusal: string | null } | null
       handed: CockpitHanded | null

@@ -534,15 +534,16 @@ export function isOnOwners(plan, made, copy, on) {
   return built !== null && built !== baseOf(plan, made, copy, on) && !isOwn(plan, built, made);
 }
 
-const NO_FROM = 'its plan has no "**From:** <branch> at <commit>" line, so the branch to land on is not known';
+export const NO_FROM = 'its plan has no "**From:** <branch> at <commit>" line, so the branch to land on is not known';
 export const NO_REMOTE = 'there is no remote to push its branch to';
+export const NOT_KNOWN = 'the default branch is not known here';
 
 /** Why a plan's branch does not land by itself for what it was made from, or will be; null for nothing. */
 export function baseWhy(plan, made, copy, on) {
   if (plan.from === null && isOwn(plan, plan.branch, made)) return NO_FROM;
   const wanted = baseOf(plan, made, copy, on);
   if (copy !== null && !wanted && isFromAnothers(plan, made)) return `its branch was made from ${withoutControls(plan.from.branch)}, the branch of another plan`;
-  if (!wanted) return 'the default branch is not known here';
+  if (!wanted) return NOT_KNOWN;
   if (plan.landsBy === 'pull request' && !copy.remote) return NO_REMOTE;
   if (plan.from !== null) return plan.from.branch === wanted ? null : `its branch was made from ${withoutControls(plan.from.branch)}, not from ${withoutControls(wanted)}`;
   if (isOnOwners(plan, made, copy, on)) return `it is built on ${withoutControls(plan.branch ?? on)}, a branch of yours`;
@@ -767,11 +768,14 @@ export function landingNow(plan, report, items, before = null, answered = plan.l
   return before !== null && OF_LANDING.includes(before.state) ? before : null;
 }
 
+/** What a landing that was told of still offers, by that alone: 'land' for Merge and Pull request, 'pull request' for It is merged; null for none. */
+export const offerOf = view => (view?.state === 'pull request' ? 'pull request' : ['kept', 'not landed', 'left'].includes(view?.state) ? 'land' : null);
+
 /** What the plan offers: 'land' for Merge and Pull request, 'pull request' for It is merged, null while it lands by itself, for a gate that is not passed, and when there is nothing to land. `view` is landingNow's. */
 export function landingOffer(plan, report, view, items) {
   if (view?.state === 'pull request') return 'pull request';
   if (plan.landed !== null || plan.closed !== null || isLandingOn(view)) return null;
-  if (view !== null) return ['kept', 'not landed', 'left'].includes(view.state) ? 'land' : null;
+  if (view !== null) return offerOf(view);
   return isToLand(plan) && outcomeOf(plan, report, items)?.kind === 'land' ? 'land' : null;
 }
 
@@ -793,28 +797,6 @@ export function withLanding(record, view, now) {
 
 /** The file with `view`, which the landing's own session tells, and the time it is known to work at. */
 export const stamped = (record, view, now) => ({ ...record, landing: { ...view, at: now } });
-
-/**
- * The prompt that goes on with a plan whose branch was not landed, `path` the
- * plan's: for what a session can mend, which its report says or `isMendable`.
- * Null for the rest, which the owner's press lands.
- */
-export function goOnPrompt(view, path) {
-  const isForSession = view !== null && (view.state === 'kept' || view.state === 'open' || (view.state === 'not landed' && view.isMendable === true));
-  return isForSession ? `Continue ${path}: ${withoutControls(view.why)}` : null;
-}
-
-/** What the owner is told of a landing that ended, or of a branch that a run's report keeps; `path` its plan's, for the prompt that goes on. */
-export function landingWords(title, view, path) {
-  const name = `"${withoutControls(title)}"`;
-  if (view.state === 'landed') return view.by === 'merge' ? `${name} is merged into ${withoutControls(view.into)} on this machine; nothing is pushed.` : `${name}: its pull request is merged into ${withoutControls(view.into)}.`;
-  if (view.isUnopened) return `${name}: its branch is pushed, and its pull request is yours to open. Press "It is merged" in the cockpit once it is.`;
-  if (view.state === 'pull request') return `${name}: its pull request is open and its checks run now; /steward, typed in a session on its branch, watches them. Press "It is merged" in the cockpit once it is.`;
-  const prompt = goOnPrompt(view, path);
-  // The prompt ends with the reason: it is told once.
-  if (prompt !== null) return `${name} is not landed, its branch is kept. To go on, say: ${prompt}`;
-  return `${name} is not landed: ${withoutControls(view.why)}. Its branch is kept. To land it press Merge or Pull request in the cockpit.`;
-}
 
 /** The file with the plan as it is seen now: its title, where it is built, which a landed one says no more, and its landing. Never the owner's answers: answersTaken has those. The same file when nothing changed. `isAsleep`: the machine has just slept, and an old stamp ends no landing yet. */
 export function seenNow(record, plan, report, items, now, isAsleep = false) {

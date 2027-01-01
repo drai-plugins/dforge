@@ -169,7 +169,7 @@ test('go on: uncommitted changes that cannot be read start nothing', async ($, o
     await answered($, 'run')
     await pane.press({ key })
     await w.clock.advance(SETTLE)
-    expect([w.logs.at(-1), w.clears, w.prompts.length, record(w).state]).toEqual(['Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours.', 1, 1, 'stopped'])
+    expect([w.logs.at(-1), w.clears, w.prompts.length, record(w).state]).toEqual(['Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours. Run git status here, mend what it says, then press again.', 1, 1, 'stopped'])
   }
 })
 
@@ -223,7 +223,7 @@ test("go on: a stopped session whose shell still works keeps today's question, a
 test('go on: with no list, changes that cannot be read ask nothing and start nothing', async ($, on) => {
   const w = await runSession($, on, { status: { unknown: 'git failed' } })
   setRuns(w, { '/repo': { ...DEAD, state: 'stopped', kind: 'closed' } })
-  expect(await answered($, 'run')).toBe('Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours.')
+  expect(await answered($, 'run')).toBe('Auto run not started: the uncommitted changes cannot be read, and a run has to know which are yours. Run git status here, mend what it says, then press again.')
   expect([w.clears, record(w).state]).toEqual([0, 'stopped'])
 })
 
@@ -237,7 +237,7 @@ test('go on: a run whose session closed is taken up by a new one; refused, it st
   await pane.press({ key: 'run-fresh' })
   await w.clock.advance(5000)
   expect([record(w).state, record(w).kind, record(w).owner, w.prompts]).toEqual(['stopped', 'closed', 'gone', []])
-  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared.')
+  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared. Type /clear, then press again.')
   await pane.unmount()
   pane = await asked($, w)
   await pane.press({ key: 'run-fresh' })
@@ -369,7 +369,7 @@ test('busy disk: a first start says so, before its clear and after it, and leave
   await picks($, w, 'Auto run')
   await turn($, w, 'The cockpit starts it.')
   await w.clock.advance(TRIES)
-  expect([w.logs, w.clears, record(w)]).toEqual([[`Auto run not started: ${BUSY}`], 0, null])
+  expect([w.logs, w.clears, record(w)]).toEqual([[`Auto run not started: ${BUSY} Look whether it can be, then press again.`], 0, null])
   await diskIsBack(w)
   expect([w.clears, record(w)]).toEqual([0, null])
 
@@ -377,7 +377,7 @@ test('busy disk: a first start says so, before its clear and after it, and leave
   await picks($, w, 'Auto run')
   await turn($, w, 'The cockpit starts it.')
   await w.clock.advance(TRIES)
-  expect([w.clears, w.prompts, w.notices, w.line]).toEqual([1, [], [`Auto run not started: ${BUSY}`], undefined])
+  expect([w.clears, w.prompts, w.notices, w.line]).toEqual([1, [], [`Auto run not started: ${BUSY} Look whether it can be, then press again.`], undefined])
   await diskIsBack(w)
   expect(record(w)).toBe(null)
   await picks($, w, 'Auto run')
@@ -396,7 +396,7 @@ for (const [what, fails] of [
     fails(w)
     await pane.press({ key: 'run-fresh' })
     await w.clock.advance(SETTLE + TRIES)
-    expect([w.prompts, [...w.notices, ...w.logs]]).toEqual([[], [`Auto run not started: ${BUSY}`]])
+    expect([w.prompts, [...w.notices, ...w.logs]]).toEqual([[], [`Auto run not started: ${BUSY} Look whether it can be, then press again.`]])
     expect(record(w).state).toBe('running')
     await diskIsBack(w)
     expect(record(w)).toEqual(STOPPED_AT_CAP)
@@ -421,11 +421,11 @@ test('busy disk: Stop and Dismiss say that they did not, by key and by command',
     w.failProject = always
     const told = answered($, 'stop')
     await w.clock.advance(5000)
-    expect(await told).toBe(`Not ${word}: ${BUSY}`)
+    expect(await told).toBe(`Not ${word}: ${BUSY} Look whether it can be, then press again.`)
     const pressed = pane.press({ key: word === 'stopped' ? 'run-stop' : 'run-dismiss' })
     await w.clock.advance(5000)
     await pressed
-    expect(w.logs.at(-1)).toBe(`Not ${word}: ${BUSY}`)
+    expect(w.logs.at(-1)).toBe(`Not ${word}: ${BUSY} Look whether it can be, then press again.`)
     w.failProject = null
   }
   await pane.press({ key: 'pane-refresh' })
@@ -512,7 +512,7 @@ test('owed stop: a Go on after it is not stopped by it, and refused while the di
   const pane = await asked($, w)
   await pane.press({ key: 'run-fresh' })
   await passes(w, SETTLE + TRIES)
-  expect([w.logs.at(-1), w.clears]).toEqual([`Auto run not started: ${BUSY}`, 1])
+  expect([w.logs.at(-1), w.clears]).toEqual([`Auto run not started: ${BUSY} Look whether it can be, then press again.`, 1])
   w.failProject = null
   await answered($, 'run')
   await pane.press({ key: 'run-fresh' })
@@ -761,9 +761,9 @@ test('start question: sent back for what cannot be carried out: unapproved, clos
     ['unapproved', () => put(w, D1, UNMARKED.replace(/\*\*Approved:\*\* [^\n]*\n/, '')), D1, `${D1} is not approved, or its **Approved:** line does not begin with the date. With the owner's yes`],
     ['half built', () => put(w, D1, UNMARKED.replace('### Phase 3: Streaming writer', '### Phase 3: Streaming writer (building from 1a2b3c4)')), D1, 'No Auto run: Phase 3 is half built'],
     ['a phase that is not read', () => put(w, D1, UNMARKED.replace('### Phase 3: Streaming writer', '### Phase three - Streaming writer')), D1, 'No Auto run: A phase of the plan is not read'],
-    ['a report', () => (put(w, D1, BUILT(PLAN_TEXT)), put(w, REPORT, REPORT_TEXT)), D1, 'No Auto run: It has a report.'],
-    ['closed', () => put(w, D1, CLOSED(UNMARKED, '2026-12-18 — given up')), D1, 'No session can build it here: It is closed, or finished with a clean report.'],
-    ['built elsewhere', () => put(w, PIECE_PLAN, STUDIO(ON('feat/order-search', UNMARKED))), PIECE_PLAN, 'No session can build it here: Built on feat/order-search: start it there.'],
+    ['a report', () => (put(w, D1, BUILT(PLAN_TEXT)), put(w, REPORT, REPORT_TEXT)), D1, 'No Auto run: It has a report: asks 5 and 6 are not done'],
+    ['closed', () => put(w, D1, CLOSED(UNMARKED, '2026-12-18 — given up')), D1, 'No session can build it here: It is closed. Say what you want to build next.'],
+    ['built elsewhere', () => put(w, PIECE_PLAN, STUDIO(ON('feat/order-search', UNMARKED))), PIECE_PLAN, 'No session can build it here: Built on feat/order-search. Switch to that branch, then start it.'],
     ['in the way', () => (put(w, D1, ON(HERE, PLAN_TEXT)), put(w, second, OTHER('Second piece').replace(' (done)', ''))), second, `"${CSV}" is being built in this checkout.`],
     ['live elsewhere', () => (put(w, D1, UNMARKED), put(w, second, OTHER('Second piece').replace(' (done)', '')), setRuns(w, { '/repo': { ...RUN, owner: 'other', stampedAt: w.clock.now() } })), second, `An auto run of "${CSV}" is on in another session in this checkout.`],
   ]
@@ -906,7 +906,7 @@ test('old run: put back: a clear that fails puts the old record back as it was; 
   // The clear is tried a second time two seconds on.
   await w.clock.advance(2000)
   expect([w.clears, runsOf(w)]).toEqual([0, { '/repo': OLD_RUN }])
-  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared.')
+  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared. Type /clear, then press again.')
 
   // Another terminal goes on with it while the question is answered.
   await picks($, w, 'Auto run')
@@ -916,7 +916,7 @@ test('old run: put back: a clear that fails puts the old record back as it was; 
   setRuns(w, { '/repo': onward })
   await w.clock.advance(SETTLE)
   expect([w.clears, runsOf(w)]).toEqual([0, { '/repo': onward }])
-  expect(w.logs.at(-1)).toBe(`the auto run of "${CSV}" was not started: the run this checkout held went on or changed meanwhile, so nothing was set aside.`)
+  expect(w.logs.at(-1)).toBe(`the auto run of "${CSV}" was not started: the run this checkout held went on or changed meanwhile, so nothing was set aside. Look at how it stands now, and press again if you still want to.`)
 })
 
 test('old run: aside readers: a run set aside is no run of its checkout, and its plan half built is gone on with', async ($, on) => {
@@ -1625,9 +1625,21 @@ test('a press on Start that is refused says so, and has its button back (G3.391)
   w.failClears = 2
   await pane.press({ key: 'run-start' })
   await w.clock.advance(5000)
-  expect([w.logs, record(w)]).toEqual([['Auto run not started: the conversation could not be cleared.'], null])
+  expect([w.logs, record(w)]).toEqual([['Auto run not started: the conversation could not be cleared. Type /clear, then press again.'], null])
   await pane.press({ key: 'run-cancel' })
   expect(await buttonsOf(pane)).toContain('Auto run')
+})
+
+test('a press on Start that the stop command takes along before it began is told, and has its button back', async ($, on) => {
+  const w = await runSession($, on)
+  await answered($, 'run')
+  const pane = await paneOf($)
+  await says($, w, 'busy')
+  await pane.press({ key: 'run-start' })
+  expect(await answered($, 'stop')).toBe('Auto run stopped before it began. Press Auto run to start it again.')
+  await says($, w, 'idle')
+  await w.clock.advance(MINUTE)
+  expect([w.clears, w.prompts, w.logs, record(w), (await buttonsOf(pane)).includes('Auto run'), (await rowText(pane, 'plans')).join(' ').includes('starting…')]).toEqual([0, [], [], null, true, false])
 })
 
 test('a press on Start that was lost as dforge was loaded anew is told once, and has its button back (G3.391)', async ($, on) => {

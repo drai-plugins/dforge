@@ -92,6 +92,9 @@ export function partName(label: string): string
 export function partsBefore(text: string, ids: readonly string[]): { label: string; folder: string | null }[]
 export function partsAfter(text: string, ids: readonly string[]): { label: string; folder: string }[]
 /** `open`: the asks that a design is done but for. */
+export const WHOLE: string
+export type DesignSeen = { is: 'waits' | 'planned' | 'elsewhere' | 'over' | 'unread'; name: string; parts: { left: string[]; all: number; next: string } | null; open?: string }
+export function designSeen(text: string | null, taken?: readonly string[], hasPlan?: boolean): DesignSeen
 export function designOf(text: string, taken?: readonly string[]): { name: string; isPlanned: boolean; parts: { left: string[]; all: number; next: string } | null; open?: string }
 /** A problem of a file, by line from 0. */
 export type Unread = { at: number; words: string }

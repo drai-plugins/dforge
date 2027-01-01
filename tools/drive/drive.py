@@ -44,7 +44,7 @@ def profile(home, shop, theme, has_account):
     """A home whose owner has met Claude Code before, trusts the toy and is asked nothing in it."""
     config = home / '.claude'
     config.mkdir(parents=True)
-    known = {'hasCompletedOnboarding': True, 'lastOnboardingVersion': '99.0.0', 'numStartups': 20, 'theme': theme, 'autoUpdates': False,
+    known = {'hasCompletedOnboarding': True, 'lastOnboardingVersion': '99.0.0', 'numStartups': 20, 'theme': theme, 'autoUpdates': False, 'hasSeenAutoDefaultNudge': True,
              'projects': {shop.as_posix(): {'hasTrustDialogAccepted': True, 'hasCompletedProjectOnboarding': True, 'projectOnboardingSeenCount': 9, 'allowedTools': []}}}
     if has_account:
         known['oauthAccount'] = {'accountUuid': '00000000-0000-4000-8000-000000000001', 'organizationUuid': '00000000-0000-4000-8000-000000000002', 'emailAddress': 'you@example.com',

@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { claimFrom, claimName, claimText, claimWords, staleClaims } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
+import { claimFrom, claimName, claimText, staleClaims } from '../../plugins/dforge/hooks/cockpit/claims.mjs';
 import { choicesOf, parsePlan } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import {
   NUDGE,
@@ -24,15 +24,11 @@ import {
   claudeLines,
   asideKeyIn,
   asideRuns,
-  cannotBuild,
-  checkQuestion,
-  mendQuestion,
+  checkQuestion as checked,
+  mendQuestion as mends,
   mendedWords,
-  codexWords,
   countDenials,
   canStartWords,
-  cannotRun,
-  refusalWords,
   decide,
   deferWords,
   dueThen,
@@ -51,7 +47,6 @@ import {
   missedPick,
   placedPick,
   worktreePick,
-  modeRefusal,
   newRun,
   newSessionPrompt,
   noteHead,
@@ -69,8 +64,6 @@ import {
   rulesAgain,
   startWords,
   setAside,
-  standsRefusal,
-  standsWords,
   startPick,
   statusText,
   stopRow,
@@ -80,6 +73,9 @@ import {
   withOwnerEdits,
   withThen,
 } from '../../plugins/dforge/hooks/cockpit/run.mjs';
+import { notOffered, noteTaken, refusalOf, refusalText, shownWhy } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+/** Why a Resume does not take a note that another session has, as its owner reads it. */
+const takenWords = (claim, now) => refusalText(noteTaken(claim, now));
 
 const NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const PLAN = 'docs/dforge/plans/2026-12-10-export-csv.md';
@@ -602,61 +598,71 @@ test('the parts that can start now are said each with the line that starts it', 
   assert.equal(canStartWords([one, two]), `${first} Part "B — Net" can start now: Ask how D:/work/shop/docs/dforge/work/net/plan.md is built (dforge:planning §5).`);
 });
 
+/** A plan as it is read, by what differs from one that can be built. */
+const planFacts = ({ approved = '2026-12-10', isClosed = false, hasReport = false, building = [], stands = 'here', worktree = null, branch = null, phasesUnread = [], waitsFor = [], path = PLAN, isOffBranch = false } = {}) => ({
+  path,
+  isOffBranch,
+  plan: { title: 'Export CSV', approved, closed: isClosed ? { date: '2026-12-14', why: '' } : null, landed: null, codexRun: null, worktree, branch, from: null, phasesUnread, phases: [{ n: 1, name: 'One', done: true, building: null }, ...(building.length ? building : [2]).map(n => ({ n, name: 'Two', done: false, building: building.length ? '1a2b3c4' : null }))] },
+  report: hasReport ? { error: 'cut off' } : null,
+  stands,
+  waitsFor,
+});
+const offeredNot = ({ aside, ...over }) => notOffered(planFacts(over), aside);
+
 test('what cannot run, a plan with a phase that is not read among it, and the two modes that refuse it (G3.441)', () => {
-  const fine = { isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [], stands: 'here', worktree: null };
-  assert.equal(cannotRun(fine), null);
-  assert.equal(cannotRun({ ...fine, isTerminal: false }), 'Only in the terminal.');
-  assert.equal(cannotRun({ ...fine, approved: null }), 'Not approved.');
-  assert.equal(cannotRun({ ...fine, hasReport: true }), 'It has a report.');
-  assert.equal(cannotRun({ ...fine, waitsFor: [] }), null);
-  assert.equal(cannotRun({ ...fine, waitsFor: ['1 Kernels'] }), 'Part "1 Kernels" has no report yet, and this one depends on it.');
-  assert.equal(cannotRun({ ...fine, waitsFor: [{ label: '1 Kernels', landedIn: 'feat/x\u0007' }] }), 'Part "1 Kernels" has landed in feat/x, which this one is not built on, and this one depends on it.');
-  assert.equal(cannotRun({ ...fine, waitsFor: [{ label: '1 Kernels', landedIn: 'feat/x' }, '2 Hosts'] }), 'Part "2 Hosts" has no report yet, and this one depends on it. Part "1 Kernels" has landed in feat/x, which this one is not built on, and this one depends on it.');
-  assert.equal(cannotRun({ ...fine, waitsFor: ['1 Kernels', 'B\u0007 — Net'] }), 'Parts "1 Kernels" and "B — Net" have no report yet, and this one depends on them.');
-  assert.equal(cannotRun({ ...fine, isClosed: true, hasReport: true }), 'It is closed, or finished with a clean report.');
-  assert.equal(cannotRun({ ...fine, phasesUnread: [] }), null);
-  assert.equal(cannotRun({ ...fine, phasesUnread: ['### Phase three - Writer', '### Phase 4.5: X'] }), 'A phase of the plan is not read, so a run would leave it out: "### Phase three - Writer". Write "### Phase <n>: <name>" there.');
-  assert.equal(modeRefusal('plan'), 'Plan mode cannot build. Change it with shift+tab, then ask again.');
-  assert.equal(modeRefusal('dontAsk'), 'dontAsk mode denies what needs a prompt. Change it with shift+tab, then ask again.');
-  for (const mode of ['default', 'acceptEdits', 'auto', 'bypassPermissions', undefined]) assert.equal(modeRefusal(mode), null);
+  const cannot = over => offeredNot(over).run;
+  const ONCE = 'It can start once that one is verified';
+  assert.equal(cannot({}), null);
+  assert.equal(cannot({ approved: null }), `Not approved. Read ${PLAN}, then say that it is approved.`);
+  assert.equal(cannot({ hasReport: true }), `It has a report: it cannot be read. Say: Continue ${PLAN}.`);
+  assert.equal(cannot({ waitsFor: ['1 Kernels'] }), `Part "1 Kernels" has no report yet, and this one depends on it. ${ONCE}.`);
+  assert.equal(cannot({ waitsFor: [{ label: '1 Kernels', landedIn: 'feat/x\u0007' }] }), "Part \"1 Kernels\" has landed in feat/x, which this one is not built on, and this one depends on it. Bring feat/x into this one's branch first.");
+  assert.equal(cannot({ waitsFor: [{ label: '1 Kernels', landedIn: 'feat/x' }, '2 Hosts'] }), `Part "2 Hosts" has no report yet, and this one depends on it. Part "1 Kernels" has landed in feat/x, which this one is not built on, and this one depends on it. ${ONCE}; then bring feat/x into this one's branch first.`);
+  assert.equal(cannot({ waitsFor: ['1 Kernels', 'B\u0007 — Net'] }), 'Parts "1 Kernels" and "B — Net" have no report yet, and this one depends on them. It can start once those are verified.');
+  assert.equal(cannot({ isClosed: true, hasReport: true }), 'It is closed. Say what you want to build next.');
+  assert.equal(cannot({ phasesUnread: ['### Phase three - Writer', '### Phase 4.5: X'] }), 'A phase of the plan is not read, so a run would leave it out: "### Phase three - Writer". Write "### Phase <n>: <name>" there.');
+  const inMode = mode => shownWhy('Start', { path: PLAN, mode });
+  assert.equal(inMode('plan'), 'Plan mode cannot build. Change it with shift+tab, then ask again.');
+  assert.equal(inMode('dontAsk'), 'dontAsk mode denies what needs a prompt. Change it with shift+tab, then ask again.');
+  for (const mode of ['default', 'acceptEdits', 'auto', 'bypassPermissions', undefined]) assert.equal(inMode(mode), null);
 });
 
-test('no first run on a plan left half built, nor on a closed one; a new session is refused only for the closed one', () => {
-  const fine = { isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [], stands: 'here', worktree: null };
-  assert.equal(cannotRun({ ...fine, building: [3] }), 'Phase 3 is half built: finish it, or say Continue 2026-12-10-export-csv.');
-  assert.equal(cannotRun({ ...fine, building: [2, 3, 4] }), 'Phases 2-4 are half built: finish them, or say Continue 2026-12-10-export-csv.');
-  assert.equal(cannotBuild({ ...fine, building: [3] }), null);
-  assert.equal(cannotBuild({ ...fine, isClosed: true }), 'It is closed, or finished with a clean report.');
+test('no first run on a plan left half built, nor on a closed one or one with a report; a new session is refused only for these two', () => {
+  const half = { build: null, fresh: null };
+  assert.deepEqual(offeredNot({ building: [3] }), { ...half, run: 'Phase 3 is half built: finish it, or say Continue 2026-12-10-export-csv.' });
+  assert.deepEqual(offeredNot({ building: [2, 3, 4] }), { ...half, run: 'Phases 2-4 are half built: finish them, or say Continue 2026-12-10-export-csv.' });
+  const over = 'It is closed. Say what you want to build next.';
+  assert.deepEqual(offeredNot({ isClosed: true }), { build: over, fresh: over, run: over });
+  const report = `It has a report: it cannot be read. Say: Continue ${PLAN}.`;
+  assert.deepEqual(offeredNot({ hasReport: true }), { build: null, fresh: report, run: report }, 'its own session may take it up');
 });
 
 test('a plan built elsewhere, or whose worktree is gone, gets no run and no new session here', () => {
-  const at = { isTerminal: true, path: PLAN, approved: '2026-12-10', isClosed: false, hasReport: false, building: [3], worktree: '.claude/worktrees/export-csv' };
+  const at = { building: [3], worktree: '.claude/worktrees/export-csv' };
   for (const [stands, words] of [
-    ['elsewhere', 'Built in .claude/worktrees/export-csv: start it there.'],
+    ['elsewhere', 'Built in .claude/worktrees/export-csv. Start it there.'],
     ['gone', 'Its worktree is gone: say Continue 2026-12-10-export-csv.'],
   ]) {
-    assert.equal(standsWords({ ...at, stands }), words);
-    assert.equal(cannotBuild({ ...at, stands }), words);
-    assert.equal(cannotRun({ ...at, stands, approved: null }), words, 'before what the copy here says of the plan');
-    assert.equal(cannotBuild({ ...at, stands, isClosed: true }), 'It is closed, or finished with a clean report.');
+    assert.deepEqual(offeredNot({ ...at, stands }), { build: words, fresh: words, run: words });
+    assert.equal(offeredNot({ ...at, stands, approved: null }).run, words, 'before what the copy here says of the plan');
+    assert.equal(offeredNot({ ...at, stands, isClosed: true }).build, 'It is closed. Say what you want to build next.');
   }
-  assert.equal(standsWords({ ...at, stands: 'here' }), null);
-  assert.equal(cannotBuild({ ...at, stands: 'here' }), null);
+  assert.equal(offeredNot({ ...at, stands: 'here' }).build, null);
 });
 
 test('a plan of another branch starts nowhere here, nor does a second one in a checkout that builds one', () => {
   const path = 'docs/dforge/work/2026-12-17-1905-search-roadmap/plan.md';
-  const at = { isTerminal: true, path, approved: '2026-12-17', isClosed: false, hasReport: false, building: [], stands: 'elsewhere', worktree: null, branch: 'feat/order-search', blocker: null };
-  for (const worktree of [null, '.claude/worktrees/x']) for (const of of [standsWords, cannotBuild, cannotRun]) assert.equal(of({ ...at, worktree }), 'Built on feat/order-search: start it there.');
-  assert.equal(cannotRun({ ...at, worktree: '.claude/worktrees/x', stands: 'gone' }), 'Its worktree is gone: say Continue 2026-12-17-1905-search-roadmap.');
-  const second = { ...at, stands: 'here', branch: null, blocker: 'Export\u001b[2J CSV' };
+  const at = { path, stands: 'elsewhere', branch: 'feat/order-search' };
+  const on = 'Built on feat/order-search. Switch to that branch, then start it.';
+  for (const worktree of [null, '.claude/worktrees/x']) assert.deepEqual(offeredNot({ ...at, worktree, isOffBranch: worktree !== null }), { build: on, fresh: on, run: on });
+  assert.equal(offeredNot({ ...at, worktree: '.claude/worktrees/x', stands: 'gone' }).run, 'Its worktree is gone: say Continue 2026-12-17-1905-search-roadmap.');
+  const second = { ...planFacts({ path }), isTerminal: true, lands: null, isWriting: false, builds: null, onRecord: null, run: 'offer', isCodexTold: true, blocker: 'Export\u001b[2J CSV' };
   const words = '"Export CSV" is being built on this branch. Switch to a branch for this one, build it in a worktree, or finish or close that one first.';
-  assert.deepEqual([cannotRun(second), cannotBuild(second)], [words, words]);
-  // The pane and the command say what did not happen; the other refusals stand as they are.
-  assert.equal(refusalWords(words), `Auto run not started: ${words}`);
-  assert.equal(refusalWords('Built on feat/order-search: start it there.'), 'Built on feat/order-search: start it there.');
-  assert.equal(cannotRun({ ...second, approved: null }), 'Not approved.');
-  assert.equal(cannotRun({ ...second, blocker: null }), null);
+  for (const press of ['Auto run', 'New session']) {
+    assert.equal(refusalText(refusalOf(press, second)), words);
+    assert.equal(refusalOf(press, { ...second, blocker: null }), null);
+  }
+  assert.match(refusalText(refusalOf('Auto run', { ...second, plan: { ...second.plan, approved: null } })), /^Not approved\./);
 });
 
 test("a session that left the run's checkout stops the run, whatever it hands off; its report still finishes it", () => {
@@ -809,6 +815,10 @@ test("a file of the owner's that is committed or put away since is theirs no lon
 });
 
 // The Build question checked before the owner sees it, the old run's question, the owner's turns.
+/** What the checkout tells of a plan as a start dialog takes it: what it cannot offer comes from the rules of a press. */
+const asked = facts => facts && { ...facts, not: offeredNot(facts) };
+const checkQuestion = (input, facts, ...more) => checked(input, asked(facts), ...more);
+const mendQuestion = (input, facts) => mends(input, asked(facts));
 const FACTS = { approved: '2026-12-18', isClosed: false, hasReport: false, building: [], stands: 'here', worktree: null, branch: null, blocker: null, liveElsewhere: null, aside: false, isLinked: false };
 const BUILD = `How should ${PLAN} be built?`;
 const WHERE_Q = `Where should ${PLAN} be built?`;
@@ -859,23 +869,24 @@ test('an unapproved plan is sent back to its owner, and to the line only with th
 });
 
 test('half built, a report: Auto run left out, This session says why; a run of its own here is not refused', () => {
-  for (const [facts, why] of [
+  // With a report a new session would be refused too, so it is offered no more than the run.
+  for (const [facts, why, other = 'New session'] of [
     [{ building: [3] }, 'Phase 3 is half built: finish it, or say Continue 2026-12-10-export-csv.'],
-    [{ hasReport: true }, 'It has a report.'],
+    [{ hasReport: true }, 'It has a report: it cannot be read. Say: Continue docs/dforge/plans/2026-12-10-export-csv.md.', 'Not now'],
   ]) {
     const sent = checkQuestion(dialog({ where: null }), { ...FACTS, ...facts });
     assert.ok(sent.deny.includes(why), why);
-    assert.ok(sent.deny.includes('"This session" and "New session"'));
+    assert.ok(sent.deny.includes(`"This session" and "${other}"`));
     assert.match(sent.deny, /description of "This session" says why there is no "Auto run"/);
-    assert.equal(checkQuestion(dialog({ labels: ['This session', 'New session'], where: null }), { ...FACTS, ...facts }), null, 'the corrected dialog passes');
+    assert.equal(checkQuestion(dialog({ labels: ['This session', other], where: null }), { ...FACTS, ...facts }), null, 'the corrected dialog passes');
   }
   assert.equal(checkQuestion(dialog({ where: null }), { ...FACTS, building: [3], aside: true }), null, 'its half-built phases are that run\'s');
 });
 
 test('closed, built elsewhere: neither Auto run nor New session, Not now in their place', () => {
   for (const [facts, why] of [
-    [{ isClosed: true }, 'It is closed, or finished with a clean report.'],
-    [{ stands: 'elsewhere', branch: 'feat/x' }, 'Built on feat/x: start it there.'],
+    [{ isClosed: true }, 'It is closed. Say what you want to build next.'],
+    [{ stands: 'elsewhere', branch: 'feat/x' }, 'Built on feat/x. Switch to that branch, then start it.'],
     [{ stands: 'gone', worktree: '.claude/worktrees/x' }, 'Its worktree is gone: say Continue 2026-12-10-export-csv.'],
   ]) {
     const sent = checkQuestion(dialog(), { ...FACTS, ...facts });
@@ -935,8 +946,8 @@ test('worktree: Where first: Where asked alone is a start dialog, checked as Bui
   assert.equal(checkQuestion(whereAlone(['New worktree (Recommended)', 'This checkout', 'Background']), FACTS), null);
   assert.match(checkQuestion(whereAlone(), { ...FACTS, approved: null }).deny, /is not approved, or its \*\*Approved:\*\* line does not begin with the date\. With the owner's yes write it so, then ask this again; without it ask them first, as dforge:planning §4 says\.$/);
   for (const [facts, why] of [
-    [{ isClosed: true }, 'It is closed, or finished with a clean report.'],
-    [{ stands: 'elsewhere', branch: 'feat/x' }, 'Built on feat/x: start it there.'],
+    [{ isClosed: true }, 'It is closed. Say what you want to build next.'],
+    [{ stands: 'elsewhere', branch: 'feat/x' }, 'Built on feat/x. Switch to that branch, then start it.'],
     [{ stands: 'gone', worktree: '.claude/worktrees/x' }, 'Its worktree is gone: say Continue 2026-12-10-export-csv.'],
   ]) {
     const sent = checkQuestion(whereAlone(), { ...FACTS, ...facts });
@@ -1516,7 +1527,7 @@ test('a line to paste starts the session\'s own profile, once for each shell', (
   const ps = "cd '/srv/it''s'; $env:CLAUDE_CONFIG_DIR='C:/Users/me/.claude-work'; claude.exe 'Continue from /srv/it''s/handoff.md: phase 3, write the writer''s test.'";
   assert.deepEqual(claudeLines("/srv/it's", quote => quote(handoffPrompt("/srv/it's/handoff.md", step)), profile), [bash, ps]);
   const shown = [bash.replace(`writer'"'"'s`, 'writer\u02bcs'), ps.replace("writer''s", 'writer\u02bcs')];
-  assert.equal(standsRefusal({ kind: 'folder', folder: "/srv/it's" }, "/srv/it's/handoff.md", step, profile), `it belongs to another folder. Paste this in bash: ${shown[0]} · in PowerShell: ${shown[1]}`, 'one row: the transcript draws no line break');
+  assert.equal(pasteLine("/srv/it's", "/srv/it's/handoff.md", step, profile), `Paste this in bash: ${shown[0]} · in PowerShell: ${shown[1]}`, 'one row: the transcript draws no line break');
   assert.deepEqual(claudeLines('/srv/app', quote => quote('Ask how it is built.'), null), ["cd '/srv/app'; claude 'Ask how it is built.'"], 'the same in both shells where nothing needs a quote of its own');
   // PowerShell's cd reads brackets as a pattern, finds no such folder, and claude would start where the shell stood.
   assert.deepEqual(claudeLines('D:/[work]/app', quote => quote('Ask.'), null), ["cd 'D:/[work]/app' && claude 'Ask.'", "Set-Location -LiteralPath 'D:/[work]/app'; claude 'Ask.'"]);
@@ -1534,12 +1545,7 @@ test('pasteLine: one line for both shells, whatever quotes the step holds', () =
     pasteLine("/srv/it's", "/srv/it's/handoff.md", 'say "$HOME"'),
     `Paste this in bash: cd '/srv/it'"'"'s' && claude 'Continue from /srv/it'"'"'s/handoff.md: say \u02ba$HOME\u02ba.' · in PowerShell: cd '/srv/it''s'; claude 'Continue from /srv/it''s/handoff.md: say \u02ba$HOME\u02ba.'`,
   );
-  assert.equal(standsRefusal({ kind: 'here' }, 'x', null), null);
-  assert.equal(standsRefusal({ kind: 'folder', folder: '/a' }, '/a/handoff.md', null), "it belongs to another folder. Paste this: cd '/a'; claude 'Continue from /a/handoff.md'");
-  assert.equal(standsRefusal({ kind: 'branch', branch: 'dforge/x', now: 'main' }, 'x', null), 'it belongs to branch dforge/x; this is main.');
-  assert.equal(standsRefusal({ kind: 'branch', branch: 'dforge/x', now: null }, 'x', null), 'it belongs to branch dforge/x; this is a detached head.');
-  assert.equal(standsRefusal({ kind: 'branch', branch: null, now: 'main' }, 'x', null), 'it belongs to a detached head; this is main.');
-  assert.equal(standsRefusal({ kind: 'unknown' }, 'x', null), 'the note does not say which worktree it belongs to.');
+  assert.equal(pasteLine('/a', '/a/handoff.md', null), "Paste this: cd '/a'; claude 'Continue from /a/handoff.md'");
 });
 
 // What PowerShell takes for a single quote, and for a double one.
@@ -1584,7 +1590,7 @@ for (const [name, args, program] of SHELLS) {
     const steps = ["mend the owner's settings page", "x\u2019; 'RAN' | Out-File ran.txt; \u2018y \u201az\u201b", 'name the "Export orders" button, and the \u201cother\u201d one'];
     const cases = steps.flatMap(step => folders.map((folder, i) => ({ step, folder: slash(folder), profile: i === 0 ? null : slash(path.join(dir, "me's")) })));
     const lines = cases.map(({ step, folder, profile }) => {
-      const said = standsRefusal({ kind: 'folder', folder }, `${folder}/handoff.md`, step, profile);
+      const said = pasteLine(folder, `${folder}/handoff.md`, step, profile);
       const [, both, bash, ps] = /Paste this(?:: (.*)| in bash: (.*) · in PowerShell: (.*))$/.exec(said);
       return both ?? (isBash ? bash : ps);
     });
@@ -1634,9 +1640,9 @@ test('a claim is of one note with one content, read back whole or not at all', (
 
 test('the words of a taken note, and the claims that are old', () => {
   const at = new Date(2026, 11, 20, 14, 2).getTime();
-  assert.equal(claimWords({ session: '4f2a91c0-7', at }, at + 60_000), 'session 4f2a… took this note at 14:02. Press again to take it all the same.');
-  assert.equal(claimWords({ session: '4f2a91c0-7', at }, at + 86_400_000), 'session 4f2a… took this note at 14:02 on Dec 20. Press again to take it all the same.');
-  assert.equal(claimWords(null, at), 'another session is taking this note now. Press again to take it all the same.');
+  assert.equal(takenWords({ session: '4f2a91c0-7', at }, at + 60_000), 'session 4f2a… took this note at 14:02. Press again to take it all the same.');
+  assert.equal(takenWords({ session: '4f2a91c0-7', at }, at + 86_400_000), 'session 4f2a… took this note at 14:02 on Dec 20. Press again to take it all the same.');
+  assert.equal(takenWords(null, at), 'another session is taking this note now. Press again to take it all the same.');
   const day = 86_400_000;
   const file = (name, age, kind = 'file') => ({ name, kind, mtimeMs: NOW - age * day });
   assert.deepEqual(staleClaims([file('note-a.json', 31), file('note-b.json', 29), file('run-a.json', 99), file('note-c.json', 99, 'dir'), file('note-d.txt', 99)], NOW), ['note-a.json']);
@@ -1726,13 +1732,6 @@ test("path: a start dialog for another checkout's plan goes back with that folde
   const folder = '/work/other';
   const sent = checkQuestion(dialog({ question: `How should ${folder}/${PLAN} be built?`, where: null }), { ...FACTS, folder });
   assert.ok(sent.deny.includes(`Auto run cannot start: ${folder}/${PLAN} belongs to ${folder}: start it there.`), sent.deny);
-});
-
-test('a press beside a Codex run is refused with the line of its plan, and told how the next one goes', () => {
-  const line = 'auto run in Codex since 2026-12-19 22:00';
-  assert.equal(codexWords(line), `The plan's Run line says "${line}". If that run is over, press again to start all the same.`);
-  assert.equal(codexWords(`${line}\u0007`, true), `the plan's Run line says "${line}". If that run is over, press again to resume all the same.`);
-  assert.equal(refusalWords(codexWords(line)), `Auto run not started: ${codexWords(line)}`);
 });
 
 // ---- How a run is judged ----

@@ -63,13 +63,13 @@ test('codex: the command and a pick in the start question are refused as the pre
 test('codex: a phase that Codex has in hand is told as that, and as half built only once the owner has met the line', async ($, on) => {
   const HALF = 'Phase 3 is half built: finish it, or say Continue 2026-12-10-export-csv.'
   const w = await runSession($, on, { files: { [D1]: inCodex(HALF_BUILT) } })
-  expect([await answered($, 'run'), await answered($, 'run')]).toEqual([NOT_STARTED(), HALF])
+  expect([await answered($, 'run'), await answered($, 'run')]).toEqual([NOT_STARTED(), `Auto run not started: ${HALF}`])
   writesLine(w, 'auto run in Codex since 2026-12-15 13:20', HALF_BUILT)
   const named = `run ${D1}`
   expect([await answered($, named), await answered($, named)]).toEqual([NOT_STARTED('auto run in Codex since 2026-12-15 13:20'), `Auto run not started: ${HALF}`])
   // What holds for good comes first, and does not spend the press.
   writes(w, D1, inCodex(UNMARKED.replace('**Approved:** 2026-12-10', '**Approved:** 2026-12-10\n**Closed:** 2026-12-16 — done')))
-  expect(await answered($, named)).toBe('Auto run not started: It is closed, or finished with a clean report.')
+  expect(await answered($, named)).toBe('Auto run not started: It is closed. Say what you want to build next.')
 })
 
 for (const line of ['stopped 2026-12-15 13:10 — it needs a key', 'finished 2026-12-15 14:00', `${SINCE}, stopped 2026-12-15 13:10 — it needs a key`]) {
@@ -146,7 +146,7 @@ test('codex: Resume is refused once, by its button and by the command, and its c
 
 test('codex: what else is in the way of a Resume is said first, and does not spend the press', async ($, on) => {
   const w = await runSession($, on, { files: { ...MIDWAY, [D1]: inCodex(PLAN_TEXT) }, draft: 'and then' })
-  expect(await resumes($, w)).toBe('Not resumed: the input holds text you have not sent.')
+  expect(await resumes($, w)).toBe('Not resumed: the input holds text you have not sent. Send or clear it, then press again.')
   w.draft = ''
   expect(await resumes($, w)).toBe(`Not resumed: ${NOT_RESUMED()}`)
   expect(await resumes($, w)).toBe(`Clearing, then: ${ROW}`)

@@ -6,7 +6,7 @@ import {
   ACCOUNT_FILE, detect, status, CLEAN, world, START, TURN, STEP, stepTurn, sessionStart, turnEnd, run, PANE, SURFACES, WIDTHS, words, rowsOf, itemRowsOf,
   rowText, headline, label, headerText, place, opened, expectState, HOUR, limitsOf, closedPlans, spawns, uses, ends, background, leaves, taskEnds,
   expectSettings, moved, shownTitle, mainStep, MINUTE, DONE, shellWrites, ownerTypes, NEXT_PROMPT, READY, QUESTION, record, prompts, SETTLE, runSession, says,
-  turn, builds, picks, isSentBack, started, answered, asked, AWAY_LINE, CI, askText, REASON, withChoices, MIDWAY, RUN, paneOf, withRun, START_THERE, GONE,
+  turn, builds, picks, isSentBack, started, answered, asked, AWAY_LINE, CI, askText, REASON, withChoices, MIDWAY, RUN, paneOf, withRun, NOT_HERE, START_THERE, GONE,
   makesWorktree, losesWorktree, WHERE, WHERE_ASKED, WORK, PIECE_PLAN, STUDIO, ON, HERE, put, listsOf, buttonsOf, manyPieces, HEX, WHERE_NOTE, next, attended,
   asks, setOptions, optionsSet, setRuns, setPicked, pickedOf, KEEPS_FETCH, eachSecond, handRow, handButtons, NEXT_START, pageTitle, LANDS, shownOf,
 } from './register.fixture'
@@ -289,7 +289,7 @@ test('/cockpit is the short form of the command, which the engine runs in the mi
   expect(w.commands).toEqual({ cockpit: { name: 'cockpit', description: expect.any(String), argumentHint: words, immediate: true } })
   await says($, w, 'busy')
   await mainStep($)
-  const read = { nonsense: `Usage: /cockpit ${words}`, resume: 'Not resumed: this session is still working.', handoff: 'Not handed off: this session is still working.' }
+  const read = { nonsense: `Usage: /cockpit ${words}`, resume: 'Not resumed: this session is still working. Press again once its turn is over.', handoff: 'Not handed off: this session is still working. Press again once its turn is over.' }
   const seen = { settings: 'Cockpit opened.', deferred: 'Cockpit opened.', run: 'Cockpit opened.', '': 'Cockpit closed.' }
   for (const [args, said] of Object.entries({ ...read, ...seen })) expect([args, await answered($, args, true)]).toEqual([args, said])
   expect(w.logs).toEqual(Object.values(read))
@@ -627,7 +627,7 @@ test('the planning skill is told of the cockpit in the terminal, every dforge sk
 test('a plan with a phase marked building gets no first run, from the pane, the command or the question, whoever marked it', async ($, on) => {
   const why = 'Phase 3 is half built: finish it, or say Continue 2026-12-10-export-csv.'
   const w = await runSession($, on, { files: { [D1]: HALF_BUILT } })
-  expect(await answered($, 'run')).toBe(why)
+  expect(await answered($, 'run')).toBe(`Auto run not started: ${why}`)
   // The owner is not offered it, and reads why.
   expect((await picks($, w, 'This session')).deny).toBe(undefined)
   expect([shownOf(w).labels, shownOf(w, 'This session').says]).toEqual([[['This session', 'New session']], `x No Auto run: ${why}`])
@@ -720,7 +720,7 @@ test('no cap: a run an older dforge stopped at its cap goes on in a fresh sessio
 test('stop: a run of another session is stopped from here, and dismissing it forgets it', async ($, on) => {
   const w = await runSession($, on)
   setRuns(w, { '/repo': { plan: D1, owner: 'else', stampedAt: NOW, state: 'running', planned: 3, cap: 6, sessions: [{ id: 'else' }], phasesDone: 0, head: 'aaa', ownerFiles: [], retries: 0, nudged: false } })
-  expect(await answered($, 'run')).toBe('A run is on in another session.')
+  expect(await answered($, 'run')).toBe('Auto run not started: A run is on in another session. Let it end, or stop it with /dforge:cockpit stop.')
   expect(await answered($, 'stop')).toBe('Auto run stopped.')
   expect([record(w).state, record(w).kind]).toEqual(['stopped', 'owner'])
   // Its session says nothing more: three minutes on, it is dead.
@@ -839,8 +839,8 @@ for (const surface of SURFACES) {
 test('a plan built elsewhere, or with its worktree gone, is refused by the command and the question', async ($, on) => {
   const w = await runSession($, on)
   makesWorktree(w)
-  for (const why of [START_THERE, GONE]) {
-    expect(await answered($, 'run')).toBe(why)
+  for (const [why, said] of [[START_THERE, NOT_HERE], [GONE, `Auto run not started: ${GONE}`]]) {
+    expect(await answered($, 'run')).toBe(said)
     for (const label of ['Auto run', 'New session']) {
       expect(isSentBack(await picks($, w, label), `No session can build it here: ${why}`)).toBe(true)
       await turn($, w, 'Asked again.')
@@ -855,10 +855,10 @@ test('a stopped run of this checkout whose plan moved to a worktree is not gone 
   setRuns(w, { '/repo': { ...RUN, owner: 'gone', state: 'stopped', kind: 'closed' } })
   const pane = await asked($, w)
   makesWorktree(w)
-  expect(await answered($, 'run')).toBe(START_THERE)
+  expect(await answered($, 'run')).toBe(NOT_HERE)
   await pane.press({ key: 'run-fresh' })
   await w.clock.advance(SETTLE)
-  expect([w.logs.at(-1), w.clears, record(w).state]).toEqual([`Auto run not started: ${START_THERE}`, 0, 'stopped'])
+  expect([w.logs.at(-1), w.clears, record(w).state]).toEqual([NOT_HERE, 0, 'stopped'])
 })
 
 test('a switch of branch shows within 5 seconds in an idle pane, and a plan with no Branch line asks for none', async ($, on) => {

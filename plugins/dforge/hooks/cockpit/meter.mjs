@@ -124,12 +124,15 @@ export function cellWidth(text) {
   return cells;
 }
 
+const CONTROLS = /[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/;
 /**
  * Text from files, git and the account with escape sequences, control
  * characters and bidi controls taken out, so none reaches the terminal.
  */
 export function withoutControls(value) {
   if (typeof value === 'string') {
+    // Each sequence begins with one of them: most text has none.
+    if (!CONTROLS.test(value)) return value;
     return value
       .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, '')
       .replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?/g, '')

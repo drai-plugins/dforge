@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { World } from './register.fixture'
-import { PORCELAIN, RM_ASIDE, RM_BRANCH, RM_FOLDER, RM_PIECE, RM_RECORD, buttonsOf, cardText, gitSays, gits, pressKey, put, removable } from './register.fixture'
+import { LANDED, MINUTE, PORCELAIN, RM_ASIDE, RM_BRANCH, RM_FOLDER, RM_PIECE, RM_RECORD, buttonsOf, cardText, gitSays, gits, pressKey, put, removable, rowText, UNMARKED } from './register.fixture'
 
 const LOOK = `remove-${RM_PIECE}`
 // A path longer than a row is broken there.
@@ -96,6 +96,91 @@ test('worktrees: Retry after a move back that was refused says where the folder 
   // The owner has seen what goes, and it is the same.
   await pressKey(pane, w, 'remove-retry')
   expect([left(w), w.toasts]).toEqual([[], [`Removed ${RM_PIECE} and its branch.`]])
+})
+
+const OTHER_PIECE = '2026-12-11-sort-orders'
+/** A second landed plan whose worktree is still there. */
+async function withAnother($: any, on: any) {
+  const given = await removable($, on)
+  const { w } = given
+  const folder = RM_FOLDER.replace(RM_PIECE, OTHER_PIECE)
+  w.dirs.add(folder)
+  put(w, `${folder}/README.md`, 'x')
+  put(w, `docs/dforge/plans/${OTHER_PIECE}.md`, LANDED(UNMARKED))
+  gitSays(w, { 'worktree list': { exitCode: 0, stdout: `${PORCELAIN()}worktree ${folder}\nHEAD c3\nbranch refs/heads/dforge/${OTHER_PIECE}\n\n` } })
+  await w.clock.advance(31_000)
+  return given
+}
+
+test('worktrees: Remove beside the look at another worktree, or its removal, starts nothing and says so; the first goes on', async ($, on) => {
+  const { w, pane } = await withAnother($, on)
+  const other = `remove-${OTHER_PIECE}`
+  await Promise.all([pane.press({ key: LOOK }), pane.press({ key: other })])
+  await w.clock.advance(1000)
+  const SAID = `what goes with ${RM_PIECE} is being read. Press again once that is done.`
+  expect([w.logs, await cardText(pane, 'repo').then(text => text.includes('Goes with it:'))]).toEqual([[SAID], true])
+  // The button of the other row was drawn before this one began to go.
+  await Promise.all([pane.press({ key: 'remove' }), pane.press({ key: other })])
+  await w.clock.advance(MINUTE)
+  expect([w.logs.length, w.toasts, gits(w).filter(call => call.includes(OTHER_PIECE))]).toEqual([2, [`Removed ${RM_PIECE} and its branch.`], []])
+})
+
+/** What another process of the plugin left in its place: a removal at work that none of this one's presses is behind. */
+function cutOff(on: any, kind: 'reading' | 'removing') {
+  const host = { isCut: false }
+  on('state.get', { plugin: 'dforge', key: 'removals' }, async (_: unknown, e: any, next: any) => {
+    const kept = await next(e)
+    const { shape, value } = kept.value.value ?? {}
+    return host.isCut && Array.isArray(value) ? { value: { ...kept.value, value: { shape, value: value.map((one: any) => ({ ...one, step: { kind } })) } } } : kept
+  })
+  on('state.set', { plugin: 'dforge', key: 'removals' }, (_: unknown, e: any, next: any) => {
+    // Until this process gives the row back, which a reading that changes nothing of it does not.
+    if (!JSON.stringify(e.value).includes(`"${kind}"`)) host.isCut = false
+    return next(e)
+  })
+  return host
+}
+const BROKE = `${RM_PIECE}: its removal broke off. Press Remove to look again: nothing goes by that press.`
+
+test('worktrees: a removal that a fresh load of the plugin cut off is waited for as long as git was given, then its row is back; the next press only looks', async ($, on) => {
+  const host = cutOff(on, 'removing')
+  const { w, pane } = await removable($, on)
+  records(w, RM_FOLDER)
+  host.isCut = true
+  // In steps: a reading that a leap of the clock fell into counts as a slow one, and the next comes late.
+  const waits = async (minutes: number) => {
+    for (let k = 0; k < 2 * minutes; k += 1) await w.clock.advance(MINUTE / 2)
+  }
+  await waits(9)
+  expect([w.logs, (await cardText(pane, 'repo')).includes('removing…'), await pane.find({ key: LOOK })]).toEqual([[], true, undefined])
+  await waits(2)
+  expect([w.logs, (await cardText(pane, 'repo')).includes('removing…')]).toEqual([[BROKE], false])
+  await pressKey(pane, w, LOOK)
+  expect([gits(w), (await cardText(pane, 'repo')).includes('Goes with it:')]).toEqual([[], true])
+  await pressKey(pane, w, 'remove')
+  await w.clock.advance(MINUTE)
+  expect([w.toasts, w.logs]).toEqual([[`Removed ${RM_PIECE} and its branch.`], [BROKE]])
+})
+
+test('worktrees: a look that a fresh load cut off removed nothing: its row is back with the next reading', async ($, on) => {
+  const host = cutOff(on, 'reading')
+  const { w, pane } = await removable($, on)
+  records(w, RM_FOLDER)
+  host.isCut = true
+  await w.clock.advance(31_000)
+  expect([w.logs, gits(w), (await pane.find({ key: LOOK }))?.props.label]).toEqual([[BROKE], [], 'Remove'])
+})
+
+test('worktrees: a removal that git went through with after the fresh load has no row any more, and its branch is named', async ($, on) => {
+  const host = cutOff(on, 'removing')
+  const { w, pane } = await removable($, on)
+  records(w, RM_FOLDER)
+  host.isCut = true
+  await w.clock.advance(MINUTE)
+  expect(w.logs).toEqual([])
+  w.onProc!(['git', 'worktree', 'remove', RM_FOLDER])
+  await w.clock.advance(31_000)
+  expect([w.logs, (await rowText(pane, 'repo')).join(' ').includes(RM_PIECE), gits(w)]).toEqual([[`${RM_PIECE}: its removal broke off, and Git has its worktree no more. Look whether its branch is still there: git branch --list ${RM_BRANCH}.`], false, []])
 })
 
 /** The worktree's folder deleted by hand: git keeps its record. */

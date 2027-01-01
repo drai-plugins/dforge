@@ -47,16 +47,30 @@ for (const [name, why, act, given] of LATE) {
   })
 }
 
+test('resume: a Stop in the second after the press takes it along, and says so', async ($, on) => {
+  const STOPPED = 'Resume stopped, and nothing was cleared. Press Resume to start it again.'
+  const w = await resumable($, on)
+  await answered($, 'resume')
+  expect(await answered($, 'stop')).toBe(STOPPED)
+  await w.clock.advance(SETTLE + 5000)
+  expect([w.clears, w.prompts, claims(w)]).toEqual([0, [], []])
+  // What was stopped beside it is said first.
+  setRuns(w, { '/repo': { ...OLD_RUN, plan: D1, stampedAt: w.clock.now() } })
+  await answered($, 'resume')
+  expect(await answered($, 'stop')).toBe(`Auto run dismissed. ${STOPPED}`)
+  expect(await resumes($, w)).toBe(`Clearing, then: ${ROW}`)
+})
+
 test('resume: refused, a start is on its way: a second press while the first is, and one while a pick waits for the mode', async ($, on) => {
   const w = await resumable($, on, { files: { [D1]: UNMARKED, [NOTE]: NOTE_TEXT } })
   await answered($, 'resume')
-  expect(await answered($, 'resume')).toBe(REFUSED('a start is already on its way.'))
+  expect(await answered($, 'resume')).toBe(REFUSED('a start is already on its way. Wait for it, or stop it with /dforge:cockpit stop.'))
   await w.clock.advance(SETTLE)
   expect(w.clears).toBe(1)
   w.mode = 'plan'
   await picks($, w, 'Auto run')
   await turn($, w, 'It waits for the mode.')
-  expect(await resumes($, w)).toBe(REFUSED('a start is already on its way.'))
+  expect(await resumes($, w)).toBe(REFUSED('a start is already on its way. Wait for it, or stop it with /dforge:cockpit stop.'))
   expect(w.clears).toBe(1)
 })
 
@@ -66,7 +80,7 @@ test('resume: refused, nothing of a turn that ran between the two tries of a cle
   await w.clock.advance(SETTLE)
   await turn($, w, 'A short answer.')
   await w.clock.advance(5000)
-  expect([w.clears, w.logs, claims(w)]).toEqual([0, ['not resumed: this session is still working.'], []])
+  expect([w.clears, w.logs, claims(w)]).toEqual([0, ['not resumed: this session is still working. Press again once its turn is over.'], []])
 })
 
 // The engine runs a /clear it is asked for in a turn once that turn is over: none may be asked for then.
@@ -76,7 +90,7 @@ test('resume: refused, a prompt that is on its way to its turn: its first reques
   w.doing = { status: 'busy' }
   await ownerTypes($)
   await w.clock.advance(SETTLE + 5000)
-  expect([w.clearCalls, w.logs, w.prompts, claims(w)]).toEqual([0, ['not resumed: this session is still working.'], [], []])
+  expect([w.clearCalls, w.logs, w.prompts, claims(w)]).toEqual([0, ['not resumed: this session is still working. Press again once its turn is over.'], [], []])
 })
 
 test('resume: refused, a prompt on its way between the two tries of a clear', async ($, on) => {
@@ -87,7 +101,7 @@ test('resume: refused, a prompt on its way between the two tries of a clear', as
   w.doing = { status: 'busy' }
   await ownerTypes($)
   await w.clock.advance(5000)
-  expect([w.clearCalls, w.logs, w.prompts, claims(w)]).toEqual([1, ['not resumed: this session is still working.'], [], []])
+  expect([w.clearCalls, w.logs, w.prompts, claims(w)]).toEqual([1, ['not resumed: this session is still working. Press again once its turn is over.'], [], []])
 })
 
 test('resume: goes on from a note of a checkout in another spelling, of one worktree with no Where line, of a stopped run and beside a comment watch', async ($, on) => {
@@ -158,7 +172,7 @@ test('resume: taken once: a clear that fails gives the claim back, whoever had i
   w.failClears = 2
   await answered($, 'resume')
   await w.clock.advance(SETTLE + 3000)
-  expect([w.clears, w.files[file]?.text, w.logs.at(-1)]).toEqual([0, text, 'not resumed: the conversation could not be cleared.'])
+  expect([w.clears, w.files[file]?.text, w.logs.at(-1)]).toEqual([0, text, 'not resumed: the conversation could not be cleared. Type /clear, then press again.'])
   delete w.files[file]
   w.failWrite = true
   await resumes($, w)
@@ -178,7 +192,7 @@ test('resume: the prompt is kept: in the input after what is typed there, else a
   await answered($, 'resume')
   w.onClear = async () => void (w.draft = 'typed meanwhile')
   await w.clock.advance(SETTLE)
-  const KEPT = 'the prompt did not go in. It is in your input.'
+  const KEPT = 'the prompt did not go in. It is in your input: send it.'
   expect([w.clears, w.draft, w.logs]).toEqual([1, `typed meanwhile\n${ROW}`, [KEPT]])
   w.draft = ''
   w.hasBox = false
@@ -196,13 +210,13 @@ test('resume: the prompt is kept: in the input after what is typed there, else a
 
 test('resume: the command: the only note there is, with the pane closed; several open the list, none says so; only in the terminal', async ($, on) => {
   const w = await resumable($, on, { files: { [D1]: PLAN_TEXT }, options: { collapsed: ['plans'] } })
-  expect(await answered($, 'resume')).toBe('No handoff note here.')
+  expect(await answered($, 'resume')).toBe('No handoff note here. Say what to go on with.')
   put(w, NOTE, NOTE_TEXT)
   put(w, PIECE_NOTE, NOTE_TEXT)
   expect(await answered($, 'resume')).toBe('Cockpit opened.')
   expect([w.isPaneUp, w.clears, optionsSet(w).collapsed]).toEqual([true, 0, []])
   await sessionStart($, { ...START, surface: 'desktop' })
-  expect(await answered($, 'resume')).toBe('Only in the terminal.')
+  expect(await answered($, 'resume')).toBe('Only in the terminal. Open this project there.')
 })
 
 test('resume: the command: the note this conversation wrote before the only other, and after the owner\'s next prompt too', async ($, on) => {
@@ -234,7 +248,7 @@ test("resume: a note in a folder of plans/ goes on, and not once the plan beside
   expect(await answered($, 'resume')).toBe(`Clearing, then: ${row}`)
   put(w, `${SUB}/plan.md`, CLOSED(PLAN_TEXT, '2026-12-15 — done'))
   await w.clock.advance(SETTLE)
-  expect([w.clears, w.logs]).toEqual([0, ['not resumed: its plan is closed.']])
+  expect([w.clears, w.logs]).toEqual([0, ['not resumed: its plan is closed. Say what you want to build next.']])
   put(w, `${SUB}/plan.md`, PLAN_TEXT)
   await resumes($, w)
   expect(prompts(w)).toEqual([row])
@@ -246,7 +260,7 @@ test('resume: a note written after a report that is not clean goes on, and not o
   await turnSays($, READY)
   w.doing = { status: 'idle' }
   put(w, PIECE_REPORT, REPORT_TEXT, w.files[`/repo/${PIECE_NOTE}`]!.mtimeMs + 1)
-  expect([await resumes($, w), listedNotes(w)]).toEqual([REFUSED('its plan has a report.'), []])
+  expect([await resumes($, w), listedNotes(w)]).toEqual([REFUSED(`its plan has a report. Say: Continue ${PIECE_PLAN}.`), []])
   put(w, PIECE_REPORT, REPORT_TEXT, NOW - MINUTE)
   expect(await resumes($, w)).toBe(`Clearing, then: ${PIECE_ROW}`)
   expect([w.clears, prompts(w), listedNotes(w).map(([path]: any) => path)]).toEqual([1, [PIECE_ROW], [PIECE_NOTE]])
@@ -261,12 +275,12 @@ test('resume: after a finish: the press clears and sends exactly the text in the
   await answered($, 'resume')
   delete w.files[`/repo/${DESIGN}`]
   await w.clock.advance(SETTLE)
-  expect([w.clears, w.logs]).toEqual([1, ['not resumed: the design it names is gone.']])
+  expect([w.clears, w.logs]).toEqual([1, ['not resumed: the design it names is gone. Say what you want to build.']])
 })
 
 test('resume: only two forms: a line to copy, a file that is not there, more words, a closed plan and another branch give none', async ($, on) => {
   const w = await runSession($, on, { files: { [PIECE_PLAN]: STUDIO(PLAN_TEXT), [DESIGN]: '# A list\n' } })
-  const NONE = 'No handoff note here.'
+  const NONE = 'No handoff note here. Say what to go on with.'
   const BUILD = `Continue ${PIECE_PLAN} (dforge:using-dforge)`
   for (const text of [`Close ${D1}: accepted.`, 'cd /repo; claude', 'git push', 'gh pr create', `Plan ${WORK}/none/design.md with dforge:planning.`, 'Plan /etc/design.md with dforge:planning.', `${PLAN_NEXT} And then land it.`, `Build ${WORK}/none/plan.md`]) {
     expect({ text, said: await next($, w, VERIFIED(text)) }).toEqual({ text, said: NONE })
@@ -303,7 +317,7 @@ for (const [name, exitTo, home] of [["the owner's worktree, where its plan was m
     Object.assign(w, { exitAnswer: { result: {} }, exitTo, onEnter: () => (w.sessionRoot = w.enters.at(-1)!) })
     // The worktree has its copy to read; where the plan was made is what counts.
     put(w, `${WORKTREE}/${DESIGN}`, '# A list\n')
-    expect(await next($, w, VERIFIED(PLAN_NEXT))).toBe('No handoff note here.')
+    expect(await next($, w, VERIFIED(PLAN_NEXT))).toBe('No handoff note here. Say what to go on with.')
     put(w, `${home}/${DESIGN}`, '# A list\n')
     expect(await next($, w, VERIFIED(PLAN_NEXT))).toBe(`Clearing, then: ${PLAN_NEXT}`)
     expect([w.clears, prompts(w), w.sessionRoot]).toEqual([1, [PLAN_NEXT], home])
@@ -314,14 +328,14 @@ test('resume: after a finish: a step on the plan itself goes in with its reason 
   const w = await runSession($, on, { files: { [PIECE_PLAN]: BUILT(STUDIO(PLAN_TEXT)), [PIECE_REPORT]: REPORT_TEXT } })
   const FIX = `Continue ${PIECE_PLAN}: fix F3, the label that is cut`
   put(w, PIECE_REPORT, FINISHED_REPORT)
-  expect(await next($, w, VERIFIED(FIX))).toBe('No handoff note here.')
+  expect(await next($, w, VERIFIED(FIX))).toBe('No handoff note here. Say what to go on with.')
   put(w, PIECE_REPORT, REPORT_TEXT, NOW + 1)
   await turn($, w, VERIFIED(FIX))
   await answered($, 'resume')
   // The report was brought up to date in the moment after the press.
   put(w, PIECE_REPORT, FINISHED_REPORT, NOW + 2)
   await w.clock.advance(SETTLE)
-  expect([w.clears, w.logs]).toEqual([0, ['not resumed: its plan has a report.']])
+  expect([w.clears, w.logs]).toEqual([0, [`not resumed: its plan has a report. Say: Continue ${PIECE_PLAN}.`]])
   put(w, PIECE_REPORT, REPORT_TEXT, NOW + 3)
   expect(await next($, w, VERIFIED(FIX))).toBe(`Clearing, then: ${FIX}`)
   expect([w.clears, prompts(w)]).toEqual([1, [FIX]])
@@ -338,7 +352,7 @@ test('resume: clears and sends from the pane: the note on show, with its whole n
   w.draft = 'and then'
   put(w, NOTE, NOTE_TEXT)
   await pane.press({ key: 'resume' })
-  expect([w.clears, w.logs, (await rowText(pane, 'plans')).includes('Phase 3: write the streaming writer test')]).toEqual([0, ['not resumed: the input holds text you have not sent.'], true])
+  expect([w.clears, w.logs, (await rowText(pane, 'plans')).includes('Phase 3: write the streaming writer test')]).toEqual([0, ['not resumed: the input holds text you have not sent. Send or clear it, then press again.'], true])
   w.draft = ''
   await pane.press({ key: 'resume' })
   await w.clock.advance(SETTLE)
@@ -767,6 +781,31 @@ test("an answer to Go on is for the run that was asked about, not for another on
   }
 })
 
+test('Go on: a turn that the last session began after the press had looked keeps the run its own: nothing is claimed or cleared (A3.02)', async ($, on) => {
+  const w = await runSession($, on, { files: { [D1]: UNMARKED } })
+  const stopped = { ...DEAD, state: 'stopped', kind: 'owner', leftFiles: [] }
+  setRuns(w, { '/repo': stopped })
+  const pane = await asked($, w)
+  const before = w.status
+  // Git is asked once nothing has kept the press from going.
+  w.status = (() => {
+    setRuns(w, { '/repo': { ...stopped, isTurnOn: true, stampedAt: w.clock.now() } })
+    return before
+  }) as any
+  await pane.press({ key: 'run-fresh' })
+  await w.clock.advance(SETTLE)
+  expect([w.logs.at(-1), w.clears, record(w).state, record(w).owner]).toEqual(['Auto run not started: Its last session still finishes its turn: go on once that ends.', 0, 'stopped', 'gone'])
+})
+
+test('Go on: a run that stopped as it wrote its report goes on beside what it left of it', async ($, on) => {
+  const w = await runSession($, on, { files: { [D1]: BUILT(PLAN_TEXT), [REPORT]: '# cut off' } })
+  setRuns(w, { '/repo': { ...DEAD, state: 'stopped', kind: 'owner', leftFiles: [] } })
+  const pane = await asked($, w)
+  await pane.press({ key: 'run-fresh' })
+  await w.clock.advance(SETTLE)
+  expect([w.clears, record(w).state, record(w).owner === 'gone']).toEqual([1, 'running', false])
+})
+
 for (const [why, ends] of [
   ['its plan is closed', w => put(w, D1, CLOSED(PLAN_TEXT, '2026-12-15 — given up'))],
   ['it has its report', w => put(w, REPORT, REPORT_TEXT)],
@@ -791,8 +830,8 @@ test('Go on starts no session once the plan is gone, pressed, asked for or by it
   delete w.files[`/repo/${D1}`]
   await pane.press({ key: 'run-fresh' })
   await passes(w, SETTLE)
-  expect([w.clears, w.logs.at(-1), record(w)]).toEqual([0, `Auto run not started: ${D1} cannot be read.`, stopped])
-  expect(await answered($, 'run')).toBe(`Auto run not started: ${D1} cannot be read.`)
+  expect([w.clears, w.logs.at(-1), record(w)]).toEqual([0, `Auto run not started: ${D1} cannot be read. Look whether it is there and whole, then press again.`, stopped])
+  expect(await answered($, 'run')).toBe(`Auto run not started: ${D1} cannot be read. Look whether it is there and whole, then press again.`)
 
   // The cockpit's own Go on at a limit's reset says it once, and leaves a plain stop.
   put(w, D1, UNMARKED)
@@ -804,7 +843,7 @@ test('Go on starts no session once the plan is gone, pressed, asked for or by it
   expect(record(w).auto).toBe(true)
   delete w.files[`/repo/${D1}`]
   await passes(w, 6 * MINUTE)
-  expect([w.clears, record(w).state, record(w).auto, w.logs.at(-1)]).toEqual([1, 'stopped', undefined, `the auto run did not go on by itself: ${D1} cannot be read.`])
+  expect([w.clears, record(w).state, record(w).auto, w.logs.at(-1)]).toEqual([1, 'stopped', undefined, `the auto run did not go on by itself: ${D1} cannot be read. Look whether it is there and whole, then press Go on.`])
 })
 
 test('your Stop, pressed elsewhere while the conversation is cleared for a Go on, is not overwritten by the older stop', async ($, on) => {
@@ -852,7 +891,7 @@ test('a stopped run picked here drops no live run that this session holds in ano
   const live = recordAt(w, WORKTREE)
   stands(w, '/repo')
   put(w, SECOND, OTHER('Other plan'))
-  const on1 = 'Auto run not started: The auto run is on: session 1 of 3.'
+  const on1 = 'Auto run not started: The auto run is on: session 1 of 3. Let it end, or stop it with /dforge:cockpit stop.'
   for (const runs of [{ '/repo': OLD_RUN }, { [ASIDE]: OLD_RUN }]) {
     setRuns(w, { [WORKTREE]: live, ...runs })
     await picks($, w, 'Auto run', {}, 'Build', `How should ${SECOND} be built?`)
@@ -943,12 +982,12 @@ test('Stop and Dismiss say that nothing was done when the run moved since it was
   const pane = await paneOf($)
   await w.clock.advance(1000)
   const live = record(w)
-  for (const [state, why] of [['stopped', 'it has stopped already'], ['finished', 'it has finished']] as const) {
+  for (const [state, why] of [['stopped', 'it has stopped already. Press Dismiss to take it away, or Go on.'], ['finished', 'it has finished. There is nothing left to stop.']] as const) {
     const over = { ...live, state, ...(state === 'stopped' ? { kind: 'session', reason: 'it needs the key', leftFiles: [] } : {}) }
     setRuns(w, { '/repo': over })
     await pane.press({ key: 'run-stop' })
     await w.clock.advance(0)
-    expect([w.logs.at(-1), record(w)]).toEqual([`Not stopped: ${why}.`, over])
+    expect([w.logs.at(-1), record(w)]).toEqual([`Not stopped: ${why}`, over])
     setRuns(w, { '/repo': live })
     await w.clock.advance(1000)
   }
@@ -957,7 +996,7 @@ test('Stop and Dismiss say that nothing was done when the run moved since it was
   setRuns(w, { '/repo': live })
   await pane.press({ key: 'run-dismiss' })
   await w.clock.advance(0)
-  expect([w.logs.at(-1), record(w).state]).toEqual(['Not dismissed: the auto run is on.', 'running'])
+  expect([w.logs.at(-1), record(w).state]).toEqual(['Not dismissed: the auto run is on. Press Stop first.', 'running'])
 })
 
 test('Stop holds a fresh session that a full context is about to get, and keeps the run', async ($, on) => {
@@ -981,7 +1020,7 @@ test('run <plan> starts nothing outside the terminal, with the run of that plan 
   const stopped = { ...DEAD, state: 'stopped', kind: 'owner', leftFiles: [] }
   for (const runs of [{ '/repo': stopped }, { [`/repo#aside:${D1}`]: stopped }]) {
     setRuns(w, runs)
-    expect(await answered($, `run ${D1}`)).toBe('Auto run not started: Only in the terminal.')
+    expect(await answered($, `run ${D1}`)).toBe('Auto run not started: Only in the terminal. Open this project there.')
     await w.clock.advance(SETTLE)
     expect([w.clears, runsOf(w)]).toEqual([0, runs])
   }

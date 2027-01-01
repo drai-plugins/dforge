@@ -7,7 +7,7 @@ export function claimName(path: string, content: string): string
 export function claimText(session: string, at: number): string
 export function claimFrom(text: string): Claim | null
 export function timeWords(at: number, now: number): string
-export function claimWords(claim: Claim | null, now: number): string
+export function noteClaimWords(claim: Claim | null, now: number): string
 export function staleClaims(files: readonly { name: string; kind: string; mtimeMs: number }[], now: number): string[]
 export function mergeClaimName(home: string): string
 export const MERGE_STALE_MS: number
@@ -18,7 +18,6 @@ export function mergeTurnWords(claim: Claim, now?: number): string
 export function mergeTakenWords(claim: Claim | null, now: number): string
 export function mergeLostWords(claim: Claim): string
 export function moreWords(more: readonly string[], place?: string): string | null
-export function moreAgainWords(words: string): string
 export function moreTurnWords(more: readonly string[], copy: string, place?: string): string
 export function closeWhereWords(home: string, isMain?: boolean): string
 export function closeThereWords(at: string): string

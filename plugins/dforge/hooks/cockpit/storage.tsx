@@ -4,13 +4,21 @@
 // into function declarations alone.
 import { SETTINGS_FILE, STATE_FOLDER, asideWords, brokenName, keptText, parseKept } from './kept.mjs'
 import { folderKey } from './model.mjs'
+import { fileUnwritten, folderLinked, folderUnread, reasonOf } from './press.mjs'
+import type { Why } from './press.mjs'
 
 export type Values = Record<string, unknown>
 /** A file as it stands. `version`: what a change goes in by, 0 where nothing is, null where the disk names none; `writtenAt`: when it was last written, null where it does not say. */
 export type Kept = Stat & ({ is: 'there' | 'none'; value: Values } | { is: 'unreadable'; value: null })
 type Stat = { version: number | null; writtenAt: number | null }
-/** Why something is not kept or not known, in words for the owner. */
-export class Refused extends Error {}
+/** Why something is not kept or not known, as press.mjs has it: its `message` is the reason alone. */
+export class Refused extends Error {
+  readonly refusal: Why
+  constructor(why: Why) {
+    super(`${reasonOf(why)}.`)
+    this.refusal = why
+  }
+}
 
 /** How often a change is made anew that another session's got ahead of. */
 export const WRITE_TRIES = 8
@@ -136,8 +144,8 @@ export async function readyState($: any, main: string): Promise<void> {
       (one: any) => one.realPath,
       (error: unknown) => (errnoOf(error) === 'ENOENT' ? folder : undefined),
     )
-    if (typeof real !== 'string') throw new Refused(`${folder} cannot be looked at.`)
-    if (folderKey(slash(real)) !== folderKey(folder)) throw new Refused(`${folder} is a link, and the cockpit keeps nothing behind one.`)
+    if (typeof real !== 'string') throw new Refused(folderUnread(folder))
+    if (folderKey(slash(real)) !== folderKey(folder)) throw new Refused(folderLinked(folder))
   }
   if (await hide($, ignore)) ready.add(main)
 }
@@ -212,5 +220,5 @@ export async function changeKept($: any, path: string, change: (value: Values, n
     await $.clock.sleep(waits[failures]!)
     failures += 1
   }
-  throw new Refused(`${path} could not be written (${why}).`)
+  throw new Refused(fileUnwritten(path, why))
 }

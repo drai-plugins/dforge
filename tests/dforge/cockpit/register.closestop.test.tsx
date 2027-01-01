@@ -17,7 +17,7 @@ import {
 
 const NO_LONGER = ` ${SECOND} no longer follows it.`
 const WAITS_TOO = ` "Other plan" does not start by itself now: /dforge:cockpit run ${SECOND} starts it.`
-const NONE_ON = 'No auto run and no landing is on here.'
+const NONE_ON = 'No auto run and no landing is on here. There is nothing to stop.'
 /** That nothing more of the landing comes, and the other plan has no run. */
 async function isOver(w: World, sent: number, why: string) {
   await passes(w, 3 * 60_000)
@@ -358,7 +358,7 @@ for (const [name, act] of [
 }
 
 for (const [name, at, isDue, said] of [
-  ['before its landing begins', 'onWritten', undefined, 'Not stopped: it has finished.'],
+  ['before its landing begins', 'onWritten', undefined, 'Not stopped: it has finished. There is nothing left to stop.'],
   // The pane has brought the plan's file up to date: what goes in next is the landing's first word.
   ['as its landing begins', 'onWrite', (w: World) => record(w)?.state === 'finished' && w.calls.at(-1) === `write ${landingAt()}`, `The landing of "${CSV}" is stopped, its branch is kept.`],
 ] as [string, 'onWritten' | 'onWrite', ((w: World) => boolean) | undefined, string][]) {
@@ -558,7 +558,7 @@ for (const [name, act] of [
       await says($, w, 'busy')
       await mainStep($)
       expect([await stopsWith($, [], 'Nothing is built.'), w.bgCalls, w.enters]).toEqual([undefined, [], []])
-      if (name === 'Escape') expect(w.logs).toEqual([`${pick === 'Background' ? 'Background session' : 'New worktree'} not started: you interrupted the turn that makes its worktree.`])
+      if (name === 'Escape') expect(w.logs).toEqual([`${pick === 'Background' ? 'Background session' : 'New worktree'} not started: you interrupted the turn that makes its worktree. Say: Ask how ${D1} is built (dforge:planning §5).`])
     })
   }
 }
@@ -805,7 +805,8 @@ test('landing in hand: a start asked for while the landing only waits goes, and 
   delete w.files[MERGE_CLAIM]
   await turn($, w, 'Phase 1 goes on.')
   await w.clock.advance(60_000)
-  expect([closes(w), record(w).plan, told(w).state, told(w).why]).toEqual([[], SECOND, 'not landed', 'the auto run of "Other plan" is on. Stop it first'])
+  expect([closes(w), record(w).plan, told(w).state, told(w).why]).toEqual([[], SECOND, 'not landed', 'the auto run of "Other plan" is on'])
+  expect(w.notices).toContain(KEPT_SAID('the auto run of "Other plan" is on', false, D1, 'Stop it first, then press Merge or Pull request.'))
 })
 
 test("landing in hand: a turn that another prompt began is not the landing's, though what came of it is not judged yet: the run pushes nothing, and hears no word of the landing (F3.300)", async ($, on) => {
@@ -996,6 +997,23 @@ test('deferred: Plan them pressed twice at once sends one prompt (G3.46)', async
   expect(prompts(w)).toEqual([PLAN_THEM(`${PIECE} 1`, STAND_IN(PIECE))])
 })
 
+test('deferred: Plan them pressed again while the first is at work says so, and the list goes once the prompt is in', async ($, on) => {
+  const { w, pane } = await defers($, on, ROADMAP)
+  await pressKey(pane, w, 'deferred')
+  await pickItem(pane, w, PIECE, 1)
+  const held: (() => void)[] = []
+  w.holdList = path => (path === `/repo/${WORK}` ? new Promise(resolve => void held.push(resolve)) : undefined)
+  const first = pane.press({ key: 'deferred-plan' })
+  await w.clock.advance(0)
+  await pressKey(pane, w, 'deferred-plan')
+  expect(await cardText(pane, 'plans')).toContain('× Not planned: a prompt is being sent. Press again in a moment.')
+  w.holdList = null
+  for (const answer of held) answer()
+  await first
+  await w.clock.advance(SETTLE)
+  expect([prompts(w), (await buttonsOf(pane)).includes('Plan them')]).toEqual([[PLAN_THEM(`${PIECE} 1`, STAND_IN(PIECE))], false])
+})
+
 test('deferred: past three quarters of the budget the conversation is cleared first', async ($, on) => {
   const { w, pane } = await defers($, on, ROADMAP, {}, { tokens: 400_000 })
   await pressKey(pane, w, 'deferred')
@@ -1009,13 +1027,14 @@ test("deferred: a kept branch's items are planned by themselves, on that branch:
   await pressKey(pane, w, 'deferred')
   await pickItem(pane, w, PIECE, 1)
   await pickItem(pane, w, IMPORT, 1)
-  expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 1 the store key · only yours', NOT_ALONE])
+  expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 1 the store key · only yours', expect.stringMatching(/^× Items of a kept branch/)])
+  expect(await cardText(pane, 'plans')).toContain(NOT_ALONE)
   // The small plan on that branch shares it.
   await pickItem(pane, w, SMALL, 4)
   expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 1 the store key · only yours', '[x] 4 the last label · not done'])
   put(w, SECOND, ON('main', BUILT_OTHER), NOW + 5)
   await pressKey(pane, w, 'deferred-plan')
-  expect(await cardText(pane, 'plans')).toContain('× Not planned: this checkout has a build in hand: "Other plan".')
+  expect(await cardText(pane, 'plans')).toContain('× Not planned: this checkout has a build in hand: "Other plan". Finish or close it first, then press again.')
   delete w.files[`/repo/${SECOND}`]
   const names = `${IMPORT} 1 · ${SMALL} 4`
   await pressKey(pane, w, 'deferred-plan')
@@ -1084,7 +1103,8 @@ for (const at of ['/repo', FEAT]) {
     expect(await headline(pane, 'plans')).toBe('2 deferred')
     await pickItem(pane, w, other, 1)
     await pickItem(pane, w, PIECE, 3)
-    expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 3 the last price · not done', "× Another checkout's items are planned apart."])
+    expect((await listRows(pane)).filter(row => /^\[x\]|^×/.test(row))).toEqual(['[x] 3 the last price · not done', expect.stringMatching(/^× Another checkout's items/)])
+    expect(await cardText(pane, 'plans')).toContain("× Another checkout's items are planned apart, so your other picks were taken out. Press Plan them, then pick those.")
     await pressKey(pane, w, 'deferred-plan')
     expect([w.sessionRoot, prompts(w)]).toEqual([FEAT, [PLAN_THEM(`${PIECE} 3`, STAND_IN(PIECE))]])
   })
@@ -1115,11 +1135,11 @@ test('deferred: nothing is sent while a turn or a run is on, with text not sent 
   }
   await says($, w, 'busy')
   await mainStep($)
-  await refused('this session is still working.')
+  await refused('this session is still working. Press again once its turn is over.')
   await turnEnd($, TURN)
   await says($, w, 'idle')
   w.draft = 'half a thought'
-  await refused('the input holds text you have not sent.')
+  await refused('the input holds text you have not sent. Send or clear it, then press again.')
   w.draft = ''
   setRuns(w, { '/repo': { ...RUN, plan: SECOND, owner: 'other', stampedAt: w.clock.now() } })
   await refused('the auto run of')

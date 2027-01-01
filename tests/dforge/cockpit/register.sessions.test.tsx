@@ -1180,7 +1180,7 @@ test('/dforge:cockpit run asks in the pane before it starts, and Cancel starts n
   await pane.press({ key: 'run-start' })
   await w.clock.advance(SETTLE)
   expect([w.clears, prompts(w), record(w).state]).toEqual([1, [FIRST_PROMPT], 'running'])
-  expect(await answered($, 'run')).toBe('The auto run is on: session 1 of 3.')
+  expect(await answered($, 'run')).toBe('Auto run not started: The auto run is on: session 1 of 3. Let it end, or stop it with /dforge:cockpit stop.')
 })
 
 test('/dforge:cockpit run starts a half-built plan from its note', async ($, on) => {
@@ -1193,7 +1193,7 @@ test('/dforge:cockpit run starts a half-built plan from its note', async ($, on)
 
 test('/dforge:cockpit run says why it cannot, and plan mode shows no Start', async ($, on) => {
   const w = await runSession($, on, { files: {} })
-  expect(await answered($, 'run')).toBe('No open plan in docs/dforge.')
+  expect(await answered($, 'run')).toBe('No open plan in docs/dforge. Say what you want to build.')
   w.files[`/repo/${D1}`] = { text: UNMARKED, mtimeMs: NOW }
   w.dirs.add(`/repo/${FOLDER}`)
   w.mode = 'plan'
@@ -1201,10 +1201,10 @@ test('/dforge:cockpit run says why it cannot, and plan mode shows no Start', asy
   expect(await pane.find({ key: 'run-start' })).toBe(undefined)
   expect((await itemRowsOf(pane, 'run-row-')).map(row => row.map(one => (Array.isArray(one) ? one[0] : `[${one.button}]`)).join(''))).toContain('× Plan mode cannot build. Change it with shift+tab, then')
   w.files[`/repo/${REPORT}`] = { text: REPORT_TEXT, mtimeMs: NOW }
-  expect(await answered($, 'run')).toBe('It has a report.')
+  expect(await answered($, 'run')).toBe(`Auto run not started: It has a report: asks 5 and 6 are not done: see the report. Say: Continue ${D1}.`)
   await sessionStart($, { ...START, surface: 'desktop' })
-  expect(await answered($, 'run')).toBe('Only in the terminal.')
-  expect(await answered($, 'stop')).toBe('No auto run and no landing is on here.')
+  expect(await answered($, 'run')).toBe('Auto run not started: Only in the terminal. Open this project there.')
+  expect(await answered($, 'stop')).toBe('No auto run and no landing is on here. There is nothing to stop.')
   expect(await answered($, 'nonsense')).toBe('Usage: /dforge:cockpit [full | settings | run [<plan>] | stop | resume | handoff | budget <tokens> | deferred]')
 })
 
@@ -1496,8 +1496,8 @@ test('lines: a refused press shows in the question until the next press, and in 
   const pane = await asked($, w)
   await pane.press({ key: 'run-start' })
   await w.clock.advance(SETTLE + 2000)
-  expect((await askText(pane)).at(-1)).toBe('Not started: the conversation could not be cleared.')
-  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared.')
+  expect((await askText(pane)).join(' ').replace(/ +/g, ' ')).toContain('Not started: the conversation could not be cleared. Type /clear, then press again.')
+  expect(w.logs.at(-1)).toBe('Auto run not started: the conversation could not be cleared. Type /clear, then press again.')
   await pane.press({ key: 'run-start' })
   expect((await askText(pane)).some(row => row.startsWith('Not started:'))).toBe(false)
   await w.clock.advance(SETTLE)

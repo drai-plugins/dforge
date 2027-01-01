@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { accountColor, accountFrom } from '../../plugins/dforge/hooks/cockpit/account.mjs';
 import { NO_AGENTS, addAgent, addUse, agentTotals } from '../../plugins/dforge/hooks/cockpit/agents.mjs';
@@ -13,6 +12,7 @@ import { pickKey } from '../../plugins/dforge/hooks/cockpit/deferred.mjs';
 import { ICONS, SETS, iconsOf, setOn } from '../../plugins/dforge/hooks/cockpit/icons.mjs';
 import LAYOUT, { mockOf } from './cockpit/mockups.fixture.mjs';
 import { parsePlan, parseReport, placeOf, stuckOf, stuckWords, unreadIn, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
+import * as press from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { PALETTES, paint, paletteFor } from '../../plugins/dforge/hooks/cockpit/palette.mjs';
 import { repoFrom, trackFrom } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { statusText } from '../../plugins/dforge/hooks/cockpit/run.mjs';
@@ -54,6 +54,7 @@ import {
   staysWords,
   wrap,
   wrapParts,
+  coveredRows,
   saidRows,
 } from '../../plugins/dforge/hooks/cockpit/view.mjs';
 import {
@@ -117,6 +118,9 @@ import {
   WP,
   WT_PATH,
   WT_TEXT,
+  CHANGES_THERE,
+  NOT_LOGGED_IN,
+  REFUSED,
 } from './cockpit-states.mjs';
 
 const text = runs => runs.map(one => one.text).join('');
@@ -906,7 +910,7 @@ test('Plans in every state that has moved, as its picture: the name, how it stan
   const besides = { H1b: { others: 2 }, H1c: { others: 1 }, C10: { others: 1 }, H3: { next: { text: PLAN_NEXT, isAsking: true, canResume: true } }, DF1c: { landings: [landedRow()] }, R3c: { isCollapsed: true }, X16: { designs: DESIGNS_5.slice(0, 2) },
     DF5c: { landings: [other('Prices', { state: 'pull request', isUnopened: true })] }, DF6: { landings: [IMPORT] },
     // What the last press was refused for goes with the next one.
-    DF6d: { landings: [IMPORT] }, DF6e: { landings: [{ ...IMPORT, refusal: 'the main checkout has 2 uncommitted changes.', isSending: true }] } };
+    DF6d: { landings: [IMPORT] }, DF6e: { landings: [{ ...IMPORT, refusal: CHANGES_THERE, isSending: true }] } };
   const keys = Object.keys(PLANS).filter(key => LAYOUT[key]?.[56] !== undefined);
   assert.ok(keys.length >= 65, `${keys.length}`);
   for (const key of keys) {
@@ -993,7 +997,7 @@ for (const [key, ask] of [
   ['R2e', { ...GO_ON, ways: { here: true, fresh: true }, kind: 'session' }],
   ['R2f', GO_ON],
   ['R2g', { ...GO_ON, kind: 'cap', sessions: 6 }],
-  ['R2h', { ...ASK, notStarted: 'the conversation could not be cleared.' }],
+  ['R2h', { ...ASK, notStarted: press.inParts(press.notCleared()) }],
   ['R2j', { ...GO_ON, choices: [], changes: 3, unlisted: ['src/export.ts', 'src/export.test.ts', 'src/notes.ts'] }],
 ]) {
   test(`${key}: the auto run's question`, () => {
@@ -1175,7 +1179,7 @@ test('with no open plan the head says that a landing is on or waits, and a landi
   assert.deepEqual(['Kept 1', 'Kept 2', 'Kept 3', 'Export orders to CSV', 'Stop', '+2 more'].map(one => many.includes(one)), [true, true, false, true, true, true]);
 });
 
-test('what a part waits for stands under its Auto run in three rows at most, in a wide pane and a narrow one (C3.455)', () => {
+test('what a part waits for stands under its Auto run in three rows at most, in a wide pane and a narrow one, the next step whole under it (C3.455)', () => {
   const drawn = (width, waitsFor) => {
     const rows = rowTexts(plans(D1u, width, { run: 'offer', waitsFor })).map(row => row.trimEnd());
     return rows.slice(1, rows.findIndex(row => row.startsWith('─'))).map(row => row.replace(/ {2,}\[/, ' ['));
@@ -1183,10 +1187,10 @@ test('what a part waits for stands under its Auto run in three rows at most, in 
   const first = '⏳ not started [ Auto run ]';
   const long = 'Rework the importer so that large uploads stream to the queue in batches';
   const three = [`1 ${long}`, `2 ${long} again`, `3 ${long} once more`];
-  assert.deepEqual(drawn(52, ['1 Kernels']), [first, '   Part "1 Kernels" has no report yet, and this one', '   depends on it.']);
-  assert.deepEqual(drawn(36, ['1 Kernels']), [first, '   Part "1 Kernels" has no report', '   yet, and this one depends on it.']);
-  assert.deepEqual(drawn(52, three), [first, '   Parts "1 Rework the importer so that large', '   uploads stream to the queue in batches", "2', '   Rework the importer so that large uploads stream…']);
-  assert.deepEqual(drawn(36, three), [first, '   Parts "1 Rework the importer so', '   that large uploads stream to the', '   queue in batches", "2 Rework the…']);
+  assert.deepEqual(drawn(52, ['1 Kernels']), [first, '   Part "1 Kernels" has no report yet, and this one', '   depends on it.', '   It can start once that one is verified.']);
+  assert.deepEqual(drawn(36, ['1 Kernels']), [first, '   Part "1 Kernels" has no report', '   yet, and this one depends on it.', '   It can start once that one is', '   verified.']);
+  assert.deepEqual(drawn(52, three), [first, '   Parts "1 Rework the importer so that large', '   uploads stream to the queue in batches", "2', '   Rework the importer so that large uploads stream…', '   It can start once those are verified.']);
+  assert.deepEqual(drawn(36, three), [first, '   Parts "1 Rework the importer so', '   that large uploads stream to the', '   queue in batches", "2 Rework the…', '   It can start once those are', '   verified.']);
   assert.deepEqual(drawn(36, []), [first]);
   // The longest name that a part goes by leaves room for the reason.
   assert.match(drawn(36, [`10. ${'Browse and find '.repeat(3)}`.slice(0, 39) + '…']).join(' ').replace(/\s+/g, ' '), /has no report yet, and this one/);
@@ -1589,14 +1593,14 @@ test('a plan a background session builds, seen from the main checkout', () => {
   assertState('WT1e', width => ({ cards: [wtPlans(width, { worktree: { kind: 'none' } })] }));
   assertState('WT1g', width => ({ cards: [wtPlans(width, { worktree: { kind: 'unlisted' } })] }));
   assertState('WT1h', width => ({ cards: [wtPlans(width, { worktree: { kind: 'starting' } })] }));
-  assertState('WT1i', width => ({ cards: [wtPlans(width, { worktree: { kind: 'none', said: 'Background session not started: error: not logged in.' } })] }));
+  assertState('WT1i', width => ({ cards: [wtPlans(width, { worktree: { kind: 'none', said: NOT_LOGGED_IN } })] }));
 });
 
 test('the same seen from the main checkout: its report, refusals, a pull request open', () => {
   assertState('WT2b', width => ({ cards: [wtPlans(width, { worktree: CHECKED, land: { kind: 'land' } })] }));
   const refused = refusal => width => ({ cards: [wtPlans(width, { worktree: CHECKED, land: { kind: 'land', refusal } })] });
-  assertState('WT2c', refused('session 7c1d0e2a is landing a plan in this checkout, since 14:02. Press again to land all the same.'));
-  assertState('WT2d', refused('the main checkout has 2 uncommitted changes: src/a.mjs, README.md.'));
+  assertState('WT2c', refused(REFUSED));
+  assertState('WT2d', refused(CHANGES_THERE));
   assertState('WT2f', width => ({ cards: [wtPlans(width, { worktree: CHECKED, land: { kind: 'pull request' } })] }));
 });
 
@@ -1622,8 +1626,8 @@ test('Repo at every width: a worktree beside its Leave, and the changes beside t
 test('Repo in a linked worktree, with Leave and its refusals', () => {
   const inWt = (refusal, width, ic) => repo(width, IN_WT, { worktree: { piece: WP, refusal } }, ic);
   inEverySet('WT3', (width, ic) => ({ cards: [inWt(null, width, ic)] }));
-  assertState('WT3b', width => ({ cards: [inWt('a turn is running.', width)] }));
-  assertState('WT3c', width => ({ cards: [inWt('/cd was refused: the folder is not trusted.', width)] }));
+  assertState('WT3b', width => ({ cards: [inWt(press.inParts(press.stillWorking()), width)] }));
+  assertState('WT3c', width => ({ cards: [inWt(press.inParts(press.notMoved(ROOT, 'the folder is not trusted.')), width)] }));
 });
 
 const SEEN = {
@@ -1830,6 +1834,49 @@ test('at most one row of a card opens the list, and a refusal stands under the l
   assert.match(cardText(none(52, { landings: [{ ...IMPORT, refusal: 'a turn is running.' }] })), /× Not landed: a turn is running\./);
 });
 
+test('a refusal in each place of the pane that has one: its next step from a row of its own and whole, its reason in three rows at most (UX-3)', () => {
+  const names = ['src/components/export/a-rather-long-name.mjs', 'README.md', 'docs/how-the-export-is-built.md'].join(', ');
+  const refusal = press.changesThere({ place: 'the main checkout', n: 4, names });
+  const said = press.inParts(refusal);
+  const step = press.refusalText(refusal).slice(refusal.why.length + 1);
+  const planned = press.inParts(refusal, { lead: 'Not planned' });
+  const removal = { piece: WP, branch: `dforge/${WP}`, step: { kind: 'failed', words: said } };
+  const places = {
+    'a landing': width => planOf('WT2c', width, { land: { kind: 'land', refusal: said } }),
+    "another plan's landing": width => none(width, { landings: [{ ...IMPORT, refusal: said }] }),
+    'a Resume, with a plan': width => plans(D1, width, { notResumed: said }),
+    'a Resume, with none': width => none(width, { notResumed: said }),
+    'a Resume in the list': width => list(width, { notResumed: said }),
+    'the design rows': width => none(width, { designs: [GALLERY], notPlanned: planned }),
+    'the designs': width => designsCard({ designs: [GALLERY], page: 0, now: NOW, said: planned }, width),
+    'the Deferred list': width => deferredList(width, { said: planned }),
+    'a session in the background': width => planOf('WT1i', width, { worktree: { kind: 'none', said: planned } }),
+    'Leave': width => repo(width, CLEAN, { worktree: { piece: WP, refusal: said } }),
+    'Remove': width => repo(width, CLEAN, { removals: [removal] }),
+    "the run's question": width => ({ rows: askRows({ ...ASK, notStarted: said }, width) }),
+  };
+  for (const [place, drawnAt] of Object.entries(places)) for (const width of [52, 36]) {
+    const rows = drawnAt(width).rows.map(text);
+    const from = rows.findIndex(row => /^(?:× |\s*)Not \w+: the main/.test(row));
+    const to = rows.findIndex((row, at) => at > from && row.trim().startsWith('Commit or stash them,'));
+    assert.ok(from >= 0 && to > from && to - from <= 3, `${place}@${width}: ${rows.join(' / ')}`);
+    assert.ok(rows.slice(to, to + 3).map(row => row.trim()).join(' ').startsWith(step), `${place}@${width}: ${rows.slice(to).join(' / ')}`);
+  }
+  // Over the whole view, in the place of the conversation that it covers: all of it, whatever stands ahead of the refusal.
+  const short = press.changesThere({ place: 'the main checkout', n: 2, names: 'README.md, package.json' });
+  for (const said of [press.notDone('Auto run not started', short), `The landing was stopped. ${press.notDone('Not stopped', short)}`]) for (const width of [80, 56, 40]) {
+    const rows = coveredRows(press.inTwo(said), width).map(text);
+    const to = rows.findIndex(row => row.startsWith('  Commit or stash them,'));
+    assert.ok(to > 0 && rows[0].startsWith('▲ '), rows.join(' / '));
+    assert.equal(rows.map(row => row.slice(2)).join(' '), said);
+  }
+  // What is no refusal, and what a session kept as one sentence before an update, is drawn as it stands.
+  for (const said of ['The auto run goes on.', 'Commit or stash them, then press again.']) {
+    assert.equal(press.inTwo(said), said);
+    assert.equal(coveredRows(said, 80).map(text).join(''), `▲ ${said}`);
+  }
+});
+
 test('a phase left out, and the stop when none can be built', () => {
   // More than seven phases: the window goes to those that wait.
   const names = Array.from({ length: 12 }, (_, i) => `Step ${i + 1}${i < 8 ? ' (done)' : i === 8 ? ' (deferred 1)' : ''}`);
@@ -1885,8 +1932,8 @@ const deferredList = (width, over = {}) => deferredCard({ groups: GROUPS, page: 
 
 test('the Deferred list, its picks, its pages and its messages', () => {
   assertState('DF10', width => ({ cards: [deferredList(width, { picks: [pickKey(EXPORTED, 1)] })] }));
-  assertState('DF11', width => ({ cards: [deferredList(width, { said: 'Pick an item first.' })] }));
-  assertState('DF11b', width => ({ cards: [deferredList(width, { picks: [pickKey('2026-12-21-import', 1)], said: 'Items of a kept branch are planned by themselves.' })] }));
+  assertState('DF11', width => ({ cards: [deferredList(width, { said: { why: 'Not planned: no item is picked.', next: 'Pick one, then press again.' } })] }));
+  assertState('DF11b', width => ({ cards: [deferredList(width, { picks: [pickKey('2026-12-21-import', 1)], said: press.inParts(press.pickedApart(true)) })] }));
   assertState('DF11c', width => ({ cards: [deferredList(width, { groups: [] })] }));
   const seven = [
     { ...GROUPS[0], items: [GROUPS[0].items[0]] },
@@ -1932,7 +1979,7 @@ test('the designs without a plan, three at most each with its Plan', () => {
 test('the list of them, five to a page, and the parts that are left by their names', () => {
   assertState('X17', width => ({ header: header(0, 2, width, true), cards: [designsCard({ designs: [GALLERY, PROGRAMME], page: 0, now: NOW }, width)] }));
   const six = [...DESIGNS_5, aDesign('6', 'Prices by the day', 9 * DAY)];
-  assertState('X17b', width => ({ cards: [designsCard({ designs: six, page: 1, now: NOW, said: 'Not planned: its design no longer waits for a plan.' }, width)] }));
+  assertState('X17b', width => ({ cards: [designsCard({ designs: six, page: 1, now: NOW, said: { why: 'Not planned: its design no longer waits for a plan.', next: 'Its plan stands in Plans.' } }, width)] }));
   assert.deepEqual(buttonsOf(designsCard({ designs: six, page: 2, now: NOW }, 52)).slice(-2), [['Close list', 'designs'], ['More', 'designs']]);
   const many = { left: Array.from({ length: 12 }, (_, i) => `${i} x`), all: 12, next: '0' };
   assert.match(cardText(designsCard({ designs: [{ ...GALLERY, open: 'asks 5, 8' }], page: 0, now: NOW }, 52)), /done but for asks 5, 8/);
@@ -1975,14 +2022,16 @@ test('Escape closes the list that stands in the plan\'s place, but not the hando
   assert.match(mod, /key: 'escape' \}, async \(\$, e, next\) => \{\n(?: {4}[^\n]*\n)*? {4}[^\n]*await leaveList\(\$\)/);
 });
 
-const mod = fs.readFileSync(fileURLToPath(new URL('../../plugins/dforge/hooks/cockpit/register.tsx', import.meta.url)), 'utf8');
+const COCKPIT = new URL('../../plugins/dforge/hooks/cockpit/', import.meta.url);
+/** The text of all the files of the mod. */
+const mod = fs.readdirSync(COCKPIT).filter(name => name.endsWith('.tsx')).map(name => fs.readFileSync(new URL(name, COCKPIT), 'utf8')).join('\n');
 
 test("what no test kit raises, read in the mod: a letter with Ctrl or Alt stays the prompt's, and a page begins at its first row", () => {
   const hooks = mod.split("on('ui.key', ").slice(1).filter(one => /key: \[?'\w'/.test(one.split('\n')[0]));
   assert.equal(hooks.length, 5);
   for (const hook of hooks) assert.equal(hook.split('\n')[1].trim(), 'if (e.ctrl || e.meta) return next(e)', hook.split('\n')[0]);
   // The terminal keeps one place for whatever the pane draws, a box of another key too.
-  assert.match(mod, /\nasync function showView\([^\n]*\n(?:  [^\n]*\n)*?  await update\(\$, viewAtom, [^\n]*\n  await \$\.ui\.scroll\(\{ in: PANE, to: 'start' \}\)/);
+  assert.match(mod, /\n(?:export )?async function showView\([^\n]*\n(?:  [^\n]*\n)*?  await putView\(\$, [^\n]*\n  await \$\.ui\.scroll\(\{ in: PANE, to: 'start' \}\)/);
 });
 
 test('the mod draws its pane, its card and its row in the transcript, and no other place where a fact would stand twice (G3.82)', () => {
