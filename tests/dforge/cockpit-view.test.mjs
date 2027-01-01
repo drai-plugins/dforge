@@ -1188,6 +1188,8 @@ test('what a part waits for stands under its Auto run in three rows at most, in 
   assert.deepEqual(drawn(52, three), [first, '   Parts "1 Rework the importer so that large', '   uploads stream to the queue in batches", "2', '   Rework the importer so that large uploads stream…']);
   assert.deepEqual(drawn(36, three), [first, '   Parts "1 Rework the importer so', '   that large uploads stream to the', '   queue in batches", "2 Rework the…']);
   assert.deepEqual(drawn(36, []), [first]);
+  // The longest name that a part goes by leaves room for the reason.
+  assert.match(drawn(36, [`10. ${'Browse and find '.repeat(3)}`.slice(0, 39) + '…']).join(' ').replace(/\s+/g, ' '), /has no report yet, and this one/);
 });
 
 test('the question leaves out what the checkout or the host does not say', () => {

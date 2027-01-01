@@ -240,11 +240,11 @@ test('a Close is told the rules it lands by and what the cockpit sees of its bra
   );
   // A press of Pull request opens one, and writes the line that It is merged goes by.
   assert.equal(said({ landing: 'pr' }), `${RULES} Its pull request is the step of that name in §3 of \`D:/p/skills/verifying/landing.md\`: push, open it, write its line into the plan.`);
-  assert.match(said({ hasMoved: true }), /main has commits that the branch lacks: first bring the branch up to date as §2 of `D:\/p\/skills\/verifying\/landing\.md` says, its gates too; once they pass land it in this same turn, else land nothing and say why\.$/);
+  assert.match(said({ hasMoved: true }), /main has commits that the branch lacks: first bring the branch up to date as §2 of `D:\/p\/skills\/verifying\/landing\.md` says, its gates and its look at the files that both sides changed too; once the gates pass and the look finds nothing wrong land it in this same turn, else land nothing and say why\.$/);
   // With no look in time the session is told to look, and what to do as if the cockpit had seen it; a request that is merged has nothing to look for.
   assert.equal(
     said({ isLate: true, branch: null, into: null }),
-    `${RULES} The cockpit could not look at the branch in time: look yourself. When code was committed after the commits that the report's Head and Reviewed lines name, say so and ask the owner before you land anything. When its base branch, that of the plan's From line, has commits that the branch lacks, first bring the branch up to date as §2 of \`D:/p/skills/verifying/landing.md\` says, its gates too; once they pass land it in this same turn, else land nothing and say why.`,
+    `${RULES} The cockpit could not look at the branch in time: look yourself. When code was committed after the commits that the report's Head and Reviewed lines name, say so and ask the owner before you land anything. When its base branch, that of the plan's From line, has commits that the branch lacks, first bring the branch up to date as §2 of \`D:/p/skills/verifying/landing.md\` says, its gates and its look at the files that both sides changed too; once the gates pass and the look finds nothing wrong land it in this same turn, else land nothing and say why.`,
   );
   assert.equal(said({ landing: 'pr-merged', isLate: true }), said({ landing: 'pr-merged' }));
   assert.match(said({ landing: 'pr-merged' }), /Write its Landed line only when, after the pull, `git merge-base --is-ancestor dforge\/csv main` or `gh pr view dforge\/csv` says that it is merged; else write nothing and say so\.$/);

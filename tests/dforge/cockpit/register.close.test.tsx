@@ -9,6 +9,7 @@ import {
   putLanding, CLOSE_HERE, GO_THERE, READ_AGAIN, landsHere, ASKED_FOR, writesPlan, rm, HEADED, GREEN, BRING_UP, OWN_CLOSE, closes, told, NOT_LANDED,
   LANDING_VIEW, branchIs, clock, endsRun, lands, putLanded, TO_MEND, KEPT_SAID, MERGED_SAID, reportsThere, reportsFeat, FEAT, FROM_FEAT, claimsIt, UP, ASKS,
   setRuns, LAND, GATE, taskEnds, wokenTurn, CLOSED_FIRST, denied, OWNERS_COMMITS, ALONG, LATER, AFTER, SWEPT, STATE, STEP_OF, PR_CLOSE, UPDATED, closesHere,
+  landsPart, putParts, runSession, saysCanStart,
 } from './register.fixture'
 import { keptText } from './kept.mjs'
 
@@ -17,7 +18,7 @@ import { keptText } from './kept.mjs'
 const RULES = 'Read `…/planning/worktree.md`, "Close it", first, and look before each step: a Close that broke off may have done a part.'
 const PR_STEP = 'Its pull request is the step of that name in §3 of `…/verifying/landing.md`: push, open it, write its line into the plan.'
 const ASK_FIRST = (...doubts: string[]) => `${RULES} The cockpit sees what the owner may not know: ${doubts.join('; ')}. Say so and ask them before you land anything.`
-const UP_FIRST = 'main has commits that the branch lacks: first bring the branch up to date as §2 of `…/verifying/landing.md` says, its gates too; once they pass land it in this same turn, else land nothing and say why.'
+const UP_FIRST = 'main has commits that the branch lacks: first bring the branch up to date as §2 of `…/verifying/landing.md` says, its gates and its look at the files that both sides changed too; once the gates pass and the look finds nothing wrong land it in this same turn, else land nothing and say why.'
 
 /** What the plan's file keeps of a run that was begun beside a changed file of the owner's. */
 const BESIDE_THEIRS = { theirs: [{ since: 'aaa', files: ['config/key.ts'] }] }
@@ -1038,4 +1039,40 @@ test('landing by itself: a session that ends while it waits says so', async ($, 
   const w = await endsRun($, on, { draft: 'and then' })
   await $.session.end({ reason: 'other', sessionId: w.sessionId, resume: { id: w.sessionId } })
   expect(told(w)).toEqual(NOT_LANDED('its session was closed'))
+})
+
+// ---- The parts of its design that can start now ----
+
+for (const [name, given, wait] of [
+  ['Merge', {}, 0],
+  ['a typed Close', { typed: CLOSE_HERE('merge') }, 0],
+  ['"It is merged"', { by: 'pull request', key: 'land-merged', files: { [D1]: PR_OPEN(LANDS('pull request')) } }, 0],
+  ["Merge, the pane's own look being first to see the Landed line", {}, 2 * READ_AGAIN],
+] as [string, Parameters<typeof closesHere>[2], number][]) {
+  test(`close: after ${name} the part of the design that can start now is said in a line of its own, once, a second Close or not (C3.498)`, async ($, on) => {
+    const { w } = await closesHere($, on, { ...given, act: putParts })
+    landsPart(w)
+    await w.clock.advance(wait)
+    expect(saysCanStart(w)).toBe(0)
+    await turnEnd($, { ...TURN, answer: 'Merged.' })
+    await says($, w, 'idle')
+    await w.clock.advance(SETTLE)
+    expect([saysCanStart(w), landingRecord(w).freed]).toEqual([1, true])
+    await ownerTypes($, CLOSE_HERE('merge'))
+    await turn($, w, 'It has landed already.')
+    await w.clock.advance(2 * READ_AGAIN)
+    expect(saysCanStart(w)).toBe(1)
+  })
+}
+
+test('close: with the pane closed, and no file of the landing yet, the part that can start is said too; a Close that lands nothing says none (C3.498)', async ($, on) => {
+  const w = await runSession($, on, { tokens: 100_000, detect: detect({ mainRoot: '/repo' }), files: { [D1]: LANDS('merge'), [REPORT]: GREEN } })
+  branchIs(w)
+  putParts(w)
+  await ownerTypes($, CLOSE_HERE('merge'))
+  await turn($, w, 'Not landed: a gate failed.')
+  expect([saysCanStart(w), landingRecord(w)?.freed]).toEqual([0, undefined])
+  await ownerTypes($, CLOSE_HERE('merge'))
+  await turn($, w, 'Merged.', 'answer', () => landsPart(w))
+  expect(saysCanStart(w)).toBe(1)
 })

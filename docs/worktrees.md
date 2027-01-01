@@ -82,7 +82,8 @@ the terminal.
 - **Your session tells you how it goes,** with the cockpit closed too: when a run did not start, and why, has not begun after a
   minute, waits at a prompt for a minute, waits for a limit, stops, has landed, or is finished and
   its branch stays with you. Each is one line in the transcript with the way on, and a notification,
-  and no turn of Claude's. If you closed the session that started the run, another one open in the
+  and no turn of Claude's. Where a part of a design has landed, the line also names each other part that can start
+  now, with what to type for it. If you closed the session that started the run, another one open in the
   main checkout tells you two minutes later. A run that you go on with in a terminal of its worktree
   is told there alone.
 - **Several at once.** Each plan has its own worktree and its own run. They share the usage limits of
@@ -140,7 +141,8 @@ checkout it lands in and in the main one. A press is your word on the report as 
 From the press to the end of that turn the plan's row says `landing · merge into main` with a `Stop`. The
 merge moves the plan's files aside for a while: then the landing has a row of its own, with its `Stop`,
 and with no other plan open the card's head says `landing`. When the turn ends with nothing landed the
-buttons are back; a branch that landed has its own row for a day.
+buttons are back; a branch that landed has its own row for a day. Where it was a part of a design, a line in
+the transcript names each other part that can start now, with what to type for it.
 
 Before it lands anything the session looks at the branch, and asks you about what Plans has not told you,
 such as code committed after the report.

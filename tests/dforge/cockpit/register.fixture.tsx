@@ -2920,6 +2920,28 @@ export const STOPPED = `The landing of "${CSV}" is stopped, its branch is kept.`
 /** What a question of the model's, asked in the turn that runs, is refused with. */
 export const asksNow = async ($: any): Promise<string | undefined> => (await $.tool.call({ tool: 'AskUserQuestion', questions: [{ question: 'Merge or squash?', header: 'Merge', multiSelect: false, options: ['Merge', 'Squash'].map(label => ({ label, description: 'x' })) }] })).deny
 
+// ---- A design whose second part waits for the plan that lands ----
+
+export const PARTS_DESIGN = `${WORK}/2026-12-01-0900-remote/design.md`
+const FIRST_PIECE = `${WORK}/2026-12-01-0901-csv`
+export const NEXT_PIECE = `${WORK}/2026-12-11-0900-terminal`
+export const NEXT_PLAN = `${NEXT_PIECE}/plan.md`
+export const NEXT_TEXT = `# Terminal\n\n**Asked:** 1. One thing.\n**Design:** ${PARTS_DESIGN} · part 2 of 3\n**Approved:** 2026-12-11\n\n## Phases\n\n### Phase 1: Only\n`
+export const CAN_START = `Part "2 Terminal" can start now: Ask how ${NEXT_PLAN} is built (dforge:planning §5).`
+/** The design and the plan of its second part, in the checkout at `at`; its third has no plan. */
+export function putParts(w: World, { text = NEXT_TEXT, needs = '1', at = '/repo' } = {}) {
+  const rows = [`| 1 CSV: every column of it | 1 | a | - | \`${FIRST_PIECE}\` |`, `| 2 Terminal: the pane and its keys | 1 | b | ${needs} | \`${NEXT_PIECE}\` |`, '| 3 Net | 1 | c | - | - |']
+  put(w, `${at}/${PARTS_DESIGN}`, `# Remote\n\n**Status:** partly planned — 2 of 3 parts\n\n## Asked\n\n1. a\n\n## Roadmap\n\n| Part | Asks | Areas it changes | Depends on | Folder |\n|---|---|---|---|---|\n${rows.join('\n')}\n`)
+  put(w, `${at}/${NEXT_PLAN}`, text)
+}
+/** The plan that lands is the design's first part, and has landed: said in its own file and, for that stands in the older layout, in the folder that the roadmap names. */
+export function landsPart(w: World, { text = HAS_LANDED(LANDS('merge')), at = '/repo' } = {}) {
+  const part = text.replace('**Approved:**', `**Design:** ${PARTS_DESIGN} · part 1 of 3\n**Approved:**`)
+  for (const path of [D1, `${FIRST_PIECE}/plan.md`]) put(w, `${at}/${path}`, part, NOW + 2000)
+}
+/** How often the owner was told that the second part can start. */
+export const saysCanStart = (w: World) => w.logs.filter(line => line.includes(CAN_START)).length
+
 // ---- What register.close.test.tsx and register.closestop.test.tsx share ----
 
 /** What a session is told at the first step of its Close: pressed in the pane by `key`, or typed. */

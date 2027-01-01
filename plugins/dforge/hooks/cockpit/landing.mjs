@@ -706,7 +706,7 @@ const FILES = 20;
 export function closeLookWords({ landing, skills, branch = null, into = null, doubts = [], hasMoved = false, others = [], isPart = false, isAfterRun = false, isLate = false, step = null }) {
   const loose = others.length === 0 ? [] : [`Not committed where it was built, and so not in the branch: ${others.slice(0, FILES).join(', ')}${others.length > FILES ? `, and ${others.length - FILES} more` : ''}. Name that in your message and leave it as it is; it holds nothing up.`];
   const isIn = branch === null || into === null ? '' : `\`git merge-base --is-ancestor ${branch} ${into}\` or `;
-  const bringUp = `first bring the branch up to date as §2 of \`${skills}/verifying/landing.md\` says, its gates too; once they pass land it in this same turn, else land nothing and say why.`;
+  const bringUp = `first bring the branch up to date as §2 of \`${skills}/verifying/landing.md\` says, its gates and its look at the files that both sides changed too; once the gates pass and the look finds nothing wrong land it in this same turn, else land nothing and say why.`;
   // The steps `branch` and `home` have one half of it each, and a turn of its own.
   const landsNow = step === null || step === 'request';
   const rows = isAfterRun

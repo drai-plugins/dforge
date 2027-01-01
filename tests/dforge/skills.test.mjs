@@ -29,7 +29,7 @@ test('where no agent can run, the report has its Reviewed line all the same, in 
   assert.ok(read('verifying/report-template.md').includes('`**Reviewed:** nobody, <why>`'));
 });
 
-const REFERENCE_LIMITS = { 'verifying/landing-elsewhere.md': 3000, 'handoff/away.md': 3000, 'handoff/elsewhere.md': 2500, 'handoff/auto-run.md': LIMIT, 'handoff/codex-run.md': 3500, 'handoff/deferred.md': LIMIT, 'handoff/note.md': 4000, 'handoff/reconcile.md': 3000, 'planning/background.md': 3000, 'planning/no-agents.md': 3000, 'planning/panel.md': 4000, 'planning/parts.md': 4000, 'planning/plan-template.md': LIMIT, 'planning/worktree.md': LIMIT, 'using-dforge/branch-name.md': 4000, 'using-dforge/commands.md': 3000, 'using-dforge/contract.md': 3000, 'using-dforge/parallel.md': 3000, 'using-dforge/try-it.md': 3000, 'using-dforge/work-folder.md': LIMIT, 'verifying/landing.md': LIMIT, 'verifying/reviewer.md': 4000 };
+const REFERENCE_LIMITS = { 'verifying/landing-elsewhere.md': 3000, 'handoff/away.md': 3000, 'handoff/elsewhere.md': 2500, 'handoff/auto-run.md': LIMIT, 'handoff/codex-run.md': 3500, 'handoff/deferred.md': LIMIT, 'handoff/note.md': 4000, 'handoff/reconcile.md': 3000, 'planning/background.md': 3000, 'planning/no-agents.md': 3000, 'planning/panel.md': 4000, 'planning/parts.md': 4000, 'planning/plan-template.md': LIMIT, 'planning/worktree.md': LIMIT, 'using-dforge/branch-name.md': 4000, 'using-dforge/commands.md': 3000, 'using-dforge/contract.md': 3000, 'using-dforge/parallel.md': 3000, 'using-dforge/try-it.md': 3000, 'using-dforge/work-folder.md': LIMIT, 'verifying/clean-merge.md': 2000, 'verifying/landing.md': LIMIT, 'verifying/reviewer.md': 4000 };
 
 const read = (rel) => fs.readFileSync(path.join(PLUGIN, rel), 'utf8');
 function files(dir) {
@@ -298,6 +298,46 @@ test('before anything is copied over it, a file that changed here is told from o
   const [, compare] = /In order: - `([^`]+)` the plan's folder here with the worktree's/.exec(flatText('skills/planning/worktree.md'));
   const dir = toy(t, { 'here/plan.md': 'the same\n', 'here/design.md': 'talked on\n', 'here/feedback.md': 'new\n', 'there/plan.md': 'the same\n', 'there/design.md': 'as it was\n', 'there/evidence/gate.txt': 'green\n' });
   for (const { lines, said } of inEachShell(`${compare} here there`, dir)) assert.deepEqual(lines, ['A\tthere/evidence/gate.txt', 'D\there/feedback.md', 'M\there/design.md'], said);
+});
+
+// A merge with no conflict left a README wrong that no diff showed. By `HEAD^1...HEAD^2` the look found nothing after a second merge or one more commit.
+test('after a merge the page finds each file that both sides changed, also after a second merge, one more commit and a move, in every shell (D3.497)', t => {
+  const looks = [...read('skills/verifying/clean-merge.md').matchAll(/^- `(git diff [^`]+)`$/gm)].map(match => match[1]);
+  assert.equal(looks.length, 2);
+  const dir = toy(t, Object.fromEntries(['both.md', 'moved.md', 'ours.md', 'second.md', 'theirs.md'].map(name => [name, 'a\n\n\n\n\n\n\n\nz\n'])));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.com', ...args], { cwd: dir, encoding: 'utf8', timeout: 30_000 }).trim();
+  const change = (from, to, ...names) => {
+    for (const name of names) fs.writeFileSync(path.join(dir, name), fs.readFileSync(path.join(dir, name), 'utf8').replace(from, to));
+    git('add', '-A');
+    git('commit', '-qm', names.join(' '));
+  };
+  git('init', '-q', '-b', 'main');
+  git('config', 'core.autocrlf', 'false');
+  change('', '', 'both.md');
+  git('switch', '-qc', 'part');
+  fs.mkdirSync(path.join(dir, 'there'));
+  git('mv', 'moved.md', 'there/moved.md');
+  change('a', 'ours', 'both.md', 'ours.md', 'second.md');
+  const old = git('rev-parse', 'HEAD');
+  for (const names of [['both.md', 'moved.md', 'theirs.md'], ['second.md']]) {
+    git('switch', '-q', 'main');
+    change('z', 'theirs', ...names);
+    git('switch', '-q', 'part');
+    git('merge', '-q', '--no-edit', 'main');
+  }
+  // What is mended after the merge is no change of both sides.
+  change('a', 'mended', 'theirs.md');
+  const [theirs, ours] = looks.map(look => inEachShell(look.replace('<old>', old).replace('<merged>', 'main'), dir));
+  assert.ok(theirs.length > 0);
+  for (const [i, { lines, said }] of theirs.entries()) assert.deepEqual(lines.filter(name => ours[i].lines.includes(name)), ['both.md', 'moved.md', 'second.md'], said);
+});
+
+// The two places that merge a base have no room to spare: a cut that took the link left "as that page says" with no page.
+test('each place that merges a base in leads to the page on what both sides changed (D3.497, D3.499)', () => {
+  for (const rel of ['skills/verifying/landing.md', 'skills/planning/parts.md']) {
+    const links = [...read(rel).matchAll(/\]\(([^)]*clean-merge\.md)\)/g)].map(match => path.join(path.dirname(rel), match[1]));
+    assert.deepEqual(links, [path.join('skills', 'verifying', 'clean-merge.md')], rel);
+  }
 });
 
 // Where first and alone, a line to start in the worktree, closed from the main checkout.
@@ -836,6 +876,18 @@ test('a report filled in as the template says lets its branch land, and its sess
   assert.equal(read(template()).end.kind, 'kept');
   const [, nobody] = /`(\*\*Reviewed:\*\* nobody, <why>)`/.exec(template());
   assert.equal(read(filledReport(text => text.replace(/\*\*Reviewed:\*\* .*/, nobody))).end.why, 'no review on record');
+});
+
+// Without a grade the session was told to move it to the Lows, and then nothing kept the branch.
+test('what the look after a merge finds keeps the branch as the page writes it, and is not told to be taken back (D3.497)', async () => {
+  const { parsePlan, parseReport } = await import('../../plugins/dforge/hooks/cockpit/model.mjs');
+  const { outcomeOf } = await import('../../plugins/dforge/hooks/cockpit/landing.mjs');
+  const { problemsOf } = await import('../../plugins/dforge/hooks/cockpit/check.mjs');
+  const [, line] = /`(\*\*Confirmed and not fixed:\*\*[^`]*)`/.exec(flatText('skills/verifying/clean-merge.md'));
+  const plan = parsePlan(PLAN_FOR_IT);
+  const text = filledReport(report => report.replace('**Confirmed and not fixed:** none', line.replace('<file>', 'README.md').replace('<base>', 'main')));
+  assert.deepEqual(problemsOf('verify', text, { plan, items: [] }), []);
+  assert.deepEqual(outcomeOf(plan, parseReport(text), []), { kind: 'kept', by: 'merge', isOnCi: false, why: 'a confirmed finding is not fixed: Medium: README.md is wrong now that main is merged in' });
 });
 
 test('each result the template offers for a gate is read as it is meant, and none is told to be taken back', async () => {

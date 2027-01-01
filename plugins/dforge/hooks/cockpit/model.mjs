@@ -1207,6 +1207,17 @@ const PART = /^(?:[Pp]art\s+)?([A-Za-z]{0,2}\d{1,3}[a-z]?(?!\w|\.\d)|[A-Z](?=[�
 // A capital letter with a blank behind it is a word as well, "A settings page": a label only beside parts that all have one.
 const MAYBE = /^[A-Z]\s+(?![\s—–:.-])/;
 
+const PART_LENGTH = 40;
+/** The short name of a part, for a line that has no room for its whole cell: up to the first colon with a blank behind it and more than the part's number before it, and cut at 40 characters. */
+export function partName(label) {
+  const numbered = PART.exec(label)?.[0].length ?? 0;
+  const word = label.slice(numbered).search(/\p{L}/u);
+  const colon = word < 0 ? -1 : label.slice(numbered + word).search(/:\s/);
+  const name = colon < 0 ? label : label.slice(0, numbered + word + colon).trimEnd();
+  const signs = [...name.slice(0, 2 * PART_LENGTH + 1)];
+  return signs.length <= PART_LENGTH ? name : `${signs.slice(0, PART_LENGTH - 1).join('').trimEnd()}…`;
+}
+
 /** The design that a plan takes its asks from and the parts of it that the plan is, by their numbers or letters; null for a plan of its own. */
 export function partOf(text) {
   const said = field(topOf(linesOf(text)), 'Design');
@@ -1248,11 +1259,17 @@ function partsIn(rows) {
   });
 }
 
-/** The parts of a design that those in `ids` depend on, and the folder of each, null for one with no plan. Of two in one plan neither waits for the other, and nothing waits for one that was dropped. */
+/** The parts of a design that those in `ids` depend on, by their short names, and the folder of each, null for one with no plan. Of two in one plan neither waits for the other, and nothing waits for one that was dropped. */
 export function partsBefore(text, ids) {
   const parts = partsIn(linesOf(text)) ?? [];
   const needed = new Set(parts.filter(one => ids.includes(one.id)).flatMap(one => one.needs));
-  return parts.filter(one => needed.has(one.id) && !ids.includes(one.id) && !one.isDropped).map(({ label, folder }) => ({ label, folder }));
+  return parts.filter(one => needed.has(one.id) && !ids.includes(one.id) && !one.isDropped).map(({ label, folder }) => ({ label: partName(label), folder }));
+}
+
+/** The parts of a design that have a plan and need one of those in `ids`, by their short names: a plan that is two of them once, by the first. */
+export function partsAfter(text, ids) {
+  const behind = (partsIn(linesOf(text)) ?? []).filter(one => one.folder !== null && !one.isDropped && !ids.includes(one.id) && one.needs.some(id => ids.includes(id)));
+  return behind.filter((one, index) => behind.findIndex(other => other.folder === one.folder) === index).map(({ label, folder }) => ({ label: partName(label), folder }));
 }
 
 /**

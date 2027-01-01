@@ -1,7 +1,6 @@
 # One design, several plans
 
-Each part of a design is a plan in a folder of its own
-([work-folder.md](../using-dforge/work-folder.md)).
+Each part is a plan in a folder of its own.
 
 ## The roadmap
 
@@ -9,14 +8,15 @@ In `design.md`, under `## Roadmap`, one row a part, all before the first is plan
 
 `| Part | Asks | Areas it changes | Depends on | Folder |`
 
-No state column: planned, built and landed are read from each part's `plan.md`,
-`verify.md` and `**Landed:**` line; `**Closed:**` is no sign that it landed. Parts
-whose areas overlap, or that need the same editor, port or build, get a `Depends on`.
+No state column: each part's `plan.md`, `verify.md` and `**Landed:**` line say it,
+`**Closed:**` does not. Parts whose areas overlap, or that need the same editor, port
+or build, get a `Depends on`. Where the owner wants none, each plan names the files
+that both change.
 
 ## Planning a part
 
 **Send the design through the panel before you plan its first part**, once: SKILL.md §3
-with the design's path, for `requirements`, `design` and `risk`, and for what falls
+with the design's path, for `requirements`, `design` and `risk`, and what falls
 between two parts. Its `**Panel:**` line goes under the design's status.
 
 A part is planned in the checkout that SKILL.md §2 says and stays there; so do
@@ -55,19 +55,19 @@ parent has landed is read where it was planned: a worktree's copy does not say.
 ## Before its Verify
 
 A stacked part first drops its parent's commits ("Stacked parts").
-Then it merges `<base>` in: `git fetch` and `origin/<base>` where
-the remote has it, else the local one. On a conflict, `git merge --abort`, then stop
-and name the files. The review diffs against `<base>` (`git diff
-<base>...HEAD`), or against the parent's branch while that has not landed. When
-`<base>` moves after Verify, the part merges it and runs its Gates again,
-not the review. In a worktree the report gives the next part as `cd '<where this
+Read [clean-merge.md](../verifying/clean-merge.md) and merge `<base>` in: `git
+fetch` and `origin/<base>` where the remote has it, else the local one. On a conflict
+`git merge --abort`, stop and name the files; without one, look as that page says. The
+review diffs against `<base>` (`git diff <base>...HEAD`), or against the parent's
+branch while that has not landed. When `<base>` moves after Verify, the part merges it,
+looks again and runs its Gates, not the review. In a worktree the report gives the next part as `cd '<where this
 one was planned>'; claude 'Plan <the design's path> part <n> with dforge:planning.'`, on
 another host the folder and the prompt.
 
 ## The last part to land
 
 Once every other part has landed, the "Close it" of the last one runs
-the plans' Gates once on `<base>` where it is out, then opens the
-`verify.md` of every part and looks up each ask of the design there. The status is
+the plans' Gates once on `<base>` where it is out, then looks up each ask of the
+design in the `verify.md` of every part. The status is
 `done — <date>` only when each has a row "done and checked", else `done but for asks
 5, 8`: name those to the owner, with what closes them.

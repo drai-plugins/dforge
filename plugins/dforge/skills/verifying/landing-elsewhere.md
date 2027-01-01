@@ -16,8 +16,8 @@ holds, for a press too. `<branch>` and `<base>` are landing.md's.
 by [parts.md](../planning/parts.md). Commit what
 of the plan's folder is uncommitted, where Git tracks it. Close nothing: the plan
 keeps its lines. End with `Brought up to date: <commit>`, the branch's last, also when
-there was nothing to do. After a press say above it that Merge, pressed once more,
-lands it.
+there was nothing to do; where §2 ends with `Not landed`, end so. After a press say
+above `Brought up to date` that Merge, pressed once more, lands it.
 
 ## `home`: where it lands
 
@@ -43,8 +43,9 @@ End with `Landed: <commit>`.
 ## `request`: where the plan was built
 
 First §2 of landing.md, before a press too. Where it brought the branch up to date
-after a run, that ends this turn as §2 says, and the next prompt names this step again; after
-a press go on. Then step 1 of "Close it", its `**Closed:**` line left for `home`, and `pull request, before the push` in §3 of
-landing.md, whole: its looks for keys and for the commits that go along too. Never go
+after a run, that ends this turn as §2 says, and the next prompt names this step again;
+after a press go on, once the gates pass and the look finds nothing wrong. Then step 1
+of "Close it", its `**Closed:**` line left for `home`, and `pull request, before the
+push` in §3 of landing.md, whole: its looks for keys and for the commits that go along too. Never go
 to the base's checkout, and leave the copy of the plan there as it is. End with
 `Pull request: <link>`.

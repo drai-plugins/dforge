@@ -25,7 +25,9 @@ import {
   noteStands,
   isDesignOver,
   notesIn,
+  partName,
   partOf,
+  partsAfter,
   partsBefore,
   parseHandoff,
   parsePlan,
@@ -1487,6 +1489,47 @@ test('partOf and partsBefore: the parts a plan takes of its design, and those th
   assert.deepEqual(before(['5'], ...rows), [{ label: '2 Terminal', folder: 'docs/dforge/work/t' }, { label: '6 Net', folder: null }]);
   for (const ids of [['1'], ['9'], []]) assert.deepEqual(before(ids, ...rows), [], String(ids));
   assert.deepEqual(partsBefore('# A design\n', ['1']), []);
+});
+
+test('partsAfter: the planned parts that need one that has landed, a plan once', () => {
+  const after = (ids, ...rows) => partsAfter(design('**Status:** planned', roadmap(...rows)), ids);
+  const at = name => `docs/dforge/work/${name}`;
+  const rows = [['1 Kernels', '-', at('k')], ['2 Terminal: the pane', '1 (landed)', at('t')], ['3 Forwarding', '1, 2', at('t')], ['~~4 Telnet~~', '1', at('n')], ['5 Sample', '1', ''], ['6 Net', '2, 1', `\`${at('net')}/\``], ['7 Alone', '-', at('a')]];
+  const [terminal, net] = [{ label: '2 Terminal', folder: at('t') }, { label: '6 Net', folder: at('net') }];
+  assert.deepEqual(after(['1'], ...rows), [terminal, net]);
+  assert.deepEqual(after(['2', '3'], ...rows), [net], 'a plan of two parts is not behind itself');
+  assert.deepEqual(after(['2'], ...rows), [{ label: '3 Forwarding', folder: at('t') }, net]);
+  for (const ids of [['7'], ['9'], []]) assert.deepEqual(after(ids, ...rows), [], String(ids));
+  assert.deepEqual(partsAfter('# A design\n', ['1']), []);
+});
+
+test('partName: a part goes by the words before its first colon, and by 40 characters at most (C3.455)', () => {
+  const trial = "10. Browse and find: all assets in one list, with the mockup's cards, tabs by kind, search, filters that show how many each leaves, order; the quick look with the figure and the facts from the model files; save, and hide with Undo; reached from the start page";
+  for (const [cell, name] of [
+    [trial, '10. Browse and find'],
+    ['1 Kernels', '1 Kernels'],
+    ['A — the cockpit', 'A — the cockpit'],
+    ['A — the cockpit: its cards', 'A — the cockpit'],
+    ['Settings : all of them', 'Settings'],
+    // Before this colon stands only the number.
+    ['Part 2: the store', 'Part 2: the store'],
+    ['2: the store', '2: the store'],
+    ['B: the store', 'B: the store'],
+    ['Part 2: the store: files and folders', 'Part 2: the store'],
+    // A colon with no blank behind it ends no name.
+    ['3. Sync at 10:30 each night', '3. Sync at 10:30 each night'],
+    ['4 Mirror https://a.example/b', '4 Mirror https://a.example/b'],
+    ['5 ' + 'x'.repeat(38), '5 ' + 'x'.repeat(38)],
+    ['5 ' + 'x'.repeat(39), '5 ' + 'x'.repeat(37) + '…'],
+    ['6 ' + '😀'.repeat(39), '6 ' + '😀'.repeat(37) + '…'],
+    ['7 Rework the importer so that the large uploads stream', '7 Rework the importer so that the large…'],
+    ['', ''],
+  ]) assert.equal(partName(cell), name, cell);
+  const roadmapOf = design('**Status:** planned', roadmap([trial, '-', ''], ['11. The Studio', '10', '']));
+  assert.deepEqual(partsBefore(roadmapOf, ['11']), [{ label: '10. Browse and find', folder: null }]);
+  // The list of the parts to plan keeps the whole cell.
+  assert.equal(designOf(design('**Status:** partly planned', roadmap([trial, '-', ''], ['11. The Studio', '10', '']))).parts.left[0], trial);
+  for (const [shape, text] of Object.entries({ ...HOSTILE, colons: ': '.repeat(MB / 2), numbers: '2: '.repeat(MB / 3) })) quick(shape, () => partName(text));
 });
 
 test('designOf: a part that a plan elsewhere takes is not left; with none left the design waits for nothing (A3.466)', () => {

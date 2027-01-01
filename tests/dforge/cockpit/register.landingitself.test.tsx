@@ -6,6 +6,7 @@ import {
   uncommitted, WT_MAIN, placedAt, claimOf, pressKey, BUILT_OTHER, LANDS, GAP_REPORT, RED_REPORT, putLanding, CLOSE_HERE, READ_AGAIN, ASKED_FOR, ITEMS,
   ITEM_FILE, HEADED, GREEN, OWN_CLOSE, PR_CLOSE, closes, told, NOT_LANDED, LANDING_VIEW, branchIs, endsRun, lands, putLanded, LINT_ON_CI, ON_CI_GATE, TO_MEND,
   KEPT_SAID, MERGED_SAID, PHONE, reportsThere, UP, setRuns, DEAD, runsBy, OWNERS_COMMITS, ALONG, AFTER, SWEPT,
+  CAN_START, NEXT_PIECE, NEXT_PLAN, NEXT_TEXT, PARTS_DESIGN, PR_OPEN, landingRecord, landsPart, putParts,
 } from './register.fixture'
 
 test('landing by itself: after a clean report the cockpit sends the Close with its second line, holds the claim until it has landed, and says so', async ($, on) => {
@@ -410,4 +411,73 @@ test('landing by itself: with nothing uncommitted nothing is said, and what cann
   expect([closes(w), w.logs.filter(one => one.includes('uncommitted'))]).toEqual([[OWN_CLOSE()], []])
   await lands($, w, UP, () => (w.status = { unknown: 'git failed' } as any))
   expect([closes(w).length, told(w)]).toEqual([1, NOT_LANDED('what is uncommitted where it was built cannot be read')])
+})
+
+// ---- The parts of its design that can start now ----
+
+const LANDED_ANSWER = 'Merged.\n\nLanded: def5678'
+
+test('landing by itself: the line that says that it has landed names the part of its design that can start now, with the line that starts it (C3.498)', async ($, on) => {
+  const w = await endsRun($, on)
+  await lands($, w, LANDED_ANSWER, () => (putParts(w), landsPart(w)))
+  expect([w.notices.at(-1), landingRecord(w).freed]).toEqual([`${MERGED_SAID} ${CAN_START}`, true])
+})
+
+for (const [name, given, act] of [
+  ['waits for another part too', { needs: '1, 3' }],
+  ['is not approved', { text: NEXT_TEXT.replace('**Approved:** 2026-12-11', '**Approved:** -') }],
+  ['has a branch', { text: NEXT_TEXT.replace('**Approved:** 2026-12-11', '**Approved:** 2026-12-11\n**Branch:** dforge/terminal') }],
+  ['has a phase begun', { text: NEXT_TEXT.replace('Phase 1: Only', 'Phase 1: Only (building from abc1234)') }],
+  ['has a phase built', { text: `${NEXT_TEXT.replace('Phase 1: Only', 'Phase 1: Only (done)')}### Phase 2: Last\n` }],
+  ['is closed', { text: NEXT_TEXT.replace('**Approved:** 2026-12-11', '**Approved:** 2026-12-11\n**Closed:** 2026-12-12 — given up') }],
+  ['has landed', { text: NEXT_TEXT.replace('**Approved:** 2026-12-11', '**Approved:** 2026-12-11\n**Landed:** 2026-12-12 abc1234, from def5678') }],
+  ['has a report', {}, w => put(w, `${NEXT_PIECE}/verify.md`, GAP_REPORT)],
+  ['stands on a branch that lacks the commit', {}, w => {
+    const before = w.onProc!
+    w.onProc = argv => (argv.includes('--is-ancestor') && argv.at(-1) === `refs/heads/${HERE}` ? { exitCode: 1, stdout: '', stderr: '' } : before(argv))
+  }],
+  ['is in a design that cannot be read', {}, w => void delete w.files[`/repo/${PARTS_DESIGN}`]],
+  ['has no plan where the landed one was made', {}, w => void delete w.files[`/repo/${NEXT_PLAN}`]],
+] as [string, Parameters<typeof putParts>[1], ((w: World) => void)?][]) {
+  test(`landing by itself: a part that ${name} is not said to start now (C3.500)`, async ($, on) => {
+    const w = await endsRun($, on)
+    await lands($, w, LANDED_ANSWER, () => (putParts(w, given), landsPart(w), act?.(w)))
+    expect([w.notices.at(-1), landingRecord(w).freed]).toEqual([MERGED_SAID, undefined])
+  })
+}
+
+test('landing by itself: a branch that did not land, or whose request is open, lets no part start (C3.498)', async ($, on) => {
+  const w = await endsRun($, on, { by: 'pull request' })
+  await lands($, w, 'Pull request: https://github.com/acme/orders/pull/7', () => (putParts(w), landsPart(w, { text: PR_OPEN(LANDS('pull request')) })))
+  expect([told(w), [...w.logs, ...w.notices].filter(line => line.includes('can start now'))]).toEqual([{ state: 'pull request' }, []])
+})
+
+test('landing by itself: the part that the cockpit starts next by itself is not named (C3.500)', async ($, on) => {
+  const w = await started($, on, { files: { [D1]: LANDS('merge', UNMARKED) }, tokens: 100_000 })
+  putParts(w)
+  setRuns(w, { '/repo': { ...record(w), then: NEXT_PLAN } })
+  branchIs(w)
+  await turn($, w, 'Verified.', 'answer', () => (put(w, D1, LANDS('merge'), NOW + 1000), put(w, REPORT, GREEN, NOW + 1000)))
+  await w.clock.advance(SETTLE)
+  await lands($, w, LANDED_ANSWER, () => landsPart(w))
+  expect(w.notices.filter(line => line.startsWith(MERGED_SAID))).toEqual([MERGED_SAID])
+})
+
+test('landing by itself: a stop that came too late is answered with the part that can start too, and nothing says it again (C3.498)', async ($, on) => {
+  const w = await endsRun($, on)
+  await says($, w, 'busy')
+  await mainStep($)
+  putParts(w)
+  landsPart(w)
+  await turnEnd($, { ...TURN, answer: LANDED_ANSWER })
+  await says($, w, 'idle')
+  expect(await answered($, 'stop')).toBe(`Too late to stop the landing: ${MERGED_SAID} ${CAN_START}`)
+  await w.clock.advance(60_000)
+  expect([...w.logs, ...w.notices].filter(line => line.includes('can start now'))).toEqual([])
+})
+
+test('landing by itself: a background session, whose lines nobody reads, leaves the word on the next part to the one that started it (C3.498)', async ($, on) => {
+  const w = await endsRun($, on, { env: { HOME, CLAUDE_CONFIG_DIR: '', CLAUDE_JOB_DIR: `${HOME}/.claude/jobs/5f3a9c1e` } })
+  await lands($, w, LANDED_ANSWER, () => (putParts(w), landsPart(w)))
+  expect([w.notices.at(-1), told(w).state, landingRecord(w).freed]).toEqual([MERGED_SAID, 'landed', undefined])
 })
