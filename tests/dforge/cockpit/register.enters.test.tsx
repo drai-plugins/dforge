@@ -4,6 +4,7 @@ import {
   CLAIMS, CLOSED, CSV, D1, FEAT, FINISHED_REPORT, HALF_BUILT, LIVE_THERE, NOTE, NOTE_AT, NOTE_TEXT, NOW, READY, REFUSED, REPORT, ROW, SETTLE, VERIFIED, WORKTREE, WT_COPY,
   answered, attended, claims, detect, handsOff, inFeat, inWorktree, mainStep, moved, next, norm, noteTurn, paneOf, placedAt, placedFeat, presses, prompts, put, resumes, rowText, runSession, setRuns, turnSays, writesNote,
   BAND, CLEAN, FOLDER, HOUR, OTHER, PANE, SECOND, START, UNMARKED, buttonsOf, cardText, headline, itemRowsOf, pressKey, sessionStart, setOptions, setPicked, world,
+  BUILT_IN,
 } from './register.fixture'
 import { claimName, claimText } from './claims.mjs'
 
@@ -83,7 +84,7 @@ for (const [name, act, why = PASTE()] of [
   ['the folder is none of this repository by its records', w => delete w.files[RECORD]],
   ['the plan cannot be read there', w => delete w.files[`${WORKTREE}/${D1}`]],
   ['an auto run is on there', w => setRuns(w, { [WORKTREE]: { ...LIVE_THERE, plan: D1, stampedAt: w.clock.now() } })],
-  ['the plan has a report there since', w => put(w, `${WORKTREE}/${REPORT}`, FINISHED_REPORT, NOW + 90), `its plan has a report. Say: Continue ${D1}.`],
+  ['the plan has a report there since', w => put(w, `${WORKTREE}/${REPORT}`, FINISHED_REPORT, NOW + 90), `its plan has a report. Say: Continue ${BUILT_IN}/${D1}.`],
   ['the plan is closed there', w => put(w, `${WORKTREE}/${D1}`, CLOSED(w.files[`${WORKTREE}/${D1}`]!.text, '2026-12-15 — done')), 'its plan is closed. Say what you want to build next.'],
 ] as [string, (w: World) => unknown, string?][])
   test(`enters: refused, nothing moved, ${name} (B3.491)`, async ($, on) => {

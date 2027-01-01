@@ -89,7 +89,8 @@ const STOP_IT = 'stop it with /dforge:cockpit stop';
 /** `lead`, or Stop: its button where that stands, else the command that ends what is on from anywhere. */
 const orStop = (f, lead) => (!f.isTyped && offersOf(f).includes('Stop') ? { act: `${lead}, or press Stop`, press: ['Stop'] } : { act: `${lead}, or ${STOP_IT}` });
 
-const sayContinue = f => ({ say: PROMPTS.Continue({ path: f.plan == null ? f.path : builtAt(f.plan, f.path, f.stands) }) });
+// A session in the plan's own worktree has the file beside it, whatever branch is out.
+const sayContinue = f => ({ say: PROMPTS.Continue({ path: f.plan == null || f.isOffBranch === true ? f.path : builtAt(f.plan, f.path, f.stands) }) });
 const over = { why: 'It is over:', next: { act: 'see Plans' } };
 
 /** What a plan that is built and verified still has to come: its landing, in each of its states. */

@@ -10,7 +10,7 @@ import * as press from '../../plugins/dforge/hooks/cockpit/press.mjs';
 import { designSeen } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { glanceOf, statusOf } from '../../plugins/dforge/hooks/cockpit/status.mjs';
 import { noPlansCard, plansCard } from '../../plugins/dforge/hooks/cockpit/view.mjs';
-import { CALM, LANDINGS, NOTES, PATH, PLACES, planIn, PRESSED_AT, pressedAt, REASONS, REPORTS, RUNS, seenAt, STATES } from './cockpit-press-states.mjs';
+import { CALM, LANDINGS, NOTES, PATH, PLACES, planIn, PRESSED_AT, pressedAt, REASONS, REPORTS, RUNS, seenAt, STATES, TREE } from './cockpit-press-states.mjs';
 import { CARDS, PLANS } from './cockpit-states.mjs';
 
 // ---- The rules, told from the facts and never from press.mjs ----
@@ -20,6 +20,9 @@ const named = text => [...text.matchAll(LABEL)].flatMap(([, one, other]) => [one
 const wordsOf = status => [status.words, status.why, status.say, status.or, status.refused, status.below?.words].filter(Boolean).join(' ');
 
 const STARTS = ['Auto run', 'Go on', 'Run in background'];
+const isLandingIn = ({ landing }) => LANDINGS[landing].before !== undefined && LANDINGS[landing].before.state !== 'not landed';
+/** Whether its branch is landing as far as this place can tell beside a report that is not read: in a worktree, and of one, nobody knows. */
+const isLandingHere = one => { const { isInside, tree, isNoGit } = PRESSED_AT[one.place]; return !isInside && !tree && !isNoGit && isLandingIn(one); };
 /** The presses whose work is done in this combination, as its files have it. */
 function doneIn({ place, state, report, run, landing, note }) {
   const plan = planIn(place, state, landing);
@@ -27,10 +30,10 @@ function doneIn({ place, state, report, run, landing, note }) {
   const own = RUNS[run];
   const record = own.of === undefined ? own.record : undefined;
   const isOn = record !== undefined && (['running', 'waiting'].includes(record.state ?? 'running') || record.auto === true);
-  const isLanding = LANDINGS[landing].before !== undefined && LANDINGS[landing].before.state !== 'not landed';
+  const isLanding = isLandingIn({ landing });
   return [
     // A report that cannot be read ends nothing: a run that has stopped beside it goes on, and nothing begins anew.
-    ...(isOver || REPORTS[report] !== null ? STARTS.filter(one => isOver || report !== 'not read' || one !== 'Go on') : []),
+    ...(isOver || REPORTS[report] !== null ? STARTS.filter(one => isOver || report !== 'not read' || isLandingHere({ place, landing }) || one !== 'Go on') : []),
     ...(isOver || landing === 'request open' ? ['Merge', 'Pull request'] : []),
     ...(plan.landed !== null ? ['It is merged'] : []),
     ...(!isOn && !isLanding && own.after === undefined ? ['Stop'] : []),
@@ -242,7 +245,7 @@ function goesIn(place) {
     const isOver = doneIn(one).includes('Auto run') && !STATES[state].isUnread;
     for (const [press, by] of isOver ? STARTED_BY.filter(([press]) => !CLEARS.includes(press)) : []) {
       // A report that cannot be read ends no run: what goes on with one that has stopped here goes past it.
-      if (GO_ON.includes(press) && report === 'not read' && plan.closed === null && plan.landed === null && seen.shown.stands === 'here') continue;
+      if (GO_ON.includes(press) && report === 'not read' && plan.closed === null && plan.landed === null && seen.shown.stands === 'here' && !isLandingHere(one)) continue;
       // Codex has its own folder alone, and no view of a worktree from outside.
       if (press === 'Codex' && PRESSED_AT[place].stands !== 'here') continue;
       // Its own session takes up what a report leaves open, and one in the background is told what to do about one that is cut off (B3.341).
@@ -361,8 +364,9 @@ else {
     for (const [report, why] of [['asks open', 'asks 5 and 6 are not done: see the report'], ['a gate failed', 'the gate "Lint" failed: see the report'], ['not read', 'it cannot be read']]) for (const landing of ['nothing to land', 'merge', 'pull request']) {
       assert.deepEqual(not({ report, landing }), { build: null, fresh: has(why), run: has(why) }, `${report} · ${landing}`);
     }
-    for (const place of ['the worktree, from outside', 'its own worktree, on another branch']) for (const [report, why] of [['asks open', 'see the report in its worktree'], ['not read', 'it cannot be read']]) {
-      const words = has(why, `${press.builtAt(planIn(place, 'built', 'merge'), '', 'elsewhere')}`);
+    // From outside by its path there; in that folder, whatever branch is out, by the path that the session has.
+    for (const [place, at] of [['the worktree, from outside', `${TREE}/`], ['its own worktree, on another branch', '']]) for (const [report, why] of [['asks open', 'see the report in its worktree'], ['not read', 'it cannot be read']]) {
+      const words = has(why, at);
       assert.deepEqual(not({ place, report }), { build: words, fresh: words, run: words }, `${place} · ${report}`);
     }
     // A landing that is on, or a request, goes first: nobody builds under it.
