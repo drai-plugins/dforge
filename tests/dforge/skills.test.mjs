@@ -908,3 +908,11 @@ test('each result the template offers for a gate is read as it is meant, and non
   assert.deepEqual(ends, [['pass', 'land'], ['pass', 'kept'], ['pass', 'land'], ['fail', 'kept'], ['not', 'kept'], ['on', 'open'], ['pass', 'land']]);
 });
 
+test('the mark that planning gives the gate of a nightly run is one the cockpit reads as left to CI (E3.507)', async () => {
+  const { parsePlan } = await import('../../plugins/dforge/hooks/cockpit/model.mjs');
+  const mark = /its\s+line\s+ends\s+in\s+`([^`]+)`/.exec(read('skills/planning/SKILL.md'))?.[1];
+  assert.ok(mark, 'planning names the mark');
+  for (const line of [`- Nightly: \`gh run watch\`${mark}`, `- Nightly: \`gh run watch\` — budget 900 s${mark}`]) {
+    assert.deepEqual(parsePlan(`# T\n\n## Gates\n\n${line}\n`).gates.map(({ name, isCi }) => ({ name, isCi })), [{ name: 'Nightly', isCi: true }], line);
+  }
+});

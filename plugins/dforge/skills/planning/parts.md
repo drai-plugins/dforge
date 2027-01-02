@@ -1,7 +1,5 @@
 # One design, several plans
 
-Each part is a plan in a folder of its own.
-
 ## The roadmap
 
 In `design.md`, under `## Roadmap`, one row a part, all before the first is planned:
@@ -11,7 +9,8 @@ In `design.md`, under `## Roadmap`, one row a part, all before the first is plan
 No state column: each part's `plan.md`, `verify.md` and `**Landed:**` line say it,
 `**Closed:**` does not. Parts whose areas overlap, or that need the same editor, port
 or build, get a `Depends on`. Where the owner wants none, each plan names the files
-that both change.
+that both change, and phase 1, the folder committed, has: read the other's live plan,
+mend this one by it, log it. Asks, decisions, acceptance stay the owner's.
 
 ## Planning a part
 
@@ -29,10 +28,10 @@ design's path from the root> · part <n> of <m>; the last to land takes
 dforge:planning's parts.md`. No session in a worktree writes to the main checkout.
 
 A part that needs what an earlier one teaches is planned once that one is built. A
-part starts only once every part it `Depends on` has its report, whatever the
-dependency is for. Its report is its `verify.md` in its live folder: the worktree its
-`**Worktree:**` line names, else where it was planned. Landed in another
-base it counts only if your branch has it.
+part starts only once every part it `Depends on` has its report. Its report
+is its `verify.md` in its live folder: the worktree its `**Worktree:**` line names,
+else where it was planned. Landed in another base it counts only if your branch has
+it.
 
 ## Stacked parts
 
@@ -54,7 +53,6 @@ parent has landed is read where it was planned: a worktree's copy does not say.
 
 ## Before its Verify
 
-A stacked part first drops its parent's commits ("Stacked parts").
 Read [clean-merge.md](../verifying/clean-merge.md) and merge `<base>` in: `git
 fetch` and `origin/<base>` where the remote has it, else the local one. On a conflict
 `git merge --abort`, stop and name the files; without one, look as that page says. The
