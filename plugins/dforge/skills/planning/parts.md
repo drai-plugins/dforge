@@ -9,8 +9,8 @@ In `design.md`, under `## Roadmap`, one row a part, all before the first is plan
 No state column: each part's `plan.md`, `verify.md` and `**Landed:**` line say it,
 `**Closed:**` does not. Parts whose areas overlap, or that need the same editor, port
 or build, get a `Depends on`. Where the owner wants none, each plan names the files
-that both change, and its phase 1 begins with a step: read the other's live plan, mend
-this one by it, with a line in the Log. What changes an ask is the owner's.
+that both change, and phase 1, the folder committed, has: read the other's live plan,
+mend this one by it, log it. Asks, decisions, acceptance stay the owner's.
 
 ## Planning a part
 
