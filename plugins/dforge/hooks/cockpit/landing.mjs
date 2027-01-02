@@ -21,12 +21,20 @@ const FIELDS = { landing: ['by', 'into'], asked: ['by', 'into'], moved: ['by', '
 const isGroup = one => typeof one === 'object' && one !== null && (one.since === null || isText(one.since)) && Array.isArray(one.files) && one.files.every(isText);
 const isLanding = value => typeof value === 'object' && value !== null && Object.hasOwn(FIELDS, value.state) && Number.isFinite(value.at) && FIELDS[value.state].every(name => isText(value[name]));
 
+// A blank is in nearly every input: as a word it would hold none of them back. A line that had no other was to hold some calls, and says not which.
+function heldBy(said) {
+  const words = said.filter(word => word.trim() !== '');
+  return { words, ...(said.length > 0 && words.length === 0 ? { isBlank: true } : {}) };
+}
+
 /** A landing's file as read, its text or what that holds; null for one that is empty, half written or something else. */
 export function landingFrom(kept) {
   try {
     const record = typeof kept === 'string' ? JSON.parse(kept) : kept;
     if (!(isText(record.root) && isText(record.piece) && isText(record.path) && Array.isArray(record.approvals) && record.approvals.every(isApproval))) return null;
-    const read = { ...record };
+    // What an older version took from a span of blanks is no step and no word: none of today's lines gives it.
+    const steps = record.approvals.filter(one => (one.command ?? one.tool).trim() !== '');
+    const read = { ...record, approvals: steps.map(one => ({ ...one, ...heldBy(one.words) })) };
     for (const name of ['branch', 'worktree', 'at', 'asks']) if (read[name] !== undefined && !isText(read[name])) read[name] = null;
     if (read.landing !== undefined && !isLanding(read.landing)) read.landing = null;
     if (!Array.isArray(read.theirs) || !read.theirs.every(isGroup)) delete read.theirs;
@@ -81,6 +89,8 @@ export function approvalFrom({ at, n, text: whole }) {
   const none = { at, n, command: null, tool: null, words: [], times: 1, limit: oneLine(text), answer };
   if (spans.length === 0) return none;
   const first = wordsOf(text, spans[0]).trim();
+  // A span of blanks names nothing, and a command of no letters would be looked for without end.
+  if (first === '') return none;
   // With a blank or a slash in it, it is no tool's name, whatever word stands before it; the template's `<its full name, …>` holds the place of one.
   const isTool = /^(?:<[^>]*>|[^\s/\\]*)$/.test(first) && /\btool\s*$/i.test(text.slice(Math.max(0, spans[0].from - 20), spans[0].from));
   let last = 0;
@@ -92,7 +102,7 @@ export function approvalFrom({ at, n, text: whole }) {
     ...none,
     command: isTool ? null : first,
     tool: isTool ? first : null,
-    words: spans.slice(1, last + 1).map(span => wordsOf(text, span)),
+    ...heldBy(spans.slice(1, last + 1).map(span => wordsOf(text, span))),
     times: timesOf(colon < 0 ? rest : rest.slice(0, colon)),
     limit: oneLine((most < 0 ? rest : rest.slice(most)).replace(/^[\s,:]+|[\s.;]+$/g, '')),
   };
@@ -124,11 +134,11 @@ export function approvalLinesIn(rows) {
 /** What each of them approves or refuses. */
 export const approvalsOf = text => approvalLines(text).map(approvalFrom);
 
-const keyOf = one => JSON.stringify([one.command, one.tool, one.words]);
+const keyOf = one => JSON.stringify([one.command, one.tool, one.words, one.isBlank]);
 // What counts of a line: the command or tool, how often, the limit and the answer. Its number and other words do not.
 const isSame = (a, b) => stepKey(a) === stepKey(b) && a.answer === b.answer;
 /** What two lines of the Approvals have alike that count as one: the uses of both go by the first. */
-export const stepKey = one => JSON.stringify([one.command, one.tool, one.words, one.times, one.limit]);
+export const stepKey = one => JSON.stringify([one.command, one.tool, one.words, one.isBlank, one.times, one.limit]);
 
 // The lines that name a command or a tool.
 const stepsOf = text => approvalsOf(text).filter(one => one.command !== null || one.tool !== null);
@@ -373,8 +383,8 @@ const BUILDS = new Set(['Bash', 'PowerShell', 'Read', 'Write', 'Edit', 'Notebook
 function besideLine(lines, whyNot, { command, plain, tool }) {
   const held = command === null ? undefined : lines.find(line => line.command !== null && isWithin(command, plain, line.command));
   if (held !== undefined) return refused(held, `${whyNot(held) ?? 'is run alone, exactly as it stands'}: \`${held.command}\`. ${TEXT_GOES}`);
-  // A tool that sends or starts something, a server's or one of Claude Code's own, does another step with other words. One of the build's does that whole build too: a line holds its other calls only where it names the whole tool and is not approved.
-  const named = lines.filter(line => isTool(line, tool) && (!BUILDS.has(tool) || (line.words.length === 0 && whyNot(line) !== null)));
+  // A tool that sends or starts something, a server's or one of Claude Code's own, does another step with other words. One of the build's does that whole build too: a line holds its other calls only where it names the whole tool and is not approved, or where its words are blanks.
+  const named = lines.filter(line => isTool(line, tool) && (!BUILDS.has(tool) || line.isBlank === true || (line.words.length === 0 && whyNot(line) !== null)));
   if (named.length === 0) return null;
   const own = named.find(line => whyNot(line) === null);
   if (own === undefined) return refused(named[0], `${whyNot(named[0])}, and no other approves this call.`);

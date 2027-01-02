@@ -52,6 +52,7 @@ import {
   optionsFrom,
   stepBudget,
 } from '../../plugins/dforge/hooks/cockpit/settings.mjs';
+import { took } from './took.mjs';
 
 const fixture = name => fs.readFileSync(fileURLToPath(new URL(`fixtures/cockpit/${name}`, import.meta.url)), 'utf8');
 const crlf = text => text.replace(/\n/g, '\r\n');
@@ -805,10 +806,8 @@ const HOSTILE = {
 };
 
 const quick = (what, work) => {
-  const since = performance.now();
-  const read = work();
-  const ms = performance.now() - since;
-  assert.ok(ms < 1000, `${what}: ${Math.round(ms)} ms`);
+  const { read, ms, said } = took(work);
+  assert.ok(ms < 1000, `${what}: ${said}`);
   return read;
 };
 

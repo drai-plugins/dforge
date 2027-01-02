@@ -2,6 +2,7 @@
 // the landing's answers, and what a report's end does with the branch.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
 
 import { madeFrom } from '../../plugins/dforge/hooks/cockpit/branches.mjs';
 import { checkWords, kindOf, problemsOf } from '../../plugins/dforge/hooks/cockpit/check.mjs';
@@ -44,6 +45,7 @@ import { keptText } from '../../plugins/dforge/hooks/cockpit/kept.mjs';
 import { unlandedFrom } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { currentPhase, currentPhases, gatesWithoutRow, isClosed, parsePlan, parseReport, sessionOf, settledPhases, stuckOf, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { landingWords, promptOf } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import { took } from './took.mjs';
 
 // No branch on record and none by its plan's words: dforge's are those of the old name (cockpit-branches.test.mjs has the others).
 const NONE_MADE = madeFrom([], [], []);
@@ -247,11 +249,50 @@ test('a run pushes, merges, releases and publishes nothing by habit: known in a 
   assert.match(sendWhy('git push'), /Go on without it; only a step of the plan that needs it is deferred, as dforge:handoff's deferred\.md says\. A text that only names it goes into a file with the Write tool, a commit message with `git commit -F <file>`\.$/);
 });
 
+test('an approval line of blanks holds up no call, nor does one in a file of answers from before', () => {
+  const text = planOf({ approvals: '1. ` `: y — approved\n2. `npm run purge`: y — approved' });
+  const [, purge] = approvalsOf(text).map(({ at: _, ...one }) => ({ ...one, used: 0 }));
+  const old = { ...FACTS, approvals: [{ ...purge, n: 1, command: '' }, { ...purge, n: 1, command: '  ' }, { ...purge, n: 1, command: null, tool: '' }, purge] };
+  // With an end: a look for a command of no letters has none of its own, and would hold this whole file.
+  const ask = (record, command) => vm.runInNewContext('ask()', { ask: () => verdictOf(record, text, shell(command)) }, { timeout: 2000 });
+  for (const record of [null, landingFrom(JSON.stringify(old))]) assert.equal(ask(record, 'npm test'), null);
+  assert.deepEqual(ask(landingFrom(JSON.stringify(old)), 'npm run purge'), { use: 0 });
+  assert.deepEqual(landingFrom(JSON.stringify(old)).approvals, [purge], 'else the branch never lands by itself');
+  assert.deepEqual(approvalsOf(text).map(one => one.command), [null, 'npm run purge']);
+});
+
+test('a blank is no word that a tool\'s input can be held to', () => {
+  const lines = ['1. the tool `mcp__pay__charge` with ` `: an invoice — approved', '1. the tool `mcp__pay__charge` with `  ` and `invoice 7`: an invoice — approved'];
+  const ask = (line, note) => { const text = planOf({ approvals: line }); return verdictOf(answersTaken(null, text, FACTS), text, { tool: 'mcp__pay__charge', note }); };
+  assert.match(ask(lines[0], 'invoice 9, 900 USD').refuse, /names no words that the input must hold, so it approves no call of this tool/);
+  assert.match(ask(lines[1], 'invoice 9, 900 USD').refuse, /its input must hold `invoice 7`\./);
+  assert.deepEqual(ask(lines[1], 'for invoice 7'), { use: 0 });
+  // Nor is a tool of the build's own let through by it uncounted; a line that names no words at all leaves that tool to the build.
+  const agents = (line, prompt) => { const text = planOf({ approvals: line }); return verdictOf(landingFrom(JSON.stringify(answersTaken(null, text, FACTS))), text, { tool: 'Agent', prompt }); };
+  assert.match(agents('1. the tool `Agent` with ` `, twice: paid — approved', 'draw a picture').refuse, /names no words that the input must hold, so it approves no call of this tool/);
+  assert.equal(agents('1. the tool `Agent`, twice: paid — approved', 'draw a picture'), null);
+  assert.equal(agents('1. the tool `Agent` with ` ` and `a picture`, twice: paid — approved', 'read the plan'), null);
+  // In a file of answers from before neither, else the branch never lands by itself; and a line that lost its blank since is another one.
+  for (const line of lines) {
+    const text = planOf({ approvals: line });
+    const now = answersTaken(null, text, FACTS);
+    const old = { ...now, approvals: now.approvals.map(({ isBlank: _, ...one }) => ({ ...one, words: ['  ', ...one.words] })) };
+    for (const kept of [now, old]) assert.equal(answersChanged(landingFrom(JSON.stringify(kept)), text), null);
+  }
+  const [had, has] = ['1. the tool `Agent` with ` `, twice: paid — approved', '1. the tool `Agent`, twice: paid — approved'].map(line => planOf({ approvals: line }));
+  const kept = landingFrom(JSON.stringify(answersTaken(null, had, FACTS)));
+  assert.match(answersChanged(kept, has), /line 1 of its Approvals is not as you answered it/);
+  assert.match(verdictOf(kept, has, { tool: 'Agent', prompt: 'draw a picture' }).refuse, /is not approved as it stands/);
+  assert.equal(answersTaken(withUse(kept, 0), has, FACTS, had).approvals[0].used, 0, 'the uses of a line stay with its own words');
+});
+
 test('a push is known behind each word that starts another command, and behind an option\'s own word, whatever blanks stand between (F3.01)', () => {
   const starters = ['then', 'do', 'else', 'eval', 'env', 'sudo', 'time', 'nice', 'xargs', 'nohup', 'exec', 'command', 'if', 'elif', 'while', 'until'];
   for (const before of [...starters, 'timeout 5', 'sudo -u bob', 'sudo -u\t bob', 'xargs -n\n a', 'A=\\ b']) {
     for (const command of [`${before} git push`, `bash -c "${before} git push"`]) assert.match(sendWhy(command) ?? 'starts', /^dforge: no session of a run pushes/, command);
   }
+  // A sign ends the command before it with no blank at all.
+  for (const command of ['ls;git push', 'ls&&git push', 'yes|git push', '(git push)', '{git push', 'ls\ngit push']) assert.match(sendWhy(command) ?? 'starts', /^dforge: no session of a run pushes/, command);
 });
 
 test('a quoted text of several words names a push and makes none, unless a shell is given it to run; no quote in a text hides the push behind it (F3.01)', () => {
@@ -1098,7 +1139,8 @@ test('check: an approval in a form that gives no step is told while the owner is
     assert.match(one, FORM, approvals);
     assert.deepEqual(others, [], approvals);
   }
-  for (const approvals of ['1. rm -rf data/x: the old exports — rejected', '1. The purge — approved\n\n```\nrm -rf data/x\n```']) {
+  // Code spans of blanks, and backticks that do not close each other, name nothing either.
+  for (const approvals of ['1. ` `: the old exports — rejected', '1. the tool `  ` with `a`: the old exports — approved', '1. `rm`` b: the old exports — approved', '1. rm -rf data/x: the old exports — rejected', '1. The purge — approved\n\n```\nrm -rf data/x\n```']) {
     const [one] = told(approvals);
     assert.match(one, /^line 1 of the Approvals names no command in backticks/, approvals);
     assert.match(one, FORM);
@@ -1195,21 +1237,17 @@ test('check: a report is held against the phases of its plan and the items besid
 test('check: no approval text freezes it', () => {
   const MB = 1_000_000;
   for (const text of [`1. ${'`a` with '.repeat(MB / 9)}`, `1. ${'`'.repeat(MB)}`, '1. `x` — approved\n'.repeat(MB / 19), `1. \`x\`${' —'.repeat(MB / 3)} approved`, `Needs: ${'phase '.repeat(MB / 6)}`, `## 1. a\nAffects: ${'phases 1,'.repeat(MB / 9)}`, Array.from({ length: MB / 20 }, (_, i) => `## ${i}. a\n\nAffects: `).join('\n'), '(git push --dry-run '.repeat(MB / 20), `"${'\\"'.repeat(MB / 2)}`, '"a '.repeat(MB / 3), `sh${' -sh'.repeat(MB / 4)}`, `${'then git push --x '.repeat(MB / 18)}"`, `rm -rf ${'./a// "b c" '.repeat(MB / 12)}`, `A=${'a$(b)'.repeat(30)}" x`, `A=${'$('.repeat(MB / 2)}`, `${'A=$(($(b)+1)) '.repeat(MB / 14)}x`, `A="${'b c '.repeat(MB / 5)}" ${'x '.repeat(MB / 10)}`, `${'A="b c" x '.repeat(MB / 10)}`, `sudo${' -E -u b'.repeat(MB / 8)} x`, `powershell${' -a b -c'.repeat(MB / 8)} x`, `${'eval xargs -n 1 '.repeat(MB / 16)}x`]) {
-    const since = performance.now();
-    const used = process.cpuUsage();
-    approvalsOf(planOf({ approvals: text }));
-    problemsOf('plan', planOf({ approvals: text }), { isOwnerHere: true });
-    parseItems(text);
-    problemsOf('deferred', text);
-    parsePlan(planOf({ phases: `### Phase 1: a\n${text}\n` }));
-    takesOf(text);
-    verdictOf(null, planOf({ approvals: '1. `x`: y — approved' }), shell(text));
-    sendWhy(text);
-    // The smaller of the two: other programs raise the clock alone, Node's own helpers the processor time alone, and a reader that freezes raises both.
-    const clock = performance.now() - since;
-    const { user, system } = process.cpuUsage(used);
-    const took = Math.min(clock, (user + system) / 1000);
-    assert.ok(took < 2000, `${text.slice(0, 20)}: ${took} ms, ${clock} on the clock`);
+    const { ms, said } = took(() => {
+      approvalsOf(planOf({ approvals: text }));
+      problemsOf('plan', planOf({ approvals: text }), { isOwnerHere: true });
+      parseItems(text);
+      problemsOf('deferred', text);
+      parsePlan(planOf({ phases: `### Phase 1: a\n${text}\n` }));
+      takesOf(text);
+      verdictOf(null, planOf({ approvals: '1. `x`: y — approved' }), shell(text));
+      sendWhy(text);
+    });
+    assert.ok(ms < 2000, `${text.slice(0, 20)}: ${said}`);
   }
 });
 
