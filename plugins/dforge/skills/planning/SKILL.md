@@ -37,7 +37,11 @@ dforge:game-development-studio.
   dforge:using-dforge's parallel.md, "When", allows it.
 - **Gates.** The long checks Verify runs once, each with a time budget: what the
   changed files and the project's rules call for. One CI runs is `on CI`;
-  a slow one needed early runs [behind](../using-dforge/behind.md).
+  a slow one needed early runs [behind](../using-dforge/behind.md). A plan that makes a
+  test suite much larger has one for each CI run that builds or runs that suite, the
+  nightly too: its line ends in `, on CI`, and the command that starts it on the pushed
+  branch is a line of the Approvals. A run that nobody can start by hand is a question
+  to the owner.
 
 **Where it stays.** In the checkout you stand in: a worktree of the owner's keeps the
 plans made there, also once they have landed. In one that dforge
