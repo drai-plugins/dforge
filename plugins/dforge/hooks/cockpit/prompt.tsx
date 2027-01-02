@@ -173,7 +173,8 @@ export function forgetWritten(): void {
   forgetNotes()
   mem.others = null
   mem.writing = null
-  mem.lineThere = null
+  mem.lineThere = mem.lineNext = null
+  mem.leftPhases.clear()
   written.clear()
   changedFiles.clear()
   toldProblems.clear()

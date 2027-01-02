@@ -10,7 +10,7 @@ import {
   heldRunTurn, wokenTurn, STOPPED_LINE, listOf, reports, agentLeaves, edits, BUILDING, DONE_TOO, PIECE_TEXT, sizesOf, onPiece, crossesAgainTo, buildsPhase,
   tooBig, compacts, clearedTo, uncommitted, NAMES_FILE, HAND_SAID, TALK, TALK_NOTE, PRESS, attended, handRow, handButtons, presses, notes, noteTurn, LACKS,
   WHERE_LINE, without, asks, told, setOptions, setRuns, setSizes, cachedBy, buttonsOf, pressKey, pickItem, MAIN_COPY, ROADMAP, HALF_BUILT, ON_CI,
-  OLD_RUN,
+  OLD_RUN, OTHER, WORKTREE, inWorktree, placedAt,
 } from './register.fixture'
 
 test('leftover: at a hand-off of the run the command named runs on, the other is stopped and said, and the next session begins within a minute', async ($, on) => {
@@ -398,7 +398,7 @@ for (const isOpen of [false, true]) {
   })
 }
 
-test('budget: the plan is the one the first prompt named, from its note or by its path, and none of another checkout', async ($, on) => {
+test('budget: the plan is the one a prompt named last, from its note or by its path, and none of another checkout', async ($, on) => {
   const w = await closedSession($, on, { files: { [PIECE_PLAN]: PIECE_TEXT, [PIECE_NOTE]: NOTE_TEXT, [D1]: PLAN_TEXT } })
   const both = remind('560k', '500k', `"Search roadmap" or "${CSV}"`)
   for (const [text, words] of [
@@ -410,8 +410,120 @@ test('budget: the plan is the one the first prompt named, from its note or by it
     await ownerTypes($, text)
     await crossesAgain($, w)
     expect(w.said().at(-1)).toBe(words!)
+    await turnSays($, 'ok')
   }
-  expect((w.sets.at(-1)!.value as any).plan).toBe(PIECE_PLAN)
+  expect((w.sets.at(-1)!.value as any).plan).toBe(D1)
+})
+
+for (const [what, before] of [['open', PLAN_TEXT], ['closed', CLOSED(PLAN_TEXT, '2026-12-18 — done')]] as const) {
+  test(`plan: a conversation that goes on with another plan is on that one, in its Verify too, the one before it ${what}`, async ($, on) => {
+    const w = await closedSession($, on, { files: { [PIECE_PLAN]: BUILT(PIECE_TEXT), [PIECE_NOTE]: NOTE_TEXT, [D1]: PLAN_TEXT, [NOTE]: NOTE_TEXT, [`${FOLDER}/2026-12-01-other.md`]: OTHER('Portable media stack') } })
+    await ownerTypes($, `Build ${D1} (dforge:using-dforge).`)
+    await edits($, w, D1, HALF_BUILT)
+    await edits($, w, D1, before)
+    // No line that goes on with another: a talk of it, a plan to write, one that is not there.
+    for (const text of [`Read ${PIECE_PLAN}`, `Plan ${WORK}/${PIECE}/design.md part 2 with dforge:planning.`, `Continue ${WORK}/2026-12-18-0900-gone/plan.md: Verify.`]) await ownerTypes($, text)
+    expect((w.sets.at(-1)!.value as any).plan).toBe(D1)
+    await ownerTypes($, `Continue from /repo/${PIECE_NOTE}: Verify.`)
+    await crossesAgain($, w)
+    await compacts($)
+    const [budget, compacted] = w.said().slice(-2)
+    expect(budget).toStartWith(`${past('560k', '500k')} Finish the step of Verify in hand`)
+    expect(compacted).toBe(`dforge: this conversation was compacted. Before you go on, read again what it was on: the plan ${PIECE_PLAN}, the handoff note ${PIECE_NOTE}.`)
+    expect((w.sets.at(-1)!.value as any).phase).toBe(undefined)
+  })
+}
+
+/** A session that builds phase 3 of D1, its turn running, with another plan to verify. */
+async function buildsFirst($: any, on: any, given: Given = {}) {
+  const w = await closedSession($, on, { files: { [PIECE_PLAN]: BUILT(PIECE_TEXT), [PIECE_NOTE]: NOTE_TEXT, [D1]: PLAN_TEXT }, tokens: 40_000, ...given })
+  await ownerTypes($, `Build ${D1} (dforge:using-dforge).`)
+  await mainStep($)
+  await edits($, w, D1, HALF_BUILT)
+  return { w, kept: () => w.sets.at(-1)!.value as any }
+}
+
+test('plan: a line typed over a turn counts from its own turn on: the phase in hand keeps its whole size, and its end does not take the session back', async ($, on) => {
+  const { w, kept } = await buildsFirst($, on)
+  await ownerTypes($, `Continue from /repo/${PIECE_NOTE}: Verify.`)
+  w.tokens = 140_000
+  await mainStep($)
+  await compacts($)
+  expect(w.said().at(-1)).toContain(`the plan ${D1}`)
+  await edits($, w, D1, DONE_TOO(3, HALF_BUILT))
+  expect(sizesOf(w)).toEqual([{ plan: D1, phases: { 3: { tokens: 100_000, done: true } } }])
+  await turnSays($, 'Done.')
+  await mainStep($)
+  expect(kept()).toMatchObject({ plan: PIECE_PLAN, verify: true })
+})
+
+test('plan: of two lines typed over a turn the last one counts, and one that names the plan in hand stays on it', async ($, on) => {
+  const { kept } = await buildsFirst($, on)
+  await ownerTypes($, `Continue from /repo/${PIECE_NOTE}: Verify.`)
+  await ownerTypes($, `Continue ${D1}: phase 3.`)
+  await turnSays($, 'Done.')
+  await mainStep($)
+  expect(kept()).toMatchObject({ plan: D1, phase: { n: 3 } })
+})
+
+test('plan: a line taken back out of the queue, with other words typed once the turn is over, leaves the session on its plan', async ($, on) => {
+  const { kept } = await buildsFirst($, on)
+  await ownerTypes($, `Continue from /repo/${PIECE_NOTE}: Verify.`)
+  await turnSays($, '', { reason: 'aborted', isAborted: true } as any)
+  await ownerTypes($, 'no, first finish the phase in hand')
+  await mainStep($)
+  expect(kept()).toMatchObject({ plan: D1, phase: { n: 3 } })
+})
+
+test('plan: what was read since the last phase of the first plan is not the next one\'s', async ($, on) => {
+  const { w, kept } = await buildsFirst($, on)
+  w.tokens = 60_000
+  await mainStep($)
+  await edits($, w, D1, DONE_TOO(3, HALF_BUILT))
+  expect(kept().idle).toBe(60_000)
+  await turnSays($, 'ok')
+  await ownerTypes($, `Continue from /repo/${PIECE_NOTE}: Verify.`)
+  expect([kept().plan, kept().idle]).toEqual([PIECE_PLAN, undefined])
+})
+
+test('plan: as a session goes on with another, the phase it leaves is counted, nothing of the first plan stays, and it is its own when it comes back', async ($, on) => {
+  const busy = { pid: 4, id: 'bbbb2222', sessionId: 'bbbb2222-0000', cwd: '/repo', kind: 'interactive', name: 'x', status: 'busy', startedAt: NOW }
+  const { w, kept } = await buildsFirst($, on, { agentsList: [busy] as any, shellAnswer: DONE })
+  w.tokens = 60_000
+  await mainStep($)
+  await turnSays($, 'ok')
+  // By the plan's own path behind `from` too.
+  await ownerTypes($, `Continue from ${PIECE_PLAN}: Verify.`)
+  expect(sizesOf(w)).toEqual([{ plan: D1, phases: { 3: { tokens: 20_000 } } }])
+  expect(kept()).toMatchObject({ plan: PIECE_PLAN, verify: true })
+  expect(kept().phase).toBe(undefined)
+  await mainStep($)
+  await turnSays($, 'ok')
+  w.logs.length = 0
+  await ownerTypes($, `Continue ${D1}`)
+  await w.clock.advance(0)
+  expect(w.logs).toEqual([])
+  expect(kept()).toMatchObject({ plan: D1, phase: { n: 3 } })
+  expect(kept().verify).toBe(undefined)
+})
+
+for (const [by, line] of [['its path', `Continue ${D1}: fix F3`], ['a note here', `Continue from /repo/${NOTE}: phase 3.`]] as const) test(`plan: one that is built in a worktree is not the session's until it has gone in there, by ${by}`, async ($, on) => {
+  const w = await closedSession($, on, { files: { [PIECE_PLAN]: BUILDING(3), [PIECE_NOTE]: NOTE_TEXT }, shellAnswer: DONE })
+  inWorktree(w, HALF_BUILT)
+  put(w, NOTE, NOTE_TEXT, NOW + 5)
+  placedAt(w, '/repo')
+  await ownerTypes($, `Continue ${PIECE_PLAN}`)
+  await mainStep($)
+  await turnSays($, 'ok')
+  await ownerTypes($, line)
+  await mainStep($)
+  const plan = () => (w.sets.at(-1)!.value as any).plan
+  expect(plan()).toBe(PIECE_PLAN)
+  w.onEnter = () => void (w.sessionRoot = WORKTREE)
+  w.enterAnswer = { result: {} } as any
+  await $.tool.call({ tool: 'EnterWorktree', path: WORKTREE } as any)
+  await w.clock.advance(0)
+  expect(plan()).toBe(D1)
 })
 
 test('budget: a plan that is closed is no plan of the session any more', async ($, on) => {

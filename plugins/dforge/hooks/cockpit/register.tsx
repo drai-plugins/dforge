@@ -63,7 +63,7 @@ import { BACKGROUND_CONTEXT, CLOSED, ELSEWHERE_CONTEXT, MISSED, MISSED_CONTEXT, 
 import { heldBack, moveForPick, startAtStop, subsAgain } from './subs'
 import { AWAY_LINE, ENDED, agentsNow, askInDialog, askOwner, atWork, awayNow, cacheTimer, changeAgents, checkSession, countAgent, forgetWork, heardRun, holdEnd, holdShell, isPlaced, isShown, keepCache, keepQuestion, knownFor, later, letStay, openCalls, otherWork, passEnding, sayEnd, saysMore, setAway, staying, stepped, taskEnded, taskName, tick, watchOf } from './waits'
 import type { Running } from './waits'
-import { compactedNow, countPhase, countTokens, heardPrompt, heardThere, heardWork, isBuiltAway, takesUp, tokensFrom } from './work'
+import { compactedNow, countPhase, countTokens, heardNext, heardPrompt, heardThere, heardWork, isBuiltAway, takesUp, tokensFrom } from './work'
 import { dropStart, keepPick, takePick } from './worktree'
 
 export const register: Register = on => {
@@ -266,7 +266,7 @@ export const register: Register = on => {
     // The merge claim of a Close this session carries out: taken as its turn begins, stamped at each step.
     if (e.agentId === undefined) await (isTurnsFirst ? takeMerge($) : stampMerge($)).catch(() => undefined)
     // Beside the request, not ahead of it: what is said here rides the next one anyway.
-    const deciding = e.agentId === undefined ? stepped($, e, isTurnsFirst).catch(() => undefined) : undefined
+    const deciding = e.agentId === undefined ? (isTurnsFirst ? heardNext($) : Promise.resolve()).catch(() => undefined).then(() => stepped($, e, isTurnsFirst)).catch(() => undefined) : undefined
     const answered = yield* next(e)
     if (e.agentId === undefined) mem.stepStop = answered.stopReason ?? null
     await deciding
@@ -489,7 +489,11 @@ export const register: Register = on => {
       mem.wakes = 0
       await setAway($, { askedAt: null, isTold: false }).catch(() => undefined)
       if (mem.isTurnLive) mem.hasOwnerQueued = true
-      else forgetNotes()
+      else {
+        forgetNotes()
+        // One typed over the turn before and taken back: this is what the owner says now.
+        mem.lineNext = null
+      }
       await goneOn($, e.text).catch(() => undefined)
       later($, () => keepKnown($))
     }
