@@ -20,6 +20,7 @@ export function landingName(mainRoot: string, piece: string): string
 export function landingFrom(kept: string | Record<string, unknown>): Landing | null
 /** `at` is counted from 0. */
 export function approvalLines(text: string): { at: number; end: number; n: number; text: string }[]
+export function approvalLinesIn(rows: string[]): { at: number; end: number; n: number; text: string }[]
 export function approvalsOf(text: string): (Approval & { at: number })[]
 export function stepKey(one: Approval): string
 export function answersTaken<T extends Landing>(before: T | null, text: string, facts: { root: string; piece: string; path: string; title: string }, was?: string | null): T

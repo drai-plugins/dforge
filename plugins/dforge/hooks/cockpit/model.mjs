@@ -9,7 +9,10 @@ export const WORK_FOLDER = 'docs/dforge/work';
 export const PLANS_FOLDER = 'docs/dforge/plans';
 
 // A byte-order mark, which some Windows editors write, is not part of the first line.
-const lines = text => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+const lines = text => {
+  const plain = text.replace(/^\uFEFF/, '');
+  return (plain.includes('\r') ? plain.replace(/\r\n?/g, '\n') : plain).split('\n');
+};
 // An item starts its line with -, * or 1.; an indented one belongs to the item above it.
 const item = line => /^(?:[-*]|\d+\.)\s+([^]*)$/.exec(line)?.[1];
 // A field nobody has filled yet: empty, a dash, or the template's hint, which a model may write without its <>.
@@ -100,8 +103,20 @@ export function section(rows, heading) {
 /** The line of a `## heading`; -1 when it is missing. */
 export function headingAt(rows, heading) {
   const wanted = `## ${heading}`;
-  // A line without the heading's words is not trimmed: a long file has many.
-  return rows.findIndex(line => line.includes(wanted) && line.trim() === wanted);
+  // A line without the heading's words is not trimmed.
+  return headsOf(rows).find(at => rows[at].includes(wanted) && rows[at].trim() === wanted) ?? -1;
+}
+
+// Where a file's lines with a `## ` stand, found once: a long file is asked for a dozen headings.
+// Kept by the array itself: nobody may change an array of lines after it was asked for a heading.
+const HEADS = new WeakMap();
+function headsOf(rows) {
+  const known = HEADS.get(rows);
+  if (known !== undefined) return known;
+  const found = [];
+  for (let at = 0; at < rows.length; at += 1) if (rows[at].includes('## ')) found.push(at);
+  HEADS.set(rows, found);
+  return found;
 }
 
 // A plan's fields stand above its first section; the same words further down are its text.
@@ -128,16 +143,15 @@ export function isPlan(name, head, isOwn = false) {
 function underLabel(rows, { at, value }) {
   const out = [value];
   let isStarted = /^\d+\.\s/.test(value) || /\s1\.\s/.test(value);
-  const under = rows.slice(at + 1);
-  // Whether the list is past its last empty line, by the next line that says something, read from the end.
-  let goesOn = false;
-  const isGoing = under.map(() => false);
-  for (let i = under.length - 1; i >= 0; i -= 1) {
-    if (under[i].trim() !== '') goesOn = ASK.test(under[i]) || /^\s/.test(under[i]);
-    isGoing[i] = goesOn;
-  }
-  for (const [i, line] of under.entries()) {
-    if (line.startsWith('**') || line[0] === '#' || isField(line) || (isStarted && line.trim() === '' && !isGoing[i])) break;
+  // The next line that says something, looked for once for each run of empty ones.
+  let next = at;
+  const goesOn = from => {
+    if (next < from) for (next = from; next < rows.length && rows[next].trim() === '';) next += 1;
+    return next < rows.length && (ASK.test(rows[next]) || /^\s/.test(rows[next]));
+  };
+  for (let i = at + 1; i < rows.length; i += 1) {
+    const line = rows[i];
+    if (line.startsWith('**') || line[0] === '#' || isField(line) || (isStarted && line.trim() === '' && !goesOn(i))) break;
     isStarted ||= ASK.test(line);
     out.push(line);
   }

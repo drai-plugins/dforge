@@ -1403,7 +1403,10 @@ test('check: the words the model is given, and none when all is read', () => {
 
 test('check: no text freezes it', () => {
   for (const [shape, text] of Object.entries({ ...HOSTILE, 'fences': '```a\n'.repeat(MB / 5), 'growing fences': Array.from({ length: 1400 }, (_, i) => '`'.repeat(1403 - i)).join('\n'), 'backticks': '` `` '.repeat(MB / 5) })) {
-    for (const kind of ['plan', 'design', 'verify']) quick(`${kind}, ${shape}`, () => problemsOf(kind, `# T\n\n**Asked** 1. ${text}\n\n${text}\n\n## Asked items\n\n| a | b | c |\n|---|---|---|\n| 1 | ${text.replaceAll('\n', ' ')} | gap |\n`, { plan: askedPlan(1) }));
+    const whole = `# T\n\n**Asked** 1. ${text}\n\n${text}\n\n## Asked items\n\n| a | b | c |\n|---|---|---|\n| 1 | ${text.replaceAll('\n', ' ')} | gap |\n`;
+    // Put together before the time begins: it is the reading that is timed.
+    whole.charCodeAt(whole.length - 1);
+    for (const kind of ['plan', 'design', 'verify']) quick(`${kind}, ${shape}`, () => problemsOf(kind, whole, { plan: askedPlan(1) }));
   }
 });
 

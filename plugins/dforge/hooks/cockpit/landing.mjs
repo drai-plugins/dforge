@@ -100,8 +100,10 @@ export function approvalFrom({ at, n, text: whole }) {
 const LINE = /^ {0,2}(\d{1,6})\.\s+([^]*)$/;
 
 /** The numbered lines of a plan's `## Approvals`, each with its words on all its rows, from `at` to `end`, counted from 0. */
-export function approvalLines(text) {
-  const rows = linesOf(text);
+export const approvalLines = text => approvalLinesIn(linesOf(text));
+
+/** The same of a plan whose lines are read already. */
+export function approvalLinesIn(rows) {
   const start = headingAt(rows, 'Approvals');
   const found = [];
   let last = null;
