@@ -267,6 +267,11 @@ test('a blank is no word that a tool\'s input can be held to', () => {
   assert.match(ask(lines[0], 'invoice 9, 900 USD').refuse, /names no words that the input must hold, so it approves no call of this tool/);
   assert.match(ask(lines[1], 'invoice 9, 900 USD').refuse, /its input must hold `invoice 7`\./);
   assert.deepEqual(ask(lines[1], 'for invoice 7'), { use: 0 });
+  // Nor is a tool of the build's own let through by it uncounted; a line that names no words at all leaves that tool to the build.
+  const agents = (line, prompt) => { const text = planOf({ approvals: line }); return verdictOf(landingFrom(JSON.stringify(answersTaken(null, text, FACTS))), text, { tool: 'Agent', prompt }); };
+  assert.match(agents('1. the tool `Agent` with ` `, twice: paid — approved', 'draw a picture').refuse, /names no words that the input must hold, so it approves no call of this tool/);
+  assert.equal(agents('1. the tool `Agent`, twice: paid — approved', 'draw a picture'), null);
+  assert.equal(agents('1. the tool `Agent` with ` ` and `a picture`, twice: paid — approved', 'read the plan'), null);
   // In a file of answers from before neither, else the branch never lands by itself.
   const text = planOf({ approvals: lines[1] });
   const now = answersTaken(null, text, FACTS);

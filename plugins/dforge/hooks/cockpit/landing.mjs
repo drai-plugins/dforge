@@ -92,12 +92,16 @@ export function approvalFrom({ at, n, text: whole }) {
   const rest = text.slice(spans[last].to);
   const colon = rest.search(/:(?=\s|$)/);
   const most = rest.search(/\bat most\b/i);
+  // A blank is in nearly every input: as a word it would hold none of them back.
+  const said = spans.slice(1, last + 1).map(span => wordsOf(text, span));
+  const words = said.filter(word => word.trim() !== '');
   return {
     ...none,
     command: isTool ? null : first,
     tool: isTool ? first : null,
-    // A blank is in nearly every input: as a word it would hold none of them back.
-    words: spans.slice(1, last + 1).map(span => wordsOf(text, span)).filter(word => word.trim() !== ''),
+    words,
+    // It was to hold some calls, and says not which.
+    ...(said.length > 0 && words.length === 0 ? { isBlank: true } : {}),
     times: timesOf(colon < 0 ? rest : rest.slice(0, colon)),
     limit: oneLine((most < 0 ? rest : rest.slice(most)).replace(/^[\s,:]+|[\s.;]+$/g, '')),
   };
@@ -378,8 +382,8 @@ const BUILDS = new Set(['Bash', 'PowerShell', 'Read', 'Write', 'Edit', 'Notebook
 function besideLine(lines, whyNot, { command, plain, tool }) {
   const held = command === null ? undefined : lines.find(line => line.command !== null && isWithin(command, plain, line.command));
   if (held !== undefined) return refused(held, `${whyNot(held) ?? 'is run alone, exactly as it stands'}: \`${held.command}\`. ${TEXT_GOES}`);
-  // A tool that sends or starts something, a server's or one of Claude Code's own, does another step with other words. One of the build's does that whole build too: a line holds its other calls only where it names the whole tool and is not approved.
-  const named = lines.filter(line => isTool(line, tool) && (!BUILDS.has(tool) || (line.words.length === 0 && whyNot(line) !== null)));
+  // A tool that sends or starts something, a server's or one of Claude Code's own, does another step with other words. One of the build's does that whole build too: a line holds its other calls only where it names the whole tool and is not approved, or where its words are blanks.
+  const named = lines.filter(line => isTool(line, tool) && (!BUILDS.has(tool) || line.isBlank === true || (line.words.length === 0 && whyNot(line) !== null)));
   if (named.length === 0) return null;
   const own = named.find(line => whyNot(line) === null);
   if (own === undefined) return refused(named[0], `${whyNot(named[0])}, and no other approves this call.`);
