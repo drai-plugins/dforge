@@ -60,7 +60,7 @@ function unfenced(rows) {
 }
 
 /** A file's lines as its fields, headings and phases are read from them. */
-export const linesOf = text => (text.includes('```') || text.includes('~~~') ? unfenced(lines(text)) : lines(text));
+export const linesOf = text => unfenced(lines(text));
 
 // A field's line, its label written in any of the ways a hand writes it: `**Asked:**`, `**Asked**`, `**Asked**:`, and after a `- `. Asked may say more in brackets: a session noted there what the owner changed.
 const FIELDS = new Map(['Asked', 'Design', 'Panel', 'Approved', 'Closed', 'Landed', 'Branch', 'From', 'Worktree', 'Lands by', 'Pull request', 'Stacked on', 'Place', 'Takes', 'Run', 'Where', 'Plan', 'Status', 'Reviewed', 'Confirmed and not fixed', 'Not confirmed by the review'].map(name => [name, new RegExp(`^(?:[-*]\\s+)?\\*\\*${name}${name === 'Asked' ? '(?: \\([^)*]{1,200}\\))?' : ''}(?::\\*\\*|\\*\\*:|\\*\\*(?=\\s|$))`, 'i')]));
