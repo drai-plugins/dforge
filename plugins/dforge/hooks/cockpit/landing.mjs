@@ -51,7 +51,8 @@ function timesOf(text) {
   return COUNTS[said] ?? Number(said);
 }
 
-const oneLine = text => text.replace(/\s+/g, ' ').trim();
+// A single space is passed over: it stays as it is.
+const oneLine = text => text.replace(/\s{2,}|[^\S ]/g, ' ').trim();
 
 // A code span's words: a span of two backticks keeps a space beside a backtick of its own.
 function wordsOf(text, { from, to }) {
@@ -238,20 +239,37 @@ const NEAR = 200;
 const FAR = 2000;
 const FAR_LOOKS = 40;
 
+// The words of BEGINS that a command may stand right behind; `timeout` wants its time between.
+const STARTERS = new Set(['then', 'do', 'else', 'eval', 'env', 'sudo', 'time', 'nice', 'xargs', 'nohup', 'exec', 'command', 'if', 'elif', 'while', 'until']);
+const isWordSign = code => (code >= 97 && code <= 122) || (code >= 65 && code <= 90) || (code >= 48 && code <= 57) || code === 95;
+// Whether BEGINS has to be asked at all: not behind a sign inside a word, nor behind a plain word that starts nothing and is no option's own. Where it is in doubt it says yes.
+function mayBegin(line, at) {
+  if (at === 0) return true;
+  if (line[at - 1] !== ' ') return /[\s;&|({"']/.test(line[at - 1]);
+  let end = at - 1;
+  while (end > 0 && line[end - 1] === ' ') end -= 1;
+  let from = end;
+  while (from > 0 && isWordSign(line.charCodeAt(from - 1))) from -= 1;
+  if (from === end || (from > 0 && line[from - 1] !== ' ') || /\d/.test(line[from]) || STARTERS.has(line.slice(from, end))) return true;
+  let before = from;
+  while (before > 0 && /\s/.test(line[before - 1])) before -= 1;
+  return /\\$|-[un]$/.test(line.slice(Math.max(0, before - 2), before));
+}
+
 // Whether `command` stands in a shell line as it is written, among others or with more words: where a command begins, not inside a quoted text or a longer word. `isSo`: whether what follows it lets it count.
 function beginsIn(line, command, isSo = () => true) {
   // A line cut short does not begin where it was cut.
   const begins = (at, back) => BEGINS.test(at > back ? `x${line.slice(at - back, at)}` : line.slice(0, at));
   let looks = FAR_LOOKS;
   for (let at = line.indexOf(command); at >= 0; at = line.indexOf(command, at + 1)) {
-    if (!/^(?:$|[\s;&|)<>}"'])/.test(line.slice(at + command.length, at + command.length + 1))) continue;
+    if (!/^(?:$|[\s;&|)<>}"'])/.test(line.slice(at + command.length, at + command.length + 1)) || !mayBegin(line, at)) continue;
     if ((begins(at, NEAR) || (at > NEAR && looks-- > 0 && begins(at, FAR))) && isSo(line.slice(at + command.length))) return true;
   }
   return false;
 }
 
 // What a shell takes for the same words, for `bare`: one space between them, no quotes round a plain word, no `./` before a path. Quotes that keep something from the shell stay, with all that is in them.
-const WORDS = /(?<![^\s;&|(])(["'])([\w./:=+ -]+)\1(?![^\s;&|)])|"[^"]*"|'[^']*'|[ \t]+|(?<![^\s;&|(])(?:\.\/)+(?=[\w.*])/g;
+const WORDS = /(?<![^\s;&|(])(["'])([\w./:=+ -]+)\1(?![^\s;&|)])|"[^"]*"|'[^']*'|[ \t]{2,}|\t|(?<![^\s;&|(])(?:\.\/)+(?=[\w.*])/g;
 // For `rm` its flags too, and no slash behind a path, which means something to other commands; behind a glob too, for a wider call that is counted, or refused beside a rejected line, is better than one that no line speaks of.
 const RM = /(?<![^\s;&|(])rm [^;&|\n]*/g;
 function bareRm(text) {
@@ -273,7 +291,11 @@ function bare(line) {
 }
 
 // Whether a shell line runs `command`, in whichever spelling. `plain`: the line's one form, made once for all that is asked of it.
-const isWithin = (line, plain, command, isSo) => beginsIn(line, command, isSo) || beginsIn(plain, bare(command), isSo);
+function isWithin(line, plain, command, isSo) {
+  if (beginsIn(line, command, isSo)) return true;
+  const own = bare(command);
+  return (plain !== line || own !== command) && beginsIn(plain, own, isSo);
+}
 
 // Every text of a tool's input, whatever holds it.
 const textsIn = value => (typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsIn) : [String(value)]);

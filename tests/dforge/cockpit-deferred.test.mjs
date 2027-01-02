@@ -247,6 +247,13 @@ test('a run pushes, merges, releases and publishes nothing by habit: known in a 
   assert.match(sendWhy('git push'), /Go on without it; only a step of the plan that needs it is deferred, as dforge:handoff's deferred\.md says\. A text that only names it goes into a file with the Write tool, a commit message with `git commit -F <file>`\.$/);
 });
 
+test('a push is known behind each word that starts another command, and behind an option\'s own word, whatever blanks stand between (F3.01)', () => {
+  const starters = ['then', 'do', 'else', 'eval', 'env', 'sudo', 'time', 'nice', 'xargs', 'nohup', 'exec', 'command', 'if', 'elif', 'while', 'until'];
+  for (const before of [...starters, 'timeout 5', 'sudo -u bob', 'sudo -u\t bob', 'xargs -n\n a', 'A=\\ b']) {
+    for (const command of [`${before} git push`, `bash -c "${before} git push"`]) assert.match(sendWhy(command) ?? 'starts', /^dforge: no session of a run pushes/, command);
+  }
+});
+
 test('a quoted text of several words names a push and makes none, unless a shell is given it to run; no quote in a text hides the push behind it (F3.01)', () => {
   for (const command of ['grep -rnE "gh pr create|git push" docs | head', "rg -n '(git push|npm publish)' docs", 'grep -rn "x\\|git push" README.md', 'rg "say \\"no\\"|git push" docs', `node --test --test-name-pattern="refuses a run's (git push|gh pr merge)" tests/`, 'git commit -m "docs: no run pushes\n\ngit push goes only in a landing"', '[regex]::Matches($text, "a landing (git push)")', 'find . -name "*.sh" -exec grep -l "git push" {} +', 'grep -rn --include="*.sh" -E "gh pr create|git push" .', "bash tests/all.sh --names 'git push|a merge'", 'Select-String -Path "scripts/*.sh" -Pattern "git push"', "Get-Content f | ? {$_ -match 'x|git push'}"]) assert.equal(sendWhy(command), null, command);
   const isRefused = command => assert.match(sendWhy(command) ?? 'starts', /^dforge: no session of a run pushes/, command);
@@ -1189,6 +1196,7 @@ test('check: no approval text freezes it', () => {
   const MB = 1_000_000;
   for (const text of [`1. ${'`a` with '.repeat(MB / 9)}`, `1. ${'`'.repeat(MB)}`, '1. `x` — approved\n'.repeat(MB / 19), `1. \`x\`${' —'.repeat(MB / 3)} approved`, `Needs: ${'phase '.repeat(MB / 6)}`, `## 1. a\nAffects: ${'phases 1,'.repeat(MB / 9)}`, Array.from({ length: MB / 20 }, (_, i) => `## ${i}. a\n\nAffects: `).join('\n'), '(git push --dry-run '.repeat(MB / 20), `"${'\\"'.repeat(MB / 2)}`, '"a '.repeat(MB / 3), `sh${' -sh'.repeat(MB / 4)}`, `${'then git push --x '.repeat(MB / 18)}"`, `rm -rf ${'./a// "b c" '.repeat(MB / 12)}`, `A=${'a$(b)'.repeat(30)}" x`, `A=${'$('.repeat(MB / 2)}`, `${'A=$(($(b)+1)) '.repeat(MB / 14)}x`, `A="${'b c '.repeat(MB / 5)}" ${'x '.repeat(MB / 10)}`, `${'A="b c" x '.repeat(MB / 10)}`, `sudo${' -E -u b'.repeat(MB / 8)} x`, `powershell${' -a b -c'.repeat(MB / 8)} x`, `${'eval xargs -n 1 '.repeat(MB / 16)}x`]) {
     const since = performance.now();
+    const used = process.cpuUsage();
     approvalsOf(planOf({ approvals: text }));
     problemsOf('plan', planOf({ approvals: text }), { isOwnerHere: true });
     parseItems(text);
@@ -1197,7 +1205,11 @@ test('check: no approval text freezes it', () => {
     takesOf(text);
     verdictOf(null, planOf({ approvals: '1. `x`: y — approved' }), shell(text));
     sendWhy(text);
-    assert.ok(performance.now() - since < 2000, `${text.slice(0, 20)}: ${performance.now() - since} ms`);
+    // The smaller of the two: other programs raise the clock alone, Node's own helpers the processor time alone, and a reader that freezes raises both.
+    const clock = performance.now() - since;
+    const { user, system } = process.cpuUsage(used);
+    const took = Math.min(clock, (user + system) / 1000);
+    assert.ok(took < 2000, `${text.slice(0, 20)}: ${took} ms, ${clock} on the clock`);
   }
 });
 

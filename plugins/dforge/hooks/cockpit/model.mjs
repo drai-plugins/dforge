@@ -96,8 +96,7 @@ export function fieldsAt(rows) {
 export function section(rows, heading) {
   const at = headingAt(rows, heading);
   if (at < 0) return null;
-  const end = rows.findIndex((line, index) => index > at && line.startsWith('## '));
-  return rows.slice(at + 1, end < 0 ? rows.length : end);
+  return rows.slice(at + 1, headsOf(rows).find(index => index > at && rows[index].startsWith('## ')) ?? rows.length);
 }
 
 /** The line of a `## heading`; -1 when it is missing. */
@@ -948,19 +947,29 @@ function namesFile(text, name) {
 
 /** Where each code span of a row begins and ends: a run of backticks, to the next of the same length. */
 export function codeSpans(row) {
-  const runs = [...row.matchAll(/`+/g)].map(({ 0: run, index }) => ({ at: index, length: run.length }));
-  const next = new Map();
-  const closes = runs.map(() => null);
-  for (let i = runs.length - 1; i >= 0; i -= 1) {
-    closes[i] = next.get(runs[i].length) ?? null;
-    next.set(runs[i].length, i);
+  // Each run's beginning and its end, two numbers a run: a row can hold very many.
+  const runs = [];
+  for (let at = row.indexOf('`'); at >= 0; at = row.indexOf('`', at)) {
+    runs.push(at);
+    while (row[at] === '`') at += 1;
+    runs.push(at);
   }
   const spans = [];
-  for (let i = 0; i < runs.length; i += 1) {
-    if (closes[i] === null) continue;
-    const end = runs[closes[i]];
-    spans.push({ from: runs[i].at, to: end.at + end.length });
-    i = closes[i];
+  if (runs.length < 4) return spans;
+  // Two runs, as most lines have: they close each other or nothing does.
+  if (runs.length === 4) return runs[1] - runs[0] === runs[3] - runs[2] ? [{ from: runs[0], to: runs[3] }] : spans;
+  const next = new Map();
+  const closes = [];
+  for (let i = runs.length - 2; i >= 0; i -= 2) {
+    const length = runs[i + 1] - runs[i];
+    closes[i / 2] = next.get(length) ?? -1;
+    next.set(length, i);
+  }
+  for (let i = 0; i < runs.length; i += 2) {
+    const end = closes[i / 2];
+    if (end < 0) continue;
+    spans.push({ from: runs[i], to: runs[end + 1] });
+    i = end;
   }
   return spans;
 }
