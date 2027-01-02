@@ -21,6 +21,12 @@ const FIELDS = { landing: ['by', 'into'], asked: ['by', 'into'], moved: ['by', '
 const isGroup = one => typeof one === 'object' && one !== null && (one.since === null || isText(one.since)) && Array.isArray(one.files) && one.files.every(isText);
 const isLanding = value => typeof value === 'object' && value !== null && Object.hasOwn(FIELDS, value.state) && Number.isFinite(value.at) && FIELDS[value.state].every(name => isText(value[name]));
 
+// A blank is in nearly every input: as a word it would hold none of them back. A line that had no other was to hold some calls, and says not which.
+function heldBy(said) {
+  const words = said.filter(word => word.trim() !== '');
+  return { words, ...(said.length > 0 && words.length === 0 ? { isBlank: true } : {}) };
+}
+
 /** A landing's file as read, its text or what that holds; null for one that is empty, half written or something else. */
 export function landingFrom(kept) {
   try {
@@ -28,7 +34,7 @@ export function landingFrom(kept) {
     if (!(isText(record.root) && isText(record.piece) && isText(record.path) && Array.isArray(record.approvals) && record.approvals.every(isApproval))) return null;
     // What an older version took from a span of blanks is no step and no word: none of today's lines gives it.
     const steps = record.approvals.filter(one => (one.command ?? one.tool).trim() !== '');
-    const read = { ...record, approvals: steps.map(one => ({ ...one, words: one.words.filter(word => word.trim() !== '') })) };
+    const read = { ...record, approvals: steps.map(one => ({ ...one, ...heldBy(one.words) })) };
     for (const name of ['branch', 'worktree', 'at', 'asks']) if (read[name] !== undefined && !isText(read[name])) read[name] = null;
     if (read.landing !== undefined && !isLanding(read.landing)) read.landing = null;
     if (!Array.isArray(read.theirs) || !read.theirs.every(isGroup)) delete read.theirs;
@@ -92,16 +98,11 @@ export function approvalFrom({ at, n, text: whole }) {
   const rest = text.slice(spans[last].to);
   const colon = rest.search(/:(?=\s|$)/);
   const most = rest.search(/\bat most\b/i);
-  // A blank is in nearly every input: as a word it would hold none of them back.
-  const said = spans.slice(1, last + 1).map(span => wordsOf(text, span));
-  const words = said.filter(word => word.trim() !== '');
   return {
     ...none,
     command: isTool ? null : first,
     tool: isTool ? first : null,
-    words,
-    // It was to hold some calls, and says not which.
-    ...(said.length > 0 && words.length === 0 ? { isBlank: true } : {}),
+    ...heldBy(spans.slice(1, last + 1).map(span => wordsOf(text, span))),
     times: timesOf(colon < 0 ? rest : rest.slice(0, colon)),
     limit: oneLine((most < 0 ? rest : rest.slice(most)).replace(/^[\s,:]+|[\s.;]+$/g, '')),
   };
@@ -133,11 +134,11 @@ export function approvalLinesIn(rows) {
 /** What each of them approves or refuses. */
 export const approvalsOf = text => approvalLines(text).map(approvalFrom);
 
-const keyOf = one => JSON.stringify([one.command, one.tool, one.words]);
+const keyOf = one => JSON.stringify([one.command, one.tool, one.words, one.isBlank]);
 // What counts of a line: the command or tool, how often, the limit and the answer. Its number and other words do not.
 const isSame = (a, b) => stepKey(a) === stepKey(b) && a.answer === b.answer;
 /** What two lines of the Approvals have alike that count as one: the uses of both go by the first. */
-export const stepKey = one => JSON.stringify([one.command, one.tool, one.words, one.times, one.limit]);
+export const stepKey = one => JSON.stringify([one.command, one.tool, one.words, one.isBlank, one.times, one.limit]);
 
 // The lines that name a command or a tool.
 const stepsOf = text => approvalsOf(text).filter(one => one.command !== null || one.tool !== null);

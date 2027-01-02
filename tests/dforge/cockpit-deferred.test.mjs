@@ -272,11 +272,18 @@ test('a blank is no word that a tool\'s input can be held to', () => {
   assert.match(agents('1. the tool `Agent` with ` `, twice: paid — approved', 'draw a picture').refuse, /names no words that the input must hold, so it approves no call of this tool/);
   assert.equal(agents('1. the tool `Agent`, twice: paid — approved', 'draw a picture'), null);
   assert.equal(agents('1. the tool `Agent` with ` ` and `a picture`, twice: paid — approved', 'read the plan'), null);
-  // In a file of answers from before neither, else the branch never lands by itself.
-  const text = planOf({ approvals: lines[1] });
-  const now = answersTaken(null, text, FACTS);
-  const old = { ...now, approvals: now.approvals.map(one => ({ ...one, words: ['  ', ...one.words] })) };
-  assert.equal(answersChanged(landingFrom(JSON.stringify(old)), text), null);
+  // In a file of answers from before neither, else the branch never lands by itself; and a line that lost its blank since is another one.
+  for (const line of lines) {
+    const text = planOf({ approvals: line });
+    const now = answersTaken(null, text, FACTS);
+    const old = { ...now, approvals: now.approvals.map(({ isBlank: _, ...one }) => ({ ...one, words: ['  ', ...one.words] })) };
+    for (const kept of [now, old]) assert.equal(answersChanged(landingFrom(JSON.stringify(kept)), text), null);
+  }
+  const [had, has] = ['1. the tool `Agent` with ` `, twice: paid — approved', '1. the tool `Agent`, twice: paid — approved'].map(line => planOf({ approvals: line }));
+  const kept = landingFrom(JSON.stringify(answersTaken(null, had, FACTS)));
+  assert.match(answersChanged(kept, has), /line 1 of its Approvals is not as you answered it/);
+  assert.match(verdictOf(kept, has, { tool: 'Agent', prompt: 'draw a picture' }).refuse, /is not approved as it stands/);
+  assert.equal(answersTaken(withUse(kept, 0), has, FACTS, had).approvals[0].used, 0, 'the uses of a line stay with its own words');
 });
 
 test('a push is known behind each word that starts another command, and behind an option\'s own word, whatever blanks stand between (F3.01)', () => {
