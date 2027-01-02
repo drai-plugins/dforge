@@ -41,9 +41,9 @@ dforge:game-development-studio.
   test suite much larger has one for each CI run that builds or runs that suite, the
   nightly too: its line ends in ` — on CI`, and a note under it says that it is started
   once the pull request is open, before its merge, and read by `gh run list --workflow
-  <file>`. Its start, `gh workflow run <file> --ref "$(git branch --show-current)"`, is
-  a line of the Approvals, and of the report's `## Next` until it has run. A run that
-  nobody can start by hand is a question to the owner.
+  <file> --branch <branch>`. Its start, `gh workflow run <file> --ref "$(git branch
+  --show-current)"`, is a line of the Approvals, and of the report's `## Next` until it
+  has run. A run that nobody can start by hand is a question to the owner.
 
 **Where it stays.** In the checkout you stand in: a worktree of the owner's keeps the
 plans made there, also once they have landed. In one that dforge
