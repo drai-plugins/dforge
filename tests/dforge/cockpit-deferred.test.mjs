@@ -45,6 +45,7 @@ import { keptText } from '../../plugins/dforge/hooks/cockpit/kept.mjs';
 import { unlandedFrom } from '../../plugins/dforge/hooks/cockpit/repo.mjs';
 import { currentPhase, currentPhases, gatesWithoutRow, isClosed, parsePlan, parseReport, sessionOf, settledPhases, stuckOf, withItems } from '../../plugins/dforge/hooks/cockpit/model.mjs';
 import { landingWords, promptOf } from '../../plugins/dforge/hooks/cockpit/press.mjs';
+import { took } from './took.mjs';
 
 // No branch on record and none by its plan's words: dforge's are those of the old name (cockpit-branches.test.mjs has the others).
 const NONE_MADE = madeFrom([], [], []);
@@ -1224,21 +1225,17 @@ test('check: a report is held against the phases of its plan and the items besid
 test('check: no approval text freezes it', () => {
   const MB = 1_000_000;
   for (const text of [`1. ${'`a` with '.repeat(MB / 9)}`, `1. ${'`'.repeat(MB)}`, '1. `x` — approved\n'.repeat(MB / 19), `1. \`x\`${' —'.repeat(MB / 3)} approved`, `Needs: ${'phase '.repeat(MB / 6)}`, `## 1. a\nAffects: ${'phases 1,'.repeat(MB / 9)}`, Array.from({ length: MB / 20 }, (_, i) => `## ${i}. a\n\nAffects: `).join('\n'), '(git push --dry-run '.repeat(MB / 20), `"${'\\"'.repeat(MB / 2)}`, '"a '.repeat(MB / 3), `sh${' -sh'.repeat(MB / 4)}`, `${'then git push --x '.repeat(MB / 18)}"`, `rm -rf ${'./a// "b c" '.repeat(MB / 12)}`, `A=${'a$(b)'.repeat(30)}" x`, `A=${'$('.repeat(MB / 2)}`, `${'A=$(($(b)+1)) '.repeat(MB / 14)}x`, `A="${'b c '.repeat(MB / 5)}" ${'x '.repeat(MB / 10)}`, `${'A="b c" x '.repeat(MB / 10)}`, `sudo${' -E -u b'.repeat(MB / 8)} x`, `powershell${' -a b -c'.repeat(MB / 8)} x`, `${'eval xargs -n 1 '.repeat(MB / 16)}x`]) {
-    const since = performance.now();
-    const used = process.cpuUsage();
-    approvalsOf(planOf({ approvals: text }));
-    problemsOf('plan', planOf({ approvals: text }), { isOwnerHere: true });
-    parseItems(text);
-    problemsOf('deferred', text);
-    parsePlan(planOf({ phases: `### Phase 1: a\n${text}\n` }));
-    takesOf(text);
-    verdictOf(null, planOf({ approvals: '1. `x`: y — approved' }), shell(text));
-    sendWhy(text);
-    // The smaller of the two: other programs raise the clock alone, Node's own helpers the processor time alone, and a reader that freezes raises both.
-    const clock = performance.now() - since;
-    const { user, system } = process.cpuUsage(used);
-    const took = Math.min(clock, (user + system) / 1000);
-    assert.ok(took < 2000, `${text.slice(0, 20)}: ${took} ms, ${clock} on the clock`);
+    const { ms, said } = took(() => {
+      approvalsOf(planOf({ approvals: text }));
+      problemsOf('plan', planOf({ approvals: text }), { isOwnerHere: true });
+      parseItems(text);
+      problemsOf('deferred', text);
+      parsePlan(planOf({ phases: `### Phase 1: a\n${text}\n` }));
+      takesOf(text);
+      verdictOf(null, planOf({ approvals: '1. `x`: y — approved' }), shell(text));
+      sendWhy(text);
+    });
+    assert.ok(ms < 2000, `${text.slice(0, 20)}: ${said}`);
   }
 });
 
