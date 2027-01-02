@@ -127,6 +127,10 @@ export const mem = {
   others: null as string[] | null,
   /** The owner's last line that goes on with work outside this checkout: heard once the session has gone in there. */
   lineThere: null as string | null,
+  /** The owner's last line that goes on with another plan, typed while a turn runs: that turn is still on the plan before it. */
+  lineNext: null as string | null,
+  /** The phases in hand, as `<plan> <n>`, that this conversation left for another plan: its own when it comes back. */
+  leftPhases: new Set<string>(),
   /** When an answer last asked the owner something that they have not answered since; null: nothing stands open. */
   questionAt: null as number | null,
   /** The owner typed while a turn ran: their prompt counts once it has ended. */

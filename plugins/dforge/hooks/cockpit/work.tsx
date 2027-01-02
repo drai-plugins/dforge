@@ -1,13 +1,14 @@
 // Which piece of work the session is on, and what its phases take.
 import type { TurnUsage } from 'claude-code'
 
-import type { CockpitRun, CockpitTokens } from '../../types'
+import type { CockpitHandoff, CockpitRun, CockpitTokens } from '../../types'
 import { sessionsIn } from './agents.mjs'
 import { compactedWords, goesOnWith, isNextTooBig, largestPhase, madeWork, marksMade, phaseEndWords, pieceOf, planIn, promptNote, promptWork, withPhase, workNamed, worksInWork } from './handoff.mjs'
 import type { PlanSizes } from './handoff.mjs'
 import { cockpitFrom } from './kept.mjs'
 import { WORK_FOLDER, buildingPhases, currentPhase, parsePlan, placeOf } from './model.mjs'
 import type { Plan } from './model.mjs'
+import { promptOf } from './press.mjs'
 import { isLimitWait, isUnderWay, rulesAgain, codexSays } from './run.mjs'
 import { handoffLines } from './settings.mjs'
 import { getContext, putContext, putTokens } from './state'
@@ -166,20 +167,59 @@ async function keepTaken($: any, text: string): Promise<void> {
   await setHandoff($, ({ takes: _, ...kept }) => (n === undefined || startedAt === undefined ? kept : { ...kept, takes: { plan: planIn(piece), n, startedAt } }))
 }
 
+/** The kept state with no plan, and nothing that was one's. */
+const offPlan = ({ plan: _plan, phase: _phase, verify: _verify, idle: _idle, ...kept }: CockpitHandoff): CockpitHandoff => kept
+
 /** A prompt that starts on a piece of work says which plan the session is on, until it marks a phase itself; the phase in hand there is taken up with it. */
 export async function heardPrompt($: any, text: string): Promise<void> {
   await keepNote($, text).catch(() => undefined)
   await keepTaken($, text).catch(() => undefined)
-  if ((await handoffNow($)).plan !== undefined) return
+  await onPlanOf($, text, mem.isTurnLive)
+}
+
+/** A turn begins: a line typed over the one before it is heard now. */
+export async function heardNext($: any): Promise<void> {
+  const text = mem.lineNext
+  mem.lineNext = null
+  if (text !== null) await onPlanOf($, text, false)
+}
+
+/**
+ * Puts the session on the plan that a prompt names. Over another plan only a
+ * line that goes on with one does, for Verify marks no phase and would stay on
+ * the plan before it to its end; `isOverTurn`: typed while a turn still works
+ * on that one, it waits for its own.
+ */
+async function onPlanOf($: any, text: string, isOverTurn: boolean): Promise<void> {
+  const { plan: before, phase: left } = await handoffNow($)
   const at = await currentRoot($)
   const piece = promptWork(text, at)
   if (piece === null) return
-  const { phases, times } = await pieceNow($, at, piece)
+  const goesOn = /^`?(?:Continue|Build) /.test(text)
+  // The last such line counts, also one that stays with the plan in hand.
+  if (goesOn) mem.lineNext = null
+  if (before === planIn(piece)) return
+  const { phases, times, text: planned } = await pieceNow($, at, piece)
   const hasPlan = times.split(' ')[0] !== '' && !isPlanning(text)
+  if (before !== undefined) {
+    // One that is built elsewhere is heard once the session has gone in there.
+    if (!goesOn || planned === null) return
+    if ((await standsAt($, at, parsePlan(planned), (await copyNow($, at))?.branch)) === 'elsewhere') {
+      // By a note here too, whose line no one else keeps.
+      mem.lineThere ??= promptOf('Continue', { path: planIn(piece) })
+      return
+    }
+    if (isOverTurn) {
+      mem.lineNext = text
+      return
+    }
+    // What it took is counted already, at the end of the turn before or on the way into a worktree.
+    if (left !== undefined) mem.leftPhases.add(`${before} ${left.n}`)
+  }
   const n = buildingPhases(phases).at(-1)
   // A session that begins with every phase built is the one that verifies, whichever way it reads the skill.
   const verify = hasPlan && currentPhase(phases) === 'built' ? { verify: true as const } : {}
-  await setHandoff($, kept => ({ ...kept, piece, ...(hasPlan ? { plan: planIn(piece), ...verify, ...(n === undefined ? {} : { phase: { n, from: null } }) } : {}) }))
+  await setHandoff($, kept => ({ ...offPlan(kept), piece, ...(hasPlan ? { plan: planIn(piece), ...verify, ...(n === undefined ? {} : { phase: { n, from: null } }) } : {}) }))
 }
 
 /** Whether a session of `claude agents` is in the middle of a turn, at a dialog too, and is none of this process. */
@@ -225,16 +265,17 @@ export async function heardThere($: any, called: any): Promise<any> {
   const text = await lineAt($, at, mem.lineThere)
   if (text === null) return called
   mem.lineThere = null
-  // The copy in the folder it left was heard as the line was sent, and nothing is heard over a plan.
+  // The copy in the folder it left was heard as the line was sent, and a plan is not heard over itself.
   const heard = promptWork(text, at)
   await countPhase($, at).catch(() => undefined)
   await setHandoff($, kept => {
     if (heard === null || kept.plan !== planIn(heard)) return kept
-    const { plan: _plan, phase: _phase, verify: _verify, idle: _idle, ...rest } = kept
-    return rest
+    return offPlan(kept)
   })
   const other = await takesUp($, text)
-  await heardPrompt($, text).catch(() => undefined)
+  await keepNote($, text).catch(() => undefined)
+  await keepTaken($, text).catch(() => undefined)
+  await onPlanOf($, text, false).catch(() => undefined)
   return other === null ? called : { ...called, context: [...(called.context ?? []), other] }
 }
 
@@ -266,7 +307,7 @@ async function elseOn($: any, text: string): Promise<string | null> {
   }
   const n = buildingPhases(phases).at(-1)
   const { plan, phase } = await handoffNow($)
-  if (n !== undefined && plan === planIn(piece) && phase?.n === n) return null
+  if (n !== undefined && ((plan === planIn(piece) && phase?.n === n) || mem.leftPhases.has(`${planIn(piece)} ${n}`))) return null
   const taker = n === undefined ? await takerOf($, at, promptNote(text, at) ?? placeOf(planIn(piece)).note).catch(() => null) : null
   if (n === undefined && taker === null) return null
   // The owner's prompt waits for this list: no longer than a hook of theirs may.

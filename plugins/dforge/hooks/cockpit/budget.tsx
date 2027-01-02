@@ -87,7 +87,7 @@ export async function tell($: any, text: string): Promise<boolean> {
   }
 }
 
-/** The plan this session is on: its run's, else the one whose phases it marked or its first prompt named. Null for none, and for one that is over or is built elsewhere. */
+/** The plan this session is on: its run's, else the one whose phases it marked or a prompt named, whichever came last. Null for none, and for one that is over or is built elsewhere. */
 export async function planInHand($: any): Promise<{ path: string; plan: Plan; title: string; isVerify: boolean } | null> {
   const run = held === null ? null : await readRun($, held.root)
   const path = isLive(run) ? run.plan : (await handoffNow($)).plan

@@ -9,7 +9,7 @@ import {
   cardText, claimOf, landing, pressKey, BUILT_OTHER, LANDS, HAS_LANDED, PR_OPEN, GAP_REPORT, RED_REPORT, CSV_PIECE, landingAt, landingRecord, putLanding,
   CLOSE_HERE, GO_THERE, READ_AGAIN, landsHere, hasKeptRow, APPROVALS, ASKED_FOR, TO_BUILD, writesPlan, rm, charge, usesOf, NOT_AGAIN, ITEMS, ITEM_FILE,
   LEFT_OUT, GREEN, PR_CLOSE, closes, told, LANDING_VIEW, branchIs, endsRun, putLanded, setRuns, setPicked, world, LANDINGS, LAND, BUILT_IN, NO_STEP, compacts,
-  runsFileOf, SHELL, linked, waited, NOT_SENT, denied, STOPPED, asksNow,
+  runsFileOf, SHELL, linked, waited, NOT_SENT, denied, STOPPED, asksNow, PIECE_NOTE, PIECE_TEXT, NOTE_TEXT,
 } from './register.fixture'
 
 for (const [name, text, isOpen] of [
@@ -615,6 +615,16 @@ test("approvals: a landing's turn stays the landing's when the plugin is loaded 
   expect(await asksNow($)).toContain('the cockpit sent this landing')
   await inTime(w, writesPlan($, w, LANDS('pull request')))
   expect(landingRecord(w).landsBy).toBe('merge')
+})
+
+test('approvals: a use counts for the plan in hand, though a line that goes on with another was typed over its turn (B3.62)', async ($, on) => {
+  const w = await runSession($, on, { shellAnswer: DONE, files: { [PIECE_PLAN]: BUILT(PIECE_TEXT), [PIECE_NOTE]: NOTE_TEXT } })
+  await writesPlan($, w, TO_BUILD)
+  await ownerTypes($, `Build ${D1} (dforge:using-dforge).`)
+  await mainStep($)
+  await ownerTypes($, `Continue from /repo/${PIECE_NOTE}: Verify.`)
+  expect((await rm($)).deny).toBe(undefined)
+  expect(usesOf(w)).toEqual([1, 0, 0])
 })
 
 test('approvals: a run takes the answers at its start only when none were taken before', async ($, on) => {
