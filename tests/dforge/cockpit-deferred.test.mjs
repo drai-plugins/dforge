@@ -2,6 +2,7 @@
 // the landing's answers, and what a report's end does with the branch.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
 
 import { madeFrom } from '../../plugins/dforge/hooks/cockpit/branches.mjs';
 import { checkWords, kindOf, problemsOf } from '../../plugins/dforge/hooks/cockpit/check.mjs';
@@ -247,11 +248,38 @@ test('a run pushes, merges, releases and publishes nothing by habit: known in a 
   assert.match(sendWhy('git push'), /Go on without it; only a step of the plan that needs it is deferred, as dforge:handoff's deferred\.md says\. A text that only names it goes into a file with the Write tool, a commit message with `git commit -F <file>`\.$/);
 });
 
+test('an approval line of blanks holds up no call, nor does one in a file of answers from before', () => {
+  const text = planOf({ approvals: '1. ` `: y — approved\n2. `npm run purge`: y — approved' });
+  const [, purge] = approvalsOf(text).map(({ at: _, ...one }) => ({ ...one, used: 0 }));
+  const old = { ...FACTS, approvals: [{ ...purge, n: 1, command: '' }, { ...purge, n: 1, command: '  ' }, { ...purge, n: 1, command: null, tool: '' }, purge] };
+  // With an end: a look for a command of no letters has none of its own, and would hold this whole file.
+  const ask = (record, command) => vm.runInNewContext('ask()', { ask: () => verdictOf(record, text, shell(command)) }, { timeout: 2000 });
+  for (const record of [null, landingFrom(JSON.stringify(old))]) assert.equal(ask(record, 'npm test'), null);
+  assert.deepEqual(ask(landingFrom(JSON.stringify(old)), 'npm run purge'), { use: 0 });
+  assert.deepEqual(landingFrom(JSON.stringify(old)).approvals, [purge], 'else the branch never lands by itself');
+  assert.deepEqual(approvalsOf(text).map(one => one.command), [null, 'npm run purge']);
+});
+
+test('a blank is no word that a tool\'s input can be held to', () => {
+  const lines = ['1. the tool `mcp__pay__charge` with ` `: an invoice — approved', '1. the tool `mcp__pay__charge` with `  ` and `invoice 7`: an invoice — approved'];
+  const ask = (line, note) => { const text = planOf({ approvals: line }); return verdictOf(answersTaken(null, text, FACTS), text, { tool: 'mcp__pay__charge', note }); };
+  assert.match(ask(lines[0], 'invoice 9, 900 USD').refuse, /names no words that the input must hold, so it approves no call of this tool/);
+  assert.match(ask(lines[1], 'invoice 9, 900 USD').refuse, /its input must hold `invoice 7`\./);
+  assert.deepEqual(ask(lines[1], 'for invoice 7'), { use: 0 });
+  // In a file of answers from before neither, else the branch never lands by itself.
+  const text = planOf({ approvals: lines[1] });
+  const now = answersTaken(null, text, FACTS);
+  const old = { ...now, approvals: now.approvals.map(one => ({ ...one, words: ['  ', ...one.words] })) };
+  assert.equal(answersChanged(landingFrom(JSON.stringify(old)), text), null);
+});
+
 test('a push is known behind each word that starts another command, and behind an option\'s own word, whatever blanks stand between (F3.01)', () => {
   const starters = ['then', 'do', 'else', 'eval', 'env', 'sudo', 'time', 'nice', 'xargs', 'nohup', 'exec', 'command', 'if', 'elif', 'while', 'until'];
   for (const before of [...starters, 'timeout 5', 'sudo -u bob', 'sudo -u\t bob', 'xargs -n\n a', 'A=\\ b']) {
     for (const command of [`${before} git push`, `bash -c "${before} git push"`]) assert.match(sendWhy(command) ?? 'starts', /^dforge: no session of a run pushes/, command);
   }
+  // A sign ends the command before it with no blank at all.
+  for (const command of ['ls;git push', 'ls&&git push', 'yes|git push', '(git push)', '{git push', 'ls\ngit push']) assert.match(sendWhy(command) ?? 'starts', /^dforge: no session of a run pushes/, command);
 });
 
 test('a quoted text of several words names a push and makes none, unless a shell is given it to run; no quote in a text hides the push behind it (F3.01)', () => {
@@ -1098,7 +1126,8 @@ test('check: an approval in a form that gives no step is told while the owner is
     assert.match(one, FORM, approvals);
     assert.deepEqual(others, [], approvals);
   }
-  for (const approvals of ['1. rm -rf data/x: the old exports — rejected', '1. The purge — approved\n\n```\nrm -rf data/x\n```']) {
+  // Code spans of blanks, and backticks that do not close each other, name nothing either.
+  for (const approvals of ['1. ` `: the old exports — rejected', '1. the tool `  ` with `a`: the old exports — approved', '1. `rm`` b: the old exports — approved', '1. rm -rf data/x: the old exports — rejected', '1. The purge — approved\n\n```\nrm -rf data/x\n```']) {
     const [one] = told(approvals);
     assert.match(one, /^line 1 of the Approvals names no command in backticks/, approvals);
     assert.match(one, FORM);

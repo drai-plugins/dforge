@@ -26,7 +26,9 @@ export function landingFrom(kept) {
   try {
     const record = typeof kept === 'string' ? JSON.parse(kept) : kept;
     if (!(isText(record.root) && isText(record.piece) && isText(record.path) && Array.isArray(record.approvals) && record.approvals.every(isApproval))) return null;
-    const read = { ...record };
+    // What an older version took from a span of blanks is no step and no word: none of today's lines gives it.
+    const steps = record.approvals.filter(one => (one.command ?? one.tool).trim() !== '');
+    const read = { ...record, approvals: steps.map(one => ({ ...one, words: one.words.filter(word => word.trim() !== '') })) };
     for (const name of ['branch', 'worktree', 'at', 'asks']) if (read[name] !== undefined && !isText(read[name])) read[name] = null;
     if (read.landing !== undefined && !isLanding(read.landing)) read.landing = null;
     if (!Array.isArray(read.theirs) || !read.theirs.every(isGroup)) delete read.theirs;
@@ -81,6 +83,8 @@ export function approvalFrom({ at, n, text: whole }) {
   const none = { at, n, command: null, tool: null, words: [], times: 1, limit: oneLine(text), answer };
   if (spans.length === 0) return none;
   const first = wordsOf(text, spans[0]).trim();
+  // A span of blanks names nothing, and a command of no letters would be looked for without end.
+  if (first === '') return none;
   // With a blank or a slash in it, it is no tool's name, whatever word stands before it; the template's `<its full name, …>` holds the place of one.
   const isTool = /^(?:<[^>]*>|[^\s/\\]*)$/.test(first) && /\btool\s*$/i.test(text.slice(Math.max(0, spans[0].from - 20), spans[0].from));
   let last = 0;
@@ -92,7 +96,8 @@ export function approvalFrom({ at, n, text: whole }) {
     ...none,
     command: isTool ? null : first,
     tool: isTool ? first : null,
-    words: spans.slice(1, last + 1).map(span => wordsOf(text, span)),
+    // A blank is in nearly every input: as a word it would hold none of them back.
+    words: spans.slice(1, last + 1).map(span => wordsOf(text, span)).filter(word => word.trim() !== ''),
     times: timesOf(colon < 0 ? rest : rest.slice(0, colon)),
     limit: oneLine((most < 0 ? rest : rest.slice(most)).replace(/^[\s,:]+|[\s.;]+$/g, '')),
   };
