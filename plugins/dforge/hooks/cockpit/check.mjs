@@ -120,12 +120,19 @@ function approvalProblems(numbered, steps, rows, plan, isOwnerHere) {
     return isIn || !isSaid(line) || !looksLikeStep(line) ? [] : [{ at: start + i, words: `a line of the Approvals that gives no step, and a run is not held to it: ${STEP}, its number and a full stop first` }];
   });
   const isNamed = one => one.command !== null || one.tool !== null;
-  const firsts = new Map([...steps].reverse().map(one => [stepKey(one), one]));
+  const firsts = new Map();
+  // The line that each one says once more, null for the first of its kind.
+  const same = steps.map(one => {
+    const key = stepKey(one);
+    const first = firsts.get(key) ?? null;
+    if (first === null) firsts.set(key, one);
+    return first;
+  });
   return [
     ...loose,
     ...(isOwnerHere ? numbered.filter(isTwo) : []).map(({ at, n }) => ({ at, words: `line ${n} of the Approvals names more than one command, and a run is held to the first alone: give each a line of its own` })),
     ...steps.filter(one => !isNamed(one)).map(({ at, n }) => ({ at, words: `line ${n} of the Approvals names no command in backticks, and a run is not held to it: ${STEP}` })),
-    ...steps.filter(one => isNamed(one) && firsts.get(stepKey(one)) !== one).map(one => ({ at: one.at, words: `line ${one.n} of the Approvals is line ${firsts.get(stepKey(one)).n} once more, and both count as one: write there how often it runs, "\`${cutTo(one.command ?? one.tool, SAID)}\`, twice:", and take this one out` })),
+    ...steps.flatMap((one, i) => (same[i] === null || !isNamed(one) ? [] : [{ at: one.at, words: `line ${one.n} of the Approvals is line ${same[i].n} once more, and both count as one: write there how often it runs, "\`${cutTo(one.command ?? one.tool, SAID)}\`, twice:", and take this one out` }])),
   ];
 }
 
